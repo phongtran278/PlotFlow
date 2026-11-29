@@ -4,10 +4,8 @@ import UnitInfoCard, { canonicalUnitType, composeArchitectureLabel } from "./Uni
 const BASE = {
   house: { x: 0, y: 0, w: 1080, h: 578 },
 
-  // ROUND 1 PATCH 05 — balanced two-column row.
-  // Floorplan and Unit Info now have equal visual area by default.
   floorplan: { x: 24, y: 590, w: 506, h: 390 },
-  info: { x: 550, y: 590, w: 506, h: 390 },
+  info: { x: 568, y: 593, w: 486, h: 388 },
 
   amenity1: { x: 26, y: 1437, w: 515, h: 293 },
   amenity2: { x: 553, y: 1437, w: 501, h: 293 },

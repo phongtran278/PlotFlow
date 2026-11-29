@@ -114,22 +114,17 @@ export default function UnitInfoCard({ unit = {} }) {
       window.removeEventListener("storage", sync);
     };
   }, [unit?.unitCode]);
-  const leftSpecs = [
+  const specs = [
     { label: "LOẠI HÌNH", value: displayUnitType(unit) },
     { label: "SỐ TẦNG", value: show(unit.floors) },
     { label: "TCBG", value: show(unit.handover) },
-  ];
-
-  const rightSpecs = [
     { label: "DT ĐẤT", value: show(unit.landArea, "M²") },
     { label: "DTXD", value: show(unit.constructionArea, "M²") },
     { label: "LỘ GIỚI", value: show(unit.roadWidth, "M") },
   ];
 
-  const hasOriginalPrice = sourceText(unit.priceOriginal) !== "—";
-
   return (
-    <section className={`unit-info-card${hasOriginalPrice ? " has-original-price" : ""}`} style={{
+    <section className="unit-info-card" style={{
       "--pf-price-bg": priceStyle.background,
       "--pf-price-label-color": priceStyle.labelColor,
       "--pf-price-value-color": priceStyle.valueColor,
@@ -157,38 +152,27 @@ export default function UnitInfoCard({ unit = {} }) {
       "--pf-price-row-gap": `${priceStyle.rowGap}px`,
       "--pf-price-min-height": `${priceStyle.minHeight}px`,
     }}>
-      <div className="unit-code-box"><span className="unit-code-label">MÃ LÔ</span><strong>{sourceText(unit.unitCode)}</strong></div>
+      <div className="unit-code-box"><strong>{sourceText(unit.unitCode)}</strong></div>
 
-      <div className="unit-spec-tabs" aria-label="Unit specifications">
-        <SpecColumn items={leftSpecs} />
-        <SpecColumn items={rightSpecs} />
+      <div className="unit-spec-tabs" aria-label="Thông số căn">
+        {specs.map(({ label, value }) => (
+          <div className="spec-tab-row" key={label}>
+            <span className="spec-tab-label">{label}:</span>
+            <strong className="spec-tab-value">{value.toLocaleUpperCase("vi-VN")}</strong>
+          </div>
+        ))}
       </div>
 
       <div className="price-grid">
-        {hasOriginalPrice && <PriceBox label="GIÁ CHƯA VAT VÀ KPBT" value={unit.priceOriginal} />}
+        <PriceBox label="GIÁ CHƯA VAT VÀ KPBT" value={unit.priceOriginal} />
         <PriceBox label="GIÁ TT CHUẨN" value={unit.priceStandard} />
         <PriceBox label="GIÁ TT SỚM" value={unit.priceEarly} />
         <PriceBox label="GIÁ HTLS 70% - 18TH" value={unit.price18} />
         <PriceBox label="GIÁ HTLS 70% - 24TH" value={unit.price24} />
       </div>
 
-      <div className="unit-note">
-        {hasOriginalPrice ? "Giá theo giỏ hàng và từng phương án thanh toán." : "*Lưu ý: Giá đã bao gồm VAT & KPBT - đã trừ chiết khấu"}
-      </div>
+      <div className="unit-note">Giá theo giỏ hàng và từng phương án thanh toán.</div>
     </section>
-  );
-}
-
-function SpecColumn({ items }) {
-  return (
-    <div className="spec-tab-column">
-      {items.map((item) => (
-        <div className="spec-tab-row" key={item.label}>
-          <span className="spec-tab-label">{item.label}</span>
-          <strong className="spec-tab-value">{item.value}</strong>
-        </div>
-      ))}
-    </div>
   );
 }
 
