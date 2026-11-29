@@ -23,6 +23,7 @@ import {
   activeSalesDataset, disconnectSalesSheet, isSalesSourceInitialized,
   overviewSalesUnits, readSalesSource, SALES_EVENT, writeSalesSource,
 } from "./core/sales/projectSalesSource.js";
+import { needsLegacyHighlightReview } from "./floorplan/legacyHighlightReview.js";
 import { parseCSV, parseWorkbookUnits, getGoogleSheetCSVUrl } from "./core/sales/unitImport.js";
 import {
   attachMatchToPageRender,
@@ -315,6 +316,7 @@ function App() {
   const [manualLocateRequest, setManualLocateRequest] = useState(null);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [boundaryFailures, setBoundaryFailures] = useState({});
+  const [legacyHighlightReview, setLegacyHighlightReview] = useState(null);
   const [fineTuneCandidateIndex, setFineTuneCandidateIndex] = useState(0);
   const [fineTuneManual, setFineTuneManual] = useState(false);
   const fineTuneRequestRef = useRef(0);
@@ -552,13 +554,13 @@ function App() {
     }
   }
 
-  async function getPageRender(match) {
+  async function getPageBase(match) {
     const key = `${match.pageNumber}`;
     if (pageCacheRef.current.has(key)) {
       const cached = pageCacheRef.current.get(key);
       pageCacheRef.current.delete(key);
       pageCacheRef.current.set(key, cached);
-      return attachMatchToPageRender(await cached, match);
+      return cached;
     }
     while (pageCacheRef.current.size >= PAGE_CACHE_LIMIT) {
       const oldest = pageCacheRef.current.keys().next().value;
@@ -566,7 +568,11 @@ function App() {
     }
     const task = renderPdfPageBase(pdfDocRef.current, match.pageNumber);
     pageCacheRef.current.set(key, task);
-    return attachMatchToPageRender(await task, match);
+    return task;
+  }
+
+  async function getPageRender(match) {
+    return attachMatchToPageRender(await getPageBase(match), match);
   }
 
   function cropSignature(match, index, view) {
@@ -830,6 +836,38 @@ function App() {
     });
   }
 
+  useEffect(() => {
+    if (!pdfDocRef.current?.__plotflowPreparedMasterplan) return undefined;
+    let cancelled = false;
+    async function checkLegacyHighlights() {
+      const codes = new Set();
+      for (const [code, overlay] of Object.entries(lotOverlays)) {
+        if (cancelled) return;
+        if (overlay?.stale || overlay?.cropSignature || !overlay?.shape?.points?.length) continue;
+        const result = locatorResults[code];
+        if (!result?.matches?.length || manuallyLocated[code]) continue;
+        const override = overrides[code];
+        const index = Math.min(override?.selectedMatchIndex ?? result.selectedMatchIndex ?? 0, result.matches.length - 1);
+        const match = result.matches[index];
+        if (!match || match.bbox) continue;
+        try {
+          const base = await getPageBase(match);
+          if (cancelled) return;
+          if (!base.nativeTextCoordinates) continue;
+          const native = attachMatchToPageRender(base, match);
+          const historical = attachMatchToPageRender({ ...base, nativeTextCoordinates: false }, match);
+          const view = { ...DEFAULT_FLOORPLAN_VIEW, ...(override?.view || {}) };
+          if (needsLegacyHighlightReview(overlay, native, historical, view)) codes.add(code);
+        } catch (error) {
+          console.warn("Không thể kiểm tra tọa độ highlight cũ:", code, error);
+        }
+      }
+      if (!cancelled) setLegacyHighlightReview({ codes, locatorResults, lotOverlays, overrides });
+    }
+    void checkLegacyHighlights();
+    return () => { cancelled = true; };
+  }, [locatorResults, lotOverlays, manuallyLocated, overrides]);
+
   async function floorplanImagesForExport(unit, scale) {
     if (!pdfDocRef.current) return floorplanImages;
     const code = normalizeUnitCode(unit?.unitCode);
@@ -851,6 +889,10 @@ function App() {
     return vector?.dataUrl ? { ...floorplanImages, [code]: vector.dataUrl } : floorplanImages;
   }
 
+  const legacyReviewCodes = legacyHighlightReview?.locatorResults === locatorResults
+    && legacyHighlightReview.lotOverlays === lotOverlays && legacyHighlightReview.overrides === overrides
+    ? legacyHighlightReview.codes : null;
+
   const issues = units.flatMap((unit) => {
     const code = normalizeUnitCode(unit.unitCode);
     const result = locatorResults[code];
@@ -861,6 +903,9 @@ function App() {
     const items = [];
     if (result.status === "review" && !overrides[code]) {
       items.push({ code, unitCode: unit.unitCode, text: `Bản đồ · Có ${result.matches.length} vị trí trùng mã`, action: "Mở bản đồ và xác nhận vị trí", kind: "candidate" });
+    }
+    if (legacyReviewCodes?.has(code) && !manuallyLocated[code]) {
+      items.push({ code, unitCode: unit.unitCode, text: "Highlight · Mã lô nằm ngoài vùng tô cũ", action: "Mở bản đồ để kiểm tra và dò lại viền", kind: "legacy-highlight" });
     }
     const index = overrides[code]?.selectedMatchIndex ?? result.selectedMatchIndex;
     if (boundaryFailures[code] === index && !lotOverlayForCrop(code)?.shape?.points?.length) {
