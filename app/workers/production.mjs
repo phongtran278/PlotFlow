@@ -7,16 +7,19 @@ export default {
     if (url.origin !== PRODUCTION_ORIGIN) {
       return new Response("Not Found", { status: 404 });
     }
-    if (url.pathname === "/login" || url.pathname === "/login/") {
+    // Public entry page only. Cloudflare Access must keep /projects and /v1/*
+    // protected; configure a public-path override for "/" on the existing app.
+    if (url.pathname === "/" || url.pathname === "/login" || url.pathname === "/login/") {
       if (!["GET", "HEAD"].includes(request.method)) {
         return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
       }
-      if (url.pathname === "/login/") return Response.redirect(new URL("/login", url), 308);
+      if (url.pathname === "/login/") return Response.redirect(new URL("/", url), 308);
       url.pathname = "/login.html";
       const page = await env.ASSETS.fetch(new Request(url, request));
       const response = new Response(page.body, page);
       response.headers.set("Cache-Control", "no-store");
       response.headers.set("X-Content-Type-Options", "nosniff");
+      response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
       response.headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
       return response;
     }
