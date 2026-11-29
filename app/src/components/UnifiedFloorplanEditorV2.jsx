@@ -755,15 +755,20 @@ export default function UnifiedFloorplanEditorV2({
             <button type="button" className="unified-reset-view" onClick={() => patchView(DEFAULT_FLOORPLAN_VIEW)}>Reset View</button>
           </div>
 
-          {locatorResult.matches.length > 1 && (
+          {(locatorResult.positionGroups?.length ?? locatorResult.matches.length) > 1 && (
             <div className="unified-section">
               <span className="unified-label">LOCATOR CANDIDATE</span>
               <div className="unified-candidates">
-                {locatorResult.matches.map((match, index) => (
-                  <button type="button" key={`${match.pageNumber}-${index}`} className={locatorResult.selectedMatchIndex === index ? "active" : ""} onClick={() => onCandidateChange?.(index)}>
-                    #{index + 1} · P{match.pageNumber}
-                  </button>
-                ))}
+                {(locatorResult.positionGroups ?? locatorResult.matches.map((_, index) => [index])).map((group, position) => {
+                  const active = group.includes(locatorResult.selectedMatchIndex);
+                  const index = active ? locatorResult.selectedMatchIndex : group[0];
+                  const match = locatorResult.matches[index];
+                  return (
+                    <button type="button" key={group[0]} className={active ? "active" : ""} onClick={() => onCandidateChange?.(index)}>
+                      #{position + 1} · P{match.pageNumber}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
