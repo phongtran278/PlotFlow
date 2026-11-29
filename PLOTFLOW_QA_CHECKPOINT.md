@@ -42,3 +42,8 @@ Bản bàn giao công khai · 29/11/2026
 
 - Google Auth Platform đã xác nhận OAuth configuration được tạo. Đã tạo Web application client dành riêng cho PlotFlow với origin và callback của Cloudflare Access. Form Add Google trong Cloudflare đã mở.
 - Blocker: nhập trực tiếp App ID và Client secret vào Cloudflare để lưu phương thức đăng nhập Google. Sau khi kết nối cần kiểm tra tài khoản được quyền sửa, tài khoản ngoài danh sách, và việc tải State API từ domain chính trước khi chuyển traffic. Chưa cấp quyền hay đổi routing.
+
+## Thử Google OAuth · 29/11/2026
+
+- Cloudflare xác nhận đã lưu Google Identity Provider. Nút Test mở đúng màn hình đăng nhập Google.
+- Blocker: tài khoản editor chưa đăng nhập trong phiên thử. Đã mở màn hình để Phong xác thực trực tiếp. Chưa xác nhận OAuth callback, chưa cấp quyền production và chưa chuyển routing.
