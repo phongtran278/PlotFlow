@@ -23,7 +23,7 @@
 
       main {
         box-sizing: border-box;
-        width: min(32rem, calc(100% - 2rem));
+        width: min(36rem, calc(100% - 2rem));
         padding: clamp(1.5rem, 6vw, 3rem);
         border: 1px solid #e5e4df;
         border-radius: 1.5rem;
@@ -33,7 +33,7 @@
 
       h1 {
         margin: 0;
-        font-size: clamp(2rem, 8vw, 3.5rem);
+        font-size: clamp(2rem, 6vw, 3.25rem);
         font-weight: 650;
         letter-spacing: -.055em;
         line-height: 1.1;
@@ -66,6 +66,10 @@
         text-decoration: none;
       }
 
+      .eyebrow { color: #0f7a64; font-size: .72rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+      .accent { color: #0f7a64; }
+      .manifesto { margin: 1.5rem 0; padding: 1rem 0; border-block: 1px solid #e5e4df; color: #30343a; font-size: .95rem; line-height: 1.6; }
+      .footnote { margin: .9rem 0 0; font-size: .75rem; }
       a:hover { background: #30343a; }
       a:focus-visible { outline: 3px solid #0f7a64; outline-offset: 4px; }
     </style>
@@ -73,9 +77,12 @@
   <body>
     <main>
       <p class="brand">PlotFlow</p>
-      <h1>Chấm căn dễ hơn.</h1>
-      <p>Từ giỏ hàng đến mặt bằng và poster, trong cùng một workspace.</p>
+      <p class="eyebrow">Less clicking. More creating.</p>
+      <h1>Chấm căn thôi mà,<br><span class="accent">sao phải phức tạp?</span></h1>
+      <p>Từ giỏ hàng đến sản phẩm thiết kế. Tất cả trong một workspace.</p>
+      <div class="manifesto">Bạn sinh ra để sáng tạo, không phải để ngồi click hàng giờ.<br><strong>Setup once. Create endlessly.</strong></div>
       <a href="/projects">Đăng nhập bằng Google</a>
+      <p class="footnote">Life’s too short để chấm căn chậm và sai.</p>
     </main>
   </body>
 </html>
