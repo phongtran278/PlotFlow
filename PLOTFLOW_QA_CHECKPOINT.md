@@ -25,3 +25,9 @@ Bản bàn giao công khai · 29/11/2026
 - Fixture Excel cô lập: nhập 1 căn ở Detail, F5 vẫn thấy căn, sang Overview thấy “Hoàn thiện 1 căn”. 82/82 test frontend đạt. Kiểm tra media đầy đủ còn thiếu vì checkout bỏ tải Git LFS và bước audit asset staging báo thiếu ảnh.
 - PR #111 vẫn mở. Theo mô tả PR, đã đối chiếu 27 căn kiểm chứng và bảng 20 căn. Chưa tích hợp. Chưa tái hiện được lỗi UI độc lập với blocker staging nên chưa mở PR hay deploy.
 - Bước tiếp theo: dùng phiên staging sạch để rà Overview/Detail ở chế độ chỉ đọc và thử xuất file. Giữ lại phiên có cache cục bộ để tránh mất chỉnh sửa.
+
+## Chuẩn bị chuyển workspace lên domain chính · 29/11/2026
+
+- Phong chốt `https://plotflow.phongtran.tech/` là workspace chính, với màn hình đăng nhập Google gọn tại `/login`. Workspace chỉ mở cho tài khoản được cấp quyền.
+- [PR nháp #114](https://github.com/phongtran278/PlotFlow/pull/114) thêm màn hình đăng nhập vào build riêng. Build đạt. Đã kiểm tra khung 320×640 và 1440×900, focus bàn phím và đích cùng domain. [CI](https://github.com/phongtran278/PlotFlow/actions/runs/46240298484) đã chạy.
+- Blocker chuyển traffic: Cloudflare Zero Trust hiện chỉ có Cloudflare làm nhà cung cấp danh tính. Cần kết nối Google OAuth, xác nhận tài khoản được phép và kiểm tra luồng Access, State API cùng ETag qua domain mới trước khi chuyển. `plotflow-proxy` vẫn nhận traffic domain chính trên bản `ef1f4c2c`. Lượt này chưa đổi routing, chính sách Access hay triển khai.
