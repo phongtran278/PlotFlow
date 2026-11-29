@@ -1172,6 +1172,7 @@ function App() {
                 floorplanDocument={pdfDocRef.current}
                 onEditFloorplan={selectedLocator?.matches?.length ? () => openFineTune() : null}
                 onChooseAsset={selectedUnit ? (type) => setAssetPickerType(type) : null}
+                onResetHouse={selectedUnit ? () => patchSelectedAssignment({ houseId: null }) : null}
                 lotOverlay={selectedLotOverlay}
                       />
 
