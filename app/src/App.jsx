@@ -354,10 +354,16 @@ function App() {
   }, [projectId, storage]);
 
   useEffect(() => {
-    if (autoConnectSheetRef.current || !sheetHistory.length || isSalesSourceInitialized(projectId)) return;
+    if (autoConnectSheetRef.current) return;
+    if (connectedSheetUrl) {
+      autoConnectSheetRef.current = true;
+      void connectGoogleSheet(connectedSheetUrl, { restore: true, refresh: true });
+      return;
+    }
+    if (!sheetHistory.length || isSalesSourceInitialized(projectId)) return;
     autoConnectSheetRef.current = true;
     void connectGoogleSheet(sheetHistory[0].url, { restore: true });
-  }, [sheetHistory, projectId]);
+  }, [connectedSheetUrl, sheetHistory, projectId]);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(SALES_EVENT, {
@@ -498,6 +504,7 @@ function App() {
     const targetUrl = sourceUrl.trim();
     if (!targetUrl || sourceBusyRef.current) return;
     sourceBusyRef.current = true;
+    autoConnectSheetRef.current = true;
     try {
       setConnectionState("loading");
       setMessage(refresh ? "Đang làm mới Google Sheet…" : "Đang kết nối Google Sheet…");
