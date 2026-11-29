@@ -14,6 +14,30 @@ function uniqueMatches(matches = []) {
   });
 }
 
+// PDF text can paint the same label more than once, a fraction of a point apart.
+const OVERLAPPING_LABEL_TOLERANCE_PT = 0.05;
+
+function sameLabelPosition(a, b) {
+  if (a.pageNumber !== b.pageNumber || a.bbox || b.bbox) return false;
+  if (![a, b].every(match => [match.x, match.y, match.width, match.height].every(Number.isFinite)
+    && match.width > 0 && match.height > 0)) return false;
+
+  const tolerance = OVERLAPPING_LABEL_TOLERANCE_PT;
+  return Math.hypot(a.x - b.x, a.y - b.y) <= tolerance
+    && Math.abs(a.width - b.width) <= tolerance
+    && Math.abs(a.height - b.height) <= tolerance;
+}
+
+export function groupLocatorPositions(matches) {
+  const groups = [];
+  matches.forEach((match, index) => {
+    const group = groups.find(([first]) => sameLabelPosition(matches[first], match));
+    if (group) group.push(index);
+    else groups.push([index]);
+  });
+  return groups;
+}
+
 export function normalizeUnitCode(value) {
   return String(value || "")
     .normalize("NFD")
@@ -101,10 +125,13 @@ export function resolveUnitsAgainstIndex(units, index) {
       ...match,
       unitCode: key,
     }));
+    // Keep original indices because saved crop overrides refer to them.
+    const positionGroups = groupLocatorPositions(matches);
     result[key] = {
       unitCode: key,
-      status: matches.length === 0 ? "not_found" : matches.length === 1 ? "ready" : "review",
+      status: positionGroups.length === 0 ? "not_found" : positionGroups.length === 1 ? "ready" : "review",
       matches,
+      positionGroups,
       selectedMatchIndex: 0,
     };
   }

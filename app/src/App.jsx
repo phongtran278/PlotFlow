@@ -902,7 +902,7 @@ function App() {
     }
     const items = [];
     if (result.status === "review" && !overrides[code]) {
-      items.push({ code, unitCode: unit.unitCode, text: `Bản đồ · Có ${result.matches.length} vị trí trùng mã`, action: "Mở bản đồ và xác nhận vị trí", kind: "candidate" });
+      items.push({ code, unitCode: unit.unitCode, text: `Bản đồ · Có ${result.positionGroups.length} vị trí khác nhau có cùng mã`, action: "Mở bản đồ và xác nhận vị trí", kind: "candidate" });
     }
     if (legacyReviewCodes?.has(code) && !manuallyLocated[code]) {
       items.push({ code, unitCode: unit.unitCode, text: "Highlight · Mã lô nằm ngoài vùng tô cũ", action: "Mở bản đồ để kiểm tra và dò lại viền", kind: "legacy-highlight" });
