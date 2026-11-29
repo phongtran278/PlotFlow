@@ -43,11 +43,13 @@ function syncPanGeometry(nextZoom) {
   viewport.dataset.workspaceZoom = String(Math.round(scale * 100));
 }
 
+const NARROW_DETAIL = "(max-width: 1080px)";
+
 export default function WorkspaceController() {
   const [target, setTarget] = useState(null);
   const [zoom, setZoom] = useState(38);
   const [tool, setTool] = useState("select");
-  const [panelCollapsed, setPanelCollapsed] = useState(false);
+  const [panelCollapsed, setPanelCollapsed] = useState(() => window.matchMedia(NARROW_DETAIL).matches);
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const [navigator, setNavigator] = useState({ left: 0, top: 0, width: 1, height: 1 });
   const spaceHeldRef = useRef(false);
@@ -55,6 +57,13 @@ export default function WorkspaceController() {
   const navigatorDragRef = useRef(false);
   const zoomRef = useRef(38);
   const navigatorOpenRef = useRef(false);
+
+  useEffect(() => {
+    const media = window.matchMedia(NARROW_DETAIL);
+    function update(event) { setPanelCollapsed(event.matches); }
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => { zoomRef.current = zoom; }, [zoom]);
   useEffect(() => { navigatorOpenRef.current = navigatorOpen; }, [navigatorOpen]);
@@ -355,8 +364,8 @@ export default function WorkspaceController() {
       <button type="button" className="workspace-zoom-step" onClick={() => applyZoom(zoom + 10)}>+</button>
       <button type="button" className="workspace-100" onClick={() => applyZoom(100)}>100%</button>
       <button type="button" className={`workspace-map-toggle ${navigatorOpen ? "active" : ""}`} onClick={() => setNavigatorOpen((value) => !value)} aria-expanded={navigatorOpen} title="Xem vị trí hiện tại trên toàn poster">Sơ đồ poster</button>
-      <button type="button" className={`workspace-panel-toggle ${panelCollapsed ? "active" : ""}`} onClick={() => setPanelCollapsed((value) => !value)} title="Thu gọn Design Assignment">
-        {panelCollapsed ? "› Design" : "‹ Design"}
+      <button type="button" className={`workspace-panel-toggle ${panelCollapsed ? "active" : ""}`} onClick={() => setPanelCollapsed((value) => !value)} aria-expanded={!panelCollapsed} aria-label={panelCollapsed ? "Mở công cụ thiết kế" : "Ẩn công cụ thiết kế"}>
+        Thiết kế
       </button>
 
       {navigatorOpen && (

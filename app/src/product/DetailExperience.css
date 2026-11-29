@@ -79,3 +79,21 @@ body.pf-product-detail .lot-canvas-wrap{background:radial-gradient(circle at 50%
 /* Keep the main view controls available on laptops and at higher browser zoom. */
 body.pf-product-detail .workspace-controls .workspace-fit,
 body.pf-product-detail .workspace-controls .workspace-map-toggle { display: inline-flex!important; }
+
+@media (max-width: 1080px) {
+  body.pf-product-detail .workspace-controls .workspace-panel-toggle {
+    display: inline-flex!important;
+  }
+
+  body.pf-product-detail:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
+    .component-stage:not(.layout-studio-mode):not(.finetune-mode) .design-assignment-dock {
+    display: flex!important;
+    position: absolute!important;
+    top: 8px!important;
+    right: 8px!important;
+    bottom: 8px!important;
+    width: min(260px, calc(100% - 16px))!important;
+    max-height: none!important;
+    z-index: 30;
+  }
+}
