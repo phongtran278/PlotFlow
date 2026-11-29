@@ -3771,3 +3771,42 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
   cursor: pointer;
 }
 .detail-issue-list button:hover { border-color: #087665; }
+
+/* Five-price sales poster: place specs beside the stacked payment options. */
+.poster-unit-info .unit-info-card.has-original-price {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  column-gap: 12px;
+}
+.poster-unit-info .has-original-price .unit-code-box,
+.poster-unit-info .has-original-price .unit-note { grid-column: 1 / -1; }
+.poster-unit-info .has-original-price .unit-spec-tabs {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: center;
+  width: 100% !important;
+  margin: 0 !important;
+  gap: 5px !important;
+}
+.poster-unit-info .has-original-price .price-grid {
+  width: 100% !important;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: 4px !important;
+}
+.poster-unit-info .has-original-price .price-box {
+  min-height: 0 !important;
+  padding-block: 2px !important;
+  gap: 2px !important;
+}
+.poster-unit-info .has-original-price .price-label {
+  font-size: min(var(--pf-price-label-size), 10px) !important;
+}
+.poster-unit-info .has-original-price .price-value strong {
+  font-size: min(var(--pf-price-value-size), 29px) !important;
+}
+.poster-unit-info .has-original-price .price-value span {
+  font-size: min(var(--pf-price-suffix-size), 13px) !important;
+}

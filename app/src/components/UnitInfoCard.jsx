@@ -58,7 +58,7 @@ export function canonicalUnitType(value) {
   const raw = sourceText(value);
   if (raw === "—") return raw;
   const normalized = normalizeText(raw).replace(/[^A-Z0-9]/g, "");
-  if (["K", "LK", "LIENKE"].includes(normalized)) return "LIỀN KỀ";
+  if (["K", "LK", "LIENKE", "NHAPHOLIENKE", "NHALIENKE"].includes(normalized)) return "LIỀN KỀ";
   if (["SL", "SONGLAP"].includes(normalized)) return "SONG LẬP";
   if (["DL", "DONLAP"].includes(normalized)) return "ĐƠN LẬP";
   return raw.toLocaleUpperCase("vi-VN");
@@ -126,8 +126,10 @@ export default function UnitInfoCard({ unit = {} }) {
     { label: "LỘ GIỚI", value: show(unit.roadWidth, "M") },
   ];
 
+  const hasOriginalPrice = sourceText(unit.priceOriginal) !== "—";
+
   return (
-    <section className="unit-info-card" style={{
+    <section className={`unit-info-card${hasOriginalPrice ? " has-original-price" : ""}`} style={{
       "--pf-price-bg": priceStyle.background,
       "--pf-price-label-color": priceStyle.labelColor,
       "--pf-price-value-color": priceStyle.valueColor,
@@ -163,14 +165,15 @@ export default function UnitInfoCard({ unit = {} }) {
       </div>
 
       <div className="price-grid">
+        {hasOriginalPrice && <PriceBox label="GIÁ CHƯA VAT VÀ KPBT" value={unit.priceOriginal} />}
         <PriceBox label="GIÁ TT CHUẨN" value={unit.priceStandard} />
         <PriceBox label="GIÁ TT SỚM" value={unit.priceEarly} />
-        <PriceBox label="GIÁ TT VAY 18T" value={unit.price18} />
-        <PriceBox label="GIÁ TT VAY 24T" value={unit.price24} />
+        <PriceBox label="GIÁ HTLS 70% - 18TH" value={unit.price18} />
+        <PriceBox label="GIÁ HTLS 70% - 24TH" value={unit.price24} />
       </div>
 
       <div className="unit-note">
-        *Lưu ý: Giá đã bao gồm VAT & KPBT - đã trừ chiết khấu
+        {hasOriginalPrice ? "Giá theo giỏ hàng và từng phương án thanh toán." : "*Lưu ý: Giá đã bao gồm VAT & KPBT - đã trừ chiết khấu"}
       </div>
     </section>
   );

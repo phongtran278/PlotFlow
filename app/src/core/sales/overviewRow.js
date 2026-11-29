@@ -33,6 +33,8 @@ export function normalizeOverviewRow(row) {
     land: text(sales.landArea) || text(pick(row, ["landArea", "Diện tích đất", "DT đất", "DTĐ", "DTD"])),
     floor: text(sales.constructionArea) || text(pick(row, ["constructionArea", "Diện tích sàn", "DT sàn", "DTS", "Diện tích xây dựng", "DTXD"])),
     type: sales.type || text(pick(row, ["type", "Loại hình", "Loại sản phẩm", "Loại nhà"])),
+    sourceFeature: sales.sourceFeature,
+    priceBeforeVat: text(pick(row, ["priceBeforeVat", "Giá trước VAT", "Giá chưa VAT"])),
     priceLandVat: text(pick(row, [
       "priceLandVat",
       "Giá đất & GT TM (đã VAT)",
@@ -41,7 +43,6 @@ export function normalizeOverviewRow(row) {
       "Giá đất & GT TM",
       "Giá đất + GT TM",
       "Giá đất",
-      "priceEarly",
     ])),
     priceAllIn: text(pick(row, [
       "priceAllIn",
@@ -50,7 +51,6 @@ export function normalizeOverviewRow(row) {
       "GIÁ ALL-IN",
       "ALL-IN",
       "All in",
-      "price18",
     ])),
   };
 }

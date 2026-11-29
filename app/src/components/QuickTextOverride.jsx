@@ -14,10 +14,11 @@ const FIELD_DEFS = [
   { key: "landArea", label: "Diện tích đất", group: "Thông tin" },
   { key: "constructionArea", label: "Diện tích xây dựng", group: "Thông tin" },
   { key: "roadWidth", label: "Lộ giới / đường", group: "Thông tin" },
+  { key: "priceOriginal", label: "Giá chưa VAT và KPBT", group: "Giá" },
   { key: "priceStandard", label: "Giá TT chuẩn", group: "Giá" },
   { key: "priceEarly", label: "Giá TT sớm", group: "Giá" },
-  { key: "price18", label: "Giá TT vay 18T", group: "Giá" },
-  { key: "price24", label: "Giá TT vay 24T", group: "Giá" },
+  { key: "price18", label: "Giá HTLS 70% - 18TH", group: "Giá" },
+  { key: "price24", label: "Giá HTLS 70% - 24TH", group: "Giá" },
 ];
 
 function normalizeCode(value = "") {
