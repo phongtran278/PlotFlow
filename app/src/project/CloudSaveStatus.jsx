@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import "./CloudSaveStatus.css";
-import { getCloudConflictReview, resetStagingLocalConflict } from "./CloudProjectState.js";
+import { getCloudConflictReview, resetLocalCloudConflict } from "./CloudProjectState.js";
 
 const messages = {
   saved: { title: "Đã lưu lên máy chủ", detail: "State API đã xác nhận ghi dữ liệu và phiên bản mới." },
@@ -70,7 +70,7 @@ export default function CloudSaveStatus({ compact = false }) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "plotflow-staging-conflict-" + snapshot.capturedAt.replace(/[:.]/g, "-") + ".json";
+      a.download = "plotflow-conflict-" + snapshot.capturedAt.replace(/[:.]/g, "-") + ".json";
       document.body.appendChild(a);
       try { a.click(); } finally { a.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 30000); }
       // Hold the local snapshot only in memory to reject changes since backup.
@@ -83,9 +83,9 @@ export default function CloudSaveStatus({ compact = false }) {
   }
   function resetLocal() {
     if (!backedUpLocal.current) return;
-    if (!window.confirm("Bạn đã kiểm tra file JSON trong Downloads chưa? Thao tác này xóa dữ liệu thiết lập cục bộ của dự án Vinhomes Saigon Park trên Staging, giữ nguyên Azure và tải lại dữ liệu cloud. Chỉ tiếp tục nếu đã có bản sao lưu và đã đóng các tab PlotFlow Staging khác.")) return;
+    if (!window.confirm("Bạn đã kiểm tra file JSON trong Downloads chưa? Thao tác này xóa dữ liệu thiết lập cục bộ của dự án Vinhomes Saigon Park trên trình duyệt này, giữ nguyên dữ liệu máy chủ và tải lại dữ liệu cloud. Chỉ tiếp tục nếu đã có bản sao lưu và đã đóng các tab PlotFlow khác.")) return;
     try {
-      const result = resetStagingLocalConflict(backedUpLocal.current);
+      const result = resetLocalCloudConflict(backedUpLocal.current);
       if (result === "reset") {
         backedUpLocal.current = null;
         window.location.reload();

@@ -21,6 +21,23 @@ const LEGACY_ENABLED = Boolean(CLOUD_STATE_URL) && !cloudflareHost && !stagingBu
 const STATE_API_URL = API_MODE ? `${STATE_API_BASE_URL}/v1/projects/${encodeURIComponent(CLOUD_PROJECT_ID)}/state` : "";
 const TRANSPORT = (API_MODE || stagingBuild || productionBuild) ? "state-api" : "legacy";
 const SAVE_DELAY_MS = 900;
+const CONFIRMED_CACHE_KEY = `plotflow-confirmed-cloud-cache:${CLOUD_PROJECT_ID}`;
+
+function storageSignature(storage) {
+  return JSON.stringify(Object.entries(storage).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+function isConfirmedCache(storage) {
+  if (!productionBuild) return false;
+  try { return window.localStorage.getItem(CONFIRMED_CACHE_KEY) === storageSignature(storage); }
+  catch { return false; }
+}
+
+function rememberConfirmedCache(storage) {
+  if (!productionBuild) return;
+  try { window.localStorage.setItem(CONFIRMED_CACHE_KEY, storageSignature(storage)); }
+  catch { /* A cache without a confirmed baseline is treated conservatively. */ }
+}
 
 
 
@@ -172,6 +189,7 @@ async function writeCloudState() {
       remoteEtag = nextEtag;
     }
     remoteStorage = payload.storage;
+    rememberConfirmedCache(Object.fromEntries(Object.entries(payload.storage).filter(([key]) => shouldShareKey(key))));
     if (API_MODE && !writeBlocked) notifyState("saved");
     window.dispatchEvent(new CustomEvent("plotflow-cloud-state-saved", {
       detail: { projectId: CLOUD_PROJECT_ID, updatedAt: payload.updatedAt },
@@ -208,13 +226,16 @@ function installStorageTracking() {
   const nativeClear = Storage.prototype.clear;
 
   Storage.prototype.setItem = function plotflowCloudSetItem(key, value) {
+    const tracked = this === window.localStorage && shouldShareKey(key);
+    const changed = tracked && this.getItem(key) !== String(value);
     nativeSetItem.call(this, key, value);
-    if (this === window.localStorage && shouldShareKey(key)) scheduleCloudSave();
+    if (changed) scheduleCloudSave();
   };
 
   Storage.prototype.removeItem = function plotflowCloudRemoveItem(key) {
+    const changed = this === window.localStorage && shouldShareKey(key) && this.getItem(key) !== null;
     nativeRemoveItem.call(this, key);
-    if (this === window.localStorage && shouldShareKey(key)) scheduleCloudSave();
+    if (changed) scheduleCloudSave();
   };
 
   Storage.prototype.clear = function plotflowCloudClear() {
@@ -262,24 +283,17 @@ export async function bootstrapCloudProjectState() {
     const cloud = await readCloudState();
     const cloudStorage = cloud.storage;
     const scoped = Object.fromEntries(Object.entries(cloudStorage).filter(([key]) => shouldShareKey(key)));
-    if (Object.keys(scoped).length > 0) {
-      const local = collectStorage();
-      const differs = Object.keys(local).length > 0 &&
-        (Object.keys(local).length !== Object.keys(scoped).length ||
-          Object.entries(local).some(([key, value]) => scoped[key] !== value));
-      if (API_MODE && privateWorkspace && differs) {
-        writeBlocked = true;
-        migrationReviewAvailable = stagingHost;
-        notifyState("manual_migration_required");
-      } else {
-        applyStorage(scoped);
-        console.info(`[PlotFlow] cloud project restored: ${CLOUD_PROJECT_ID}`);
-      }
-    } else if (Object.keys(collectStorage()).length > 0) {
-      // Never auto-publish a local cache into an empty or foreign-key snapshot.
+    const local = collectStorage();
+    const hasRemote = Object.keys(scoped).length > 0;
+    const differs = Object.keys(local).length > 0 && storageSignature(local) !== storageSignature(scoped);
+    if (differs && (!hasRemote || (API_MODE && privateWorkspace)) && !isConfirmedCache(local)) {
       writeBlocked = true;
-      migrationReviewAvailable = API_MODE && stagingHost;
+      migrationReviewAvailable = API_MODE && privateWorkspace;
       notifyState("manual_migration_required");
+    } else {
+      if (hasRemote || isConfirmedCache(local)) applyStorage(scoped);
+      rememberConfirmedCache(scoped);
+      if (hasRemote) console.info(`[PlotFlow] cloud project restored: ${CLOUD_PROJECT_ID}`);
     }
   } catch (error) {
     writeBlocked = true;
@@ -300,7 +314,7 @@ export function flushCloudProjectState() {
 // Read-only review of the last verified remote snapshot and the current local
 // project cache. Never expose credentials, ETag, or unrelated project keys.
 export function getCloudConflictReview() {
-  if (!API_MODE || !stagingHost || !bootstrapComplete || !writeBlocked
+  if (!API_MODE || !privateWorkspace || !bootstrapComplete || !writeBlocked
       || !migrationReviewAvailable || !remoteEtag) return null;
   const local = collectStorage({ strict: true });
   const remote = Object.fromEntries(Object.entries(remoteStorage).filter(([key]) => shouldShareKey(key)));
@@ -311,7 +325,7 @@ export function getCloudConflictReview() {
       : local[key] === remote[key] ? "same" : "different",
   }));
   return {
-    format: "plotflow-staging-conflict-backup-v1",
+    format: productionBuild ? "plotflow-production-conflict-backup-v1" : "plotflow-staging-conflict-backup-v1",
     projectId: CLOUD_PROJECT_ID,
     capturedAt: new Date().toISOString(),
     remoteSnapshot: "last_successful_read_this_session",
@@ -324,7 +338,7 @@ export function getCloudConflictReview() {
 
 // Reset only the backed-up, project-scoped local state. Cloud remains untouched.
 // Keep writes blocked until a fresh page bootstrap reads the current cloud version.
-export function resetStagingLocalConflict(expectedLocal) {
+export function resetLocalCloudConflict(expectedLocal) {
   if (window.__plotflowCloudStateStatus?.status !== "manual_migration_required") return "unavailable";
   const review = getCloudConflictReview();
   if (!review || !expectedLocal || typeof expectedLocal !== "object") return "unavailable";
@@ -341,6 +355,7 @@ export function resetStagingLocalConflict(expectedLocal) {
   try {
     for (const key of keys) window.localStorage.removeItem(key);
     if (Object.keys(collectStorage({ strict: true })).length) throw new Error("Local reset incomplete");
+    window.localStorage.removeItem(CONFIRMED_CACHE_KEY);
     migrationReviewAvailable = false;
     return "reset";
   } catch {

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { getConnectorStart } from "./overviewConnectorGeometry.js";
 import "./OverviewArrangeModesRuntime.css";
 
 const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
@@ -342,14 +343,14 @@ export default function OverviewArrangeLogicRuntimeV3() {
     function connectorSegment(item, point, ratio, bounds) {
       if (!item.anchor.resolved || !point) return null;
       const size = sized(item, ratio);
-      const halfW = Math.max(size.width / bounds.width / 2, 0.0001);
-      const halfH = Math.max(size.height / bounds.height / 2, 0.0001);
-      const dx = item.anchor.x - point.x;
-      const dy = item.anchor.y - point.y;
-      const denominator = Math.max(Math.abs(dx) / halfW, Math.abs(dy) / halfH, 0.0001);
+      const start = getConnectorStart({
+        left: point.x * bounds.width - size.width / 2,
+        top: point.y * bounds.height - size.height / 2,
+        ...size,
+      }, { x: item.anchor.x * bounds.width, y: item.anchor.y * bounds.height });
       return {
         code: item.code,
-        a: { x: point.x + dx / denominator, y: point.y + dy / denominator },
+        a: { x: start.x / bounds.width, y: start.y / bounds.height },
         b: { x: item.anchor.x, y: item.anchor.y },
       };
     }
@@ -376,8 +377,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
     function segmentsConflict(first, second, bounds) {
       const aBody = trimmed(first, bounds);
       const bBody = trimmed(second, bounds);
-      if (!aBody || !bBody) return false;
-      const a = aBody.a; const b = aBody.b; const c = bBody.a; const d = bBody.b;
+      const { a, b } = first;
+      const { a: c, b: d } = second;
       const o1 = orientation(a, b, c);
       const o2 = orientation(a, b, d);
       const o3 = orientation(c, d, a);
@@ -386,12 +387,13 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const strictCross = ((o1 > epsilon && o2 < -epsilon) || (o1 < -epsilon && o2 > epsilon))
         && ((o3 > epsilon && o4 < -epsilon) || (o3 < -epsilon && o4 > epsilon));
       if (strictCross) return true;
+      const sameAnchor = Math.hypot(b.x - d.x, b.y - d.y) <= epsilon;
       const exactOverlap = (Math.abs(o1) <= epsilon && pointOnSegment(a, b, c, epsilon))
-        || (Math.abs(o2) <= epsilon && pointOnSegment(a, b, d, epsilon))
+        || (!sameAnchor && Math.abs(o2) <= epsilon && pointOnSegment(a, b, d, epsilon))
         || (Math.abs(o3) <= epsilon && pointOnSegment(c, d, a, epsilon))
-        || (Math.abs(o4) <= epsilon && pointOnSegment(c, d, b, epsilon));
+        || (!sameAnchor && Math.abs(o4) <= epsilon && pointOnSegment(c, d, b, epsilon));
       if (exactOverlap) return true;
-      return segmentDistancePx(aBody, bBody, bounds) < CONNECTOR_CLEARANCE_PX;
+      return Boolean(aBody && bBody && segmentDistancePx(aBody, bBody, bounds) < CONNECTOR_CLEARANCE_PX);
     }
 
     function connectorConflictCount(layout, ratio, bounds) {

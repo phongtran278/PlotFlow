@@ -971,7 +971,8 @@ function App() {
   const fineTuneResult = fineTuneLocator ? { ...fineTuneLocator, selectedMatchIndex: fineTuneCandidateIndex } : null;
   const fineTuneOverride = overrides[fineTuneUnitCode];
   const editingSavedCandidate = fineTuneCandidateIndex === (fineTuneOverride?.selectedMatchIndex ?? fineTuneLocator?.selectedMatchIndex ?? 0);
-  const fineTuneInitialView = editingSavedCandidate ? fineTuneOverride?.view || DEFAULT_FLOORPLAN_VIEW : DEFAULT_FLOORPLAN_VIEW;
+  const fineTuneDefaultView = { ...DEFAULT_FLOORPLAN_VIEW, zoom: 1000 };
+  const fineTuneInitialView = (editingSavedCandidate && fineTuneOverride?.view) || fineTuneDefaultView;
   const sourceClass = connectionState !== "idle" ? connectionState
     : salesSource.active === "sheet" ? "connected" : salesSource.active || "idle";
   const connectionLabel = sourceClass === "error" ? (activeDataset ? "Đang xem dữ liệu đã lưu" : "Không tải được dữ liệu")
