@@ -37,3 +37,8 @@ Bản bàn giao công khai · 29/11/2026
 - CI của PR nháp #114 đã đạt. Đã tạo dự án Google Cloud riêng `plotflow-516208` và mở biểu mẫu Google Auth Platform cho PlotFlow.
 - Phong đã chỉ định tài khoản Google đầu tiên được quyền sửa. Địa chỉ sẽ được cấu hình trong chính sách Access dành cho workspace.
 - Blocker: chủ tài khoản cần chọn email hỗ trợ và xác nhận chính sách dữ liệu người dùng của Google trong biểu mẫu OAuth. Sau đó tiếp tục cấu hình OAuth client và kiểm tra đăng nhập. Domain chính, Access và State API chưa thay đổi.
+
+## Kết nối Google với Cloudflare · 29/11/2026
+
+- Google Auth Platform đã xác nhận OAuth configuration được tạo. Đã tạo Web application client dành riêng cho PlotFlow với origin và callback của Cloudflare Access. Form Add Google trong Cloudflare đã mở.
+- Blocker: nhập trực tiếp App ID và Client secret vào Cloudflare để lưu phương thức đăng nhập Google. Sau khi kết nối cần kiểm tra tài khoản được quyền sửa, tài khoản ngoài danh sách, và việc tải State API từ domain chính trước khi chuyển traffic. Chưa cấp quyền hay đổi routing.
