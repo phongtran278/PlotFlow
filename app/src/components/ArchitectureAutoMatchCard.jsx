@@ -50,33 +50,30 @@ export default function ArchitectureAutoMatchCard({ unit, target, isEditing = fa
     <section className={`architecture-auto-card ${isManual ? "is-manual" : isAuto ? "is-auto" : "is-empty"}`}>
       <div className="architecture-auto-head">
         <div>
-          <span>ARCHITECTURE</span>
-          <strong>{match.architectureCode || "NO MATCH"}</strong>
+          <span>KIẾN TRÚC</span>
+          <strong>{match.architectureCode || "Chưa xác định"}</strong>
         </div>
-        <em>{manualHouse ? "HOUSE MANUAL" : isManual ? "MANUAL" : isAuto ? `AUTO ${percent(match.confidence)}` : "—"}</em>
+        <em>{isManual ? "Chọn tay" : isAuto ? `Tự nhận diện · ${percent(match.confidence)}` : "—"}</em>
       </div>
 
       <div className="architecture-auto-label">
         {match.architectureLabel || "Chưa xác định kiến trúc"}
-        {isAuto && <small> · {percent(match.confidence)}</small>}
       </div>
 
       {(hasHouse || match.source !== "NONE") && (
         <div className={`architecture-house-status ${hasHouse ? "found" : "missing"}`}>
-          <span>{manualHouse ? "✓ MANUAL HOUSE" : sheetHouse ? "✓ SHEET HOUSE" : hasHouse ? "✓ HOUSE ASSET" : "⚠ MISSING ASSET"}</span>
+          <span>{manualHouse ? "ẢNH CHỌN TAY" : sheetHouse ? "ẢNH TỪ DỮ LIỆU NHẬP" : hasHouse ? "ẢNH TỰ ĐỘNG" : "THIẾU ẢNH NHÀ"}</span>
           <strong>{hasHouse ? effectiveHouse.id : (house.suggestedHouseModel || house.expectedAssetKey || match.architectureCode)}</strong>
         </div>
       )}
 
-      <div className="architecture-auto-note">
-        {manualHouse
-          ? `Đang dùng ảnh bạn chọn thủ công: ${manualHouse.id}. Manual House ưu tiên hơn auto match.`
-          : hasHouse
-            ? `Đang dùng ${effectiveHouse.id}${sheetHouse ? " từ dữ liệu nhập" : " theo mã kiến trúc"}.`
-            : match.source !== "NONE"
-              ? `Thiếu đúng asset ${house.suggestedHouseModel || house.expectedAssetKey}. Bổ sung file theo key này, PlotFlow sẽ tự nhận.`
-              : "Chưa đủ dữ liệu để tự nhận diện. Cần Loại hình + Kiến trúc hoặc Mã kiến trúc."}
-      </div>
+      {!hasHouse && (
+        <div className="architecture-auto-note">
+          {match.source !== "NONE"
+            ? "Chưa có ảnh khớp mã kiến trúc. Có thể chọn ảnh nhà cho căn này."
+            : "Cần Loại hình và Kiến trúc hoặc Mã kiến trúc để nhận diện tự động."}
+        </div>
+      )}
 
       {manualHouse && onResetHouse && (
         <button type="button" className="architecture-export-button" onClick={onResetHouse}>
@@ -84,7 +81,7 @@ export default function ArchitectureAutoMatchCard({ unit, target, isEditing = fa
         </button>
       )}
       <button type="button" className="architecture-export-button" onClick={downloadPilotWorkbook}>
-        ↓ Export data đã auto fill
+        Xuất Excel đối chiếu kiến trúc (14 căn)
       </button>
     </section>,
     target

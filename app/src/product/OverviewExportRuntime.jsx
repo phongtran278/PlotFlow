@@ -308,12 +308,19 @@ export default function OverviewExportRuntime() {
 
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (stage.classList.contains("is-exporting-overview")) return;
       const action = button.dataset.action;
       const toolbar = currentToolbar();
       const fit = toolbar?.querySelector("[data-action='fit']");
       const targetWidth = Math.max(1000, Math.min(MAX_EXPORT_WIDTH, Number(toolbar?.querySelector("[data-png-width]")?.value || 4000)));
       const group = String(stage.dataset.overviewGroup || "Overview").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
 
+      const exportMenu = document.querySelector(".pf-export-menu");
+      const status = exportMenu?.querySelector("[data-overview-export-status]");
+      const controls = exportMenu?.querySelectorAll("[data-export-proxy], [data-export-width-preset], [data-export-width-input]");
+      const format = action.toUpperCase();
+      controls?.forEach((control) => { control.disabled = true; });
+      if (status) status.textContent = `Đang xuất ${format}…`;
       button.disabled = true;
       stage.classList.add("is-exporting-overview");
       try {
@@ -324,6 +331,7 @@ export default function OverviewExportRuntime() {
         if (action === "png") {
           const blob = await canvasBlob(composite, "image/png");
           downloadBlob(blob, `PlotFlow-${group || "Overview"}-${composite.width}x${composite.height}.png`);
+          if (status) status.textContent = "Đã tạo PNG.";
           return;
         }
 
@@ -331,11 +339,15 @@ export default function OverviewExportRuntime() {
         const jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
         const pdfBlob = imagePdf(jpegBytes, composite.width, composite.height);
         downloadBlob(pdfBlob, `PlotFlow-${group || "Overview"}-composite.pdf`);
+        if (status) status.textContent = "Đã tạo PDF.";
       } catch (error) {
         console.error(`Overview ${action.toUpperCase()} export failed`, error);
-        window.alert(`${action.toUpperCase()} export chưa thể hoàn tất: ${error.message}`);
+        const message = `Không xuất được ${format}. Hãy thử lại.`;
+        if (status) status.textContent = message;
+        else window.alert(message);
       } finally {
         stage.classList.remove("is-exporting-overview");
+        controls?.forEach((control) => { control.disabled = false; });
         button.disabled = false;
       }
     }

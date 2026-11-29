@@ -47,3 +47,11 @@ body.pf-product-overview .pf-masterplan-stage{position:relative;z-index:1}
 
 @media(max-width:1180px){.pf-overview-handover-tabs{max-width:100%;overflow-x:auto;scrollbar-width:none}.pf-overview-handover-tabs::-webkit-scrollbar{display:none}.pf-overview-handover-tabs button{min-width:100px}body.pf-product-overview .pf-overview-header-commandbar{overflow-x:auto!important;overflow-y:visible!important;justify-content:flex-start!important;scrollbar-width:thin}}
 @media(max-width:760px){.pf-overview-handover-tabs{width:100%}.pf-overview-handover-tabs button{flex:1 0 auto;min-width:94px}}
+
+.pf-overview-source {
+  display: block;
+  margin-top: 2px;
+  color: var(--pf-muted);
+  font-size: 10px;
+  line-height: 1.25;
+}

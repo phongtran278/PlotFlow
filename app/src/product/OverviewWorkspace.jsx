@@ -19,6 +19,7 @@ export default function OverviewWorkspace({
   onOverviewGroup,
   sellUnits,
   salesStatus,
+  salesSource,
   onManageSource,
   visibleSellUnits,
 }) {
@@ -35,8 +36,13 @@ export default function OverviewWorkspace({
       <header className="pf-overview-intro">
         <div className="pf-overview-intro-copy">
           <h1>{project.name}</h1>
+          {salesSource && sellUnits.length > 0 && (
+            <small className="pf-overview-source" role="status">
+              {salesStatus === "error" && "Đang dùng bản đã lưu · "}
+              {salesSource === "sheet" ? "Google Sheet" : "Excel"}
+            </small>
+          )}
         </div>
-        {salesStatus === "error" && sellUnits.length > 0 && <p role="status">Đang xem dữ liệu đã lưu. Kết nối hoặc làm mới nguồn không thành công.</p>}
 
         {overviewConfigured && (
           <div className="pf-overview-header-tools">
@@ -98,10 +104,10 @@ export default function OverviewWorkspace({
               )}
 
               {overviewConfigured && sellUnits.length > 0 && visibleSellUnits.length === 0 && (
-                <div className="pf-overview-coming"><strong>{overviewGroup}</strong><span>Không có căn nào thuộc đúng tiêu chuẩn bàn giao này trong file sell đang kết nối.</span></div>
+                <div className="pf-overview-coming"><strong>{overviewGroup}</strong><span>Nhóm này chưa có căn. Hãy chọn nhóm khác hoặc kiểm tra nguồn dữ liệu.</span></div>
               )}
               {overviewConfigured && sellUnits.length === 0 && (
-                <div className="pf-overview-coming"><strong>Chưa có dữ liệu căn thật</strong><span>{salesStatus === "loading" ? "Đang tải nguồn dữ liệu dự án…" : "Kết nối Google Sheet hoặc import Excel cho dự án."}</span>{onManageSource && <button type="button" onClick={onManageSource}>Quản lý nguồn dữ liệu</button>}</div>
+                <div className="pf-overview-coming"><strong>{salesStatus === "loading" ? "Đang tải danh sách căn…" : "Chưa có danh sách căn"}</strong>{salesStatus !== "loading" && <span>Kết nối Google Sheet hoặc nhập Excel để xem các căn.</span>}{salesStatus !== "loading" && onManageSource && <button type="button" onClick={onManageSource}>Quản lý nguồn dữ liệu</button>}</div>
               )}
             </div>
           </section>

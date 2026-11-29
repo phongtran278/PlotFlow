@@ -1,4 +1,5 @@
 import "./WorkspaceNav.css";
+import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import BrandWordmark from "../components/BrandWordmark.jsx";
 import GlobalNav from "../components/GlobalNav.jsx";
 
@@ -29,7 +30,10 @@ export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, o
         <button type="button" className={mode === "overview" ? "active" : ""} onClick={() => onMode("overview")}>Overview</button>
         <button type="button" className={mode === "detail" ? "active" : ""} onClick={() => onMode("detail")}>Detail</button>
       </nav>
-      <div className="pf-shell-nav-context">{project?.name || "Project"}</div>
+      <div className="pf-shell-nav-right">
+        <div className="pf-shell-nav-context">{project?.name || "Project"}</div>
+        <CloudSaveStatus compact />
+      </div>
     </header>
   );
 }

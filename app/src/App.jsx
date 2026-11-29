@@ -44,6 +44,8 @@ const DEFAULT_MASTER_PDF_URL = "/masterplan/masterplan.pdf";
 const DEFAULT_MASTER_PDF_LABEL = "Masterplan mặc định";
 const LEGACY_SHEET_HISTORY_KEY = "plotflow-sheet-history-r1";
 
+const NO_SALES_SOURCE_MESSAGE = "Chưa kết nối dữ liệu. Hãy chọn Google Sheet hoặc Excel khi cần.";
+
 const EMPTY_UNITS = [];
 const EMPTY_PREVIEW_UNIT = {
   unitCode: "",
@@ -213,11 +215,11 @@ async function renderUnitToPngBlob(unit, floorplanImages, assignment, lotOverlay
 }
 
 function statusLabel(status, overridden) {
-  if (overridden) return { icon: "✎", text: "Ready", className: "ready" };
-  if (status === "ready") return { icon: "✓", text: "Ready", className: "ready" };
-  if (status === "review") return { icon: "△", text: "Review", className: "review" };
-  if (status === "not_found") return { icon: "✕", text: "Not Found", className: "not-found" };
-  return { icon: "·", text: "Unindexed", className: "unindexed" };
+  if (overridden) return { icon: "✎", text: "Đã định vị", className: "ready" };
+  if (status === "ready") return { icon: "✓", text: "Đã định vị", className: "ready" };
+  if (status === "review") return { icon: "△", text: "Cần kiểm tra", className: "review" };
+  if (status === "not_found") return { icon: "✕", text: "Chưa tìm thấy", className: "not-found" };
+  return { icon: "·", text: "Chưa dò", className: "unindexed" };
 }
 
 function loadOverrides() {
@@ -274,7 +276,7 @@ function App() {
   const [sheetUrl, setSheetUrl] = useState("");
   const [sheetHistory, setSheetHistory] = useState(() => readProjectSheetHistory(storage));
   const [connectionState, setConnectionState] = useState("idle");
-  const [message, setMessage] = useState("Chưa kết nối dữ liệu. Hãy chọn Google Sheet hoặc Excel khi cần.");
+  const [message, setMessage] = useState("");
   const sheetDialogRef = useRef(null);
   const sourceBusyRef = useRef(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -314,7 +316,7 @@ function App() {
       .map(([code]) => [code, true])
   ));
   const [manualLocateRequest, setManualLocateRequest] = useState(null);
-  const [issuesOpen, setIssuesOpen] = useState(false);
+  const issuesDialogRef = useRef(null);
   const [boundaryFailures, setBoundaryFailures] = useState({});
   const [legacyHighlightReview, setLegacyHighlightReview] = useState(null);
   const [fineTuneCandidateIndex, setFineTuneCandidateIndex] = useState(0);
@@ -359,7 +361,7 @@ function App() {
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(SALES_EVENT, {
-      detail: { projectId, units: overviewSalesUnits(salesSource), status: connectionState },
+      detail: { projectId, units: overviewSalesUnits(salesSource), status: connectionState, source: salesSource.active },
     }));
   }, [projectId, salesSource, connectionState]);
 
@@ -915,7 +917,7 @@ function App() {
   });
 
   function openIssue(issue) {
-    setIssuesOpen(false);
+    issuesDialogRef.current?.close();
     setSelectedUnitCode(issue.unitCode);
     if (issue.kind === "missing") setManualLocateRequest({ code: issue.code });
     else openFineTune(issue.code, issue.kind === "boundary");
@@ -971,12 +973,11 @@ function App() {
 
   return (
     <div className="plotflow-shell">
-      {issuesOpen && (
-        <div className="unit-review-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setIssuesOpen(false); }} onKeyDown={(event) => { if (event.key === "Escape") setIssuesOpen(false); }}>
-          <section className="unit-review-modal" role="dialog" aria-modal="true" aria-label="Vấn đề cần kiểm tra">
+      <dialog ref={issuesDialogRef} className="unit-review-dialog" aria-label="Vấn đề bản đồ">
+          <section className="unit-review-modal">
             <header className="unit-review-modal-head">
               <h3>{issues.length} vấn đề cần kiểm tra</h3>
-              <button type="button" autoFocus onClick={() => setIssuesOpen(false)} aria-label="Đóng">×</button>
+              <button type="button" autoFocus onClick={() => issuesDialogRef.current?.close()} aria-label="Đóng vấn đề bản đồ">×</button>
             </header>
             <ul className="detail-issue-list">
               {issues.map(issue => (
@@ -987,10 +988,10 @@ function App() {
                   </button>
                 </li>
               ))}
+              {!issues.length && <li>Không có vấn đề bản đồ cần kiểm tra.</li>}
             </ul>
           </section>
-        </div>
-      )}
+      </dialog>
       <aside className="unit-sidebar">
         <div><h1>PlotFlow</h1><p>Đời lắm Phong Trần · Plot smarter.</p></div>
 
@@ -1035,7 +1036,7 @@ function App() {
           <div className={`connection-status ${sourceClass}`} role="status">
             <div className="status-line"><span className="status-dot" /><strong>{connectionLabel}</strong></div>
             {activeDataset && <p>{activeDataset.label} · {units.length} căn</p>}
-            {message && !activeDataset && <p>{message}</p>}
+            {!activeDataset && <p>{message || NO_SALES_SOURCE_MESSAGE}</p>}
             {message && activeDataset && <small>{message}</small>}
             {activeDataset?.updatedAt && <small>Lần tải thành công: {formatTime(new Date(activeDataset.updatedAt))}</small>}
           </div>
@@ -1085,7 +1086,7 @@ function App() {
               <div><strong>{locatorSummary.notFound}</strong><span>Not Found</span></div>
             </div>
           )}
-          <button type="button" className="review-issues-button" data-issue-count={issues.length} onClick={() => setIssuesOpen(true)} disabled={!issues.length || isExporting}>Review Issues</button>
+          <button type="button" className="review-issues-button" data-issue-count={issues.length} aria-haspopup="dialog" onClick={() => issuesDialogRef.current?.showModal()} disabled={!issues.length || isExporting}>Vấn đề bản đồ</button>
         </div>
 
         <div className="export-panel">
@@ -1094,8 +1095,8 @@ function App() {
             {[1,2,3,4,5].map((scale) => <button key={scale} type="button" className={exportScale === scale ? "active" : ""} onClick={() => setExportScale(scale)}>{scale}×</button>)}
           </div>
           <small className="export-scale-note">3× là preset cân bằng. 5× dùng cho zoom sâu / gửi dạng file.</small>
-          <button type="button" className="export-current-button" onClick={exportCurrentPng} disabled={!selectedUnit || isExporting}>Export Current PNG</button>
-          <button type="button" className="export-all-button" onClick={exportAllPng} disabled={!units.length || isExporting}>Export All · {units.length} Units</button>
+          <button type="button" className="export-current-button" onClick={exportCurrentPng} disabled={!selectedUnit || isExporting}>Xuất PNG · {selectedUnit?.unitCode || "căn đang xem"}</button>
+          <button type="button" className="export-all-button" onClick={exportAllPng} disabled={!units.length || isExporting}>Xuất ZIP · {units.length} căn</button>
           {exportMessage && <div className="export-status"><span>{exportMessage}</span>{isExporting && exportProgress.total > 0 && <div className="export-progress-track"><div className="export-progress-bar" style={{ width: `${(exportProgress.current / exportProgress.total) * 100}%` }} /></div>}</div>}
         </div>
 
@@ -1149,7 +1150,7 @@ function App() {
                   </div>
                 )}
                 {selectedLocator?.matches?.length > 0 && !isLayoutEditing && <button className="edit-floorplan-top lot-button" onClick={() => openFineTune()}>Mở bản đồ lô</button>}
-                <button type="button" className={isLayoutEditing ? "edit-layout-button active" : "edit-layout-button"} onClick={() => setIsLayoutEditing((current) => !current)} disabled={isExporting}>{isLayoutEditing ? "✓ Done" : "⌘ Edit Layout"}</button>
+                <button type="button" className={isLayoutEditing ? "edit-layout-button active" : "edit-layout-button"} onClick={() => setIsLayoutEditing((current) => !current)} disabled={isExporting}>{isLayoutEditing ? "✓ Done" : "⌘ Sửa bố cục"}</button>
               </div>
             </header>
             <div

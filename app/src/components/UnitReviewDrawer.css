@@ -72,3 +72,22 @@ body:has(.unit-review-shell.expanded) .component-stage:not(.layout-studio-mode):
     grid-template-columns: auto minmax(112px,1fr) auto auto;
   }
 }
+
+.unit-review-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  max-width: calc(100vw - 24px);
+}
+
+.unit-review-dialog::backdrop { background: rgb(28 34 44 / 35%); }
+.unit-review-dialog .unit-review-modal-head h3 { margin: 0; }
+
+@media (max-width: 640px) {
+  .unit-review-shell .unit-review-all { display: inline-flex; }
+  .unit-review-shell .unit-review-all > span { font-size: 18px; }
+}

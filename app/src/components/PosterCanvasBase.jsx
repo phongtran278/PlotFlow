@@ -653,7 +653,7 @@ export default function PosterCanvas({
                     : null}
                 <div className="poster-architecture-label">{architectureLabel}</div>
                 {!isEditing && onChooseAsset && (
-                  <button type="button" className="poster-change-asset" onClick={(e) => { e.stopPropagation(); onChooseAsset("house"); }}>Change House</button>
+                  <button type="button" className="poster-change-asset" onClick={(e) => { e.stopPropagation(); onChooseAsset("house"); }}>Đổi ảnh nhà</button>
                 )}
                 {isEditing && <><SlotTag text="HOUSE" /><ResizeHandle onMouseDown={(e) => beginResize("house", e)} /></>}
               </div>

@@ -241,7 +241,7 @@ export default function OverviewAnchorRuntime() {
       if (!anchor || !point) return;
       setActive(code);
       const verified = anchor.dataset?.located === "1" || Boolean(anchors[code]);
-      setStatus(point.source === "draft" ? "Focus follows the current unsaved endpoint" : verified ? "" : code + " · needs placement");
+      setStatus(point.source === "draft" ? "Đang xem điểm nối chưa lưu" : verified ? "" : code + " · needs placement");
       window.dispatchEvent(new CustomEvent("pf-overview-focus-request", { detail: { code, x: point.x, y: point.y, scale: FOCUS_SCALE, located: verified, source: point.source } }));
     }
     function editConnector(code) {
@@ -282,7 +282,7 @@ export default function OverviewAnchorRuntime() {
         <button type="button" data-nav="prev" title="Previous unit">‹</button>
         <select aria-label="Chọn mã căn"></select>
         <button type="button" data-nav="next" title="Next unit">›</button>
-        <button type="button" class="pf-unit-focus-button" data-nav="focus">Focus</button>
+        <button type="button" class="pf-unit-focus-button" data-nav="focus">Đến vị trí căn</button>
         <button type="button" class="pf-unit-adjust-button" data-nav="adjust" title="Move the connector endpoint on the lot">Edit lot point</button>
         <button type="button" class="pf-unit-save-anchor" data-nav="save-anchor" hidden>Save position</button>
         <button type="button" class="pf-unit-reset-anchor" data-nav="reset-anchor">Reset position</button>
