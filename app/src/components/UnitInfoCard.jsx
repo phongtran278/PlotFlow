@@ -171,7 +171,7 @@ export default function UnitInfoCard({ unit = {} }) {
         <PriceBox label="GIÁ HTLS 70% - 24TH" value={unit.price24} />
       </div>
 
-      <div className="unit-note">Giá theo giỏ hàng và từng phương án thanh toán.</div>
+      <div className="unit-note">*Lưu ý: Giá chưa bao gồm VAT &amp; KBPT - đã trừ chiết khấu</div>
     </section>
   );
 }
