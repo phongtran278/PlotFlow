@@ -31,3 +31,9 @@ Bản bàn giao công khai · 29/11/2026
 - Phong chốt `https://plotflow.phongtran.tech/` là workspace chính, với màn hình đăng nhập Google gọn tại `/login`. Workspace chỉ mở cho tài khoản được cấp quyền.
 - [PR nháp #114](https://github.com/phongtran278/PlotFlow/pull/114) thêm màn hình đăng nhập vào build riêng. Build đạt. Đã kiểm tra khung 320×640 và 1440×900, focus bàn phím và đích cùng domain. [CI](https://github.com/phongtran278/PlotFlow/actions/runs/46240298484) đã chạy.
 - Blocker chuyển traffic: Cloudflare Zero Trust hiện chỉ có Cloudflare làm nhà cung cấp danh tính. Cần kết nối Google OAuth, xác nhận tài khoản được phép và kiểm tra luồng Access, State API cùng ETag qua domain mới trước khi chuyển. `plotflow-proxy` vẫn nhận traffic domain chính trên bản `ef1f4c2c`. Lượt này chưa đổi routing, chính sách Access hay triển khai.
+
+## Thiết lập Google OAuth · 29/11/2026
+
+- CI của PR nháp #114 đã đạt. Đã tạo dự án Google Cloud riêng `plotflow-516208` và mở biểu mẫu Google Auth Platform cho PlotFlow.
+- Phong đã chỉ định tài khoản Google đầu tiên được quyền sửa. Địa chỉ sẽ được cấu hình trong chính sách Access dành cho workspace.
+- Blocker: chủ tài khoản cần chọn email hỗ trợ và xác nhận chính sách dữ liệu người dùng của Google trong biểu mẫu OAuth. Sau đó tiếp tục cấu hình OAuth client và kiểm tra đăng nhập. Domain chính, Access và State API chưa thay đổi.
