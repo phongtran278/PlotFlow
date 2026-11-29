@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f4f1" />
+    <meta name="robots" content="noindex" />
+    <title>Đăng nhập · PlotFlow</title>
+    <style>
+      :root {
+        color: #15171a;
+        background: #f5f4f1;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+
+      body {
+        display: grid;
+        min-height: 100vh;
+        min-height: 100svh;
+        margin: 0;
+        place-items: center;
+      }
+
+      main {
+        box-sizing: border-box;
+        width: min(26rem, calc(100% - 2rem));
+        padding: clamp(1.5rem, 6vw, 3rem);
+        border: 1px solid #e5e4df;
+        border-radius: 1.5rem;
+        background: #fff;
+        text-align: center;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2rem, 7vw, 2.75rem);
+        font-weight: 650;
+        letter-spacing: -.055em;
+        line-height: 1.1;
+      }
+
+      p {
+        margin: 1rem 0 1.75rem;
+        color: #5e6469;
+        font-size: .9375rem;
+        line-height: 1.55;
+      }
+
+      a {
+        display: grid;
+        box-sizing: border-box;
+        min-height: 3rem;
+        padding: .75rem 1rem;
+        place-items: center;
+        border-radius: .75rem;
+        background: #15171a;
+        color: #fff;
+        font-size: .9375rem;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      a:hover { background: #30343a; }
+      a:focus-visible { outline: 3px solid #0f7a64; outline-offset: 4px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>PlotFlow</h1>
+      <p>Dùng tài khoản Google đã được cấp quyền.</p>
+      <a href="/">Đăng nhập bằng Google</a>
+    </main>
+  </body>
+</html>
