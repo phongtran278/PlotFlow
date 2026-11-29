@@ -3,7 +3,7 @@ import "./CloudSaveStatus.css";
 import { getCloudConflictReview, resetStagingLocalConflict } from "./CloudProjectState.js";
 
 const messages = {
-  saved: { title: "Đã lưu lên staging", detail: "State API đã xác nhận ghi dữ liệu và phiên bản mới." },
+  saved: { title: "Đã lưu lên máy chủ", detail: "State API đã xác nhận ghi dữ liệu và phiên bản mới." },
   version_conflict: {
     title: "Có thay đổi từ phiên làm việc khác",
     detail: "Thay đổi trong cửa sổ này CHƯA được lưu. PlotFlow đã dừng tự động lưu để tránh ghi đè dữ liệu mới. Giữ nguyên cửa sổ và kiểm tra thay đổi trước khi tải lại.",
@@ -22,12 +22,12 @@ const messages = {
   },
   manual_migration_required: {
     title: "Dữ liệu cục bộ chưa được đồng bộ",
-    detail: "Dữ liệu cục bộ khác bản trên máy chủ. PlotFlow giữ nguyên bản cục bộ và dừng lưu cloud. Hãy sao lưu chỉnh sửa trước khi đặt lại cache staging.",
+    detail: "Dữ liệu cục bộ khác bản trên máy chủ. PlotFlow giữ nguyên bản cục bộ và dừng lưu cloud. Hãy sao lưu chỉnh sửa trước khi đặt lại cache.",
   },
 };
 
 const loadDiagnostics = {
-  transport_config: "Cấu hình kết nối staging chưa hợp lệ.",
+  transport_config: "Cấu hình kết nối máy chủ chưa hợp lệ.",
   authentication_required: "Phiên đăng nhập State API chưa được xác thực (401).",
   access_denied: "Tài khoản hoặc nguồn truy cập chưa được cấp quyền (403).",
   endpoint_not_found: "Không tìm thấy endpoint State API (404).",

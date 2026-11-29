@@ -6,13 +6,20 @@ const STATE_API_BASE_URL = (import.meta.env.VITE_STATE_API_BASE_URL || "").repla
 // The dedicated Cloudflare staging UI may only use the stable staging API.
 const STAGING_UI_ORIGIN = "https://plotflow-ui-staging.phongtran7076.workers.dev";
 const STAGING_API_ORIGIN = "https://plotflow-state-api-staging.phongtran7076.workers.dev";
+const PRODUCTION_ORIGIN = "https://plotflow.phongtran.tech";
 const browserOrigin = typeof window !== "undefined" ? window.location.origin : "";
 const cloudflareHost = typeof window !== "undefined" && window.location.hostname.endsWith(".workers.dev");
 const stagingHost = browserOrigin === STAGING_UI_ORIGIN;
 const stagingBuild = import.meta.env.VITE_PLOTFLOW_PRIVATE_STAGING === "1";
-const API_MODE = Boolean(STATE_API_BASE_URL) && (!stagingBuild && !cloudflareHost || stagingHost && STATE_API_BASE_URL === STAGING_API_ORIGIN && !CLOUD_STATE_URL);
-const LEGACY_ENABLED = Boolean(CLOUD_STATE_URL) && !cloudflareHost && !stagingBuild;
+const productionBuild = import.meta.env.VITE_PLOTFLOW_PRIVATE_PRODUCTION === "1";
+const productionHost = browserOrigin === PRODUCTION_ORIGIN;
+const privateWorkspace = stagingHost || (productionBuild && productionHost);
+const API_MODE = Boolean(STATE_API_BASE_URL) && (productionBuild
+  ? productionHost && STATE_API_BASE_URL === PRODUCTION_ORIGIN && !CLOUD_STATE_URL
+  : !stagingBuild && !cloudflareHost || stagingHost && STATE_API_BASE_URL === STAGING_API_ORIGIN && !CLOUD_STATE_URL);
+const LEGACY_ENABLED = Boolean(CLOUD_STATE_URL) && !cloudflareHost && !stagingBuild && !productionBuild;
 const STATE_API_URL = API_MODE ? `${STATE_API_BASE_URL}/v1/projects/${encodeURIComponent(CLOUD_PROJECT_ID)}/state` : "";
+const TRANSPORT = (API_MODE || stagingBuild || productionBuild) ? "state-api" : "legacy";
 const SAVE_DELAY_MS = 900;
 
 
@@ -33,9 +40,9 @@ function cloudLoadFailure(code) {
 }
 function notifyState(status, diagnostic = null) {
   if (typeof window !== "undefined") {
-    window.__plotflowCloudStateStatus = { status, diagnostic, transport: (API_MODE || stagingBuild) ? "state-api" : "legacy" };
+    window.__plotflowCloudStateStatus = { status, diagnostic, transport: TRANSPORT };
     window.dispatchEvent(new CustomEvent("plotflow-cloud-state-status", {
-      detail: { status, diagnostic, projectId: CLOUD_PROJECT_ID, transport: (API_MODE || stagingBuild) ? "state-api" : "legacy" },
+      detail: { status, diagnostic, projectId: CLOUD_PROJECT_ID, transport: TRANSPORT },
     }));
   }
 }
@@ -218,7 +225,7 @@ function installStorageTracking() {
 
   // Same-origin tabs share localStorage. Stop automatic writes when another
   // tab changes a tracked key; ETag alone cannot isolate that shared cache.
-  if (API_MODE && stagingHost) window.addEventListener("storage", (event) => {
+  if (API_MODE && privateWorkspace) window.addEventListener("storage", (event) => {
     if (event.storageArea !== window.localStorage || (event.key !== null && !shouldShareKey(event.key))) return;
     writeBlocked = true;
     window.clearTimeout(saveTimer);
@@ -236,7 +243,10 @@ function installStorageTracking() {
 }
 
 export async function bootstrapCloudProjectState() {
-  if (!API_MODE && stagingBuild && stagingHost) { writeBlocked = true; notifyState("load_error", "transport_config"); }
+  if (!API_MODE && (stagingBuild || productionBuild) && privateWorkspace) {
+    writeBlocked = true;
+    notifyState("load_error", "transport_config");
+  }
   if ((!API_MODE && !LEGACY_ENABLED) || typeof window === "undefined" || new URLSearchParams(window.location.search).get("design-system") === "1") {
     installStorageTracking();
     return { enabled: false, projectId: CLOUD_PROJECT_ID };
@@ -257,9 +267,9 @@ export async function bootstrapCloudProjectState() {
       const differs = Object.keys(local).length > 0 &&
         (Object.keys(local).length !== Object.keys(scoped).length ||
           Object.entries(local).some(([key, value]) => scoped[key] !== value));
-      if (API_MODE && stagingHost && differs) {
+      if (API_MODE && privateWorkspace && differs) {
         writeBlocked = true;
-        migrationReviewAvailable = true;
+        migrationReviewAvailable = stagingHost;
         notifyState("manual_migration_required");
       } else {
         applyStorage(scoped);
@@ -279,7 +289,7 @@ export async function bootstrapCloudProjectState() {
 
   bootstrapComplete = true;
   installStorageTracking();
-  return { enabled: true, projectId: CLOUD_PROJECT_ID, transport: (API_MODE || stagingBuild) ? "state-api" : "legacy" };
+  return { enabled: true, projectId: CLOUD_PROJECT_ID, transport: TRANSPORT };
 }
 
 export function flushCloudProjectState() {
