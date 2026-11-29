@@ -1,8 +1,9 @@
 import { useEffect } from "react";
-import { formatPriceBillions } from "../components/UnitInfoCard.jsx";
+import { canonicalUnitType, formatPriceBillions } from "../components/UnitInfoCard.jsx";
 import "./OverviewLiveUnitsRuntime.css";
 
 import { overviewSalesUnits, readSalesSource, SALES_EVENT } from "../core/sales/projectSalesSource.js";
+import { headerSpec, MASTERPLAN_NATIVE } from "./overviewMasterplanHeader.js";
 import { useProjectContext } from "../project/ProjectContext.jsx";
 const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
 const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
@@ -27,8 +28,8 @@ function readGroupScale(group) {
   try {
     const styles = JSON.parse(localStorage.getItem(GROUP_STYLE_KEY) || "{}") || {};
     const raw = Number(styles?.[group]?.scale);
-    return Number.isFinite(raw) ? clamp(raw / 100, 0.2, 2.2) : 1;
-  } catch { return 1; }
+    return Number.isFinite(raw) ? clamp(raw / 100, 0.2, 2.2) : null;
+  } catch { return null; }
 }
 
 function saveCardLayout(value) {
@@ -44,6 +45,15 @@ function formatArea(value) {
   if (!raw) return "—";
   if (/m\s*[²2]/i.test(raw)) return raw.replace(/m\s*2/ig, "M²");
   return `${raw} M²`;
+}
+
+function formatUnitType(unit) {
+  const type = canonicalUnitType(unit.type);
+  if (type !== "LIỀN KỀ") return type;
+  const feature = String(unit.sourceFeature ?? "").toLocaleLowerCase("vi-VN");
+  if (feature.includes("xẻ khe")) return "LK XẺ KHE";
+  if (feature.includes("căn góc")) return "LK - GÓC";
+  return type;
 }
 
 function formatPrice(value) {
@@ -105,12 +115,28 @@ export default function OverviewLiveUnitsRuntime() {
       const rightCards = cards.filter((card) => card.classList.contains("side-right"));
       let changed = false;
       let layoutDirty = false;
+      const rows = Math.max(leftCards.length, rightCards.length);
+      const group = currentGroup();
+      const denselyPacked = rows >= 4 && readGroupScale(group) === null;
+      const headerHeight = denselyPacked
+        ? (headerSpec(projectId, group)?.rect.height ?? 0) * pdfWidth / MASTERPLAN_NATIVE.width
+        : 0;
+      const stackTop = pdfY + headerHeight + inset;
+      const stackHeight = Math.max(0, pdfHeight - headerHeight - inset * 2);
+      if (denselyPacked && arrangeUnsaved) {
+        const maxCardHeight = Math.max(...cards.map((card) => card.offsetHeight || 140));
+        const fitScale = clamp((stackHeight - 4 * (rows - 1)) / (rows * maxCardHeight), 0.2, 1);
+        cards.forEach((card) => {
+          if (savedLayout[card.dataset.unitCode]) return;
+          card.dataset.pfObjectScale = String(fitScale);
+          card.style.scale = String(fitScale);
+        });
+      }
 
       function targetTop(index, count, cardHeight) {
-        const minTop = pdfY + inset;
-        const maxTop = Math.max(minTop, pdfY + pdfHeight - inset - cardHeight);
-        const centerY = count <= 1 ? pdfY + pdfHeight / 2 : pdfY + inset + ((pdfHeight - inset * 2) * index) / Math.max(1, count - 1);
-        return clamp(centerY - cardHeight / 2, minTop, maxTop);
+        const lastTop = Math.max(stackTop, stackTop + stackHeight - cardHeight);
+        const fraction = count <= 1 ? 0.5 : index / (count - 1);
+        return stackTop + (lastTop - stackTop) * fraction;
       }
 
       function place(list, side) {
@@ -149,7 +175,7 @@ export default function OverviewLiveUnitsRuntime() {
           card.style.right = "auto";
           card.style.top = `${nextTop}px`;
 
-          if (code && !saved) {
+          if (code && !saved && !denselyPacked) {
             savedLayout[code] = { left: nextLeft, top: nextTop };
             layoutDirty = true;
           }
@@ -211,7 +237,7 @@ export default function OverviewLiveUnitsRuntime() {
       window.clearTimeout(handoffTimer);
       stage.querySelectorAll(".pf-live-overview-callouts.pf-callouts-leaving").forEach((node) => node.remove());
       const savedLayout = readSavedCardLayout();
-      const groupScale = readGroupScale(group);
+      const groupScale = readGroupScale(group) ?? 1;
       const previousLayer = layer;
       const nextLayer = makeNode("div", "pf-callout-layer pf-live-overview-callouts pf-callouts-entering");
       nextLayer.dataset.overviewGroup = group;
@@ -271,11 +297,11 @@ export default function OverviewLiveUnitsRuntime() {
           <div class="pf-sell-card-specs">
             <span>DIỆN TÍCH ĐẤT:</span><b>${escapeHtml(formatArea(unit.land))}</b>
             <span>DIỆN TÍCH SÀN:</span><b>${escapeHtml(formatArea(unit.floor))}</b>
-            <span>LOẠI HÌNH:</span><b>${escapeHtml(unit.type || "—")}</b>
+            <span>LOẠI HÌNH:</span><b>${escapeHtml(formatUnitType(unit))}</b>
             <span>TCBG:</span><b>${escapeHtml(canonicalOverviewGroup(unit.handover || "—"))}</b>
           </div>
           <div class="pf-sell-card-pricebox">
-            <small>GIÁ ĐẤT &amp; GT TM (ĐÃ VAT)</small><strong>${escapeHtml(formatPrice(unit.priceLandVat))}</strong>
+            <small>GIÁ CHƯA VAT</small><strong>${escapeHtml(formatPrice(unit.priceBeforeVat))}</strong>
             <small>GIÁ ALL-IN</small><strong>${escapeHtml(formatPrice(unit.priceAllIn))}</strong>
           </div>`;
         nextLayer.appendChild(card);

@@ -66,7 +66,7 @@ test('Overview prefers explicitly named prices regardless of workbook column ord
     assert.deepEqual([row.priceAllIn, row.priceLandVat], ['6', '0']);
   }
   assert.equal(normalizeOverviewRow({unitCode: 'QA-01', price18: 3, priceAllIn: ''}).priceAllIn, '');
-  assert.equal(normalizeOverviewRow({unitCode: 'QA-01', price18: 3}).priceAllIn, '3');
+  assert.equal(normalizeOverviewRow({unitCode: 'QA-01', price18: 3}).priceAllIn, '');
 });
 
 test('project views share workbook selection while retaining both sets of prices', async () => {
@@ -92,4 +92,37 @@ test('disconnect clears the active Sheet while restoring a previously imported w
   assert.deepEqual(overviewSalesUnits({ active: 'sheet', sheet, excel }), [{ code: 'SHEET-01' }]);
   assert.equal(activeSalesDataset(disconnectSalesSheet({ active: 'sheet', sheet, excel })), excel);
   assert.deepEqual(overviewSalesUnits(disconnectSalesSheet({ active: 'sheet', sheet, excel: null })), []);
+});
+
+test('uses the PlotFlow tab and keeps the workbook price categories separate', async () => {
+  const { normalizeProjectSalesRow } = await import('../src/core/sales/overviewRow.js');
+  const workbook = XLSX.utils.book_new();
+  const append = (name, rows) => XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(rows), name);
+  append('GIỎ HÀNG', [{ 'MÃ CĂN': 'OTHER-01' }, { 'MÃ CĂN': 'OTHER-02' }]);
+  append('PlotFlow', [{
+    'MÃ CĂN': ' QA-01\n',
+    'LOẠI CĂN': 'Nhà Phố Liền Kề',
+    'ĐẶC ĐIỂM': 'Căn góc',
+    'HÌNH THỨC\nBÀN GIAO': 'Giãn xây',
+    'DIỆN TÍCH': 60,
+    DTXD: 186.7,
+    ' GIÁ TRƯỚC VAT': '7,001,000,000',
+    ' GIÁ ALL IN': '8,006,000,000',
+    ' GIÁ GỐC (CHƯA VAT & KPBT)': 7002000000,
+    ' GIÁ TIẾN ĐỘ CHUẨN': 7003000000,
+    ' GIÁ TIẾN ĐỘ SỚM': 7004000000,
+    ' GIÁ VAY 70% - 18T': 7005000000,
+    ' GIÁ VAY 70% - 24T': 7006000000,
+    'Tổng Đất và GT TM': '4,000,000,000',
+  }]);
+  const { sheetName, units } = parseWorkbookUnits(workbook, XLSX, normalizeProjectSalesRow);
+  assert.equal(sheetName, 'PlotFlow');
+  assert.equal(units.length, 1);
+  const [unit] = units;
+  assert.deepEqual([unit.unitCode, unit.handover, unit.landArea, unit.constructionArea, unit.floors, unit.roadWidth],
+    ['QA-01', 'Giãn xây', '60', '186.7', '', '']);
+  assert.deepEqual([unit.priceOriginal, unit.priceStandard, unit.priceEarly, unit.price18, unit.price24],
+    ['7002000000', '7003000000', '7004000000', '7005000000', '7006000000']);
+  assert.deepEqual([unit.overview.priceBeforeVat, unit.overview.priceAllIn, unit.overview.sourceFeature],
+    ['7,001,000,000', '8,006,000,000', 'Căn góc']);
 });
