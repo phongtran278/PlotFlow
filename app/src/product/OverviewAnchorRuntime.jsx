@@ -330,8 +330,18 @@ export default function OverviewAnchorRuntime() {
     }
 
     function onAnchorPointerDown(event) {
-      const anchor = event.target.closest?.(".pf-live-map-anchor.pf-anchor-dot-active,.pf-map-anchor.pf-anchor-dot-active");
-      if (!anchor || !stage?.contains(anchor) || event.button !== 0) return;
+      if (event.button !== 0 || !stage) return;
+      let anchor = event.target.closest?.(".pf-live-map-anchor.pf-anchor-dot-active,.pf-map-anchor.pf-anchor-dot-active");
+      // At deep zoom Chromium can hit the stage behind the inverse-scaled handle.
+      if (!anchor && event.target === stage && stage.dataset.overviewTool === "select" && !stage.classList.contains("pf-pen-active")) {
+        const activeAnchor = anchorForCode(activeCode);
+        const rect = activeAnchor?.getBoundingClientRect();
+        if (rect?.width && event.clientX >= rect.left && event.clientX <= rect.right
+          && event.clientY >= rect.top && event.clientY <= rect.bottom) {
+          anchor = activeAnchor;
+        }
+      }
+      if (!anchor || !stage.contains(anchor)) return;
       event.preventDefault();
       event.stopPropagation();
       const code = anchor.dataset?.unitCode || anchor.textContent?.trim() || activeCode;
