@@ -4,13 +4,29 @@ import worker from '../workers/production.mjs';
 
 const origin = 'https://plotflow.phongtran.tech';
 
-test('production login serves the standalone page and refuses a different host', async () => {
-  const env = { ASSETS: { fetch: async (request) => new Response(new URL(request.url).pathname) } };
+test('production root and legacy login serve the public landing page', async () => {
+  const requested = [];
+  const env = { ASSETS: { fetch: async (request) => {
+    requested.push(new URL(request.url).pathname);
+    return new Response(new URL(request.url).pathname);
+  } } };
+  const root = await worker.fetch(new Request(origin + '/'), env);
+  assert.equal(await root.text(), '/login.html');
+  assert.equal(root.headers.get('cache-control'), 'no-store');
+  assert.equal(root.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(root.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   const login = await worker.fetch(new Request(origin + '/login'), env);
   assert.equal(await login.text(), '/login.html');
-  assert.equal(login.headers.get('cache-control'), 'no-store');
-  assert.equal((await worker.fetch(new Request('https://preview.example/login'), env)).status, 404);
+  assert.deepEqual(requested, ['/login.html', '/login.html']);
+  assert.equal((await worker.fetch(new Request('https://preview.example/'), env)).status, 404);
+  assert.equal((await worker.fetch(new Request(origin + '/', { method: 'POST' }), env)).status, 405);
   assert.equal((await worker.fetch(new Request(origin + '/login', { method: 'POST' }), env)).status, 405);
+});
+
+test('public landing CTA sends visitors to the protected workspace route', async () => {
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../homepage/login.html', import.meta.url), 'utf8');
+  assert.match(html, /<a href="\/projects">Đăng nhập bằng Google<\/a>/);
 });
 
 test('a production state request reaches the binding with its original authentication and ETag', async () => {
