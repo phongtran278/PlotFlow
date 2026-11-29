@@ -83,6 +83,7 @@ export default function PosterCanvas({
   floorplanStatus,
   manualLocateRequest,
   onManualFloorplanLocated,
+  onResetHouse,
   floorplanDocument,
   placeholderMode = false,
   ...props
@@ -246,7 +247,14 @@ export default function PosterCanvas({
         toolbarTarget
       )}
 
-      <ArchitectureAutoMatchCard unit={unit} target={quickControlsTarget} isEditing={isEditing} />
+      <ArchitectureAutoMatchCard
+        unit={unit}
+        target={quickControlsTarget}
+        isEditing={isEditing}
+        manualHouse={manualHouse}
+        sheetHouse={sheetHouse}
+        onResetHouse={onResetHouse}
+      />
       <QuickTextOverride unit={unit} resolvedUnit={dataResolvedUnit} target={quickControlsTarget} isEditing={isEditing} />
       <PriceDesignControl unit={resolvedUnit} target={quickControlsTarget} isEditing={isEditing} />
       {manualControl}
