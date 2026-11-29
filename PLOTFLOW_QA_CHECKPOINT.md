@@ -94,3 +94,9 @@ Bản bàn giao công khai · 29/11/2026
 ## Login line break and automatic deployment · 29/11/2026
 - PR #115 head `3cee35755ca5651221a23c8ca1dbeb42bb363e26`: approved headline now three lines (Life’s too short / để chấm căn / chậm và sai.). Latest CI not yet verified. User reports previous login page visible and arbitrary Gmail denied. Access/OAuth guest access and isolated demo remain unresolved. Dashboard screenshot showed old production branch and build command pinned to e06f4ad; user was instructed to update pin to 89d87d0. No new production version independently verified.
 - Auto deployment: recommend dedicated release branch advanced only to CI-approved commits, native Workers Builds with Disable builds off and no hardcoded checkout in build command. Do not automatically publish every draft PR push. Preserve current production config and rollback version. No dashboard changes made by chat.
+
+## Chẩn đoán lưu cloud · 30/11/2026
+
+- Production version `1295bcb2` nhận 100% cho `3cee357`. Hộp thoại hiện dữ liệu cục bộ khác bản máy chủ. Đây là nhánh ứng dụng chạy sau khi xác thực snapshot và phiên bản đọc. Chưa đo mã HTTP độc lập và chưa xác minh role của phiên trình duyệt.
+- [PR #115](https://github.com/phongtran278/PlotFlow/pull/115) cập nhật `fbaea71`: phân biệt chỉ xem, thiếu quyền và cache chưa đồng bộ. Fixture Editor lưu, Viewer nhận bản mới, Viewer không gửi ghi, ETag cũ bị từ chối và cache chưa lưu được giữ. Local: 89/89 UI, 30/30 API, Vite build đạt. Chưa triển khai bản vá.
+- NEXT EXACT ACTION: kiểm tra CI UI, chuẩn bị dữ liệu demo cô lập để nghiệm thu hai phiên thật và xác minh quyền hiển thị trên bản mới. Giữ cache hiện tại; với cache chưa xác nhận, đối chiếu bản sao lưu trước khi chọn nạp lại.
