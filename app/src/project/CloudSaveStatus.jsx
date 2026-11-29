@@ -3,6 +3,11 @@ import "./CloudSaveStatus.css";
 import { getCloudConflictReview, resetLocalCloudConflict } from "./CloudProjectState.js";
 
 const messages = {
+  connected: { title: "Đã kết nối cloud", detail: "PlotFlow đã tải bản dữ liệu dùng chung từ máy chủ." },
+  read_only: { title: "Chỉ xem", detail: "Tài khoản này có quyền đọc bản dùng chung. Các thay đổi cục bộ không được ghi lên máy chủ." },
+  read_only_local_changes: { title: "Chỉ xem · Có chỉnh sửa cục bộ", detail: "Tài khoản này chỉ có quyền đọc. PlotFlow giữ các chỉnh sửa cục bộ để bạn sao lưu trước khi tải bản dùng chung." },
+  access_denied: { title: "Chưa có quyền dự án", detail: "State API từ chối quyền đọc dự án (403). Liên hệ người quản lý dự án để được cấp quyền." },
+  write_access_denied: { title: "Không có quyền lưu", detail: "State API từ chối quyền ghi dự án (403). Chỉnh sửa hiện tại vẫn ở trình duyệt." },
   saved: { title: "Đã lưu lên máy chủ", detail: "State API đã xác nhận ghi dữ liệu và phiên bản mới." },
   version_conflict: {
     title: "Có thay đổi từ phiên làm việc khác",
@@ -101,17 +106,19 @@ export default function CloudSaveStatus({ compact = false }) {
     }
   }
   const message = messages[status];
+  const normal = ["connected", "read_only", "saved"].includes(status);
+  const label = { connected: "Đã kết nối", read_only: "Chỉ xem", read_only_local_changes: "Chỉ xem · Có chỉnh sửa cục bộ", manual_migration_required: "Chỉnh sửa chưa đồng bộ", saved: "Đã lưu", access_denied: "Chưa có quyền dự án", write_access_denied: "Không có quyền lưu" }[status] || "Lưu cloud tạm dừng";
   if (!message) return null;
-  const details = <div role={compact ? undefined : status === "saved" ? "status" : "alert"} style={{
+  const details = <div role={compact ? undefined : normal ? "status" : "alert"} style={{
     ...(!compact && { position: "fixed", bottom: 20, right: 20, zIndex: 2147483000 }),
     maxWidth: 430, padding: "16px 18px", background: "#ffffff",
-    border: status === "saved" ? "2px solid #16803d" : "2px solid #ad3838", borderRadius: 12, color: "#272727",
+    border: normal ? "2px solid #16803d" : "2px solid #ad3838", borderRadius: 12, color: "#272727",
     boxShadow: "0 12px 34px rgba(0,0,0,.20)", fontFamily: "system-ui, sans-serif",
   }}>
     <strong style={{ display: "block", marginBottom: 8, fontSize: 16 }}>{message.title}</strong>
     <span style={{ fontSize: 13, lineHeight: 1.5 }}>{message.detail}</span>
     {diagnostic && <p style={{ margin: "8px 0 0", fontSize: 12, lineHeight: 1.5 }}>{diagnostic}</p>}
-    {status === "manual_migration_required" && <>
+    {["manual_migration_required", "read_only_local_changes"].includes(status) && <>
       <button type="button" onClick={downloadConflictBackup} style={{ display: "block", marginTop: 12, padding: "9px 12px", border: "1px solid #666", borderRadius: 6, cursor: "pointer", background: "#fff", color: "#272727" }}>Sao lưu và đối chiếu</button>
       {backupMessage && <p role="status" style={{ fontSize: 12, lineHeight: 1.5 }}>{backupMessage}</p>}
       {review && <div style={{ fontSize: 12, lineHeight: 1.5 }}>
@@ -128,17 +135,17 @@ export default function CloudSaveStatus({ compact = false }) {
 
   return (
     <div className="cloud-save-indicator">
-      <span className="cloud-save-announcement" role={status === "saved" ? "status" : "alert"}>{message.title}</span>
+      <span className="cloud-save-announcement" role={normal ? "status" : "alert"}>{message.title}</span>
       <button
         type="button"
-        className={status === "saved" ? "is-saved" : ""}
+        className={normal ? "is-saved" : ""}
         aria-haspopup="dialog"
         aria-label={message.title}
         title={message.title}
         onClick={() => dialog.current?.showModal()}
       >
-        <span aria-hidden="true">{status === "saved" ? "✓" : "!"}</span>
-        <span className="cloud-save-indicator-label">{status === "saved" ? "Đã lưu" : "Lưu cloud tạm dừng"}</span>
+        <span aria-hidden="true">{normal ? "✓" : "!"}</span>
+        <span className="cloud-save-indicator-label">{label}</span>
       </button>
       <dialog ref={dialog} className="cloud-save-dialog" aria-label={message.title}>
         <button type="button" className="cloud-save-close" aria-label="Đóng trạng thái lưu" onClick={() => dialog.current?.close()}>×</button>

@@ -47,6 +47,7 @@ let saveAgain = false;
 let suspendTracking = false;
 let installed = false;
 let remoteEtag = null;
+let cloudRole = null;
 let remoteStorage = {};
 let writeBlocked = false;
 let bootstrapComplete = false;
@@ -143,13 +144,14 @@ async function readCloudState() {
     const etag = normalizeEtag(response.headers.get("x-plotflow-state-etag"));
     if (!etag) throw cloudLoadFailure("missing_read_version");
     remoteEtag = etag;
+    cloudRole = response.headers.get("x-plotflow-state-role");
   }
   remoteStorage = { ...value.storage };
   return value;
 }
 
 async function writeCloudState() {
-  if ((!API_MODE && !LEGACY_ENABLED) || !bootstrapComplete || writeBlocked) return false;
+  if ((!API_MODE && !LEGACY_ENABLED) || !bootstrapComplete || writeBlocked || cloudRole === "viewer") return false;
   if (API_MODE && !remoteEtag) return false;
   if (saving) {
     saveAgain = true;
@@ -178,6 +180,11 @@ async function writeCloudState() {
       cache: "no-store",
       ...(API_MODE ? { redirect: "error", signal: AbortSignal.timeout(15000) } : {}),
     });
+    if (API_MODE && response.status === 403) {
+      writeBlocked = true;
+      notifyState("write_access_denied");
+      return false;
+    }
     if (API_MODE && response.status === 412) {
       writeBlocked = true;
       notifyState("version_conflict");
@@ -214,7 +221,7 @@ async function writeCloudState() {
 }
 
 function scheduleCloudSave(delay = SAVE_DELAY_MS) {
-  if ((!API_MODE && !LEGACY_ENABLED) || suspendTracking || !bootstrapComplete || writeBlocked) return;
+  if ((!API_MODE && !LEGACY_ENABLED) || suspendTracking || !bootstrapComplete || writeBlocked || cloudRole === "viewer") return;
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     saveTimer = 0;
@@ -252,7 +259,7 @@ function installStorageTracking() {
   // Same-origin tabs share localStorage. Stop automatic writes when another
   // tab changes a tracked key; ETag alone cannot isolate that shared cache.
   if (API_MODE && privateWorkspace) window.addEventListener("storage", (event) => {
-    if (event.storageArea !== window.localStorage || (event.key !== null && !shouldShareKey(event.key))) return;
+    if (cloudRole === "viewer" || event.storageArea !== window.localStorage || (event.key !== null && !shouldShareKey(event.key))) return;
     writeBlocked = true;
     window.clearTimeout(saveTimer);
     saveTimer = 0;
@@ -294,15 +301,17 @@ export async function bootstrapCloudProjectState() {
     if (differs && (!hasRemote || (API_MODE && privateWorkspace)) && !isConfirmedCache(local)) {
       writeBlocked = true;
       migrationReviewAvailable = API_MODE && privateWorkspace;
-      notifyState("manual_migration_required");
+      notifyState(cloudRole === "viewer" ? "read_only_local_changes" : "manual_migration_required");
     } else {
       if (hasRemote || isConfirmedCache(local)) applyStorage(scoped);
       rememberConfirmedCache(scoped);
+      if (API_MODE) notifyState(cloudRole === "viewer" ? "read_only" : "connected");
       if (hasRemote) console.info(`[PlotFlow] cloud project restored: ${CLOUD_PROJECT_ID}`);
     }
   } catch (error) {
     writeBlocked = true;
-    notifyState("load_error", API_MODE ? error?.cloudDiagnostic || "unknown" : null);
+    if (API_MODE && error?.cloudDiagnostic === "access_denied") notifyState("access_denied");
+    else notifyState("load_error", API_MODE ? error?.cloudDiagnostic || "unknown" : null);
     console.warn("[PlotFlow] cloud state unavailable; using local cache:", error);
   }
 
@@ -344,7 +353,7 @@ export function getCloudConflictReview() {
 // Reset only the backed-up, project-scoped local state. Cloud remains untouched.
 // Keep writes blocked until a fresh page bootstrap reads the current cloud version.
 export function resetLocalCloudConflict(expectedLocal) {
-  if (window.__plotflowCloudStateStatus?.status !== "manual_migration_required") return "unavailable";
+  if (!["manual_migration_required", "read_only_local_changes"].includes(window.__plotflowCloudStateStatus?.status)) return "unavailable";
   const review = getCloudConflictReview();
   if (!review || !expectedLocal || typeof expectedLocal !== "object") return "unavailable";
   const current = review.local.storage;
