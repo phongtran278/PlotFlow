@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import "./CloudSaveStatus.css";
 import { getCloudConflictReview, resetStagingLocalConflict } from "./CloudProjectState.js";
 
 const messages = {
@@ -40,7 +41,8 @@ const loadDiagnostics = {
   unknown: "Chưa xác định được nguyên nhân.",
 };
 
-export default function CloudSaveStatus() {
+export default function CloudSaveStatus({ compact = false }) {
+  const dialog = useRef(null);
   const [state, setState] = useState(null);
   const [review, setReview] = useState(null);
   const [backupMessage, setBackupMessage] = useState("");
@@ -100,8 +102,8 @@ export default function CloudSaveStatus() {
   }
   const message = messages[status];
   if (!message) return null;
-  return <div role={status === "saved" ? "status" : "alert"} aria-live={status === "saved" ? "polite" : "assertive"} style={{
-    position: "fixed", bottom: 20, right: 20, zIndex: 2147483000,
+  const details = <div role={compact ? undefined : status === "saved" ? "status" : "alert"} style={{
+    ...(!compact && { position: "fixed", bottom: 20, right: 20, zIndex: 2147483000 }),
     maxWidth: 430, padding: "16px 18px", background: "#ffffff",
     border: status === "saved" ? "2px solid #16803d" : "2px solid #ad3838", borderRadius: 12, color: "#272727",
     boxShadow: "0 12px 34px rgba(0,0,0,.20)", fontFamily: "system-ui, sans-serif",
@@ -122,4 +124,26 @@ export default function CloudSaveStatus() {
       </div>}
     </>}
   </div>;
+  if (!compact) return details;
+
+  return (
+    <div className="cloud-save-indicator">
+      <span className="cloud-save-announcement" role={status === "saved" ? "status" : "alert"}>{message.title}</span>
+      <button
+        type="button"
+        className={status === "saved" ? "is-saved" : ""}
+        aria-haspopup="dialog"
+        aria-label={message.title}
+        title={message.title}
+        onClick={() => dialog.current?.showModal()}
+      >
+        <span aria-hidden="true">{status === "saved" ? "✓" : "!"}</span>
+        <span className="cloud-save-indicator-label">{status === "saved" ? "Đã lưu" : "Lưu cloud tạm dừng"}</span>
+      </button>
+      <dialog ref={dialog} className="cloud-save-dialog" aria-label={message.title}>
+        <button type="button" className="cloud-save-close" aria-label="Đóng trạng thái lưu" onClick={() => dialog.current?.close()}>×</button>
+        {details}
+      </dialog>
+    </div>
+  );
 }

@@ -147,7 +147,7 @@ export default function AutoFloorplanSource() {
           <div class="plotflow-locator-simple__selected"><span>Selected lot</span><strong>—</strong></div>
           <div class="plotflow-locator-simple__actions">
             <button type="button" class="plotflow-locator-simple__edit">Mở bản đồ lô</button>
-            <button type="button" class="plotflow-locator-simple__review">Review Issues</button>
+            <button type="button" class="plotflow-locator-simple__review">Vấn đề bản đồ</button>
           </div>`;
         card.querySelector(".unit-list-header")?.after(panel);
 
@@ -204,7 +204,7 @@ export default function AutoFloorplanSource() {
 
       const issueCount = Number(findReviewButton()?.dataset.issueCount || 0);
       setBooleanProperty(review, "hidden", state !== "ready" || issueCount === 0);
-      setText(review, issueCount ? `Review ${issueCount} issue${issueCount === 1 ? "" : "s"}` : "Review Issues");
+      setText(review, issueCount ? `Vấn đề bản đồ · ${issueCount}` : "Vấn đề bản đồ");
     }
 
     function handOffIfReady() {

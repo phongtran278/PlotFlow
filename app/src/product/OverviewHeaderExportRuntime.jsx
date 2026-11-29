@@ -30,23 +30,24 @@ export default function OverviewHeaderExportRuntime() {
       menu = document.createElement("details");
       menu.className = "pf-export-menu";
       menu.innerHTML = `
-        <summary>Export <span aria-hidden="true">⌄</span></summary>
+        <summary>Xuất file <span aria-hidden="true">⌄</span></summary>
         <div class="pf-export-popover">
-          <header><strong>Export overview</strong><small>Actual output width</small></header>
+          <header><strong>Xuất bố cục nhóm đang xem</strong></header>
           <section>
             <span class="pf-export-format-label">PNG</span>
-            <div class="pf-export-width-presets" role="group" aria-label="PNG width presets">
+            <div class="pf-export-width-presets" role="group" aria-label="Khổ PNG có sẵn">
               <button type="button" data-export-width-preset="2000">2000 px</button>
               <button type="button" data-export-width-preset="4000">4000 px</button>
               <button type="button" data-export-width-preset="6000">6000 px</button>
             </div>
-            <label class="pf-export-width-input"><span>Width</span><input type="number" min="1000" max="7000" step="100" value="${DEFAULT_EXPORT_WIDTH}" data-export-width-input><b>px</b></label>
-            <button type="button" class="pf-export-primary" data-export-proxy="png">Export PNG</button>
+            <label class="pf-export-width-input"><span>Chiều rộng</span><input type="number" min="1000" max="7000" step="100" value="${DEFAULT_EXPORT_WIDTH}" data-export-width-input><b>px</b></label>
+            <button type="button" class="pf-export-primary" data-export-proxy="png">Xuất PNG</button>
           </section>
           <section class="pf-export-pdf-row">
-            <div><span class="pf-export-format-label">PDF</span><small>Same artboard aspect ratio</small></div>
-            <button type="button" data-export-proxy="pdf">Export PDF</button>
+            <div><span class="pf-export-format-label">PDF</span><small>Giữ tỷ lệ bố cục</small></div>
+            <button type="button" data-export-proxy="pdf">Xuất PDF</button>
           </section>
+          <div role="status" data-overview-export-status></div>
         </div>`;
 
       menu.addEventListener("click", (event) => {
@@ -58,6 +59,12 @@ export default function OverviewHeaderExportRuntime() {
         toolbar.querySelector(`[data-action="${action}"]`)?.click();
       });
       menu.querySelector("[data-export-width-input]")?.addEventListener("change", (event) => syncWidth(event.target.value));
+      menu.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || !menu.open) return;
+        event.stopPropagation();
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      });
       viewTools.after(menu);
       syncWidth(toolbar.querySelector("[data-png-width]")?.value);
       return true;

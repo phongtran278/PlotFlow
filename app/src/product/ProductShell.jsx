@@ -1,3 +1,4 @@
+import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./ProductShell.css";
 import "./OverviewCallouts.css";
@@ -271,6 +272,8 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         />
       )}
 
+      {exclusiveEditor && <CloudSaveStatus />}
+
       <div
         ref={workspaceRef}
         hidden={!detailVisible && !exclusiveEditor}
@@ -316,6 +319,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
           onOverviewGroup={setOverviewGroup}
           sellUnits={legacyWorkspace ? sellUnits : []}
           salesStatus={currentSalesView?.status}
+          salesSource={legacyWorkspace ? (currentSalesView?.source ?? readSalesSource(project.id).active) : null}
           onManageSource={legacyWorkspace ? () => openMode("detail") : undefined}
           visibleSellUnits={legacyWorkspace ? visibleSellUnits : []}
         />

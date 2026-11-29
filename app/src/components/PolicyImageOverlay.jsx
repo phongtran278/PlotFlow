@@ -9,7 +9,7 @@ const POLICY_IMAGE_BY_HANDOVER = {
 
 const POLICY_LABELS = {
   THO: "Bàn giao thô",
-  GIAN_XAY: "Giàn xây",
+  GIAN_XAY: "Giãn xây",
   HOAN_THIEN: "Hoàn thiện",
 };
 
