@@ -96,9 +96,14 @@ function applyStorage(snapshot = {}) {
       const key = window.localStorage.key(index);
       if (shouldShareKey(key)) currentKeys.push(key);
     }
-    currentKeys.forEach((key) => window.localStorage.removeItem(key));
+    // Avoid emitting a change in other tabs for values already in sync.
+    currentKeys.forEach((key) => {
+      if (!Object.hasOwn(snapshot, key)) window.localStorage.removeItem(key);
+    });
     Object.entries(snapshot).forEach(([key, value]) => {
-      if (shouldShareKey(key) && typeof value === "string") window.localStorage.setItem(key, value);
+      if (shouldShareKey(key) && typeof value === "string" && window.localStorage.getItem(key) !== value) {
+        window.localStorage.setItem(key, value);
+      }
     });
   } catch {
     // Keep whatever local data is available when storage is restricted.

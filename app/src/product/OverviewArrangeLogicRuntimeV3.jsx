@@ -133,9 +133,10 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const stageH = stage.clientHeight || 1;
       const px = Number.parseFloat(anchor.style.left || "50") / 100 * stageW;
       const py = Number.parseFloat(anchor.style.top || "50") / 100 * stageH;
+      if (!Number.isFinite(px) || !Number.isFinite(py)) return { x: 0.5, y: 0.5, resolved: false };
       return {
-        x: clamp((px - bounds.x) / bounds.width, 0.02, 0.98),
-        y: clamp((py - bounds.y) / bounds.height, 0.02, 0.98),
+        x: (px - bounds.x) / bounds.width,
+        y: (py - bounds.y) / bounds.height,
         resolved: anchor.dataset.located === "1" || anchor.dataset.saved === "1",
       };
     }
