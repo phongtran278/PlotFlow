@@ -47,3 +47,10 @@ Bản bàn giao công khai · 29/11/2026
 
 - Cloudflare xác nhận đã lưu Google Identity Provider. Nút Test mở đúng màn hình đăng nhập Google.
 - Blocker: tài khoản editor chưa đăng nhập trong phiên thử. Đã mở màn hình để Phong xác thực trực tiếp. Chưa xác nhận OAuth callback, chưa cấp quyền production và chưa chuyển routing.
+
+## Worker ứng viên cho domain chính · 29/11/2026
+
+- Cloudflare Test trả “Your connection works!” và nhận đúng tài khoản Google editor Phong đã chỉ định. Bản cấu hình Access riêng cho production đang ở trạng thái chưa lưu, chỉ chọn Google và chuẩn bị điều kiện email cụ thể.
+- [PR #114](https://github.com/phongtran278/PlotFlow/pull/114) tại `84b3c249` thêm Worker production, đường State API cùng domain, cấu hình quyền và audience tách riêng cho production. Giữ kiểm tra ETag và bảo vệ cache khác bản máy chủ. 84/84 test UI, 30/30 test State API. [Browser/production build CI](https://github.com/phongtran278/PlotFlow/actions/runs/46242263004) và [State API CI](https://github.com/phongtran278/PlotFlow/actions/runs/46242263052) đạt.
+- Cloudflare đã deploy `plotflow-workspace-production` version `5ff9dfc9` từ checkout ghim `84b3c249`, audit asset đạt, 100% active trên Worker riêng. Lần khởi tạo build ghi nhánh mặc định `main` ở dashboard; lệnh build checkout đúng commit ứng viên. Worker mới chưa gắn domain chính.
+- Còn chờ bật Access production với email editor đã chỉ định, nối cấu hình audience và quyền production vào State API, rồi chuyển domain từ `plotflow-proxy`. Giữ đường lui là version `ef1f4c2c` và kiểm tra trực tiếp /login, từ chối truy cập ngoài danh sách, GET state và header ETag. Chưa ghi thử vào dữ liệu thật.
