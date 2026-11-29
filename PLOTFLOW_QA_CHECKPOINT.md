@@ -17,3 +17,11 @@ Bản bàn giao công khai · 29/11/2026
 2. Staging chỉ xem và xuất file. Thử các thao tác ghi trên fixture cô lập. Giữ dữ liệu, cài đặt, Access, State API và ETag. Thay đổi nghiệp vụ cần Phong duyệt.
 3. Tạo nhánh từ QA HEAD, mở PR vào QA và chạy CI. Phân biệt kết quả fixture, staging và mục chưa kiểm tra. Xác nhận version tương ứng thực sự nhận traffic trước khi bàn giao.
 4. Ghi mốc mới và bước tiếp theo vào checkpoint làm việc. Bản công khai chỉ gồm thông tin bàn giao dùng được từ tài khoản khác.
+
+## Rà Overview và Detail · 29/11/2026
+
+- QA HEAD xác minh lại: `4930bff6385ebc25340dee236f24419fe359cb09`. Worker UI staging `a2b7a0d3` nhận 100% traffic từ commit này. Worker homepage `ef1f4c2c` nhận 100% traffic, trang trả HTTP 200 với header build `4930bff`.
+- Staging chỉ đọc: mở Vinhomes Saigon Park, Overview hiện 0 căn và Detail khoá nút xuất. Sau khi mở endpoint State API qua luồng xác thực thông thường, GET đọc được snapshot. Tải lại UI hiện “Dữ liệu cục bộ chưa được đồng bộ”. Cơ chế bảo vệ giữ cache cục bộ và tạm dừng lưu cloud. Phiên này giữ nguyên cache và dữ liệu. Chưa xác minh được xuất file hoặc dữ liệu 20 căn trên staging.
+- Fixture Excel cô lập: nhập 1 căn ở Detail, F5 vẫn thấy căn, sang Overview thấy “Hoàn thiện 1 căn”. 82/82 test frontend đạt. Kiểm tra media đầy đủ còn thiếu vì checkout bỏ tải Git LFS và bước audit asset staging báo thiếu ảnh.
+- PR #111 vẫn mở. Theo mô tả PR, đã đối chiếu 27 căn kiểm chứng và bảng 20 căn. Chưa tích hợp. Chưa tái hiện được lỗi UI độc lập với blocker staging nên chưa mở PR hay deploy.
+- Bước tiếp theo: dùng phiên staging sạch để rà Overview/Detail ở chế độ chỉ đọc và thử xuất file. Giữ lại phiên có cache cục bộ để tránh mất chỉnh sửa.
