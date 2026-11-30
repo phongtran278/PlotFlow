@@ -8,7 +8,8 @@ body.pf-product-detail.pf-detail-lot-mode .lot-view-controls{position:relative!i
 body.pf-product-detail.pf-detail-lot-mode .lot-editor-actions{display:flex!important;visibility:visible!important;opacity:1!important;align-items:center!important;justify-content:flex-end!important;gap:7px!important;white-space:nowrap!important}
 body.pf-product-detail.pf-detail-lot-mode .lot-editor-layout{min-height:0!important;height:100%!important;overflow:hidden!important}
 body.pf-product-detail.pf-detail-lot-mode .lot-canvas-wrap{min-height:0!important;height:100%!important;overflow:auto!important;padding:24px!important}
-body.pf-product-detail.pf-detail-finetune-mode .component-stage.finetune-mode{padding-top:52px!important;overflow:auto!important}
+body.pf-product-detail.pf-detail-finetune-mode:has(.unified-floorplan-topbar) .pf-detail-mode-back{display:none}
+body.pf-product-detail.pf-detail-finetune-mode .component-stage.finetune-mode:has(.unified-floorplan-topbar){padding-top:0!important;overflow:hidden!important}
 
 body.pf-product-detail.pf-detail-layout-mode .component-stage.layout-studio-mode{position:fixed!important;inset:64px 0 0!important;z-index:2400!important;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;overflow:hidden!important;background:#e8ebf0!important}
 body.pf-product-detail.pf-detail-layout-mode .component-stage.layout-studio-mode>.stage-header{display:none!important}

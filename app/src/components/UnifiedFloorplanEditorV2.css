@@ -6,7 +6,7 @@ body.plotflow-floorplan-editing .focus-deck {
 }
 
 .unified-floorplan-v2 .unified-floorplan-workspace {
-  grid-template-columns: 232px minmax(560px, 1fr) 310px;
+  grid-template-columns: 232px minmax(0, 1fr) 310px;
 }
 
 .unified-floorplan-v2 .unified-tools {
@@ -336,27 +336,74 @@ body.plotflow-floorplan-editing .focus-deck {
   content: "Raster load error";
 }
 
-/* The real raster zoom controls already exist in the editor, but they used to
-   sit below the tools/inspector sections and could disappear below the fold.
-   Keep VIEW at the top of the scroll column so zoom tests always exercise the
-   tile/crop renderer instead of falling back to CSS scaling. */
-.unified-floorplan-v2 .unified-tools {
-  display: flex;
-  flex-direction: column;
+/* Keep the primary actions above the separately scrolling workspace. */
+.unified-floorplan-v2 {
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
 
-.unified-floorplan-v2 .unified-tools > .unified-section:nth-child(5) {
-  order: -1;
-  position: sticky;
-  top: 0;
-  z-index: 4;
+.unified-floorplan-v2 .unified-floorplan-topbar {
+  min-height: 58px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 14px;
+}
+
+.unified-floorplan-v2 .unified-back,
+.unified-floorplan-v2 .unified-save {
+  height: auto;
+  min-height: 35px;
+  max-width: 100%;
+}
+
+.unified-auto-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 7px 14px;
   background: #fff;
-  box-shadow: 0 8px 16px rgba(24, 32, 48, .05);
+  border-bottom: 1px solid rgba(30,40,60,.08);
+}
+
+.unified-auto-toolbar button {
+  width: auto;
+  min-height: 34px;
+  padding: 5px 12px;
+}
+
+.unified-auto-status {
+  display: flex;
+  flex: 1 1 220px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.unified-auto-status:empty {
+  display: none;
+}
+
+.unified-auto-status .unified-detect-status {
+  margin: 0;
+}
+
+.unified-auto-toolbar [role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.unified-position-options summary {
+  cursor: pointer;
+  font-size: 11px;
 }
 
 @media (max-width: 1400px) {
   .unified-floorplan-v2 .unified-floorplan-workspace {
-    grid-template-columns: 210px minmax(500px,1fr) 280px;
+    grid-template-columns: 210px minmax(0,1fr) 280px;
   }
 
   .unified-live-panel-v2 .unified-poster-frame {
@@ -375,7 +422,7 @@ body.plotflow-floorplan-editing .focus-deck {
 
 @media (max-width: 1180px) {
   .unified-floorplan-v2 .unified-floorplan-workspace {
-    grid-template-columns: 196px minmax(480px,1fr);
+    grid-template-columns: 196px minmax(0,1fr);
   }
 
   .unified-live-panel-v2 {
