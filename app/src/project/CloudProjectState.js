@@ -129,7 +129,17 @@ async function readCloudState() {
   if (!API_MODE && response.status === 404) throw new Error("Cloud snapshot missing; manual recovery required");
   if (!response.ok) {
     if (!API_MODE) throw new Error(`Cloud state GET failed (${response.status})`);
-    const codes = { 401: "authentication_required", 403: "access_denied", 404: "endpoint_not_found",
+    if (response.status === 403) {
+      let reason;
+      if (response.headers.get("content-type")?.includes("application/json")) {
+        try { reason = (await response.json())?.error; }
+        catch { /* An unreadable response cannot identify the source of a denial. */ }
+      }
+      if (reason === "forbidden") throw cloudLoadFailure("access_denied");
+      if (reason === "origin_not_allowed") throw cloudLoadFailure("origin_not_allowed");
+      throw cloudLoadFailure("unclassified_forbidden");
+    }
+    const codes = { 401: "authentication_required", 404: "endpoint_not_found",
       502: "storage_unavailable", 503: "service_unavailable" };
     throw cloudLoadFailure(codes[response.status] || "http_error");
   }

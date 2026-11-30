@@ -34,7 +34,8 @@ const messages = {
 const loadDiagnostics = {
   transport_config: "Cấu hình kết nối máy chủ chưa hợp lệ.",
   authentication_required: "Phiên đăng nhập State API chưa được xác thực (401).",
-  access_denied: "Tài khoản hoặc nguồn truy cập chưa được cấp quyền (403).",
+  origin_not_allowed: "State API từ chối nguồn truy cập (403). Liên hệ quản trị viên để kiểm tra cấu hình kết nối.",
+  unclassified_forbidden: "Yêu cầu bị từ chối (403). Chưa xác định được lớp nào đã từ chối.",
   endpoint_not_found: "Không tìm thấy endpoint State API (404).",
   storage_unavailable: "State API không đọc được dữ liệu lưu trữ (502).",
   service_unavailable: "State API hoặc cấu hình xác thực chưa sẵn sàng (503).",

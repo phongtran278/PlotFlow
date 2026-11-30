@@ -39,7 +39,10 @@ test('foreign projects cannot acquire legacy VSP keys',()=>{assert.equal(isProje
 test('load failure diagnostic is bounded and never enables writes or clears local data',async()=>{
   const cases=[
     [new Response('secret body',{status:401}),'authentication_required'],
-    [new Response('secret body',{status:403}),'access_denied'],
+    [Response.json({error:'forbidden'},{status:403}),'access_denied'],
+    [Response.json({error:'origin_not_allowed'},{status:403}),'origin_not_allowed'],
+    [Response.json({error:'secret error detail'},{status:403}),'unclassified_forbidden'],
+    [new Response('secret body',{status:403}),'unclassified_forbidden'],
     [new Response('secret body',{status:404}),'endpoint_not_found'],
     [new Response('secret body',{status:502}),'storage_unavailable'],
     [new Response('secret body',{status:503}),'service_unavailable'],
