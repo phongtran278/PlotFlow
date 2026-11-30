@@ -19,14 +19,13 @@ if (!fs.existsSync(root)) throw new Error('Missing dist directory; cannot valida
 // Optimize only the generated deployment copy. The source assets/ tree and LFS
 // originals are never modified. Keep original file names/extensions so runtime
 // catalog URLs remain stable.
-console.log('[staging-assets] Optimizing oversized house/amenity images in dist only.');
+console.log('[staging-assets] Optimizing all house/amenity deployment images in dist.');
 const optimizer = spawnSync(process.execPath, [path.resolve('tools/optimize-built-media.mjs')], {
   stdio: 'inherit',
   env: {
     ...process.env,
-    PLOTFLOW_MEDIA_ONLY_OVERSIZED: '1',
     PLOTFLOW_MEDIA_MAX_WIDTH: process.env.PLOTFLOW_MEDIA_MAX_WIDTH || '3200',
-    PLOTFLOW_MEDIA_TARGET_MIB: process.env.PLOTFLOW_MEDIA_TARGET_MIB || '20',
+    PLOTFLOW_MEDIA_TARGET_MIB: process.env.PLOTFLOW_MEDIA_TARGET_MIB || '2.5',
   },
 });
 if (optimizer.error || optimizer.status !== 0) {
