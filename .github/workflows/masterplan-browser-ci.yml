@@ -155,7 +155,7 @@ jobs:
           retention-days: 7
 
 
-  upload-staging-version:
+  deploy-staging:
     if: github.event_name == 'push' && github.ref == 'refs/heads/qa/direct-staging-deploy'
     needs: media
     runs-on: ubuntu-24.04
@@ -179,20 +179,9 @@ jobs:
           cd staging-build
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist") process.exit(1)'
           test -f dist/index.html
-          node <<'JS'
-          const fs = require('node:fs');
-          const { compatibility_date, assets } = JSON.parse(fs.readFileSync('wrangler.jsonc', 'utf8'));
-          fs.writeFileSync('wrangler.rehearsal.json', JSON.stringify({
-            name: 'plotflow-ui-staging-rehearsal',
-            compatibility_date,
-            workers_dev: false,
-            preview_urls: false,
-            assets,
-          }));
-          JS
       - name: Install Wrangler without deployment credentials
         run: npm install --prefix "$RUNNER_TEMP/plotflow-wrangler" --no-audit --no-fund wrangler@4.102.0
-      - name: Deploy to an isolated rehearsal Worker and measure time
+      - name: Deploy to the staging UI Worker and measure time
         working-directory: staging-build
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -202,5 +191,5 @@ jobs:
           : "${CLOUDFLARE_API_TOKEN:?Set this secret in the plotflow-staging-deploy environment}"
           : "${CLOUDFLARE_ACCOUNT_ID:?Set this variable in the plotflow-staging-deploy environment}"
           start=$SECONDS
-          "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.rehearsal.json --message "PlotFlow staging CI $GITHUB_SHA"
-          printf 'Wrangler deploy duration: %s seconds. Deployed to the isolated, unrouted rehearsal Worker.\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
+          "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --message "PlotFlow staging CI $GITHUB_SHA"
+          printf 'Wrangler deploy duration: %s seconds. Deployed to the staging UI Worker.\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
