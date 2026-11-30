@@ -42,10 +42,12 @@ test('media optimizer preserves original, URL, alpha, and tiles', async () => {
     fs.writeFileSync(small, smallInput);
     const tile=path.join(tiles,'tile.png');
     fs.writeFileSync(tile,input);
-    const command=spawnSync(process.execPath,[path.join(tools,'optimize-built-media.mjs')],{
-      env:{...process.env,PLOTFLOW_MEDIA_MAX_WIDTH:'400',PLOTFLOW_MEDIA_TARGET_MIB:'0.1'},
+    const run = (maxWidth) => spawnSync(process.execPath,[path.join(tools,'optimize-built-media.mjs')],{
+      env:{...process.env,PLOTFLOW_MEDIA_MAX_WIDTH:maxWidth,PLOTFLOW_MEDIA_TARGET_MIB:'0.1',
+        PLOTFLOW_MEDIA_CACHE_DIR:path.join(root,'cache')},
       encoding:'utf8'
     });
+    const command = run('400');
     assert.equal(command.status,0,command.stdout+'\n'+command.stderr);
     for(const f of files){
       const info=await sharp(f).metadata();
@@ -62,6 +64,23 @@ test('media optimizer preserves original, URL, alpha, and tiles', async () => {
     const report = JSON.parse(fs.readFileSync(path.join(root, 'media-optimization-report.json'), 'utf8'));
     assert.equal(report.scanned, 3);
     assert.equal(report.optimized, 3);
+    assert.equal(report.cacheHits, 1); // The alias is identical to the house image.
+    const expected = fs.readFileSync(small);
+    for (const f of files) fs.writeFileSync(f, input);
+    fs.writeFileSync(small, smallInput);
+    const cached = run('400');
+    assert.equal(cached.status, 0, cached.stderr || cached.stdout);
+    const cachedReport = JSON.parse(fs.readFileSync(path.join(root, 'media-optimization-report.json'), 'utf8'));
+    assert.equal(cachedReport.cacheHits, 3);
+    assert.equal(cachedReport.bytesAfter, report.bytesAfter);
+    assert.deepEqual(fs.readFileSync(small), expected);
+
+    fs.writeFileSync(small, smallInput);
+    const changedWidth = run('500');
+    assert.equal(changedWidth.status, 0, changedWidth.stderr || changedWidth.stdout);
+    const changedReport = JSON.parse(fs.readFileSync(path.join(root, 'media-optimization-report.json'), 'utf8'));
+    assert.equal(changedReport.cacheHits, 0);
+
     assert.deepEqual(fs.readFileSync(original),input);
     assert.deepEqual(fs.readFileSync(tile),input);
   } finally { fs.rmSync(root,{recursive:true,force:true}); }
