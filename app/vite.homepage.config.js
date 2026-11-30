@@ -9,5 +9,11 @@ export default defineConfig({
   plugins: [react()],
   build: {
     outDir: fileURLToPath(new URL("./homepage/dist", import.meta.url)),
+    rolldownOptions: {
+      input: {
+        homepage: fileURLToPath(new URL("./homepage/index.html", import.meta.url)),
+        login: fileURLToPath(new URL("./homepage/login.html", import.meta.url)),
+      },
+    },
   },
 });

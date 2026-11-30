@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { canonicalUnitType, formatPriceBillions } from "../components/UnitInfoCard.jsx";
+import { displayUnitType, formatPriceBillions } from "../components/UnitInfoCard.jsx";
 import "./OverviewLiveUnitsRuntime.css";
 
 import { overviewSalesUnits, readSalesSource, SALES_EVENT } from "../core/sales/projectSalesSource.js";
@@ -45,15 +45,6 @@ function formatArea(value) {
   if (!raw) return "—";
   if (/m\s*[²2]/i.test(raw)) return raw.replace(/m\s*2/ig, "M²");
   return `${raw} M²`;
-}
-
-function formatUnitType(unit) {
-  const type = canonicalUnitType(unit.type);
-  if (type !== "LIỀN KỀ") return type;
-  const feature = String(unit.sourceFeature ?? "").toLocaleLowerCase("vi-VN");
-  if (feature.includes("xẻ khe")) return "LK XẺ KHE";
-  if (feature.includes("căn góc")) return "LK - GÓC";
-  return type;
 }
 
 function formatPrice(value) {
@@ -297,7 +288,7 @@ export default function OverviewLiveUnitsRuntime() {
           <div class="pf-sell-card-specs">
             <span>DIỆN TÍCH ĐẤT:</span><b>${escapeHtml(formatArea(unit.land))}</b>
             <span>DIỆN TÍCH SÀN:</span><b>${escapeHtml(formatArea(unit.floor))}</b>
-            <span>LOẠI HÌNH:</span><b>${escapeHtml(formatUnitType(unit))}</b>
+            <span>LOẠI HÌNH:</span><b>${escapeHtml(displayUnitType(unit))}</b>
             <span>TCBG:</span><b>${escapeHtml(canonicalOverviewGroup(unit.handover || "—"))}</b>
           </div>
           <div class="pf-sell-card-pricebox">
