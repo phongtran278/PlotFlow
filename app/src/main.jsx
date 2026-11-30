@@ -22,7 +22,6 @@ import MemoryGovernor from "./components/MemoryGovernor.jsx";
 import LotTileRuntime from "./components/LotTileRuntime.jsx";
 import ProductShell from "./product/ProductShell.jsx";
 import PlotFlowDesignSystem from "./design-system/PlotFlowDesignSystem.jsx";
-import EmptyWorkspaceEnhancer from "./product/EmptyWorkspaceEnhancer.jsx";
 import DetailModeRecovery from "./product/DetailModeRecovery.jsx";
 import OverviewZoomRuntime from "./product/OverviewZoomRuntime.jsx";
 import OverviewRasterRuntime from "./product/OverviewRasterRuntime.jsx";
@@ -143,7 +142,7 @@ function WorkspaceAuxiliaryRuntimes() {
   const overviewActive = useOverviewActive();
   const lotHighlightEditing = useLotHighlightEditing();
   if (lotHighlightEditing) return <MemoryGovernor/>;
-  return <><AutoFloorplanSource/><MemoryGovernor/><LotTileRuntime/><UnitReviewBar/><WorkspaceController/><WorkspaceScrollSurfaceFix/><ProjectSettings/><PinScaleControl/><EmptyWorkspaceEnhancer/><DetailModeRecovery/>{overviewActive && <OverviewRuntimes/>}</>;
+  return <><AutoFloorplanSource/><MemoryGovernor/><LotTileRuntime/><UnitReviewBar/><WorkspaceController/><WorkspaceScrollSurfaceFix/><ProjectSettings/><PinScaleControl/><DetailModeRecovery/>{overviewActive && <OverviewRuntimes/>}</>;
 }
 
 function PlotFlowExperience() {
