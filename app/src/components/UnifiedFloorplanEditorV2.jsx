@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import PosterCanvas from "./PosterCanvas";
 import { detectNativeLotShape } from "../floorplan/detectNativeLotShape.js";
-import { AUTO_LOT_PIN_SCALE } from "../floorplan/automaticLotOverlay.js";
+import { AUTO_LOT_PIN_SCALE, automaticLotPin } from "../floorplan/automaticLotOverlay.js";
 import { detectLotShape } from "../floorplan/autoLotShape";
 import { getMemoryProfile } from "../runtime/memoryProfile";
 import {
@@ -15,7 +15,7 @@ import "./UnifiedFloorplanEditor.css";
 import "./UnifiedFloorplanEditorV2.css";
 
 export const DEFAULT_FLOORPLAN_VIEW = {
-  zoom: 100,
+  zoom: 1000,
   offsetX: 0,
   offsetY: 0,
 };
@@ -373,9 +373,12 @@ export default function UnifiedFloorplanEditorV2({
       onBoundaryResult?.(result.accepted);
       if (result.accepted) {
         const pagePoints = result.shape.points.map((point) => cropPointToPage(point, detectionCrop));
+        const pin = automaticLotPin(pagePoints.map(point => pagePointToCrop(point, crop)), autoAnchor);
+        const centeredPin = { ...pin, ...cropPointToPage(pin, crop) };
         setPageOverlay((current) => ({
           ...current,
           shape: { ...result.shape, points: pagePoints },
+          pin: !startManual && !initialOverlay && current.status === "locator" && current.pin.visible ? centeredPin : current.pin,
           style: { ...DEFAULT_STYLE, ...(current.style || {}) },
           status: "auto-detected",
           autoConfidence: result.confidence,
