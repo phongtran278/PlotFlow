@@ -6,14 +6,63 @@ const STATE_API_BASE_URL = (import.meta.env.VITE_STATE_API_BASE_URL || "").repla
 // The dedicated Cloudflare staging UI may only use the stable staging API.
 const STAGING_UI_ORIGIN = "https://plotflow-ui-staging.phongtran7076.workers.dev";
 const STAGING_API_ORIGIN = "https://plotflow-state-api-staging.phongtran7076.workers.dev";
+const PRODUCTION_ORIGIN = "https://plotflow.phongtran.tech";
 const browserOrigin = typeof window !== "undefined" ? window.location.origin : "";
 const cloudflareHost = typeof window !== "undefined" && window.location.hostname.endsWith(".workers.dev");
 const stagingHost = browserOrigin === STAGING_UI_ORIGIN;
 const stagingBuild = import.meta.env.VITE_PLOTFLOW_PRIVATE_STAGING === "1";
-const API_MODE = Boolean(STATE_API_BASE_URL) && (!stagingBuild && !cloudflareHost || stagingHost && STATE_API_BASE_URL === STAGING_API_ORIGIN && !CLOUD_STATE_URL);
-const LEGACY_ENABLED = Boolean(CLOUD_STATE_URL) && !cloudflareHost && !stagingBuild;
+const productionBuild = import.meta.env.VITE_PLOTFLOW_PRIVATE_PRODUCTION === "1";
+const productionHost = browserOrigin === PRODUCTION_ORIGIN;
+const privateWorkspace = stagingHost || (productionBuild && productionHost);
+const API_MODE = Boolean(STATE_API_BASE_URL) && (productionBuild
+  ? productionHost && STATE_API_BASE_URL === PRODUCTION_ORIGIN && !CLOUD_STATE_URL
+  : !stagingBuild && !cloudflareHost || stagingHost && STATE_API_BASE_URL === STAGING_API_ORIGIN && !CLOUD_STATE_URL);
+const LEGACY_ENABLED = Boolean(CLOUD_STATE_URL) && !cloudflareHost && !stagingBuild && !productionBuild;
 const STATE_API_URL = API_MODE ? `${STATE_API_BASE_URL}/v1/projects/${encodeURIComponent(CLOUD_PROJECT_ID)}/state` : "";
+const TRANSPORT = (API_MODE || stagingBuild || productionBuild) ? "state-api" : "legacy";
 const SAVE_DELAY_MS = 900;
+const CONFIRMED_CACHE_KEY = `plotflow-confirmed-cloud-cache:${CLOUD_PROJECT_ID}`;
+
+function storageSignature(storage) {
+  return JSON.stringify(Object.entries(storage).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+function readConfirmedCache() {
+  if (!productionBuild) return null;
+  try {
+    const entries = JSON.parse(window.localStorage.getItem(CONFIRMED_CACHE_KEY));
+    if (!Array.isArray(entries)) return null;
+    const confirmed = Object.create(null);
+    for (const entry of entries) {
+      if (!Array.isArray(entry) || entry.length !== 2 || !shouldShareKey(entry[0])
+          || typeof entry[1] !== "string" || Object.hasOwn(confirmed, entry[0])) return null;
+      confirmed[entry[0]] = entry[1];
+    }
+    return confirmed;
+  } catch {
+    return null;
+  }
+}
+
+// A confirmed snapshot distinguishes an unsaved local edit (including a
+// deletion) from a stale copy of a remote edit. Never guess at overlapping keys.
+function reconcileConfirmedCache(confirmed, local, remote) {
+  const merged = Object.create(null);
+  const keys = new Set([...Object.keys(confirmed), ...Object.keys(local), ...Object.keys(remote)]);
+  for (const key of keys) {
+    const localChanged = local[key] !== confirmed[key];
+    if (localChanged && remote[key] !== confirmed[key] && remote[key] !== local[key]) return null;
+    const value = localChanged ? local[key] : remote[key];
+    if (value !== undefined) merged[key] = value;
+  }
+  return merged;
+}
+
+function rememberConfirmedCache(storage) {
+  if (!productionBuild) return;
+  try { window.localStorage.setItem(CONFIRMED_CACHE_KEY, storageSignature(storage)); }
+  catch { /* A cache without a confirmed baseline is treated conservatively. */ }
+}
 
 
 
@@ -33,9 +82,9 @@ function cloudLoadFailure(code) {
 }
 function notifyState(status, diagnostic = null) {
   if (typeof window !== "undefined") {
-    window.__plotflowCloudStateStatus = { status, diagnostic, transport: (API_MODE || stagingBuild) ? "state-api" : "legacy" };
+    window.__plotflowCloudStateStatus = { status, diagnostic, transport: TRANSPORT };
     window.dispatchEvent(new CustomEvent("plotflow-cloud-state-status", {
-      detail: { status, diagnostic, projectId: CLOUD_PROJECT_ID, transport: (API_MODE || stagingBuild) ? "state-api" : "legacy" },
+      detail: { status, diagnostic, projectId: CLOUD_PROJECT_ID, transport: TRANSPORT },
     }));
   }
 }
@@ -72,9 +121,14 @@ function applyStorage(snapshot = {}) {
       const key = window.localStorage.key(index);
       if (shouldShareKey(key)) currentKeys.push(key);
     }
-    currentKeys.forEach((key) => window.localStorage.removeItem(key));
+    // Avoid emitting a change in other tabs for values already in sync.
+    currentKeys.forEach((key) => {
+      if (!Object.hasOwn(snapshot, key)) window.localStorage.removeItem(key);
+    });
     Object.entries(snapshot).forEach(([key, value]) => {
-      if (shouldShareKey(key) && typeof value === "string") window.localStorage.setItem(key, value);
+      if (shouldShareKey(key) && typeof value === "string" && window.localStorage.getItem(key) !== value) {
+        window.localStorage.setItem(key, value);
+      }
     });
   } catch {
     // Keep whatever local data is available when storage is restricted.
@@ -165,6 +219,7 @@ async function writeCloudState() {
       remoteEtag = nextEtag;
     }
     remoteStorage = payload.storage;
+    rememberConfirmedCache(Object.fromEntries(Object.entries(payload.storage).filter(([key]) => shouldShareKey(key))));
     if (API_MODE && !writeBlocked) notifyState("saved");
     window.dispatchEvent(new CustomEvent("plotflow-cloud-state-saved", {
       detail: { projectId: CLOUD_PROJECT_ID, updatedAt: payload.updatedAt },
@@ -201,13 +256,16 @@ function installStorageTracking() {
   const nativeClear = Storage.prototype.clear;
 
   Storage.prototype.setItem = function plotflowCloudSetItem(key, value) {
+    const tracked = this === window.localStorage && shouldShareKey(key);
+    const changed = tracked && this.getItem(key) !== String(value);
     nativeSetItem.call(this, key, value);
-    if (this === window.localStorage && shouldShareKey(key)) scheduleCloudSave();
+    if (changed) scheduleCloudSave();
   };
 
   Storage.prototype.removeItem = function plotflowCloudRemoveItem(key) {
+    const changed = this === window.localStorage && shouldShareKey(key) && this.getItem(key) !== null;
     nativeRemoveItem.call(this, key);
-    if (this === window.localStorage && shouldShareKey(key)) scheduleCloudSave();
+    if (changed) scheduleCloudSave();
   };
 
   Storage.prototype.clear = function plotflowCloudClear() {
@@ -218,7 +276,7 @@ function installStorageTracking() {
 
   // Same-origin tabs share localStorage. Stop automatic writes when another
   // tab changes a tracked key; ETag alone cannot isolate that shared cache.
-  if (API_MODE && stagingHost) window.addEventListener("storage", (event) => {
+  if (API_MODE && privateWorkspace) window.addEventListener("storage", (event) => {
     if (event.storageArea !== window.localStorage || (event.key !== null && !shouldShareKey(event.key))) return;
     writeBlocked = true;
     window.clearTimeout(saveTimer);
@@ -236,7 +294,10 @@ function installStorageTracking() {
 }
 
 export async function bootstrapCloudProjectState() {
-  if (!API_MODE && stagingBuild && stagingHost) { writeBlocked = true; notifyState("load_error", "transport_config"); }
+  if (!API_MODE && (stagingBuild || productionBuild) && privateWorkspace) {
+    writeBlocked = true;
+    notifyState("load_error", "transport_config");
+  }
   if ((!API_MODE && !LEGACY_ENABLED) || typeof window === "undefined" || new URLSearchParams(window.location.search).get("design-system") === "1") {
     installStorageTracking();
     return { enabled: false, projectId: CLOUD_PROJECT_ID };
@@ -248,28 +309,33 @@ export async function bootstrapCloudProjectState() {
     return { enabled: false, projectId: CLOUD_PROJECT_ID, transport: "legacy" };
   }
 
+  let recoveredLocalEdits = false;
   try {
     const cloud = await readCloudState();
-    const cloudStorage = cloud.storage;
-    const scoped = Object.fromEntries(Object.entries(cloudStorage).filter(([key]) => shouldShareKey(key)));
-    if (Object.keys(scoped).length > 0) {
-      const local = collectStorage();
-      const differs = Object.keys(local).length > 0 &&
-        (Object.keys(local).length !== Object.keys(scoped).length ||
-          Object.entries(local).some(([key, value]) => scoped[key] !== value));
-      if (API_MODE && stagingHost && differs) {
-        writeBlocked = true;
-        migrationReviewAvailable = true;
-        notifyState("manual_migration_required");
-      } else {
-        applyStorage(scoped);
-        console.info(`[PlotFlow] cloud project restored: ${CLOUD_PROJECT_ID}`);
-      }
-    } else if (Object.keys(collectStorage()).length > 0) {
-      // Never auto-publish a local cache into an empty or foreign-key snapshot.
+    const scoped = Object.fromEntries(Object.entries(cloud.storage).filter(([key]) => shouldShareKey(key)));
+    const local = collectStorage({ strict: API_MODE && privateWorkspace });
+    const hasRemote = Object.keys(scoped).length > 0;
+    const differs = storageSignature(local) !== storageSignature(scoped);
+    const confirmed = API_MODE && privateWorkspace ? readConfirmedCache() : null;
+    const recovered = confirmed && reconcileConfirmedCache(confirmed, local, scoped);
+    const uncertain = differs && (confirmed ? !recovered : (
+      Object.keys(local).length > 0 && (!hasRemote || (API_MODE && privateWorkspace))
+    ));
+    if (uncertain) {
       writeBlocked = true;
-      migrationReviewAvailable = API_MODE && stagingHost;
-      notifyState("manual_migration_required");
+      migrationReviewAvailable = API_MODE && privateWorkspace;
+      notifyState("manual_migration_required", confirmed ? "overlapping_edits" : "no_confirmed_base");
+    } else {
+      const next = recovered || scoped;
+      if (hasRemote || confirmed) {
+        applyStorage(next);
+        if (API_MODE && privateWorkspace && storageSignature(collectStorage({ strict: true })) !== storageSignature(next)) {
+          throw cloudLoadFailure("local_cache_unavailable");
+        }
+      }
+      rememberConfirmedCache(scoped);
+      recoveredLocalEdits = Boolean(recovered && storageSignature(recovered) !== storageSignature(scoped));
+      if (hasRemote) console.info(`[PlotFlow] cloud project restored: ${CLOUD_PROJECT_ID}`);
     }
   } catch (error) {
     writeBlocked = true;
@@ -279,7 +345,11 @@ export async function bootstrapCloudProjectState() {
 
   bootstrapComplete = true;
   installStorageTracking();
-  return { enabled: true, projectId: CLOUD_PROJECT_ID, transport: (API_MODE || stagingBuild) ? "state-api" : "legacy" };
+  if (recoveredLocalEdits) {
+    notifyState("recovering");
+    scheduleCloudSave();
+  }
+  return { enabled: true, projectId: CLOUD_PROJECT_ID, transport: TRANSPORT };
 }
 
 export function flushCloudProjectState() {
@@ -290,7 +360,7 @@ export function flushCloudProjectState() {
 // Read-only review of the last verified remote snapshot and the current local
 // project cache. Never expose credentials, ETag, or unrelated project keys.
 export function getCloudConflictReview() {
-  if (!API_MODE || !stagingHost || !bootstrapComplete || !writeBlocked
+  if (!API_MODE || !privateWorkspace || !bootstrapComplete || !writeBlocked
       || !migrationReviewAvailable || !remoteEtag) return null;
   const local = collectStorage({ strict: true });
   const remote = Object.fromEntries(Object.entries(remoteStorage).filter(([key]) => shouldShareKey(key)));
@@ -301,7 +371,7 @@ export function getCloudConflictReview() {
       : local[key] === remote[key] ? "same" : "different",
   }));
   return {
-    format: "plotflow-staging-conflict-backup-v1",
+    format: productionBuild ? "plotflow-production-conflict-backup-v1" : "plotflow-staging-conflict-backup-v1",
     projectId: CLOUD_PROJECT_ID,
     capturedAt: new Date().toISOString(),
     remoteSnapshot: "last_successful_read_this_session",
@@ -314,7 +384,7 @@ export function getCloudConflictReview() {
 
 // Reset only the backed-up, project-scoped local state. Cloud remains untouched.
 // Keep writes blocked until a fresh page bootstrap reads the current cloud version.
-export function resetStagingLocalConflict(expectedLocal) {
+export function resetLocalCloudConflict(expectedLocal) {
   if (window.__plotflowCloudStateStatus?.status !== "manual_migration_required") return "unavailable";
   const review = getCloudConflictReview();
   if (!review || !expectedLocal || typeof expectedLocal !== "object") return "unavailable";
@@ -331,6 +401,7 @@ export function resetStagingLocalConflict(expectedLocal) {
   try {
     for (const key of keys) window.localStorage.removeItem(key);
     if (Object.keys(collectStorage({ strict: true })).length) throw new Error("Local reset incomplete");
+    window.localStorage.removeItem(CONFIRMED_CACHE_KEY);
     migrationReviewAvailable = false;
     return "reset";
   } catch {
