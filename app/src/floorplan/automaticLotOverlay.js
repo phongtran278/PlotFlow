@@ -2,7 +2,8 @@ import { detectLotShape } from "./autoLotShape.js";
 import { detectNativeLotShape } from "./detectNativeLotShape.js";
 import { FLOORPLAN_FRAME_HEIGHT, FLOORPLAN_FRAME_WIDTH } from "./floorplanGeometry.js";
 
-export const AUTO_LOT_PIN_SCALE = 0.7;
+const AUTO_LOT_PIN_SIZE_MULTIPLIER = 2;
+export const AUTO_LOT_PIN_SCALE = 0.7 * AUTO_LOT_PIN_SIZE_MULTIPLIER;
 
 function isInsidePolygon({ x, y }, points) {
   let inside = false;
@@ -50,7 +51,7 @@ export function automaticLotPin(points, anchor) {
   return {
     ...pin,
     ...(usableCenter ? center : anchor),
-    scale: Math.max(0.45, Math.min(0.85, relativeSize)),
+    scale: AUTO_LOT_PIN_SIZE_MULTIPLIER * Math.max(0.45, Math.min(0.85, relativeSize)),
   };
 }
 
