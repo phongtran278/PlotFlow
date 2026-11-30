@@ -1,5 +1,8 @@
 name: PlotFlow masterplan and browser regression
 on:
+  push:
+    branches:
+      - qa/direct-staging-deploy
   pull_request:
     branches:
       - qa/backup-recovery-20261125
@@ -16,7 +19,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   media:
@@ -113,6 +116,24 @@ jobs:
       - name: Security release gate
         run: |
           node --input-type=module -e 'import fs from "node:fs";for(const f of ["dependency-audit.json","dependency-audit-runtime.json"]){const v=JSON.parse(fs.readFileSync(f)).metadata?.vulnerabilities;if(!v||v.high||v.critical)throw Error("Unresolved high/critical findings: "+f);}'
+      - name: Package the verified staging build
+        run: |
+          bundle="$RUNNER_TEMP/plotflow-staging-bundle"
+          mkdir -p "$bundle"
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist") process.exit(1)'
+          tar -czf "$bundle/staging.tar.gz" dist wrangler.jsonc
+          printf '%s\n' "$GITHUB_SHA" > "$bundle/source-commit.txt"
+          cd "$bundle"
+          sha256sum staging.tar.gz > staging.tar.gz.sha256
+          sha256sum -c staging.tar.gz.sha256
+      - name: Save staging build
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v6
+        with:
+          name: plotflow-staging-build
+          path: ${{ runner.temp }}/plotflow-staging-bundle/
+          compression-level: 0
+          retention-days: 2
       - name: Save QA reports
         if: always()
         uses: actions/upload-artifact@v6
@@ -132,3 +153,43 @@ jobs:
             app/dependency-audit.json
             app/dependency-audit-runtime.json
           retention-days: 7
+
+
+  deploy-staging:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/qa/direct-staging-deploy'
+    needs: media
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: plotflow-staging-deploy
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Download the build from this successful CI run
+        uses: actions/download-artifact@v5
+        with:
+          name: plotflow-staging-build
+          path: bundle
+      - name: Verify and unpack the bundle
+        run: |
+          test "$(cat bundle/source-commit.txt)" = "$GITHUB_SHA"
+          (cd bundle && sha256sum -c staging.tar.gz.sha256)
+          mkdir -p staging-build
+          tar -xzf bundle/staging.tar.gz -C staging-build
+          cd staging-build
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist") process.exit(1)'
+          test -f dist/index.html
+      - name: Install Wrangler without deployment credentials
+        run: npm install --prefix "$RUNNER_TEMP/plotflow-wrangler" --no-audit --no-fund wrangler@4.102.0
+      - name: Deploy to the staging UI Worker and measure time
+        working-directory: staging-build
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set this secret in the plotflow-staging-deploy environment}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set this variable in the plotflow-staging-deploy environment}"
+          start=$SECONDS
+          "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --message "PlotFlow staging CI $GITHUB_SHA"
+          printf 'Wrangler deploy duration: %s seconds. Deployed to the staging UI Worker.\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
