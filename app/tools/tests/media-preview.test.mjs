@@ -34,6 +34,12 @@ test('media optimizer preserves original, URL, alpha, and tiles', async () => {
     fs.writeFileSync(original,input);
     const files=[path.join(house,'house.png'),path.join(alias,'house.png')];
     for (const f of files) fs.writeFileSync(f,input);
+    // Already within the configured byte target and smaller than 400 pixels.
+    const small = path.join(house, 'small.png');
+    const smallInput = await sharp({ create: { width: 96, height: 64, channels: 4,
+      background: { r: 73, g: 120, b: 199, alpha: 0.55 } } }).png({ compressionLevel: 0 }).toBuffer();
+    assert.ok(smallInput.length < 0.1 * 1024 * 1024);
+    fs.writeFileSync(small, smallInput);
     const tile=path.join(tiles,'tile.png');
     fs.writeFileSync(tile,input);
     const command=spawnSync(process.execPath,[path.join(tools,'optimize-built-media.mjs')],{
@@ -48,6 +54,14 @@ test('media optimizer preserves original, URL, alpha, and tiles', async () => {
       assert.ok(Math.max(info.width,info.height)<=400);
       assert.ok(fs.statSync(f).size<input.length);
     }
+    const smallInfo = await sharp(small).metadata();
+    assert.equal(smallInfo.hasAlpha, true);
+    assert.equal(smallInfo.width, 96);
+    assert.equal(smallInfo.height, 64);
+    assert.ok(fs.statSync(small).size < smallInput.length);
+    const report = JSON.parse(fs.readFileSync(path.join(root, 'media-optimization-report.json'), 'utf8'));
+    assert.equal(report.scanned, 3);
+    assert.equal(report.optimized, 3);
     assert.deepEqual(fs.readFileSync(original),input);
     assert.deepEqual(fs.readFileSync(tile),input);
   } finally { fs.rmSync(root,{recursive:true,force:true}); }

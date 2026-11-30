@@ -13,8 +13,6 @@ const maxWidth = Number(process.env.PLOTFLOW_MEDIA_MAX_WIDTH || 3200);
 const maxPixels = 100_000_000;
 const targetBytes = Math.round(Number(process.env.PLOTFLOW_MEDIA_TARGET_MIB || 2.5) * 1024 * 1024);
 const dryRun = process.argv.includes('--dry-run');
-// Staging preserves every in-limit image. Explicit non-staging optimization can still use a smaller target.
-const optimizeThreshold = process.env.PLOTFLOW_MEDIA_ONLY_OVERSIZED === '1' || !process.env.PLOTFLOW_MEDIA_TARGET_MIB ? limitBytes : targetBytes;
 if (!Number.isInteger(maxWidth) || maxWidth < 400 || maxWidth > 8192 || !Number.isFinite(targetBytes) || targetBytes < 64 * 1024 || targetBytes > limitBytes) {
   throw new Error('Invalid PLOTFLOW_MEDIA_MAX_WIDTH or PLOTFLOW_MEDIA_TARGET_MIB');
 }
@@ -33,7 +31,7 @@ if (!fs.existsSync(dist)) throw new Error('Missing app/dist; run npm run build f
 images.sort();
 const report = { scanned: images.length, optimized: 0, unchanged: 0, failed: [], bytesBefore: 0, bytesAfter: 0, entries: [], sourcePreserved: true, mode: dryRun ? 'dry-run' : 'optimize' };
 let sharp;
-if (!dryRun && images.some(file => fs.statSync(file).size > optimizeThreshold)) {
+if (!dryRun && images.length) {
   try { ({ default: sharp } = await import('sharp')); }
   catch { throw new Error('Image optimizer requires sharp. Install it in the build environment before enabling this step.'); }
   sharp.cache(false);
@@ -46,13 +44,7 @@ for (const file of images) {
   report.bytesBefore += before;
   if (dryRun) {
     report.bytesAfter += before;
-    report.entries.push({ path: name, inputBytes: before, action: before > optimizeThreshold ? 'would-optimize' : 'within-limit' });
-    continue;
-  }
-  if (before <= optimizeThreshold) {
-    report.unchanged++;
-    report.bytesAfter += before;
-    report.entries.push({ path: name, inputBytes: before, outputBytes: before, optimized: false, skippedReason: 'within-cloudflare-limit', exceedsCloudflareLimit: false });
+    report.entries.push({ path: name, inputBytes: before, action: 'would-optimize' });
     continue;
   }
   const ext = path.extname(file).toLowerCase();
@@ -62,9 +54,19 @@ for (const file of images) {
   try {
     const metadata = await sharp(file, { sequentialRead: true, limitInputPixels: maxPixels }).metadata();
     const width = Math.max(Number(metadata.width || 0), Number(metadata.height || 0));
-    if (!width || (metadata.pages || 1) > 1) throw new Error('Unsupported image dimensions or animated image');
+    if (!width) throw new Error('Unsupported image dimensions');
+    if ((metadata.pages || 1) > 1) {
+      report.unchanged++;
+      report.bytesAfter += before;
+      report.entries.push({ path: name, inputBytes: before, outputBytes: before, optimized: false,
+        skippedReason: 'animated-image', exceedsCloudflareLimit: before > limitBytes });
+      continue;
+    }
     const alpha = Boolean(metadata.hasAlpha);
-    const widths = [...new Set([Math.min(width, maxWidth), Math.min(maxWidth, 2400), Math.min(maxWidth, 1600), Math.min(maxWidth, 1200)].filter(w => w <= width && w >= 400))];
+    const firstWidth = Math.min(width, maxWidth);
+    const fallbackWidths = before > targetBytes || width > maxWidth
+      ? [2400, 1600, 1200].filter(w => w < firstWidth) : [];
+    const widths = [firstWidth, ...fallbackWidths];
     for (const w of widths) {
       for (const quality of [86, 76, 66]) {
         let pipeline = sharp(file, { sequentialRead: true, limitInputPixels: maxPixels })
@@ -79,11 +81,11 @@ for (const file of images) {
         }
         const output = await pipeline.toBuffer();
         if (!smallest || output.length < smallest.length) smallest = output;
-        if (output.length <= targetBytes) break;
+        if (output.length < before && output.length <= targetBytes) break;
         // PNG is lossless for a fixed width, do not waste time trying other quality values.
         if (ext === '.png') break;
       }
-      if (smallest?.length <= targetBytes) break;
+      if (smallest?.length < before && smallest.length <= targetBytes) break;
     }
     if (smallest && smallest.length < before) {
       const outputMeta = await sharp(smallest, { limitInputPixels: maxPixels }).metadata();
@@ -106,7 +108,7 @@ for (const file of images) {
   }
   const after = fs.statSync(file).size;
   report.bytesAfter += after;
-  report.entries.push({ path: name, inputBytes: before, outputBytes: after, optimized: after < before, transparent: ext === '.png' ? 'format-preserved' : undefined, exceedsCloudflareLimit: after > limitBytes, error: failReason });
+  report.entries.push({ path: name, inputBytes: before, outputBytes: after, optimized: after < before, ...(after === before && !failReason ? { skippedReason: 'no-smaller-output' } : {}), transparent: ext === '.png' ? 'format-preserved' : undefined, exceedsCloudflareLimit: after > limitBytes, error: failReason });
   console.log(`[media] ${name} ${(before / 1048576).toFixed(2)} -> ${(after / 1048576).toFixed(2)} MiB${failReason ? ' FAILED: '+failReason : ''}`);
 }
 const reportPath = path.join(appDir, 'media-optimization-report.json');

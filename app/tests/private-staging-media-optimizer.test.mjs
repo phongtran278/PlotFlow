@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const source = fileURLToPath(new URL('../tools/optimize-built-media.mjs', import.meta.url));
 
-test('staging media optimizer leaves every in-limit image byte-for-byte unchanged', (t) => {
+test('staging media optimizer reports invalid image data without replacing it', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plotflow-media-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const app = path.join(root, 'app');
@@ -17,6 +17,7 @@ test('staging media optimizer leaves every in-limit image byte-for-byte unchange
   fs.mkdirSync(tools, { recursive: true });
   fs.mkdirSync(imageDir, { recursive: true });
   fs.copyFileSync(source, path.join(tools, 'optimize-built-media.mjs'));
+  fs.symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), path.join(app, 'node_modules'), 'dir');
   const image = path.join(imageDir, 'small.png');
   const original = Buffer.from('synthetic-image-fixture');
   fs.writeFileSync(image, original);
@@ -25,10 +26,10 @@ test('staging media optimizer leaves every in-limit image byte-for-byte unchange
     cwd: app,
     encoding: 'utf8',
   });
-  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(result.status, 1, result.stderr || result.stdout);
   assert.deepEqual(fs.readFileSync(image), original);
   const report = JSON.parse(fs.readFileSync(path.join(app, 'media-optimization-report.json'), 'utf8'));
   assert.equal(report.optimized, 0);
-  assert.equal(report.unchanged, 1);
-  assert.equal(report.entries[0].skippedReason, 'within-cloudflare-limit');
+  assert.equal(report.failed.length, 1);
+  assert.equal(report.entries[0].inputBytes, report.entries[0].outputBytes);
 });
