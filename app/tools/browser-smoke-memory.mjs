@@ -222,6 +222,69 @@ try {
   await page.locator(".pf-hub-project-card").filter({hasText:"Vinhomes Green Paradise"}).click();
   await page.getByRole("button",{name:"Detail",exact:true}).click();
   await verifyForeign("detail");
+  // A mocked CSV retains every row, including units the user doesn't want to export.
+  const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit#gid=41";
+  const fixtureCsv = [
+    "unitCode,handover,landArea,constructionArea",
+    "TQ1-01,Thô,50,140",
+    "TQ1-02,Xây thô,60,150",
+    "TQ1-03,Hoàn thiện,70,160",
+    "TQ1-04,Gian xay,80,170",
+    "TQ1-05,,90,180",
+  ].join("\n");
+  await context.route("https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/export?**", route => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "*" },
+    contentType: "text/csv; charset=utf-8",
+    body: fixtureCsv,
+  }));
+  const detail = await context.newPage();
+  await detail.setViewportSize({ width: 1100, height: 720 });
+  await detail.goto(base + "/projects/vinhomes-saigon-park/detail");
+  const sheetInput = detail.getByRole("textbox", { name: "Link Google Sheet" });
+  await sheetInput.fill(sheet);
+  await sheetInput.press("Enter");
+  const picker = detail.getByRole("region", { name: "Chọn căn để xem và xuất" });
+  const group = picker.getByRole("combobox", { name: "Nhóm bàn giao" });
+  await group.waitFor();
+  const groups = await group.locator("option").allTextContents();
+  if (groups.join("|") !== "Tất cả · 5 căn|Xây thô · 2 căn|Hoàn thiện · 1 căn|Giãn xây · 1 căn|Chưa rõ bàn giao · 1 căn") {
+    throw Error("Unexpected handover counts: " + groups.join("|"));
+  }
+  const noSelection = detail.getByRole("button", { name: "Xuất căn đã chọn", exact: true });
+  if (await noSelection.isEnabled()) throw Error("An empty selection must not export the entire sheet");
+  await group.selectOption("Xây thô");
+  if (await picker.getByRole("checkbox").count() !== 2) throw Error("Handover filter did not limit the unit list");
+  const open = picker.getByRole("button", { name: "Mở căn TQ1-02" });
+  await open.click();
+  if (await open.getAttribute("aria-current") !== "true") throw Error("Unit must open from the filtered list");
+  await picker.getByRole("checkbox", { name: "TQ1-01" }).check();
+  await detail.locator(".export-scale-picker button").first().click();
+  const pngDownload = detail.waitForEvent("download", { timeout: 25000 });
+  await detail.getByRole("button", { name: "Xuất PNG · TQ1-01 đã chọn" }).click();
+  const png = await pngDownload;
+  if (png.suggestedFilename() !== "TQ1-01.png") throw Error("Exported the displayed unit instead of the selected unit");
+  const { readFile } = await import("node:fs/promises");
+  const pngSignature = "89504e470d0a1a0a";
+  if ((await readFile(await png.path())).subarray(0, 8).toString("hex") !== pngSignature) throw Error("Expected a PNG");
+  await picker.getByRole("button", { name: "Chọn cả nhóm" }).click();
+  const zipDownload = detail.waitForEvent("download", { timeout: 25000 });
+  await detail.getByRole("button", { name: "Xuất ZIP · 2 căn" }).click();
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(await readFile(await (await zipDownload).path()));
+  if (Object.keys(zip.files).sort().join("|") !== "TQ1-01.png|TQ1-02.png") {
+    throw Error("ZIP must contain exactly the selected group");
+  }
+  await group.selectOption("Hoàn thiện");
+  await picker.getByRole("checkbox", { name: "TQ1-03" }).check();
+  await detail.getByRole("button", { name: "Cập nhật từ Sheet" }).click();
+  await detail.getByRole("button", { name: "Xuất ZIP · 3 căn" }).click({ trial: true });
+  await picker.getByRole("button", { name: "Bỏ mọi lựa chọn" }).click();
+  if (await noSelection.isEnabled()) throw Error("Clear selection must also clear hidden groups");
+  await group.selectOption("");
+  await picker.getByRole("button", { name: "Chọn toàn bộ" }).click();
+  await detail.getByRole("button", { name: "Xuất ZIP · 5 căn" }).click({ trial: true });
+  results.sheetSelection = { viewport: "1100×720", rows: 5, groupRows: 2, png: png.suggestedFilename(), zip: Object.keys(zip.files) };
+  await detail.close();
   console.log("Masterplan header QA passed: "+results.headerOverlay.length+" live DOM alignment checks");
   console.log("Project isolation QA passed: "+results.projectIsolation.length+" foreign-view checks");
   await context.close();

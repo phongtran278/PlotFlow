@@ -5,6 +5,7 @@ import "./App.css";
 import PosterCanvas from "./components/PosterCanvas";
 import { formatPriceBillions } from "./components/UnitInfoCard";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
+import DetailUnitSelection from "./components/DetailUnitSelection.jsx";
 import AssetPicker from "./components/AssetPicker";
 import { assetLibrary } from "./data/assetLibrary";
 import {
@@ -25,7 +26,7 @@ import {
 } from "./core/sales/projectSalesSource.js";
 import { needsLegacyHighlightReview } from "./floorplan/legacyHighlightReview.js";
 import { automaticLotOverlay, detectAutomaticLotOverlay } from "./floorplan/automaticLotOverlay.js";
-import { parseCSV, parseWorkbookUnits, getGoogleSheetCSVUrl } from "./core/sales/unitImport.js";
+import { parseCSV, getGoogleSheetCSVUrl } from "./core/sales/unitImport.js";
 import {
   attachMatchToPageRender,
   buildFloorplanIndex,
@@ -45,7 +46,7 @@ const DEFAULT_MASTER_PDF_URL = "/masterplan/masterplan.pdf";
 const DEFAULT_MASTER_PDF_LABEL = "Masterplan mặc định";
 const LEGACY_SHEET_HISTORY_KEY = "plotflow-sheet-history-r1";
 
-const NO_SALES_SOURCE_MESSAGE = "Chưa kết nối dữ liệu. Hãy chọn Google Sheet hoặc Excel khi cần.";
+const NO_SALES_SOURCE_MESSAGE = "Dán link Google Sheet để tải danh sách căn.";
 
 const EMPTY_UNITS = [];
 const EMPTY_PREVIEW_UNIT = {
@@ -274,11 +275,21 @@ function App() {
   const units = activeDataset?.units ?? EMPTY_UNITS;
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [selectedUnitCode, setSelectedUnitCode] = useState("");
-  const [sheetUrl, setSheetUrl] = useState("");
+  const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);
+  const [exportUnitCodes, setExportUnitCodes] = useState(() => new Set());
+  const selectableUnits = useMemo(() => {
+    const seen = new Set();
+    return units.filter(({ unitCode }) => {
+      if (seen.has(unitCode)) return false;
+      seen.add(unitCode);
+      return true;
+    });
+  }, [units]);
+  const exportUnits = useMemo(() => selectableUnits.filter((unit) => exportUnitCodes.has(unit.unitCode)), [selectableUnits, exportUnitCodes]);
+  const selectedExportCodes = useMemo(() => new Set(exportUnits.map((unit) => unit.unitCode)), [exportUnits]);
   const [sheetHistory, setSheetHistory] = useState(() => readProjectSheetHistory(storage));
   const [connectionState, setConnectionState] = useState("idle");
   const [message, setMessage] = useState("");
-  const sheetDialogRef = useRef(null);
   const sourceBusyRef = useRef(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState("");
@@ -291,7 +302,6 @@ function App() {
   const [lotOverlays, setLotOverlays] = useState(() => loadLocalJson("plotflow-lot-overlays-r1-v9", {}));
   const [assetPickerType, setAssetPickerType] = useState(null);
   const componentCanvasRef = useRef(null);
-  const excelInputRef = useRef(null);
   const sheetInputRef = useRef(null);
   const autoConnectSheetRef = useRef(false);
 
@@ -521,7 +531,14 @@ function App() {
         sheet: { url: targetUrl, label: displayName, units: importedUnits, updatedAt: Date.now() },
       });
       if (!restore) saveSheetHistoryEntry(targetUrl, displayName);
-      if (!refresh) setSelectedUnitCode(importedUnits[0].unitCode);
+      if (!refresh) {
+        setSelectedUnitCode(importedUnits[0].unitCode);
+        setExportUnitCodes(new Set());
+      } else {
+        const importedCodes = new Set(importedUnits.map((unit) => unit.unitCode));
+        setExportUnitCodes((previous) => new Set([...previous].filter((code) => importedCodes.has(code))));
+      }
+      if (!refresh) setSheetUrl(targetUrl);
       setConnectionState("idle");
       setMessage(saved ? "" : "Chỉ dùng dữ liệu trong phiên này vì không lưu được trên trình duyệt.");
     } catch (error) {
@@ -535,38 +552,10 @@ function App() {
   function disconnectGoogleSheet() {
     if (sourceBusyRef.current || !connectedSheetUrl) return;
     const saved = commitSalesSource(disconnectSalesSheet(salesSource));
+    setSheetUrl("");
+    setExportUnitCodes(new Set());
     setConnectionState("idle");
     setMessage(saved ? "Đã ngắt Google Sheet." : "Đã ngắt trong phiên này. Trình duyệt không lưu được thay đổi.");
-  }
-
-  async function handleExcelImport(event) {
-    const input = event.target;
-    const file = input.files?.[0];
-    if (!file || sourceBusyRef.current) return;
-    sourceBusyRef.current = true;
-    try {
-      setConnectionState("loading");
-      setMessage("Đang đọc Excel…");
-      const XLSX = await import("xlsx");
-      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
-      const { units: importedUnits, sheetName } = parseWorkbookUnits(workbook, XLSX, normalizeProjectSalesRow);
-      if (!importedUnits.length) throw new Error("Không có căn hợp lệ trong Excel. Hãy kiểm tra sheet UNITS hoặc cột mã căn.");
-      const saved = commitSalesSource({
-        ...salesSource,
-        sheet: null,
-        active: "excel",
-        excel: { label: sheetName, units: importedUnits, updatedAt: Date.now() },
-      });
-      setSelectedUnitCode(importedUnits[0].unitCode);
-      setConnectionState("idle");
-      setMessage(saved ? "" : "Chỉ dùng Excel trong phiên này vì không lưu được trên trình duyệt.");
-    } catch (error) {
-      setConnectionState("error");
-      setMessage(error.message || "Không đọc được Excel.");
-    } finally {
-      sourceBusyRef.current = false;
-      input.value = "";
-    }
   }
 
   async function getPageBase(match) {
@@ -953,38 +942,45 @@ function App() {
     else openFineTune(issue.code, issue.kind === "boundary");
   }
 
-  async function exportCurrentPng() {
-    if (!selectedUnit || isExporting) return;
-    try {
-      setIsExporting(true); setIsLayoutEditing(false); setExportProgress({ current: 1, total: 1 });
-      setExportMessage(`Đang xuất ${selectedUnit.unitCode}...`);
-      const { images, overlay } = await floorplanForExport(selectedUnit, exportScale);
-      const blob = await renderUnitToPngBlob(selectedUnit, images, selectedAssignment, overlay, exportScale);
-      downloadBlob(blob, `${selectedUnit.unitCode}.png`);
-      setExportMessage(`Đã xuất ${selectedUnit.unitCode}.png`);
-    } catch (error) { setExportMessage(error.message || "Xuất PNG thất bại."); }
-    finally { setIsExporting(false); }
+  function updateExportSelection(codes, checked) {
+    setExportUnitCodes((previous) => {
+      const next = new Set(previous);
+      for (const code of codes) {
+        if (checked) next.add(code);
+        else next.delete(code);
+      }
+      return next;
+    });
   }
 
-  async function exportAllPng() {
-    if (!units.length || isExporting) return;
+  async function exportDetailPngs(targets) {
+    if (!targets.length || isExporting) return;
+    const total = targets.length;
     try {
-      setIsExporting(true); setIsLayoutEditing(false); setExportProgress({ current: 0, total: units.length });
-      const { default: JSZip } = await import("jszip");
-      const zip = new JSZip();
-      for (let index = 0; index < units.length; index += 1) {
-        const unit = units[index];
-        setExportProgress({ current: index + 1, total: units.length });
-        setExportMessage(`Đang xuất ${index + 1}/${units.length} · ${unit.unitCode}`);
+      setIsExporting(true);
+      setIsLayoutEditing(false);
+      setExportProgress({ current: 0, total });
+      const zip = total > 1 ? new (await import("jszip")).default() : null;
+      for (const [index, unit] of targets.entries()) {
+        setExportProgress({ current: index + 1, total });
+        setExportMessage(`Đang xuất ${index + 1}/${total} · ${unit.unitCode}`);
         const assignment = resolveDesignAssignment(unit, designAssignments);
         const { images, overlay } = await floorplanForExport(unit, exportScale);
-        zip.file(`${unit.unitCode}.png`, await renderUnitToPngBlob(unit, images, assignment, overlay, exportScale));
+        const filename = `${unit.unitCode}.png`;
+        const blob = await renderUnitToPngBlob(unit, images, assignment, overlay, exportScale);
+        if (zip) zip.file(filename, blob);
+        else {
+          downloadBlob(blob, filename);
+          setExportMessage(`Đã xuất ${filename}`);
+        }
       }
-      setExportMessage("Đang đóng gói ZIP...");
-      const zipBlob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
-      downloadBlob(zipBlob, `PlotFlow_Export_${units.length}_Units.zip`);
-      setExportMessage(`Hoàn tất · ${units.length} PNG`);
-    } catch (error) { setExportMessage(error.message || "Batch export thất bại."); }
+      if (zip) {
+        setExportMessage("Đang đóng gói ZIP…");
+        const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
+        downloadBlob(blob, `PlotFlow_Export_${total}_Units.zip`);
+        setExportMessage(`Đã xuất ${total} PNG`);
+      }
+    } catch (error) { setExportMessage(error.message || "Xuất PNG thất bại."); }
     finally { setIsExporting(false); }
   }
 
@@ -1025,43 +1021,39 @@ function App() {
         <div><h1>PlotFlow</h1><p>Đời lắm Phong Trần · Plot smarter.</p></div>
 
         <div className="sheet-connect">
-          <span>GOOGLE SHEETS</span>
-          <dialog ref={sheetDialogRef} className="sheet-source-dialog" aria-label="Kết nối Google Sheet">
-            <form onSubmit={(event) => {
-              event.preventDefault();
-              sheetDialogRef.current?.close();
-              void connectGoogleSheet();
-            }}>
-              <label>Link Google Sheet
-                <input ref={sheetInputRef} value={sheetUrl} onChange={(event) => setSheetUrl(event.target.value)} placeholder="Paste Google Sheet link..." required />
-              </label>
-              <div>
-                <button type="button" onClick={() => sheetDialogRef.current?.close()}>Hủy</button>
-                <button type="submit" disabled={!sheetUrl.trim()}>Kết nối</button>
-              </div>
-            </form>
-          </dialog>
+          <form className="sheet-connect-form" onSubmit={(event) => {
+            event.preventDefault();
+            void connectGoogleSheet(sheetUrl, { refresh: sheetUrl.trim() === connectedSheetUrl });
+          }}>
+            <label htmlFor="detail-sheet-url">Link Google Sheet</label>
+            <div className="sheet-connect-row">
+              <input id="detail-sheet-url" ref={sheetInputRef} type="url" value={sheetUrl}
+                onChange={(event) => setSheetUrl(event.target.value)} placeholder="Dán link Google Sheet"
+                disabled={sourceClass === "loading" || isExporting} required />
+              <button type="submit" disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting}>Kết nối</button>
+            </div>
+          </form>
+          {connectedSheetUrl && (
+            <div className="sheet-connect-actions">
+              <button type="button" className="refresh-button" onClick={() => connectGoogleSheet(connectedSheetUrl, { refresh: true })} disabled={sourceClass === "loading" || isExporting}>Cập nhật từ Sheet</button>
+              <button type="button" className="refresh-button" onClick={disconnectGoogleSheet} disabled={sourceClass === "loading" || isExporting}>Ngắt kết nối</button>
+            </div>
+          )}
           {sheetHistory.length > 0 && (
-            <div className="sheet-history">
-              <div className="sheet-history-title"><span>RECENT SHEETS</span><em>{sheetHistory.length}/10</em></div>
+            <details className="sheet-history">
+              <summary>Sheet gần đây · {sheetHistory.length}</summary>
               {sheetHistory.slice(0, 10).map((item) => (
                 <div className={`sheet-history-row ${connectedSheetUrl === item.url ? "active" : ""}`} key={item.url}>
                   <button type="button" className="sheet-history-open" title={item.url} onClick={() => connectGoogleSheet(item.url)} disabled={sourceBusyRef.current || isExporting}>
                     <strong>{item.name || fallbackSheetName(item.url)}</strong>
-                    <small>{extractSheetId(item.url).slice(-8) || "saved link"}</small>
+                    <small>{extractSheetId(item.url).slice(-8) || "Link đã lưu"}</small>
                   </button>
                   <button type="button" className="sheet-history-icon" title="Đổi tên" onClick={() => renameSheetHistory(item.url)}>✎</button>
-                  <button type="button" className="sheet-history-icon danger" title="Xóa khỏi recent" onMouseDown={(e) => e.preventDefault()} onClick={() => removeSheetHistory(item.url)}>×</button>
+                  <button type="button" className="sheet-history-icon danger" title="Xóa khỏi danh sách gần đây" onMouseDown={(e) => e.preventDefault()} onClick={() => removeSheetHistory(item.url)}>×</button>
                 </div>
               ))}
-            </div>
+            </details>
           )}
-          <button type="button" data-connect-sheet onClick={() => {
-            setSheetUrl(connectedSheetUrl);
-            sheetDialogRef.current?.showModal();
-          }} disabled={sourceClass === "loading" || isExporting}>Connect Sheet</button>
-          <button type="button" className="refresh-button" onClick={() => connectGoogleSheet(connectedSheetUrl, { refresh: true })} disabled={sourceClass === "loading" || !connectedSheetUrl || isExporting}>↻ Refresh Data</button>
-          {connectedSheetUrl && <button type="button" className="refresh-button" onClick={disconnectGoogleSheet} disabled={sourceClass === "loading" || isExporting}>Ngắt Google Sheet</button>}
           <div className={`connection-status ${sourceClass}`} role="status">
             <div className="status-line"><span className="status-dot" /><strong>{connectionLabel}</strong></div>
             {activeDataset && <p>{activeDataset.label} · {units.length} căn</p>}
@@ -1071,8 +1063,21 @@ function App() {
           </div>
         </div>
 
-        <button type="button" className="excel-import-button" onClick={() => excelInputRef.current?.click()} disabled={isExporting || sourceClass === "loading"}>Import Excel</button>
-        <input type="file" ref={excelInputRef} accept=".xlsx,.xls" onChange={handleExcelImport} disabled={isExporting || sourceClass === "loading"} hidden />
+        <div className="export-panel">
+          <div className="unit-list-header"><span>CHỌN CĂN VÀ XUẤT ẢNH</span><strong>{1080 * exportScale}×{1920 * exportScale}</strong></div>
+          <DetailUnitSelection units={selectableUnits} currentCode={selectedUnit?.unitCode}
+            selectedCodes={selectedExportCodes} onSelectionChange={updateExportSelection}
+            onOpen={(code) => { setSelectedUnitCode(code); closeFineTune(); }}
+            disabled={isExporting || sourceClass === "loading"} />
+          <div className="export-scale-picker">
+            {[1,2,3,4,5].map((scale) => <button key={scale} type="button" className={exportScale === scale ? "active" : ""} onClick={() => setExportScale(scale)}>{scale}×</button>)}
+          </div>
+          <small className="export-scale-note">3× là preset cân bằng. 5× dùng cho zoom sâu / gửi dạng file.</small>
+          <button type="button" className="export-current-button" onClick={() => exportDetailPngs(selectedUnit ? [selectedUnit] : [])} disabled={!selectedUnit || isExporting || sourceClass === "loading"}>Xuất PNG · {selectedUnit?.unitCode || "căn đang xem"}</button>
+          <button type="button" className="export-all-button" onClick={() => exportDetailPngs(exportUnits)} disabled={!exportUnits.length || isExporting || sourceClass === "loading"}>
+            {exportUnits.length > 1 ? `Xuất ZIP · ${exportUnits.length} căn` : exportUnits.length === 1 ? `Xuất PNG · ${exportUnits[0].unitCode} đã chọn` : "Xuất căn đã chọn"}</button>
+          {exportMessage && <div className="export-status"><span>{exportMessage}</span>{isExporting && exportProgress.total > 0 && <div className="export-progress-track"><div className="export-progress-bar" style={{ width: `${(exportProgress.current / exportProgress.total) * 100}%` }} /></div>}</div>}
+        </div>
 
         <div className="locator-card">
           <div className="unit-list-header"><span>FLOORPLAN LOCATOR</span><strong>ON DEMAND</strong></div>
@@ -1118,20 +1123,9 @@ function App() {
           <button type="button" className="review-issues-button" data-issue-count={issues.length} aria-haspopup="dialog" onClick={() => issuesDialogRef.current?.showModal()} disabled={!issues.length || isExporting}>Vấn đề bản đồ</button>
         </div>
 
-        <div className="export-panel">
-          <div className="unit-list-header"><span>EXPORT</span><strong>{1080 * exportScale}×{1920 * exportScale}</strong></div>
-          <div className="export-scale-picker">
-            {[1,2,3,4,5].map((scale) => <button key={scale} type="button" className={exportScale === scale ? "active" : ""} onClick={() => setExportScale(scale)}>{scale}×</button>)}
-          </div>
-          <small className="export-scale-note">3× là preset cân bằng. 5× dùng cho zoom sâu / gửi dạng file.</small>
-          <button type="button" className="export-current-button" onClick={exportCurrentPng} disabled={!selectedUnit || isExporting}>Xuất PNG · {selectedUnit?.unitCode || "căn đang xem"}</button>
-          <button type="button" className="export-all-button" onClick={exportAllPng} disabled={!units.length || isExporting}>Xuất ZIP · {units.length} căn</button>
-          {exportMessage && <div className="export-status"><span>{exportMessage}</span>{isExporting && exportProgress.total > 0 && <div className="export-progress-track"><div className="export-progress-bar" style={{ width: `${(exportProgress.current / exportProgress.total) * 100}%` }} /></div>}</div>}
-        </div>
-
         <div className="unit-list-header"><span>UNITS</span><strong>{units.length}</strong></div>
         <div className="unit-selector">
-          {!units.length && <div className="locator-status idle"><span>Chưa có unit · Connect Sheet hoặc Import Excel.</span></div>}
+          {!units.length && <div className="locator-status idle"><span>Chưa có căn. Kết nối Google Sheet để bắt đầu.</span></div>}
           {units.map((unit) => {
             const code = normalizeUnitCode(unit.unitCode);
             const result = locatorResults[code];

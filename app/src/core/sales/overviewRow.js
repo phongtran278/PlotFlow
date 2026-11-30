@@ -23,6 +23,15 @@ function text(value) {
   return String(value ?? "").trim();
 }
 
+export function canonicalHandoverGroup(value = "") {
+  const raw = String(value ?? "").trim();
+  const normalized = normKey(raw);
+  if (normalized.includes("HOANTHIEN")) return "Hoàn thiện";
+  if (normalized.includes("GIANXAY")) return "Giãn xây";
+  if (normalized === "THO" || normalized.includes("XAYTHO") || normalized.includes("BANGIAOTHO")) return "Xây thô";
+  return raw;
+}
+
 export function normalizeOverviewRow(row) {
   const sales = normalizeSalesRow(row);
   const code = sales.unitCode || text(pick(row, ["unitCode", "Mã lô", "Mã căn", "Mã sản phẩm", "Mã SP", "Mã"]));

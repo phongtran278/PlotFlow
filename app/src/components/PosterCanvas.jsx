@@ -67,11 +67,9 @@ function missingHousePlaceholder(key = "HOUSE ASSET") {
 }
 
 function focusSheetInput() {
-  document.querySelector(".sheet-connect [data-connect-sheet]")?.click();
-}
-
-function openExcelPicker() {
-  document.querySelector(".unit-sidebar button.excel-import-button")?.click();
+  const input = document.getElementById("detail-sheet-url");
+  input?.scrollIntoView({ block: "nearest" });
+  input?.focus({ preventScroll: true });
 }
 
 export default function PosterCanvas({
@@ -213,17 +211,14 @@ export default function PosterCanvas({
 
   if (placeholderMode) {
     return (
-      <section className="pf-detail-empty-state" aria-label="Connect sales data to begin">
+      <section className="pf-detail-empty-state" aria-label="Chưa có dữ liệu căn">
         <div className="pf-detail-empty-orbit" aria-hidden="true"><i /><i /><i /><b /></div>
         <div className="pf-detail-empty-copy">
-          <span>DETAIL WORKSPACE · READY FOR DATA</span>
-          <h3>Turn one sales sheet into a live design workspace.</h3>
-          <p>Connect the project data first. PlotFlow will populate units, match the floorplan workflow, and open the design controls only when there is something real to work with.</p>
+          <h3>Chưa có dữ liệu căn</h3>
+          <p>Kết nối Google Sheet để xem danh sách căn theo nhóm bàn giao và chọn căn cần xuất.</p>
           <div className="pf-detail-empty-actions">
-            <button type="button" className="primary" onClick={focusSheetInput}>Connect Google Sheet <span>→</span></button>
-            <button type="button" onClick={openExcelPicker}>Import Excel</button>
+            <button type="button" className="primary" onClick={focusSheetInput}>Đi tới ô Google Sheet <span aria-hidden="true">→</span></button>
           </div>
-          <footer><span>01 · Connect data</span><i /><span>02 · Locate floorplan</span><i /><span>03 · Refine & export</span></footer>
         </div>
       </section>
     );
