@@ -15,6 +15,9 @@ on:
       - '.github/workflows/masterplan-browser-ci.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   media:
     # Playwright 1.58.2 supports Ubuntu 24.04, not the current ubuntu-latest (26.04).
@@ -33,6 +36,8 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: app/package-lock.json
+      - name: Configure cache for repeated media builds in this job
+        run: echo "PLOTFLOW_MEDIA_CACHE_DIR=$RUNNER_TEMP/plotflow-optimized-media" >> "$GITHUB_ENV"
       - name: Reproduce committed security dependency installation
         run: npm ci
       - name: Dependency audit (release gate evaluated after tests)

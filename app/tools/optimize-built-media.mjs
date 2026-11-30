@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,6 +14,7 @@ const maxWidth = Number(process.env.PLOTFLOW_MEDIA_MAX_WIDTH || 3200);
 const maxPixels = 100_000_000;
 const targetBytes = Math.round(Number(process.env.PLOTFLOW_MEDIA_TARGET_MIB || 2.5) * 1024 * 1024);
 const dryRun = process.argv.includes('--dry-run');
+const cacheDir = process.env.PLOTFLOW_MEDIA_CACHE_DIR;
 if (!Number.isInteger(maxWidth) || maxWidth < 400 || maxWidth > 8192 || !Number.isFinite(targetBytes) || targetBytes < 64 * 1024 || targetBytes > limitBytes) {
   throw new Error('Invalid PLOTFLOW_MEDIA_MAX_WIDTH or PLOTFLOW_MEDIA_TARGET_MIB');
 }
@@ -29,13 +31,21 @@ function collect(dir) {
 for (const group of types) collect(path.join(dist, 'assets', group));
 if (!fs.existsSync(dist)) throw new Error('Missing app/dist; run npm run build first.');
 images.sort();
-const report = { scanned: images.length, optimized: 0, unchanged: 0, failed: [], bytesBefore: 0, bytesAfter: 0, entries: [], sourcePreserved: true, mode: dryRun ? 'dry-run' : 'optimize' };
+const report = { scanned: images.length, optimized: 0, unchanged: 0, cacheHits: 0, failed: [], bytesBefore: 0, bytesAfter: 0, entries: [], sourcePreserved: true, mode: dryRun ? 'dry-run' : 'optimize' };
 let sharp;
+let cacheFingerprint;
 if (!dryRun && images.length) {
   try { ({ default: sharp } = await import('sharp')); }
   catch { throw new Error('Image optimizer requires sharp. Install it in the build environment before enabling this step.'); }
   sharp.cache(false);
   sharp.concurrency(1);
+  if (cacheDir) {
+    fs.mkdirSync(cacheDir, { recursive: true });
+    cacheFingerprint = createHash('sha256')
+      .update(fs.readFileSync(fileURLToPath(import.meta.url)))
+      .update(JSON.stringify([maxWidth, targetBytes, sharp.versions]))
+      .digest('hex');
+  }
 }
 
 for (const file of images) {
@@ -63,33 +73,56 @@ for (const file of images) {
       continue;
     }
     const alpha = Boolean(metadata.hasAlpha);
-    const firstWidth = Math.min(width, maxWidth);
-    const fallbackWidths = before > targetBytes || width > maxWidth
-      ? [2400, 1600, 1200].filter(w => w < firstWidth) : [];
-    const widths = [firstWidth, ...fallbackWidths];
-    for (const w of widths) {
-      for (const quality of [86, 76, 66]) {
-        let pipeline = sharp(file, { sequentialRead: true, limitInputPixels: maxPixels })
-          .rotate().resize({ width: w, height: w, fit: 'inside', withoutEnlargement: true });
-        if (ext === '.png') {
-          // Preserve transparency and file extension/URL; no silent JPEG conversion.
-          pipeline = pipeline.png({ palette: false, compressionLevel: 9, effort: 5 });
-        } else if (ext === '.webp') {
-          pipeline = pipeline.webp({ quality, effort: 4, alphaQuality: alpha ? 95 : undefined });
-        } else {
-          pipeline = pipeline.jpeg({ quality, mozjpeg: true });
+    let cachePath;
+    let reused = false;
+    if (cacheFingerprint) {
+      const hash = createHash('sha256').update(cacheFingerprint).update(ext);
+      for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+      cachePath = path.join(cacheDir, hash.digest('hex'));
+      try {
+        const candidate = fs.readFileSync(cachePath);
+        if (candidate.length < before) {
+          const info = await sharp(candidate, { limitInputPixels: maxPixels }).metadata();
+          if (info.format === metadata.format && (!alpha || info.hasAlpha)) {
+            smallest = candidate;
+            reused = true;
+          }
         }
-        const output = await pipeline.toBuffer();
-        if (!smallest || output.length < smallest.length) smallest = output;
-        if (output.length < before && output.length <= targetBytes) break;
-        // PNG is lossless for a fixed width, do not waste time trying other quality values.
-        if (ext === '.png') break;
+      } catch {
+        // A missing or unreadable cached result is rebuilt from the input.
       }
-      if (smallest?.length < before && smallest.length <= targetBytes) break;
+    }
+    if (!smallest) {
+      const firstWidth = Math.min(width, maxWidth);
+      const fallbackWidths = before > targetBytes || width > maxWidth
+        ? [2400, 1600, 1200].filter(w => w < firstWidth) : [];
+      const widths = [firstWidth, ...fallbackWidths];
+      for (const w of widths) {
+        for (const quality of [86, 76, 66]) {
+          let pipeline = sharp(file, { sequentialRead: true, limitInputPixels: maxPixels })
+            .rotate().resize({ width: w, height: w, fit: 'inside', withoutEnlargement: true });
+          if (ext === '.png') {
+            // Preserve transparency and file extension/URL; no silent JPEG conversion.
+            pipeline = pipeline.png({ palette: false, compressionLevel: 9, effort: 5 });
+          } else if (ext === '.webp') {
+            pipeline = pipeline.webp({ quality, effort: 4, alphaQuality: alpha ? 95 : undefined });
+          } else {
+            pipeline = pipeline.jpeg({ quality, mozjpeg: true });
+          }
+          const output = await pipeline.toBuffer();
+          if (!smallest || output.length < smallest.length) smallest = output;
+          if (output.length < before && output.length <= targetBytes) break;
+          // PNG is lossless for a fixed width, do not waste time trying other quality values.
+          if (ext === '.png') break;
+        }
+        if (smallest?.length < before && smallest.length <= targetBytes) break;
+      }
     }
     if (smallest && smallest.length < before) {
       const outputMeta = await sharp(smallest, { limitInputPixels: maxPixels }).metadata();
       if (outputMeta.format !== metadata.format || (alpha && !outputMeta.hasAlpha)) throw new Error('Output format or alpha channel was not preserved');
+      if (cachePath && !reused) fs.writeFileSync(cachePath, smallest);
+      if (reused) report.cacheHits++;
       // Atomic replacement in dist only. Never modify the original project assets.
       const tmp = file + '.plotflow-tmp';
       try {
@@ -113,7 +146,7 @@ for (const file of images) {
 }
 const reportPath = path.join(appDir, 'media-optimization-report.json');
 fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
-console.log(`[media] ${report.optimized} optimized; ${report.failed.length} failures; output ${reportPath}`);
+console.log(`[media] ${report.optimized} optimized; ${report.cacheHits} cache hits; ${report.failed.length} failures; output ${reportPath}`);
 if (!dryRun && (report.failed.length || report.entries.some(x => x.exceedsCloudflareLimit))) {
   // Fail closed instead of silently dropping images from a published build.
   process.exitCode = 1;
