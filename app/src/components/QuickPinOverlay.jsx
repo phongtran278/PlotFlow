@@ -19,16 +19,19 @@ function readTemplatePin() {
   }
 }
 
-function readPinLayout(unitCode) {
+export function readSavedUnitPin(unitCode) {
   const code = normalizeCode(unitCode);
-  const fallback = readTemplatePin();
-  if (!code) return fallback;
+  if (!code) return null;
   try {
     const all = JSON.parse(localStorage.getItem(UNIT_PIN_KEY) || "{}");
-    return { ...fallback, ...(all?.[code] || {}) };
+    return all?.[code] || null;
   } catch {
-    return fallback;
+    return null;
   }
+}
+
+function readPinLayout(unitCode) {
+  return { ...readTemplatePin(), ...readSavedUnitPin(unitCode) };
 }
 
 function persistPin(unitCode, pin) {

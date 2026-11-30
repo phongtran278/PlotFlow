@@ -69,6 +69,33 @@ test('ACL is explicit per email and project', () => {
   assert.equal(projectRole(env, 'project-b', { email: 'editor@example.org' }), null);
 });
 
+test('production uses its own audience and project ACL, with the same ETag requirements', async () => {
+  const prod = 'https://plotflow.phongtran.tech';
+  const config = {
+    ...env,
+    ACCESS_AUD: 'staging-audience',
+    PRODUCTION_ACCESS_AUD: 'production-audience',
+    PRODUCTION_PROJECT_ACL_JSON: JSON.stringify({ 'project-a': { 'production@example.org': 'editor' } }),
+  };
+  const app = handler(null, {
+    authenticate: async (req, variables) => req.headers.get('X-Test-Audience') === variables.ACCESS_AUD
+      ? { email: req.headers.get('X-Test-Email') } : null,
+  });
+  const access = (audience, email) => ({ 'X-Test-Audience': audience, 'X-Test-Email': email });
+  const prodRequest = (method, headers) => new Request(prod + new URL(url).pathname, {
+    method, headers: { Origin: prod, ...headers },
+    ...(method === 'PUT' ? { body: JSON.stringify(state) } : {}),
+  });
+  const editor = access('production-audience', 'production@example.org');
+  assert.equal((await app(prodRequest('GET', access('staging-audience', 'editor@example.org')), config)).status, 401);
+  assert.equal((await app(prodRequest('GET', access('production-audience', 'editor@example.org')), config)).status, 403);
+  assert.equal((await app(request('GET', undefined, editor), config)).status, 401);
+  assert.equal((await app(request('GET', undefined, access('staging-audience', 'editor@example.org')), config)).status, 200);
+  assert.equal((await app(prodRequest('GET', editor), config)).headers.get('x-plotflow-state-etag'), '"v1"');
+  assert.equal((await app(prodRequest('PUT', editor), config)).status, 428);
+  assert.equal((await app(prodRequest('PUT', { ...editor, 'If-Match': '"v1"' }), config)).headers.get('x-plotflow-state-etag'), '"v2"');
+});
+
 test('missing Access verification settings give a specific non-secret diagnostic', async () => {
   const app = createApp({ authenticate: async (_request, variables) => {
     const { AccessConfigError } = await import('../src/auth.js');

@@ -1,3 +1,4 @@
+import { readUnitProfiles } from "../core/sales/unitProfiles.js";
 import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./ProductShell.css";
@@ -114,7 +115,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   const exclusiveEditor = editorRequested && legacyWorkspace;
   const [salesView, setSalesView] = useState(null);
   const currentSalesView = salesView?.projectId === project.id ? salesView : null;
-  const sellUnits = legacyWorkspace ? (currentSalesView?.units ?? overviewSalesUnits(readSalesSource(project.id))) : [];
+  const sellUnits = legacyWorkspace ? (currentSalesView?.units ?? overviewSalesUnits(readSalesSource(project.id), readUnitProfiles(project.id))) : [];
   const workspaceRef = useRef(null);
   const overviewSyncReadyRef = useRef(false);
 

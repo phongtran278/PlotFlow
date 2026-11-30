@@ -6,6 +6,8 @@ import PosterCanvas from "./components/PosterCanvas";
 import { formatPriceBillions } from "./components/UnitInfoCard";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
 import AssetPicker from "./components/AssetPicker";
+import { readSavedUnitPin } from "./components/QuickPinOverlay.jsx";
+import { readQuickTextOverride } from "./components/QuickTextOverride.jsx";
 import { assetLibrary } from "./data/assetLibrary";
 import {
   amenityCatalog,
@@ -18,6 +20,8 @@ import {
 import { brandFont, buildBrandFontCss } from "./data/brandConfig";
 import { getMemoryProfile } from "./runtime/memoryProfile";
 import { useProjectContext } from "./project/ProjectContext.jsx";
+import { canEditUnitProfiles } from "./project/CloudProjectState.js";
+import { readUnitProfiles, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
 import { normalizeProjectSalesRow } from "./core/sales/overviewRow.js";
 import {
   activeSalesDataset, disconnectSalesSheet, isSalesSourceInitialized,
@@ -270,7 +274,15 @@ function App() {
   const { projectId, storage } = useProjectContext();
   const [salesSource, setSalesSource] = useState(() => readSalesSource(projectId));
   const activeDataset = activeSalesDataset(salesSource);
-  const units = activeDataset?.units ?? EMPTY_UNITS;
+  const sourceUnits = activeDataset?.units ?? EMPTY_UNITS;
+  const [unitProfiles, setUnitProfiles] = useState(() => readUnitProfiles(projectId));
+  const [profileWritable, setProfileWritable] = useState(canEditUnitProfiles);
+  const [profileError, setProfileError] = useState("");
+  const [reviewedProfileCode, setReviewedProfileCode] = useState(null);
+  const units = useMemo(
+    () => sourceUnits.map(unit => withUnitProfile(unit, unitProfiles)),
+    [sourceUnits, unitProfiles],
+  );
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [selectedUnitCode, setSelectedUnitCode] = useState("");
   const [sheetUrl, setSheetUrl] = useState("");
@@ -331,6 +343,21 @@ function App() {
     [units, selectedUnitCode]
   );
   const selectedCode = normalizeUnitCode(selectedUnit?.unitCode);
+  const profileSource = sourceUnits.find(unit => unit.unitCode === selectedUnit?.unitCode);
+  const profileChanges = unitProfileChanges(profileSource, unitProfiles);
+  const hasProfile = Object.hasOwn(unitProfiles, selectedCode);
+  const ambiguousProfile = selectedCode && sourceUnits.filter(unit => normalizeUnitCode(unit.unitCode) === selectedCode).length > 1;
+
+  function confirmUnitProfile() {
+    if (!profileSource || ambiguousProfile || !canEditUnitProfiles()) return;
+    try {
+      const next = saveUnitProfile(projectId, profileSource, profileChanges);
+      setUnitProfiles(next || readUnitProfiles(projectId));
+      setProfileError(next ? "" : "Hồ sơ vừa thay đổi. Hãy xem lại thông số trước khi lưu.");
+    } catch {
+      setProfileError("Không lưu được hồ sơ trên trình duyệt. Vui lòng thử lại.");
+    }
+  }
   const selectedLocator = selectedCode ? locatorResults[selectedCode] || null : null;
   const selectedAssignment = useMemo(
     () => selectedUnit ? resolveDesignAssignment(selectedUnit, designAssignments) : EMPTY_ASSIGNMENT,
@@ -347,11 +374,43 @@ function App() {
     return saved;
   }
   const selectedLotOverlay = selectedCode ? lotOverlayForCrop(selectedCode) : null;
+  const profileOpen = Boolean(selectedCode && reviewedProfileCode === selectedCode);
+  const profileReview = profileOpen ? unitProfileReview(profileSource, unitProfiles) : [];
+  const posterText = profileOpen ? readQuickTextOverride(selectedUnit?.unitCode) : {};
+  const profileAssignment = designAssignments[selectedCode];
+  const savedProfilePin = selectedCode ? readSavedUnitPin(selectedUnit.unitCode) : null;
+  const profileAssets = [
+    ["Ảnh nhà", houseCatalog, profileAssignment?.houseId],
+    ["Ảnh tiện ích 1", amenityCatalog, profileAssignment?.amenity1Id],
+    ["Ảnh tiện ích 2", amenityCatalog, profileAssignment?.amenity2Id],
+  ].flatMap(([label, catalog, id]) => id ? [{ label, name: catalog.find((item) => item.id === id)?.name }] : []);
+  const hasSavedDesign = profileAssets.length > 0 || savedProfilePin || lotOverlays[selectedCode];
+  const profileStatus = ambiguousProfile ? "Trùng mã trong bảng"
+    : hasProfile ? "Đang dùng hồ sơ đã lưu"
+    : hasSavedDesign ? "Có thiết lập đã lưu · Hồ sơ chưa chốt" : "Hồ sơ căn chưa chốt";
   const previewUnit = selectedUnit || EMPTY_PREVIEW_UNIT;
 
   useEffect(() => {
     setSheetHistory(readProjectSheetHistory(storage));
   }, [projectId, storage]);
+
+  useEffect(() => {
+    function syncProfiles(event) {
+      if (event.key === null || event.key === storage.key("unit-profiles")) setUnitProfiles(readUnitProfiles(projectId));
+    }
+    function refreshPermissions() {
+      setProfileWritable(canEditUnitProfiles());
+    }
+    setUnitProfiles(readUnitProfiles(projectId));
+    window.addEventListener("storage", syncProfiles);
+    window.addEventListener("plotflow-cloud-state-status", refreshPermissions);
+    return () => {
+      window.removeEventListener("storage", syncProfiles);
+      window.removeEventListener("plotflow-cloud-state-status", refreshPermissions);
+    };
+  }, [projectId, storage]);
+
+  useEffect(() => { setProfileError(""); }, [selectedCode]);
 
   useEffect(() => {
     if (autoConnectSheetRef.current) return;
@@ -367,9 +426,9 @@ function App() {
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(SALES_EVENT, {
-      detail: { projectId, units: overviewSalesUnits(salesSource), status: connectionState, source: salesSource.active },
+      detail: { projectId, units: overviewSalesUnits(salesSource, unitProfiles), status: connectionState, source: salesSource.active },
     }));
-  }, [projectId, salesSource, connectionState]);
+  }, [projectId, salesSource, unitProfiles, connectionState]);
 
   const locatorSummary = useMemo(() => {
     const values = units.map((unit) => locatorResults[normalizeUnitCode(unit.unitCode)]).filter(Boolean);
@@ -971,7 +1030,8 @@ function App() {
   const fineTuneResult = fineTuneLocator ? { ...fineTuneLocator, selectedMatchIndex: fineTuneCandidateIndex } : null;
   const fineTuneOverride = overrides[fineTuneUnitCode];
   const editingSavedCandidate = fineTuneCandidateIndex === (fineTuneOverride?.selectedMatchIndex ?? fineTuneLocator?.selectedMatchIndex ?? 0);
-  const fineTuneInitialView = editingSavedCandidate ? fineTuneOverride?.view || DEFAULT_FLOORPLAN_VIEW : DEFAULT_FLOORPLAN_VIEW;
+  const fineTuneDefaultView = { ...DEFAULT_FLOORPLAN_VIEW, zoom: 1000 };
+  const fineTuneInitialView = (editingSavedCandidate && fineTuneOverride?.view) || fineTuneDefaultView;
   const sourceClass = connectionState !== "idle" ? connectionState
     : salesSource.active === "sheet" ? "connected" : salesSource.active || "idle";
   const connectionLabel = sourceClass === "error" ? (activeDataset ? "Đang xem dữ liệu đã lưu" : "Không tải được dữ liệu")
@@ -1187,6 +1247,41 @@ function App() {
               {selectedUnit && !isLayoutEditing && (
                 <aside className="design-assignment-dock">
                   <div className="dock-heading"><span>DESIGN ASSIGNMENT</span><strong>{selectedUnit.unitCode}</strong></div>
+                  <p className="dock-profile-status">{profileStatus}</p>
+                  <details className="dock-unit-profile" key={selectedCode} onToggle={(event) => {
+                    setReviewedProfileCode(event.currentTarget.open ? selectedCode : null);
+                  }}>
+                    <summary>Kiểm tra hồ sơ{!ambiguousProfile && hasProfile && profileChanges.length > 0
+                      ? " · Có thông số cần xác nhận" : ""}</summary>
+                    {ambiguousProfile ? <p>Kiểm tra các dòng trùng mã trước khi chốt hồ sơ.</p> : <>
+                      {profileChanges.length > 0 && <ul>
+                        {profileChanges.map(({ key, label, inProfile, fromList }) => (
+                          <li key={key}><strong>{label}</strong>{inProfile ? <> · Hồ sơ {inProfile} · Bảng {fromList}</> : <> · Bảng {fromList}</>}</li>
+                        ))}
+                      </ul>}
+                      {profileOpen && <>
+                        <ul aria-label="Nguồn thông số đang dùng">
+                          {profileReview.map(({ key, label, value, saved }) => {
+                            const edited = !saved && Object.hasOwn(posterText, key);
+                            return <li key={key}><strong>{label}</strong> · {edited
+                              ? `${posterText[key] || "Để trống"} (chữ đã chỉnh trên poster)`
+                              : value ? `${value} (${saved ? "hồ sơ" : "bảng hiện tại"})` : "Chưa có trong hồ sơ hoặc bảng"}</li>;
+                          })}
+                          {profileAssets.map(({ label, name }) => <li key={label}><strong>{label}</strong> · {name
+                            ? `${name} (ảnh đã chọn)` : "Ảnh đã chọn cần kiểm tra"}</li>)}
+                          <li><strong>Pin 3D</strong> · {savedProfilePin ? "Có vị trí hoặc kích thước riêng" : "Theo mặc định"}</li>
+                          <li><strong>Vùng tô lô</strong> · {lotOverlays[selectedCode]
+                            ? (selectedLotOverlay ? "Đang dùng vùng đã lưu" : "Có vùng đã lưu, hãy kiểm tra trên bản đồ")
+                            : "Chưa có vùng tô lưu riêng"}</li>
+                        </ul>
+                        <p>Đối chiếu pin và vùng tô trực tiếp trên poster.</p>
+                      </>}
+                      {profileChanges.length > 0 && (profileWritable
+                        ? <button type="button" className="dock-layout-button" onClick={confirmUnitProfile}>{hasProfile ? "Cập nhật hồ sơ theo bảng" : "Chốt hồ sơ căn"}</button>
+                        : <p>Cần quyền chỉnh sửa và kết nối lưu cloud để chốt hồ sơ.</p>)}
+                    </>}
+                    {profileError && <p role="alert">{profileError}</p>}
+                  </details>
                   <AssetChip label="House" asset={houseCatalog.find((item) => item.id === selectedAssignment.houseId)} onClick={() => setAssetPickerType("house")} emptyLabel="Choose house" />
                   <AssetChip label="Amenity 01" asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity1Id)} onClick={() => setAssetPickerType("amenity1")} emptyLabel="Choose amenity" />
                   <AssetChip label="Amenity 02" asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity2Id)} onClick={() => setAssetPickerType("amenity2")} emptyLabel="Choose amenity" />

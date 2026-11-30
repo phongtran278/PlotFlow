@@ -70,10 +70,12 @@ function writePolicySettings(value) {
 }
 
 function readPolicyEntry(key) {
-  const saved = readPolicySettings()[key] || {};
+  const settings = readPolicySettings();
+  const saved = settings[key] || {};
+  const image = saved.dataUrl || saved.useDefault ? saved : settings.ALL || {};
   return {
-    dataUrl: typeof saved.dataUrl === "string" ? saved.dataUrl : "",
-    name: typeof saved.name === "string" ? saved.name : "",
+    dataUrl: typeof image.dataUrl === "string" ? image.dataUrl : "",
+    name: typeof image.name === "string" ? image.name : "",
     scale: clamp(saved.scale || 100, 70, 130),
     offsetY: clamp(saved.offsetY || 0, -120, 120),
   };
@@ -191,6 +193,7 @@ export default function PolicyImageOverlay({ handover }) {
   const [entry, setEntry] = useState(() => policyKey ? readPolicyEntry(policyKey) : { dataUrl: "", name: "", scale: 100, offsetY: 0 });
   const [measuredBySrc, setMeasuredBySrc] = useState({});
   const [status, setStatus] = useState("");
+  const [uploadTarget, setUploadTarget] = useState(policyKey);
 
   const src = entry.dataUrl || defaultSrc;
   const measuredBounds = useMemo(() => measuredBySrc[src] || null, [measuredBySrc, src]);
@@ -198,6 +201,7 @@ export default function PolicyImageOverlay({ handover }) {
   useLayoutEffect(() => {
     if (!policyKey) return;
     setEntry(readPolicyEntry(policyKey));
+    setUploadTarget(policyKey);
     setStatus("");
   }, [policyKey]);
 
@@ -211,14 +215,14 @@ export default function PolicyImageOverlay({ handover }) {
 
   function persist(patch) {
     const next = {
-      ...entry,
+      ...(readPolicySettings()[policyKey] || {}),
       ...patch,
       scale: clamp(patch.scale ?? entry.scale, 70, 130),
       offsetY: clamp(patch.offsetY ?? entry.offsetY, -120, 120),
     };
     try {
       savePolicyEntry(policyKey, next);
-      setEntry(next);
+      setEntry(readPolicyEntry(policyKey));
       return true;
     } catch {
       setStatus("Không lưu được ảnh. Hãy thử PNG nhẹ hơn.");
@@ -242,6 +246,7 @@ export default function PolicyImageOverlay({ handover }) {
       return;
     }
 
+    const target = uploadTarget || policyKey;
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = typeof reader.result === "string" ? reader.result : "";
@@ -249,14 +254,28 @@ export default function PolicyImageOverlay({ handover }) {
         setStatus("Không đọc được PNG này.");
         return;
       }
-      if (persist({ dataUrl, name: file.name })) setStatus("Đã thay policy PNG.");
+      try {
+        const settings = readPolicySettings();
+        if (target === "ALL") {
+          for (const key of Object.keys(POLICY_LABELS)) {
+            if (!settings[key]) continue;
+            settings[key] = { scale: settings[key].scale, offsetY: settings[key].offsetY };
+          }
+        }
+        settings[target] = { ...settings[target], dataUrl, name: file.name, useDefault: false };
+        writePolicySettings(settings);
+        setEntry(readPolicyEntry(policyKey));
+        setStatus(target === "ALL" ? "Đã áp dụng cho cả ba nhóm." : `Đã thay ảnh · ${POLICY_LABELS[target]}.`);
+      } catch {
+        setStatus("Không lưu được ảnh. Hãy thử PNG nhẹ hơn.");
+      }
     };
     reader.onerror = () => setStatus("Không đọc được PNG này.");
     reader.readAsDataURL(file);
   }
 
   function useDefaultImage() {
-    if (persist({ dataUrl: "", name: "" })) setStatus("Đã dùng lại ảnh mặc định.");
+    if (persist({ dataUrl: "", name: "", useDefault: true })) setStatus("Đã dùng lại ảnh mặc định.");
   }
 
   function resetPosition() {
@@ -289,8 +308,15 @@ export default function PolicyImageOverlay({ handover }) {
         <img src={src} alt="" style={{ width: 96, height: 44, borderRadius: 9, border: "1px solid rgba(15,23,42,.08)", background: "#f5f7f6", objectFit: "contain" }} />
       </div>
 
+      <label style={{ display: "grid", gap: 5, fontSize: 11, color: "#66716e" }}>
+        Áp dụng ảnh cho
+        <select value={uploadTarget || policyKey} onChange={(event) => setUploadTarget(event.target.value)}>
+          {Object.entries(POLICY_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          <option value="ALL">Cả ba nhóm</option>
+        </select>
+      </label>
       <div style={{ display: "flex", gap: 8 }}>
-        <button type="button" style={{ ...buttonStyle, background: "#17211f", color: "#fff", borderColor: "#17211f" }} onClick={() => fileInputRef.current?.click()}>Replace PNG</button>
+        <button type="button" style={{ ...buttonStyle, background: "#17211f", color: "#fff", borderColor: "#17211f" }} onClick={() => fileInputRef.current?.click()}>Thay ảnh PNG</button>
         {entry.dataUrl && <button type="button" style={buttonStyle} onClick={useDefaultImage}>Use default</button>}
         <input ref={fileInputRef} type="file" accept="image/png,.png" hidden onChange={handleFileChange} />
       </div>

@@ -1,5 +1,6 @@
+import { readUnitProfiles } from "../core/sales/unitProfiles.js";
 import { useEffect } from "react";
-import { canonicalUnitType, formatPriceBillions } from "../components/UnitInfoCard.jsx";
+import { displayUnitType, formatPriceBillions } from "../components/UnitInfoCard.jsx";
 import "./OverviewLiveUnitsRuntime.css";
 
 import { overviewSalesUnits, readSalesSource, SALES_EVENT } from "../core/sales/projectSalesSource.js";
@@ -47,15 +48,6 @@ function formatArea(value) {
   return `${raw} M²`;
 }
 
-function formatUnitType(unit) {
-  const type = canonicalUnitType(unit.type);
-  if (type !== "LIỀN KỀ") return type;
-  const feature = String(unit.sourceFeature ?? "").toLocaleLowerCase("vi-VN");
-  if (feature.includes("xẻ khe")) return "LK XẺ KHE";
-  if (feature.includes("căn góc")) return "LK - GÓC";
-  return type;
-}
-
 function formatPrice(value) {
   const text = formatPriceBillions(value);
   return text === "—" ? text : `${text} tỷ`;
@@ -87,7 +79,7 @@ export default function OverviewLiveUnitsRuntime() {
       return canonicalOverviewGroup(stage?.dataset?.overviewGroup || document.querySelector(".pf-overview-groups button.active")?.textContent?.trim() || "");
     }
 
-    let sourceUnits = overviewSalesUnits(readSalesSource(projectId));
+    let sourceUnits = overviewSalesUnits(readSalesSource(projectId), readUnitProfiles(projectId));
 
     function visibleUnits() {
       const all = sourceUnits;
@@ -297,7 +289,7 @@ export default function OverviewLiveUnitsRuntime() {
           <div class="pf-sell-card-specs">
             <span>DIỆN TÍCH ĐẤT:</span><b>${escapeHtml(formatArea(unit.land))}</b>
             <span>DIỆN TÍCH SÀN:</span><b>${escapeHtml(formatArea(unit.floor))}</b>
-            <span>LOẠI HÌNH:</span><b>${escapeHtml(formatUnitType(unit))}</b>
+            <span>LOẠI HÌNH:</span><b>${escapeHtml(displayUnitType(unit))}</b>
             <span>TCBG:</span><b>${escapeHtml(canonicalOverviewGroup(unit.handover || "—"))}</b>
           </div>
           <div class="pf-sell-card-pricebox">
