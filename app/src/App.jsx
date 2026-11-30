@@ -272,20 +272,28 @@ function App() {
   const { projectId, storage } = useProjectContext();
   const [salesSource, setSalesSource] = useState(() => readSalesSource(projectId));
   const activeDataset = activeSalesDataset(salesSource);
-  const units = activeDataset?.units ?? EMPTY_UNITS;
+  const sheetUnits = activeDataset?.units ?? EMPTY_UNITS;
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [selectedUnitCode, setSelectedUnitCode] = useState("");
   const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);
+  const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set());
+  const [draftUnitCodes, setDraftUnitCodes] = useState(null);
   const [exportUnitCodes, setExportUnitCodes] = useState(() => new Set());
   const selectableUnits = useMemo(() => {
     const seen = new Set();
-    return units.filter(({ unitCode }) => {
+    return sheetUnits.filter(({ unitCode }) => {
       if (seen.has(unitCode)) return false;
       seen.add(unitCode);
       return true;
     });
-  }, [units]);
-  const exportUnits = useMemo(() => selectableUnits.filter((unit) => exportUnitCodes.has(unit.unitCode)), [selectableUnits, exportUnitCodes]);
+  }, [sheetUnits]);
+  const units = useMemo(() => workspaceUnitCodes.size
+    ? selectableUnits.filter((unit) => workspaceUnitCodes.has(unit.unitCode))
+    : EMPTY_UNITS, [selectableUnits, workspaceUnitCodes]);
+  const choosingWorkspace = draftUnitCodes !== null || !units.length;
+  const draftCodes = useMemo(() => new Set(selectableUnits
+    .filter((unit) => draftUnitCodes?.has(unit.unitCode)).map((unit) => unit.unitCode)), [selectableUnits, draftUnitCodes]);
+  const exportUnits = useMemo(() => units.filter((unit) => exportUnitCodes.has(unit.unitCode)), [units, exportUnitCodes]);
   const selectedExportCodes = useMemo(() => new Set(exportUnits.map((unit) => unit.unitCode)), [exportUnits]);
   const [sheetHistory, setSheetHistory] = useState(() => readProjectSheetHistory(storage));
   const [connectionState, setConnectionState] = useState("idle");
@@ -428,11 +436,11 @@ function App() {
   }
 
   useEffect(() => {
-    if (isLayoutEditing || fineTuneUnitCode) return;
+    if (choosingWorkspace || isLayoutEditing || fineTuneUnitCode) return;
     const timer = setTimeout(fitPreview, 30);
     window.addEventListener("resize", fitPreview);
     return () => { clearTimeout(timer); window.removeEventListener("resize", fitPreview); };
-  }, [isLayoutEditing, fineTuneUnitCode]);
+  }, [choosingWorkspace, isLayoutEditing, fineTuneUnitCode]);
 
   useEffect(() => {
     function keydown(event) {
@@ -532,11 +540,13 @@ function App() {
       });
       if (!restore) saveSheetHistoryEntry(targetUrl, displayName);
       if (!refresh) {
-        setSelectedUnitCode(importedUnits[0].unitCode);
-        setExportUnitCodes(new Set());
+        resetWorkspaceSelection();
       } else {
         const importedCodes = new Set(importedUnits.map((unit) => unit.unitCode));
-        setExportUnitCodes((previous) => new Set([...previous].filter((code) => importedCodes.has(code))));
+        const keepImported = (previous) => previous && new Set([...previous].filter((code) => importedCodes.has(code)));
+        setWorkspaceUnitCodes(keepImported);
+        setDraftUnitCodes(keepImported);
+        setExportUnitCodes(keepImported);
       }
       if (!refresh) setSheetUrl(targetUrl);
       setConnectionState("idle");
@@ -553,7 +563,7 @@ function App() {
     if (sourceBusyRef.current || !connectedSheetUrl) return;
     const saved = commitSalesSource(disconnectSalesSheet(salesSource));
     setSheetUrl("");
-    setExportUnitCodes(new Set());
+    resetWorkspaceSelection();
     setConnectionState("idle");
     setMessage(saved ? "Đã ngắt Google Sheet." : "Đã ngắt trong phiên này. Trình duyệt không lưu được thay đổi.");
   }
@@ -650,11 +660,8 @@ function App() {
   }
 
   useEffect(() => {
-    if (!pdfDocRef.current || !Object.keys(floorplanIndex).length || !units.length) {
-      if (!units.length) setLocatorResults({});
-      return;
-    }
-    const nextResults = resolveUnitsAgainstIndex(units, floorplanIndex);
+    if (!pdfDocRef.current || !Object.keys(floorplanIndex).length) return;
+    const nextResults = units.length ? resolveUnitsAgainstIndex(units, floorplanIndex) : {};
     previewGenerationRef.current += 1;
     previewCacheRef.current.clear();
     previewInFlightRef.current.clear();
@@ -942,8 +949,19 @@ function App() {
     else openFineTune(issue.code, issue.kind === "boundary");
   }
 
-  function updateExportSelection(codes, checked) {
-    setExportUnitCodes((previous) => {
+  function resetWorkspaceSelection() {
+    setWorkspaceUnitCodes(new Set());
+    setDraftUnitCodes(null);
+    setExportUnitCodes(new Set());
+    setSelectedUnitCode("");
+    setExportMessage("");
+    setAssetPickerType(null);
+    setIsLayoutEditing(false);
+    closeFineTune();
+  }
+
+  function updateSelection(setSelection, codes, checked) {
+    setSelection((previous) => {
       const next = new Set(previous);
       for (const code of codes) {
         if (checked) next.add(code);
@@ -951,6 +969,17 @@ function App() {
       }
       return next;
     });
+  }
+
+  function openWorkspace() {
+    if (!draftCodes.size) return;
+    setWorkspaceUnitCodes(draftCodes);
+    setDraftUnitCodes(null);
+    setExportUnitCodes((previous) => new Set([...previous].filter((code) => draftCodes.has(code))));
+    setExportMessage("");
+    if (!draftCodes.has(selectedUnitCode)) {
+      setSelectedUnitCode(selectableUnits.find((unit) => draftCodes.has(unit.unitCode)).unitCode);
+    }
   }
 
   async function exportDetailPngs(targets) {
@@ -1056,17 +1085,23 @@ function App() {
           )}
           <div className={`connection-status ${sourceClass}`} role="status">
             <div className="status-line"><span className="status-dot" /><strong>{connectionLabel}</strong></div>
-            {activeDataset && <p>{activeDataset.label} · {units.length} căn</p>}
+            {activeDataset && <p>{activeDataset.label} · {selectableUnits.length} căn</p>}
             {!activeDataset && <p>{message || NO_SALES_SOURCE_MESSAGE}</p>}
             {message && activeDataset && <small>{message}</small>}
             {activeDataset?.updatedAt && <small>Lần tải thành công: {formatTime(new Date(activeDataset.updatedAt))}</small>}
           </div>
         </div>
 
+        {!choosingWorkspace && <>
         <div className="export-panel">
+          <div className="detail-workspace-summary">
+            <strong>{units.length}/{selectableUnits.length} căn đang mở</strong>
+            <button type="button" onClick={() => setDraftUnitCodes(new Set(units.map((unit) => unit.unitCode)))}
+              disabled={isExporting || sourceClass === "loading" || isLayoutEditing || Boolean(fineTuneUnitCode)}>Đổi căn làm việc</button>
+          </div>
           <div className="unit-list-header"><span>CHỌN CĂN VÀ XUẤT ẢNH</span><strong>{1080 * exportScale}×{1920 * exportScale}</strong></div>
-          <DetailUnitSelection units={selectableUnits} currentCode={selectedUnit?.unitCode}
-            selectedCodes={selectedExportCodes} onSelectionChange={updateExportSelection}
+          <DetailUnitSelection units={units} currentCode={selectedUnit?.unitCode}
+            selectedCodes={selectedExportCodes} onSelectionChange={(codes, checked) => updateSelection(setExportUnitCodes, codes, checked)}
             onOpen={(code) => { setSelectedUnitCode(code); closeFineTune(); }}
             disabled={isExporting || sourceClass === "loading"} />
           <div className="export-scale-picker">
@@ -1079,9 +1114,10 @@ function App() {
           {exportMessage && <div className="export-status"><span>{exportMessage}</span>{isExporting && exportProgress.total > 0 && <div className="export-progress-track"><div className="export-progress-bar" style={{ width: `${(exportProgress.current / exportProgress.total) * 100}%` }} /></div>}</div>}
         </div>
 
-        <div className="locator-card">
+        </>}
+        <div className="locator-card" hidden={choosingWorkspace}>
           <div className="unit-list-header"><span>FLOORPLAN LOCATOR</span><strong>ON DEMAND</strong></div>
-          <button type="button" className="review-issues-button" onClick={connectBundledMasterplan} disabled={locatorState === "indexing"}>{locatorState === "indexing" ? "Indexing..." : "Use Bundled Masterplan"}</button>
+          <button type="button" className="review-issues-button" onClick={connectBundledMasterplan} disabled={!units.length || locatorState === "indexing"}>{locatorState === "indexing" ? "Indexing..." : "Use Bundled Masterplan"}</button>
 
           <div className="pdf-source-tabs">
             <button type="button" className={locatorSourceMode === "link" ? "active" : ""} onClick={() => setLocatorSourceMode("link")} disabled={locatorState === "indexing"}>Link</button>
@@ -1125,7 +1161,6 @@ function App() {
 
         <div className="unit-list-header"><span>UNITS</span><strong>{units.length}</strong></div>
         <div className="unit-selector">
-          {!units.length && <div className="locator-status idle"><span>Chưa có căn. Kết nối Google Sheet để bắt đầu.</span></div>}
           {units.map((unit) => {
             const code = normalizeUnitCode(unit.unitCode);
             const result = locatorResults[code];
@@ -1140,8 +1175,29 @@ function App() {
         </div>
       </aside>
 
-      <main className={`component-stage ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""}`}>
-        {fineTuneUnitCode ? (
+      <main className={`component-stage ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""}`}>
+        {choosingWorkspace ? (
+          <section className="detail-workspace-setup" aria-labelledby="detail-workspace-setup-title">
+            <h2 id="detail-workspace-setup-title">{selectableUnits.length ? "Chọn căn làm việc" : "Kết nối giỏ hàng"}</h2>
+            {selectableUnits.length ? (
+              <>
+                <p>Đã đọc {selectableUnits.length} căn. Chọn các căn cần mở trong Detail.</p>
+                <DetailUnitSelection units={selectableUnits} selectedCodes={draftCodes}
+                  onSelectionChange={(codes, checked) => updateSelection(setDraftUnitCodes, codes, checked)}
+                  disabled={sourceClass === "loading"} />
+                <div className="detail-workspace-setup-actions">
+                  <button type="button" className="export-current-button" onClick={openWorkspace}
+                    disabled={!draftCodes.size || sourceClass === "loading"}>
+                    {draftCodes.size ? `Mở ${draftCodes.size} căn` : "Mở căn đã chọn"}
+                  </button>
+                  {!!units.length && <button type="button" onClick={() => setDraftUnitCodes(null)}>Hủy</button>}
+                </div>
+              </>
+            ) : (
+              <p>Dán link vào ô Google Sheet để tải danh sách căn.</p>
+            )}
+          </section>
+        ) : fineTuneUnitCode ? (
           fineTuneLoading ? <div className="finetune-loading">Rendering PDF page…</div> : (
             <FloorplanFineTune
               key={`${fineTuneUnitCode}-${fineTuneCandidateIndex}`}
@@ -1186,7 +1242,6 @@ function App() {
                 unit={previewUnit}
                 assets={selectedAssets}
                 isEditing={isLayoutEditing}
-                placeholderMode={!selectedUnit}
                 floorplanStatus={selectedLocator?.status}
                 manualLocateRequest={manualLocateRequest}
                 onManualFloorplanLocated={(code) => {

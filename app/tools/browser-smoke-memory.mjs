@@ -239,21 +239,51 @@ try {
   }));
   const detail = await context.newPage();
   await detail.setViewportSize({ width: 1100, height: 720 });
+  const masterplanRequests = [];
+  detail.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/masterplan/")) masterplanRequests.push(request.url());
+  });
   await detail.goto(base + "/projects/vinhomes-saigon-park/detail");
   const sheetInput = detail.getByRole("textbox", { name: "Link Google Sheet" });
   await sheetInput.fill(sheet);
   await sheetInput.press("Enter");
-  const picker = detail.getByRole("region", { name: "Chọn căn để xem và xuất" });
-  const group = picker.getByRole("combobox", { name: "Nhóm bàn giao" });
+  const setup = detail.getByRole("region", { name: "Danh sách căn trong Sheet" });
+  const group = setup.getByRole("combobox", { name: "Nhóm bàn giao" });
   await group.waitFor();
   const groups = await group.locator("option").allTextContents();
   if (groups.join("|") !== "Tất cả · 5 căn|Xây thô · 2 căn|Hoàn thiện · 1 căn|Giãn xây · 1 căn|Chưa rõ bàn giao · 1 căn") {
     throw Error("Unexpected handover counts: " + groups.join("|"));
   }
-  const noSelection = detail.getByRole("button", { name: "Xuất căn đã chọn", exact: true });
-  if (await noSelection.isEnabled()) throw Error("An empty selection must not export the entire sheet");
+  const search = setup.getByRole("searchbox", { name: "Tìm mã căn" });
+  const workspaceRows = detail.locator(".unit-selector .unit-select");
+  const poster = detail.locator(".component-stage .poster-canvas");
+  if (await workspaceRows.count() || await poster.count() || masterplanRequests.length) {
+    throw Error("Only read Sheet rows before opening a workspace");
+  }
+  if (await detail.getByRole("button", { name: "Mở căn đã chọn", exact: true }).isEnabled()) {
+    throw Error("Workspace requires an explicit selection");
+  }
   await group.selectOption("Xây thô");
-  if (await picker.getByRole("checkbox").count() !== 2) throw Error("Handover filter did not limit the unit list");
+  if (await setup.getByRole("checkbox").count() !== 2) throw Error("Handover filter did not limit the unit list");
+  await search.fill("tq1 01");
+  if (await setup.getByRole("checkbox").count() !== 1) throw Error("Lot search should ignore case and separators");
+  await setup.getByRole("button", { name: "Chọn kết quả", exact: true }).click();
+  if (await workspaceRows.count() || await poster.count() || masterplanRequests.length) {
+    throw Error("Checking candidates must not load a workspace before confirmation");
+  }
+  await detail.getByRole("button", { name: "Mở 1 căn", exact: true }).click();
+  await poster.waitFor({ state: "attached" });
+  if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
+    throw Error("Only the confirmed lot may appear in the workspace");
+  }
+  await detail.getByRole("button", { name: "Đổi căn làm việc" }).click();
+  await group.selectOption("Xây thô");
+  await setup.getByRole("button", { name: "Chọn cả nhóm" }).click();
+  await detail.getByRole("button", { name: "Mở 2 căn", exact: true }).click();
+  if (await workspaceRows.count() !== 2) throw Error("Workspace should contain the selected handover group only");
+  const picker = detail.getByRole("region", { name: "Chọn căn để xem và xuất" });
+  const noSelection = detail.getByRole("button", { name: "Xuất căn đã chọn", exact: true });
+  if (await noSelection.isEnabled()) throw Error("An empty selection must not export the workspace");
   const open = picker.getByRole("button", { name: "Mở căn TQ1-02" });
   await open.click();
   if (await open.getAttribute("aria-current") !== "true") throw Error("Unit must open from the filtered list");
@@ -266,7 +296,7 @@ try {
   const { readFile } = await import("node:fs/promises");
   const pngSignature = "89504e470d0a1a0a";
   if ((await readFile(await png.path())).subarray(0, 8).toString("hex") !== pngSignature) throw Error("Expected a PNG");
-  await picker.getByRole("button", { name: "Chọn cả nhóm" }).click();
+  await picker.getByRole("button", { name: "Chọn toàn bộ" }).click();
   const zipDownload = detail.waitForEvent("download", { timeout: 25000 });
   await detail.getByRole("button", { name: "Xuất ZIP · 2 căn" }).click();
   const { default: JSZip } = await import("jszip");
@@ -274,16 +304,16 @@ try {
   if (Object.keys(zip.files).sort().join("|") !== "TQ1-01.png|TQ1-02.png") {
     throw Error("ZIP must contain exactly the selected group");
   }
-  await group.selectOption("Hoàn thiện");
-  await picker.getByRole("checkbox", { name: "TQ1-03" }).check();
   await detail.getByRole("button", { name: "Cập nhật từ Sheet" }).click();
-  await detail.getByRole("button", { name: "Xuất ZIP · 3 căn" }).click({ trial: true });
+  await detail.getByRole("button", { name: "Xuất ZIP · 2 căn" }).click({ trial: true });
+  if (await workspaceRows.count() !== 2) throw Error("Refreshing the Sheet must preserve workspace scope");
   await picker.getByRole("button", { name: "Bỏ mọi lựa chọn" }).click();
-  if (await noSelection.isEnabled()) throw Error("Clear selection must also clear hidden groups");
-  await group.selectOption("");
-  await picker.getByRole("button", { name: "Chọn toàn bộ" }).click();
-  await detail.getByRole("button", { name: "Xuất ZIP · 5 căn" }).click({ trial: true });
-  results.sheetSelection = { viewport: "1100×720", rows: 5, groupRows: 2, png: png.suggestedFilename(), zip: Object.keys(zip.files) };
+  if (await noSelection.isEnabled()) throw Error("Clear selection must clear the export scope");
+  await detail.getByRole("button", { name: "Đổi căn làm việc" }).click();
+  await setup.getByRole("button", { name: "Chọn toàn bộ" }).click();
+  await detail.getByRole("button", { name: "Mở 5 căn", exact: true }).click();
+  if (await workspaceRows.count() !== 5) throw Error("Opening all Sheet rows must be explicit");
+  results.sheetSelection = { viewport: "1100×720", rows: 5, initialWorkspaceRows: 0, firstWorkspaceRows: 1, groupRows: 2, png: png.suggestedFilename(), zip: Object.keys(zip.files) };
   await detail.close();
   console.log("Masterplan header QA passed: "+results.headerOverlay.length+" live DOM alignment checks");
   console.log("Project isolation QA passed: "+results.projectIsolation.length+" foreign-view checks");
