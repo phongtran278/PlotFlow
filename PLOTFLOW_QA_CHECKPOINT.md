@@ -129,3 +129,4 @@ Bản bàn giao công khai · 29/11/2026
 
 - [PR #117](https://github.com/phongtran278/PlotFlow/pull/117), head `bd995c5`, tách từ QA. Bộ tối ưu thử mọi PNG/JPEG/WebP ảnh nhà và tiện ích trong phạm vi báo cáo, kể cả dưới 25 MiB. Mục tiêu 2,5 MiB/ảnh khi có thể, giữ đầu ra nhỏ hơn, giữ URL, định dạng, alpha và nguồn; không sửa PDF/tile. Fixture ảnh dưới ngưỡng PASS. Ba ảnh nhà có nguồn sẵn trên bản sao local: 66,06 MB → 5,00 MB, 0 lỗi.
 - NEXT EXACT ACTION: đo cả gói trong CI và so ảnh nguồn với Detail/PNG trên staging. Chưa deploy.
+- CI đầu tiên dừng ở test cũ yêu cầu bỏ qua mọi ảnh dưới 25 MiB. Cập nhật fixture kiểm tra ảnh hỏng không bị thay và báo lỗi; fixture ảnh hợp lệ dưới ngưỡng xác nhận giảm dung lượng. Local 82/82 + fixture media PASS. Head kế tiếp `83d4342`. Mẫu nén mạnh nhất PNG rộng 1200 px; cần đối chiếu chất lượng Detail và PNG xuất trước khi phát hành. NEXT EXACT ACTION: xem CI head mới và báo cáo ảnh, sau đó nghiệm thu staging.
