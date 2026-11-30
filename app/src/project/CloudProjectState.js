@@ -27,10 +27,35 @@ function storageSignature(storage) {
   return JSON.stringify(Object.entries(storage).sort(([a], [b]) => a.localeCompare(b)));
 }
 
-function isConfirmedCache(storage) {
-  if (!productionBuild) return false;
-  try { return window.localStorage.getItem(CONFIRMED_CACHE_KEY) === storageSignature(storage); }
-  catch { return false; }
+function readConfirmedCache() {
+  if (!productionBuild) return null;
+  try {
+    const entries = JSON.parse(window.localStorage.getItem(CONFIRMED_CACHE_KEY));
+    if (!Array.isArray(entries)) return null;
+    const confirmed = Object.create(null);
+    for (const entry of entries) {
+      if (!Array.isArray(entry) || entry.length !== 2 || !shouldShareKey(entry[0])
+          || typeof entry[1] !== "string" || Object.hasOwn(confirmed, entry[0])) return null;
+      confirmed[entry[0]] = entry[1];
+    }
+    return confirmed;
+  } catch {
+    return null;
+  }
+}
+
+// A confirmed snapshot distinguishes an unsaved local edit (including a
+// deletion) from a stale copy of a remote edit. Never guess at overlapping keys.
+function reconcileConfirmedCache(confirmed, local, remote) {
+  const merged = Object.create(null);
+  const keys = new Set([...Object.keys(confirmed), ...Object.keys(local), ...Object.keys(remote)]);
+  for (const key of keys) {
+    const localChanged = local[key] !== confirmed[key];
+    if (localChanged && remote[key] !== confirmed[key] && remote[key] !== local[key]) return null;
+    const value = localChanged ? local[key] : remote[key];
+    if (value !== undefined) merged[key] = value;
+  }
+  return merged;
 }
 
 function rememberConfirmedCache(storage) {
@@ -284,20 +309,32 @@ export async function bootstrapCloudProjectState() {
     return { enabled: false, projectId: CLOUD_PROJECT_ID, transport: "legacy" };
   }
 
+  let recoveredLocalEdits = false;
   try {
     const cloud = await readCloudState();
-    const cloudStorage = cloud.storage;
-    const scoped = Object.fromEntries(Object.entries(cloudStorage).filter(([key]) => shouldShareKey(key)));
-    const local = collectStorage();
+    const scoped = Object.fromEntries(Object.entries(cloud.storage).filter(([key]) => shouldShareKey(key)));
+    const local = collectStorage({ strict: API_MODE && privateWorkspace });
     const hasRemote = Object.keys(scoped).length > 0;
-    const differs = Object.keys(local).length > 0 && storageSignature(local) !== storageSignature(scoped);
-    if (differs && (!hasRemote || (API_MODE && privateWorkspace)) && !isConfirmedCache(local)) {
+    const differs = storageSignature(local) !== storageSignature(scoped);
+    const confirmed = API_MODE && privateWorkspace ? readConfirmedCache() : null;
+    const recovered = confirmed && reconcileConfirmedCache(confirmed, local, scoped);
+    const uncertain = differs && (confirmed ? !recovered : (
+      Object.keys(local).length > 0 && (!hasRemote || (API_MODE && privateWorkspace))
+    ));
+    if (uncertain) {
       writeBlocked = true;
       migrationReviewAvailable = API_MODE && privateWorkspace;
-      notifyState("manual_migration_required");
+      notifyState("manual_migration_required", confirmed ? "overlapping_edits" : "no_confirmed_base");
     } else {
-      if (hasRemote || isConfirmedCache(local)) applyStorage(scoped);
+      const next = recovered || scoped;
+      if (hasRemote || confirmed) {
+        applyStorage(next);
+        if (API_MODE && privateWorkspace && storageSignature(collectStorage({ strict: true })) !== storageSignature(next)) {
+          throw cloudLoadFailure("local_cache_unavailable");
+        }
+      }
       rememberConfirmedCache(scoped);
+      recoveredLocalEdits = Boolean(recovered && storageSignature(recovered) !== storageSignature(scoped));
       if (hasRemote) console.info(`[PlotFlow] cloud project restored: ${CLOUD_PROJECT_ID}`);
     }
   } catch (error) {
@@ -308,6 +345,10 @@ export async function bootstrapCloudProjectState() {
 
   bootstrapComplete = true;
   installStorageTracking();
+  if (recoveredLocalEdits) {
+    notifyState("recovering");
+    scheduleCloudSave();
+  }
   return { enabled: true, projectId: CLOUD_PROJECT_ID, transport: TRANSPORT };
 }
 

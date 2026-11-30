@@ -203,3 +203,65 @@ test('opening another production tab leaves an identical shared cache in place',
   assert.equal(h.mutations.includes(key), false);
   assert.equal(h.calls.length, 1);
 });
+
+test('production recovers disjoint edits from a confirmed base with the latest ETag', async () => {
+  const origin = 'https://plotflow.phongtran.tech';
+  const env = { VITE_PLOTFLOW_PRIVATE_STAGING: '0', VITE_PLOTFLOW_PRIVATE_PRODUCTION: '1', VITE_STATE_API_BASE_URL: origin };
+  const other = 'plotflow:vinhomes-saigon-park:other';
+  const cache = 'plotflow-confirmed-cloud-cache:vinhomes-saigon-park';
+  const h = harness({
+    origin, env,
+    local: { [key]: 'pending', [other]: 'base', [cache]: JSON.stringify([[key, '{}'], [other, 'base']]) },
+    responses: [
+      new Response(JSON.stringify({ ...state, storage: { ...state.storage, [other]: 'remote' } }), {
+        headers: { 'x-plotflow-state-etag': '"remote"' },
+      }),
+      new Response('{}', { headers: { 'x-plotflow-state-etag': '"recovered"' } }),
+    ],
+  });
+  await h.bootstrap();
+  assert.equal(h.data.get(key), 'pending');
+  assert.equal(h.data.get(other), 'remote');
+  assert.equal(h.window.__plotflowCloudStateStatus.status, 'recovering');
+  assert.equal(h.calls.length, 1);
+  assert.equal(await h.flush(), true);
+  assert.equal(h.calls[1].opts.headers['If-Match'], '"remote"');
+  assert.deepEqual(JSON.parse(h.calls[1].opts.body).storage, { [key]: 'pending', [other]: 'remote', untracked: 'preserve' });
+  assert.equal(h.window.__plotflowCloudStateStatus.status, 'saved');
+});
+
+test('production keeps both copies when the same confirmed setting was edited in both places', async () => {
+  const origin = 'https://plotflow.phongtran.tech';
+  const env = { VITE_PLOTFLOW_PRIVATE_STAGING: '0', VITE_PLOTFLOW_PRIVATE_PRODUCTION: '1', VITE_STATE_API_BASE_URL: origin };
+  const cache = 'plotflow-confirmed-cloud-cache:vinhomes-saigon-park';
+  const h = harness({
+    origin, env,
+    local: { [key]: 'local', [cache]: JSON.stringify([[key, 'base']]) },
+    responses: [get()],
+  });
+  await h.bootstrap();
+  assert.equal(h.window.__plotflowCloudStateStatus.status, 'manual_migration_required');
+  assert.equal(h.review().local.storage[key], 'local');
+  assert.equal(h.review().remote.storage[key], '{}');
+  assert.equal(await h.flush(), false);
+  assert.equal(h.calls.length, 1);
+});
+
+test('production recovers a local deletion and blocks if the cloud changed during the retry', async () => {
+  const origin = 'https://plotflow.phongtran.tech';
+  const env = { VITE_PLOTFLOW_PRIVATE_STAGING: '0', VITE_PLOTFLOW_PRIVATE_PRODUCTION: '1', VITE_STATE_API_BASE_URL: origin };
+  const cache = 'plotflow-confirmed-cloud-cache:vinhomes-saigon-park';
+  const h = harness({
+    origin, env,
+    local: { [cache]: JSON.stringify([[key, '{}']]) },
+    responses: [get(), new Response('{}', { status: 412 })],
+  });
+  await h.bootstrap();
+  assert.equal(h.data.has(key), false);
+  assert.equal(h.window.__plotflowCloudStateStatus.status, 'recovering');
+  assert.equal(await h.flush(), false);
+  assert.deepEqual(JSON.parse(h.calls[1].opts.body).storage, { untracked: 'preserve' });
+  assert.equal(h.window.__plotflowCloudStateStatus.status, 'version_conflict');
+  assert.equal(await h.flush(), false);
+  assert.equal(h.calls.length, 2);
+});
