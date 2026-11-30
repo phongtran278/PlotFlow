@@ -1,5 +1,8 @@
 name: PlotFlow masterplan and browser regression
 on:
+  push:
+    branches:
+      - release/direct-production-deploy
   pull_request:
     branches:
       - qa/backup-recovery-20261125
@@ -15,6 +18,9 @@ on:
       - '.github/workflows/masterplan-browser-ci.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   media:
     # Playwright 1.58.2 supports Ubuntu 24.04, not the current ubuntu-latest (26.04).
@@ -33,6 +39,8 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: app/package-lock.json
+      - name: Configure cache for repeated media builds in this job
+        run: echo "PLOTFLOW_MEDIA_CACHE_DIR=$RUNNER_TEMP/plotflow-optimized-media" >> "$GITHUB_ENV"
       - name: Reproduce committed security dependency installation
         run: npm ci
       - name: Dependency audit (release gate evaluated after tests)
@@ -110,6 +118,25 @@ jobs:
       - name: Security release gate
         run: |
           node --input-type=module -e 'import fs from "node:fs";for(const f of ["dependency-audit.json","dependency-audit-runtime.json"]){const v=JSON.parse(fs.readFileSync(f)).metadata?.vulnerabilities;if(!v||v.high||v.critical)throw Error("Unresolved high/critical findings: "+f);}'
+      - name: Package the verified production build
+        run: |
+          payload="$RUNNER_TEMP/plotflow-production-bundle"
+          mkdir -p "$payload"
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc", "utf8")); if (c.name !== "plotflow-workspace-production" || c.workers_dev !== false || c.preview_urls !== false || c.assets?.directory !== "./dist" || c.main !== "workers/production.mjs") process.exit(1)'
+          test -f dist/login.html
+          tar -czf "$payload/production.tar.gz" dist wrangler.production.jsonc workers/production.mjs
+          printf '%s\n' "$GITHUB_SHA" > "$payload/source-commit.txt"
+          cd "$payload"
+          sha256sum production.tar.gz > production.tar.gz.sha256
+          sha256sum -c production.tar.gz.sha256
+      - name: Save the verified production bundle
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v6
+        with:
+          name: plotflow-production-build
+          path: ${{ runner.temp }}/plotflow-production-bundle/
+          compression-level: 0
+          retention-days: 2
       - name: Save QA reports
         if: always()
         uses: actions/upload-artifact@v6
@@ -129,3 +156,43 @@ jobs:
             app/dependency-audit.json
             app/dependency-audit-runtime.json
           retention-days: 7
+
+
+  deploy-production:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/direct-production-deploy'
+    needs: media
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: plotflow-production-deploy
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Download the bundle from this successful CI run
+        uses: actions/download-artifact@v5
+        with:
+          name: plotflow-production-build
+          path: bundle
+      - name: Verify commit, files, and production Worker
+        run: |
+          test "$(cat bundle/source-commit.txt)" = "$GITHUB_SHA"
+          (cd bundle && sha256sum -c production.tar.gz.sha256)
+          mkdir -p release-build
+          tar -xzf bundle/production.tar.gz -C release-build
+          cd release-build
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc", "utf8")); if (c.name !== "plotflow-workspace-production" || c.workers_dev !== false || c.preview_urls !== false || c.assets?.directory !== "./dist" || c.main !== "workers/production.mjs") process.exit(1)'
+          test -f dist/login.html
+      - name: Install Wrangler without deployment credentials
+        run: npm install --prefix "$RUNNER_TEMP/plotflow-wrangler" --no-audit --no-fund wrangler@4.102.0
+      - name: Deploy the verified production bundle
+        working-directory: release-build
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set this secret in the plotflow-production-deploy environment}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set this variable in the plotflow-production-deploy environment}"
+          start=$SECONDS
+          "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.production.jsonc --message "PlotFlow production CI $GITHUB_SHA"
+          printf 'Wrangler production deploy duration: %s seconds.\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
