@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import PosterCanvas from "./PosterCanvas";
 import { detectNativeLotShape } from "../floorplan/detectNativeLotShape.js";
+import { AUTO_LOT_PIN_SCALE } from "../floorplan/automaticLotOverlay.js";
 import { detectLotShape } from "../floorplan/autoLotShape";
 import { getMemoryProfile } from "../runtime/memoryProfile";
 import {
@@ -78,11 +79,15 @@ function pagePointToCrop(point, crop) {
   };
 }
 
-function overlayToPageSpace(overlay, crop, fallbackAnchor) {
+function overlayToPageSpace(overlay, crop, fallbackAnchor, autoPin) {
   const base = overlay ? clone(overlay) : emptyOverlay(fallbackAnchor);
   base.style = { ...DEFAULT_STYLE, ...(base.style || {}) };
   base.shape = base.shape || { type: "polygon", source: "locator", points: [] };
   base.pin = { ...emptyOverlay(fallbackAnchor).pin, ...(base.pin || {}) };
+  if (!overlay && autoPin) {
+    base.pin.visible = true;
+    base.pin.scale = AUTO_LOT_PIN_SCALE;
+  }
   base.stale = false;
 
   if (!crop) return base;
@@ -155,7 +160,7 @@ export default function UnifiedFloorplanEditorV2({
   }, [pageRender, initialCrop]);
 
   const [view, setView] = useState(initialViewValue);
-  const [pageOverlay, setPageOverlay] = useState(() => overlayToPageSpace(initialOverlay, initialCrop, initialAnchor));
+  const [pageOverlay, setPageOverlay] = useState(() => overlayToPageSpace(initialOverlay, initialCrop, initialAnchor, !startManual));
   const [tool, setTool] = useState(startManual ? "pen" : "select");
   const [selectedObject, setSelectedObject] = useState(() => {
     if (initialOverlay?.shape?.points?.length) return "shape";
