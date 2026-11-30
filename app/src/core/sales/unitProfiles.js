@@ -64,6 +64,14 @@ export function withUnitProfile(unit, profiles) {
   return next;
 }
 
+export function unitProfileReview(unit, profiles) {
+  const saved = profiles[normalizeUnitCode(unit?.unitCode)];
+  return FIELDS.map(([key, label]) => {
+    const value = fieldValue(saved?.[key]);
+    return { key, label, value: value || fieldValue(unit?.[key]), saved: Boolean(value) };
+  });
+}
+
 export function saveUnitProfile(projectId, unit, changes) {
   const profiles = readUnitProfiles(projectId);
   const code = normalizeUnitCode(unit?.unitCode);

@@ -6,6 +6,8 @@ import PosterCanvas from "./components/PosterCanvas";
 import { formatPriceBillions } from "./components/UnitInfoCard";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
 import AssetPicker from "./components/AssetPicker";
+import { readSavedUnitPin } from "./components/QuickPinOverlay.jsx";
+import { readQuickTextOverride } from "./components/QuickTextOverride.jsx";
 import { assetLibrary } from "./data/assetLibrary";
 import {
   amenityCatalog,
@@ -19,7 +21,7 @@ import { brandFont, buildBrandFontCss } from "./data/brandConfig";
 import { getMemoryProfile } from "./runtime/memoryProfile";
 import { useProjectContext } from "./project/ProjectContext.jsx";
 import { canEditUnitProfiles } from "./project/CloudProjectState.js";
-import { readUnitProfiles, saveUnitProfile, unitProfileChanges, withUnitProfile } from "./core/sales/unitProfiles.js";
+import { readUnitProfiles, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
 import { normalizeProjectSalesRow } from "./core/sales/overviewRow.js";
 import {
   activeSalesDataset, disconnectSalesSheet, isSalesSourceInitialized,
@@ -276,6 +278,7 @@ function App() {
   const [unitProfiles, setUnitProfiles] = useState(() => readUnitProfiles(projectId));
   const [profileWritable, setProfileWritable] = useState(canEditUnitProfiles);
   const [profileError, setProfileError] = useState("");
+  const [reviewedProfileCode, setReviewedProfileCode] = useState(null);
   const units = useMemo(
     () => sourceUnits.map(unit => withUnitProfile(unit, unitProfiles)),
     [sourceUnits, unitProfiles],
@@ -371,6 +374,20 @@ function App() {
     return saved;
   }
   const selectedLotOverlay = selectedCode ? lotOverlayForCrop(selectedCode) : null;
+  const profileOpen = Boolean(selectedCode && reviewedProfileCode === selectedCode);
+  const profileReview = profileOpen ? unitProfileReview(profileSource, unitProfiles) : [];
+  const posterText = profileOpen ? readQuickTextOverride(selectedUnit?.unitCode) : {};
+  const profileAssignment = designAssignments[selectedCode];
+  const savedProfilePin = selectedCode ? readSavedUnitPin(selectedUnit.unitCode) : null;
+  const profileAssets = [
+    ["Ảnh nhà", houseCatalog, profileAssignment?.houseId],
+    ["Ảnh tiện ích 1", amenityCatalog, profileAssignment?.amenity1Id],
+    ["Ảnh tiện ích 2", amenityCatalog, profileAssignment?.amenity2Id],
+  ].flatMap(([label, catalog, id]) => id ? [{ label, name: catalog.find((item) => item.id === id)?.name }] : []);
+  const hasSavedDesign = profileAssets.length > 0 || savedProfilePin || lotOverlays[selectedCode];
+  const profileStatus = ambiguousProfile ? "Trùng mã trong bảng"
+    : hasProfile ? "Đang dùng hồ sơ đã lưu"
+    : hasSavedDesign ? "Có thiết lập đã lưu · Hồ sơ chưa chốt" : "Hồ sơ căn chưa chốt";
   const previewUnit = selectedUnit || EMPTY_PREVIEW_UNIT;
 
   useEffect(() => {
@@ -1230,17 +1247,35 @@ function App() {
               {selectedUnit && !isLayoutEditing && (
                 <aside className="design-assignment-dock">
                   <div className="dock-heading"><span>DESIGN ASSIGNMENT</span><strong>{selectedUnit.unitCode}</strong></div>
-                  <details className="dock-unit-profile" key={selectedCode}>
-                    <summary>Hồ sơ căn · {ambiguousProfile ? "Trùng mã trong bảng" : hasProfile
-                      ? (profileChanges.length ? "Có thông số mới" : "Đã chốt")
-                      : "Chưa chốt"}</summary>
+                  <p className="dock-profile-status">{profileStatus}</p>
+                  <details className="dock-unit-profile" key={selectedCode} onToggle={(event) => {
+                    setReviewedProfileCode(event.currentTarget.open ? selectedCode : null);
+                  }}>
+                    <summary>Kiểm tra hồ sơ{!ambiguousProfile && hasProfile && profileChanges.length > 0
+                      ? " · Có thông số cần xác nhận" : ""}</summary>
                     {ambiguousProfile ? <p>Kiểm tra các dòng trùng mã trước khi chốt hồ sơ.</p> : <>
                       {profileChanges.length > 0 && <ul>
                         {profileChanges.map(({ key, label, inProfile, fromList }) => (
                           <li key={key}><strong>{label}</strong>{inProfile ? <> · Hồ sơ {inProfile} · Bảng {fromList}</> : <> · Bảng {fromList}</>}</li>
                         ))}
                       </ul>}
-                      {!profileChanges.length && <p>{hasProfile ? "Căn dùng lại thông số đã chốt khi quay lại giỏ." : "Bảng chưa có thông số để chốt."}</p>}
+                      {profileOpen && <>
+                        <ul aria-label="Nguồn thông số đang dùng">
+                          {profileReview.map(({ key, label, value, saved }) => {
+                            const edited = !saved && Object.hasOwn(posterText, key);
+                            return <li key={key}><strong>{label}</strong> · {edited
+                              ? `${posterText[key] || "Để trống"} (chữ đã chỉnh trên poster)`
+                              : value ? `${value} (${saved ? "hồ sơ" : "bảng hiện tại"})` : "Chưa có trong hồ sơ hoặc bảng"}</li>;
+                          })}
+                          {profileAssets.map(({ label, name }) => <li key={label}><strong>{label}</strong> · {name
+                            ? `${name} (ảnh đã chọn)` : "Ảnh đã chọn cần kiểm tra"}</li>)}
+                          <li><strong>Pin 3D</strong> · {savedProfilePin ? "Có vị trí hoặc kích thước riêng" : "Theo mặc định"}</li>
+                          <li><strong>Vùng tô lô</strong> · {lotOverlays[selectedCode]
+                            ? (selectedLotOverlay ? "Đang dùng vùng đã lưu" : "Có vùng đã lưu, hãy kiểm tra trên bản đồ")
+                            : "Chưa có vùng tô lưu riêng"}</li>
+                        </ul>
+                        <p>Đối chiếu pin và vùng tô trực tiếp trên poster.</p>
+                      </>}
                       {profileChanges.length > 0 && (profileWritable
                         ? <button type="button" className="dock-layout-button" onClick={confirmUnitProfile}>{hasProfile ? "Cập nhật hồ sơ theo bảng" : "Chốt hồ sơ căn"}</button>
                         : <p>Cần quyền chỉnh sửa và kết nối lưu cloud để chốt hồ sơ.</p>)}

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeProjectSalesRow } from "../src/core/sales/overviewRow.js";
 import { overviewSalesUnits } from "../src/core/sales/projectSalesSource.js";
-import { readUnitProfiles, saveUnitProfile, unitProfileChanges, withUnitProfile } from "../src/core/sales/unitProfiles.js";
+import { readUnitProfiles, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "../src/core/sales/unitProfiles.js";
 import { isProjectCloudKey } from "../src/project/ProjectCloudScope.js";
 
 test("a unit keeps its confirmed profile across price-list changes, on both screens", () => {
@@ -49,6 +49,12 @@ test("a unit keeps its confirmed profile across price-list changes, on both scre
     assert.equal(detail.overview.land, "60");
     assert.equal(detail.overview.priceAllIn, "8");
     assert.deepEqual(unitProfileChanges(returned, saved), []);
+    const review = Object.fromEntries(unitProfileReview(returned, saved).map(field => [field.key, field]));
+    assert.equal(review.landArea.value, "60");
+    assert.equal(review.landArea.saved, true);
+    assert.equal(review.roadWidth.value, "");
+    assert.equal(review.roadWidth.saved, false);
+
 
     const changed = normalizeProjectSalesRow({ unitCode: "TL6-23", constructionArea: "178,60", landArea: 63 });
     const differences = unitProfileChanges(changed, saved);
