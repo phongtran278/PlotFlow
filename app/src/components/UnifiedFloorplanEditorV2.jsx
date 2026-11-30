@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import PosterCanvas from "./PosterCanvas";
 import { detectNativeLotShape } from "../floorplan/detectNativeLotShape.js";
+import { AUTO_LOT_PIN_SCALE, automaticLotPin } from "../floorplan/automaticLotOverlay.js";
 import { detectLotShape } from "../floorplan/autoLotShape";
 import { getMemoryProfile } from "../runtime/memoryProfile";
 import {
@@ -14,7 +15,7 @@ import "./UnifiedFloorplanEditor.css";
 import "./UnifiedFloorplanEditorV2.css";
 
 export const DEFAULT_FLOORPLAN_VIEW = {
-  zoom: 100,
+  zoom: 1000,
   offsetX: 0,
   offsetY: 0,
 };
@@ -78,11 +79,15 @@ function pagePointToCrop(point, crop) {
   };
 }
 
-function overlayToPageSpace(overlay, crop, fallbackAnchor) {
+function overlayToPageSpace(overlay, crop, fallbackAnchor, autoPin) {
   const base = overlay ? clone(overlay) : emptyOverlay(fallbackAnchor);
   base.style = { ...DEFAULT_STYLE, ...(base.style || {}) };
   base.shape = base.shape || { type: "polygon", source: "locator", points: [] };
   base.pin = { ...emptyOverlay(fallbackAnchor).pin, ...(base.pin || {}) };
+  if (!overlay && autoPin) {
+    base.pin.visible = true;
+    base.pin.scale = AUTO_LOT_PIN_SCALE;
+  }
   base.stale = false;
 
   if (!crop) return base;
@@ -155,7 +160,7 @@ export default function UnifiedFloorplanEditorV2({
   }, [pageRender, initialCrop]);
 
   const [view, setView] = useState(initialViewValue);
-  const [pageOverlay, setPageOverlay] = useState(() => overlayToPageSpace(initialOverlay, initialCrop, initialAnchor));
+  const [pageOverlay, setPageOverlay] = useState(() => overlayToPageSpace(initialOverlay, initialCrop, initialAnchor, !startManual));
   const [tool, setTool] = useState(startManual ? "pen" : "select");
   const [selectedObject, setSelectedObject] = useState(() => {
     if (initialOverlay?.shape?.points?.length) return "shape";
@@ -368,9 +373,12 @@ export default function UnifiedFloorplanEditorV2({
       onBoundaryResult?.(result.accepted);
       if (result.accepted) {
         const pagePoints = result.shape.points.map((point) => cropPointToPage(point, detectionCrop));
+        const pin = automaticLotPin(pagePoints.map(point => pagePointToCrop(point, crop)), autoAnchor);
+        const centeredPin = { ...pin, ...cropPointToPage(pin, crop) };
         setPageOverlay((current) => ({
           ...current,
           shape: { ...result.shape, points: pagePoints },
+          pin: !startManual && !initialOverlay && current.status === "locator" && current.pin.visible ? centeredPin : current.pin,
           style: { ...DEFAULT_STYLE, ...(current.style || {}) },
           status: "auto-detected",
           autoConfidence: result.confidence,

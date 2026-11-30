@@ -24,6 +24,7 @@ import {
   overviewSalesUnits, readSalesSource, SALES_EVENT, writeSalesSource,
 } from "./core/sales/projectSalesSource.js";
 import { needsLegacyHighlightReview } from "./floorplan/legacyHighlightReview.js";
+import { automaticLotOverlay, detectAutomaticLotOverlay } from "./floorplan/automaticLotOverlay.js";
 import { parseCSV, parseWorkbookUnits, getGoogleSheetCSVUrl } from "./core/sales/unitImport.js";
 import {
   attachMatchToPageRender,
@@ -346,7 +347,12 @@ function App() {
     if (saved.cropSignature && saved.cropSignature !== floorplanPreviewSignature(code, locatorResults[code])) return null;
     return saved;
   }
-  const selectedLotOverlay = selectedCode ? lotOverlayForCrop(selectedCode) : null;
+  function automaticOverlayForCrop(code) {
+    if (lotOverlays[code]) return null;
+    const cached = previewCacheRef.current.get(code);
+    return cached?.signature === floorplanPreviewSignature(code, locatorResults[code]) ? cached?.overlay : null;
+  }
+  const selectedLotOverlay = selectedCode ? lotOverlayForCrop(selectedCode) || automaticOverlayForCrop(selectedCode) : null;
   const previewUnit = selectedUnit || EMPTY_PREVIEW_UNIT;
 
   useEffect(() => {
@@ -597,10 +603,10 @@ function App() {
     return cropSignature(match, matchIndex, view);
   }
 
-  function commitFloorplanPreview(code, signature, dataUrl) {
+  function commitFloorplanPreview(code, signature, dataUrl, overlay = null) {
     const cache = previewCacheRef.current;
     cache.delete(code);
-    cache.set(code, { signature, dataUrl });
+    cache.set(code, { signature, dataUrl, overlay });
     while (cache.size > PREVIEW_CACHE_LIMIT) {
       const oldest = Array.from(cache.keys()).find((key) => key !== selectedCode) || cache.keys().next().value;
       if (!oldest) break;
@@ -637,7 +643,16 @@ function App() {
         includeHighlight: false,
       });
       if (!preview?.dataUrl) return null; // superseded raster request
-      if (generation === previewGenerationRef.current) commitFloorplanPreview(code, signature, preview.dataUrl);
+      const isCurrent = () => generation === previewGenerationRef.current;
+      const auto = !lotOverlays[code] && result.status === "ready" && preview.crop;
+      if (isCurrent()) {
+        const pinOverlay = auto ? automaticLotOverlay(pageRender, preview.crop) : null;
+        commitFloorplanPreview(code, signature, preview.dataUrl, pinOverlay);
+      }
+      if (auto && isCurrent()) {
+        const overlay = await detectAutomaticLotOverlay(pageRender, preview, isCurrent);
+        if (isCurrent() && overlay?.shape) commitFloorplanPreview(code, signature, preview.dataUrl, overlay);
+      }
       return preview.dataUrl;
     })().finally(() => previewInFlightRef.current.delete(inFlightKey));
 
@@ -877,11 +892,14 @@ function App() {
     return () => { cancelled = true; };
   }, [locatorResults, lotOverlays, manuallyLocated, overrides]);
 
-  async function floorplanImagesForExport(unit, scale) {
-    if (!pdfDocRef.current) return floorplanImages;
+  async function floorplanForExport(unit, scale) {
     const code = normalizeUnitCode(unit?.unitCode);
+    const saved = lotOverlayForCrop(code);
+    const cached = automaticOverlayForCrop(code);
+    const fallback = { images: floorplanImages, overlay: saved || cached };
+    if (!pdfDocRef.current) return fallback;
     const result = locatorResults[code];
-    if (!result?.matches?.length) return floorplanImages;
+    if (!result?.matches?.length) return fallback;
     const override = overrides[code];
     const index = Math.min(override?.selectedMatchIndex ?? result.selectedMatchIndex ?? 0, result.matches.length - 1);
     const match = result.matches[index];
@@ -895,7 +913,12 @@ function App() {
       includeHighlight: false,
       maxRenderScale: 128,
     });
-    return vector?.dataUrl ? { ...floorplanImages, [code]: vector.dataUrl } : floorplanImages;
+    if (!vector?.dataUrl) return fallback;
+    const useAutomatic = !lotOverlays[code] && result.status === "ready";
+    const overlay = useAutomatic
+      ? (cached?.shape ? cached : await detectAutomaticLotOverlay(pageRender, vector, () => true))
+      : saved;
+    return { images: { ...floorplanImages, [code]: vector.dataUrl }, overlay };
   }
 
   const legacyReviewCodes = legacyHighlightReview?.locatorResults === locatorResults
@@ -935,8 +958,8 @@ function App() {
     try {
       setIsExporting(true); setIsLayoutEditing(false); setExportProgress({ current: 1, total: 1 });
       setExportMessage(`Đang xuất ${selectedUnit.unitCode}...`);
-      const exportFloorplans = await floorplanImagesForExport(selectedUnit, exportScale);
-      const blob = await renderUnitToPngBlob(selectedUnit, exportFloorplans, selectedAssignment, selectedLotOverlay, exportScale);
+      const { images, overlay } = await floorplanForExport(selectedUnit, exportScale);
+      const blob = await renderUnitToPngBlob(selectedUnit, images, selectedAssignment, overlay, exportScale);
       downloadBlob(blob, `${selectedUnit.unitCode}.png`);
       setExportMessage(`Đã xuất ${selectedUnit.unitCode}.png`);
     } catch (error) { setExportMessage(error.message || "Xuất PNG thất bại."); }
@@ -953,10 +976,9 @@ function App() {
         const unit = units[index];
         setExportProgress({ current: index + 1, total: units.length });
         setExportMessage(`Đang xuất ${index + 1}/${units.length} · ${unit.unitCode}`);
-        const code = normalizeUnitCode(unit.unitCode);
         const assignment = resolveDesignAssignment(unit, designAssignments);
-        const exportFloorplans = await floorplanImagesForExport(unit, exportScale);
-        zip.file(`${unit.unitCode}.png`, await renderUnitToPngBlob(unit, exportFloorplans, assignment, lotOverlayForCrop(code), exportScale));
+        const { images, overlay } = await floorplanForExport(unit, exportScale);
+        zip.file(`${unit.unitCode}.png`, await renderUnitToPngBlob(unit, images, assignment, overlay, exportScale));
       }
       setExportMessage("Đang đóng gói ZIP...");
       const zipBlob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
@@ -971,8 +993,7 @@ function App() {
   const fineTuneResult = fineTuneLocator ? { ...fineTuneLocator, selectedMatchIndex: fineTuneCandidateIndex } : null;
   const fineTuneOverride = overrides[fineTuneUnitCode];
   const editingSavedCandidate = fineTuneCandidateIndex === (fineTuneOverride?.selectedMatchIndex ?? fineTuneLocator?.selectedMatchIndex ?? 0);
-  const fineTuneDefaultView = { ...DEFAULT_FLOORPLAN_VIEW, zoom: 1000 };
-  const fineTuneInitialView = (editingSavedCandidate && fineTuneOverride?.view) || fineTuneDefaultView;
+  const fineTuneInitialView = (editingSavedCandidate && fineTuneOverride?.view) || DEFAULT_FLOORPLAN_VIEW;
   const sourceClass = connectionState !== "idle" ? connectionState
     : salesSource.active === "sheet" ? "connected" : salesSource.active || "idle";
   const connectionLabel = sourceClass === "error" ? (activeDataset ? "Đang xem dữ liệu đã lưu" : "Không tải được dữ liệu")
