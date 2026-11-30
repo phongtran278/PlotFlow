@@ -102,3 +102,8 @@ Bản bàn giao công khai · 29/11/2026
 - NEXT EXACT ACTION: kiểm tra CI UI, chuẩn bị dữ liệu demo cô lập để nghiệm thu hai phiên thật và xác minh quyền hiển thị trên bản mới. Giữ cache hiện tại; với cache chưa xác nhận, đối chiếu bản sao lưu trước khi chọn nạp lại.
 - Kiểm tra GET trực tiếp từ phiên production: trả snapshot JSON đúng phiên bản và đúng dự án. Cảnh báo của phiên này là xung đột cache, không phải lỗi tải snapshot. Chưa xác minh được phiên khách độc lập hoặc mã HTTP trực tiếp bằng công cụ trình duyệt. Không thử ghi production.
 - CI PASS cho `fbaea71`: [UI](https://github.com/phongtran278/PlotFlow/actions/runs/46288167680) và [API](https://github.com/phongtran278/PlotFlow/actions/runs/46288167696). PR #115 còn nháp; production UI lúc kiểm tra vẫn là `1295bcb2`. Hai phiên dùng fixture trong bộ test, chưa có lần lưu/đọc qua Azure demo với hai tài khoản thật. NEXT EXACT ACTION: chuẩn bị fixture demo live và hai role thử, đối chiếu mã State API đang chạy với repo trước khi phát hành API rồi UI. Giữ P1 sau nghiệm thu P0.
+
+## Đọc State API từ phiên demo · 30/11/2026
+
+- Ảnh phía người dùng xác nhận giao diện mở được và hộp thoại tải dữ liệu báo HTTP 403. Mã HTTP đơn lẻ chưa xác định được ACL dự án hay lớp từ chối khác. Phiên đã kiểm tra trước đó đọc được snapshot và có cảnh báo cache riêng.
+- NEXT EXACT ACTION: dùng đúng phiên Google đã thấy cảnh báo để đọc GET State API. Ghi status và mã lỗi chuẩn hóa, không công khai snapshot, token, danh tính hoặc ACL. Nếu API trả `forbidden`, tiếp tục nghiệm thu khách demo với dữ liệu mẫu cô lập. Production chỉ đọc. P1 chờ P0.
