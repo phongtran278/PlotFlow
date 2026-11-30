@@ -619,18 +619,52 @@ export default function UnifiedFloorplanEditorV2({
       <header className="unified-floorplan-topbar">
         <button type="button" className="unified-back" onClick={onCancel}>← Hủy và quay lại</button>
         <div>
-          <span>EDIT FLOORPLAN</span>
+          <span>Bản đồ lô</span>
           <strong>{unit?.unitCode}</strong>
-          <small>Bản đồ lô đất · Highlight · Ghim 2D</small>
         </div>
         <button type="button" className="unified-save" onClick={saveAndDone} disabled={!canSave}>{saveState.pending ? "Đang lưu…" : "Save & Done"}</button>
       </header>
-      {saveState.error && <p role="alert">{saveState.error}</p>}
+      <div className="unified-auto-toolbar" role="group" aria-label="Tự động bản đồ lô">
+        <button type="button" className="unified-auto" onClick={onPreviewAuto} disabled={saveState.pending}>
+          Đưa căn này về Auto
+        </button>
+        <button type="button" className="unified-secondary" onClick={runAutoDetect} disabled={!liveCrop?.dataUrl || detectState.state === "scanning" || saveState.pending}>
+          {detectState.state === "scanning" ? "Đang dò viền…" : "Dò lại viền lô"}
+        </button>
+        <div className="unified-auto-status" role="status">
+          {previewingAuto && <span>Đang xem trước bản Auto</span>}
+          {detectState.message && <span className={`unified-detect-status ${detectState.state}`}>{detectState.message}</span>}
+        </div>
+        {saveState.error && <p role="alert">{saveState.error}</p>}
+      </div>
 
       <div className="unified-floorplan-workspace">
         <aside className="unified-tools">
           <div className="unified-section">
-            <span className="unified-label">TOOLS</span>
+            <span className="unified-label">Góc nhìn</span>
+            <div className="unified-zoom-row">
+              <button type="button" onClick={() => patchView({ zoom: view.zoom - 25 })}>−</button>
+              <label><input type="number" min={FLOORPLAN_ZOOM_MIN} max={FLOORPLAN_ZOOM_MAX} step="25" value={Math.round(view.zoom)} onChange={(event) => patchView({ zoom: event.target.value })} /><span>%</span></label>
+              <button type="button" onClick={() => patchView({ zoom: view.zoom + 25 })}>+</button>
+            </div>
+            <input className="unified-range" type="range" min={FLOORPLAN_ZOOM_MIN} max={FLOORPLAN_ZOOM_MAX} step="10" value={view.zoom} onChange={(event) => patchView({ zoom: event.target.value })} />
+            <div className="unified-presets">
+              {[100, 250, 500, 1000, 1500, 2000].map((zoom) => (
+                <button type="button" key={zoom} className={Math.round(view.zoom) === zoom ? "active" : ""} onClick={() => patchView({ zoom })}>{zoom}%</button>
+              ))}
+            </div>
+            <details className="unified-position-options">
+              <summary>Tọa độ X/Y</summary>
+              <div className="unified-position">
+              <label><span>X</span><input type="number" value={Math.round(view.offsetX)} onChange={(event) => patchView({ offsetX: event.target.value })} /></label>
+              <label><span>Y</span><input type="number" value={Math.round(view.offsetY)} onChange={(event) => patchView({ offsetY: event.target.value })} /></label>
+              </div>
+            </details>
+            <button type="button" className="unified-reset-view" onClick={() => patchView(DEFAULT_FLOORPLAN_VIEW)}>Đặt lại góc nhìn</button>
+          </div>
+
+          <div className="unified-section">
+            <span className="unified-label">Công cụ vẽ</span>
             <div className="unified-tool-grid unified-tool-grid-v2">
               {[
                 ["select", "↖", "Select", "V"],
@@ -658,11 +692,10 @@ export default function UnifiedFloorplanEditorV2({
                 Finish Path · {pathDraft.length} points
               </button>
             )}
-            <p className="unified-mini-help">Space + drag để pan tạm thời. Arrow để nudge 1px, Shift + Arrow = 10px.</p>
           </div>
 
           <div className="unified-section">
-            <span className="unified-label">OBJECTS</span>
+            <span className="unified-label">Viền và ghim</span>
             <div className="unified-object-list">
               <button
                 type="button"
@@ -686,7 +719,7 @@ export default function UnifiedFloorplanEditorV2({
           </div>
 
           <div className="unified-section unified-inspector-section">
-            <span className="unified-label">INSPECTOR</span>
+            <span className="unified-label">Thuộc tính đang chọn</span>
             {!selectedObject && <div className="unified-empty-inspector">Chọn Highlight hoặc 2D Pin trên canvas để chỉnh thuộc tính.</div>}
 
             {selectedObject === "shape" && hasShape && (
@@ -740,43 +773,9 @@ export default function UnifiedFloorplanEditorV2({
             )}
           </div>
 
-          <div className="unified-section">
-            <span className="unified-label">AUTO SHAPE</span>
-            <button type="button" className="unified-auto" onClick={onPreviewAuto} disabled={saveState.pending}>
-              Đưa căn này về Auto
-            </button>
-            {previewingAuto && <p className="unified-detect-status" role="status">
-              Đang xem trước bản Auto. Chọn Save &amp; Done để lưu hoặc Hủy để giữ thiết lập cũ.
-            </p>}
-            <button type="button" className="unified-auto" onClick={runAutoDetect} disabled={!liveCrop?.dataUrl || detectState.state === "scanning"}>
-              {detectState.state === "scanning" ? "… Detecting Shape" : "✨ Auto Detect Shape"}
-            </button>
-            <p className={`unified-detect-status ${detectState.state}`}>{detectState.message || "Tự dò rectangle hoặc polygon quanh mã lô."}</p>
-          </div>
-
-          <div className="unified-section">
-            <span className="unified-label">VIEW</span>
-            <div className="unified-zoom-row">
-              <button type="button" onClick={() => patchView({ zoom: view.zoom - 25 })}>−</button>
-              <label><input type="number" min={FLOORPLAN_ZOOM_MIN} max={FLOORPLAN_ZOOM_MAX} step="25" value={Math.round(view.zoom)} onChange={(event) => patchView({ zoom: event.target.value })} /><span>%</span></label>
-              <button type="button" onClick={() => patchView({ zoom: view.zoom + 25 })}>+</button>
-            </div>
-            <input className="unified-range" type="range" min={FLOORPLAN_ZOOM_MIN} max={FLOORPLAN_ZOOM_MAX} step="10" value={view.zoom} onChange={(event) => patchView({ zoom: event.target.value })} />
-            <div className="unified-presets">
-              {[100, 250, 500, 1000, 1500, 2000].map((zoom) => (
-                <button type="button" key={zoom} className={Math.round(view.zoom) === zoom ? "active" : ""} onClick={() => patchView({ zoom })}>{zoom}%</button>
-              ))}
-            </div>
-            <div className="unified-position">
-              <label><span>X</span><input type="number" value={Math.round(view.offsetX)} onChange={(event) => patchView({ offsetX: event.target.value })} /></label>
-              <label><span>Y</span><input type="number" value={Math.round(view.offsetY)} onChange={(event) => patchView({ offsetY: event.target.value })} /></label>
-            </div>
-            <button type="button" className="unified-reset-view" onClick={() => patchView(DEFAULT_FLOORPLAN_VIEW)}>Reset View</button>
-          </div>
-
           {(locatorResult.positionGroups?.length ?? locatorResult.matches.length) > 1 && (
             <div className="unified-section">
-              <span className="unified-label">LOCATOR CANDIDATE</span>
+              <span className="unified-label">Vị trí tìm được</span>
               <div className="unified-candidates">
                 {(locatorResult.positionGroups ?? locatorResult.matches.map((_, index) => [index])).map((group, position) => {
                   const active = group.includes(locatorResult.selectedMatchIndex);
