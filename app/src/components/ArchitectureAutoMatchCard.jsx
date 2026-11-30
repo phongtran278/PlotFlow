@@ -8,7 +8,7 @@ function percent(value) {
   return `${Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100)}%`;
 }
 
-function downloadPilotWorkbook() {
+function downloadArchitectureWorkbook() {
   const rows = architectureExportRows(houseCatalog);
   const sheet = XLSX.utils.json_to_sheet(rows, {
     header: [
@@ -34,7 +34,7 @@ function downloadPilotWorkbook() {
   ];
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheet, "ARCHITECTURE_AUTO_MATCH");
-  XLSX.writeFile(workbook, "PlotFlow_Architecture_AutoMatch_14_units.xlsx");
+  XLSX.writeFile(workbook, "PlotFlow_Architecture_AutoMatch.xlsx");
 }
 
 export default function ArchitectureAutoMatchCard({ unit, target, isEditing = false, manualHouse, sheetHouse, onResetHouse }) {
@@ -71,7 +71,9 @@ export default function ArchitectureAutoMatchCard({ unit, target, isEditing = fa
         <div className="architecture-auto-note">
           {match.source !== "NONE"
             ? "Chưa có ảnh khớp mã kiến trúc. Có thể chọn ảnh nhà cho căn này."
-            : "Cần Loại hình và Kiến trúc hoặc Mã kiến trúc để nhận diện tự động."}
+            : match.unmatchedReason === "TYPE_MISMATCH"
+              ? "Loại hình trong bảng khác bản đồ kiến trúc. Kiểm tra lại loại hình hoặc bổ sung mã CH đã xác nhận."
+              : "Mã căn chưa có trong dữ liệu kiến trúc đã xác minh. Bổ sung mã CH hoặc tên kiến trúc từ nguồn đã xác nhận."}
         </div>
       )}
 
@@ -80,8 +82,8 @@ export default function ArchitectureAutoMatchCard({ unit, target, isEditing = fa
           Dùng lại mẫu tự động
         </button>
       )}
-      <button type="button" className="architecture-export-button" onClick={downloadPilotWorkbook}>
-        Xuất Excel đối chiếu kiến trúc (14 căn)
+      <button type="button" className="architecture-export-button" onClick={downloadArchitectureWorkbook}>
+        Xuất Excel đối chiếu kiến trúc
       </button>
     </section>,
     target
