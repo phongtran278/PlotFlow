@@ -1,3 +1,4 @@
+import { readUnitProfiles } from "../core/sales/unitProfiles.js";
 import { useEffect } from "react";
 import { displayUnitType, formatPriceBillions } from "../components/UnitInfoCard.jsx";
 import "./OverviewLiveUnitsRuntime.css";
@@ -78,7 +79,7 @@ export default function OverviewLiveUnitsRuntime() {
       return canonicalOverviewGroup(stage?.dataset?.overviewGroup || document.querySelector(".pf-overview-groups button.active")?.textContent?.trim() || "");
     }
 
-    let sourceUnits = overviewSalesUnits(readSalesSource(projectId));
+    let sourceUnits = overviewSalesUnits(readSalesSource(projectId), readUnitProfiles(projectId));
 
     function visibleUnits() {
       const all = sourceUnits;

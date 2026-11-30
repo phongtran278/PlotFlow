@@ -18,6 +18,8 @@ import {
 import { brandFont, buildBrandFontCss } from "./data/brandConfig";
 import { getMemoryProfile } from "./runtime/memoryProfile";
 import { useProjectContext } from "./project/ProjectContext.jsx";
+import { canEditUnitProfiles } from "./project/CloudProjectState.js";
+import { readUnitProfiles, saveUnitProfile, unitProfileChanges, withUnitProfile } from "./core/sales/unitProfiles.js";
 import { normalizeProjectSalesRow } from "./core/sales/overviewRow.js";
 import {
   activeSalesDataset, disconnectSalesSheet, isSalesSourceInitialized,
@@ -270,7 +272,14 @@ function App() {
   const { projectId, storage } = useProjectContext();
   const [salesSource, setSalesSource] = useState(() => readSalesSource(projectId));
   const activeDataset = activeSalesDataset(salesSource);
-  const units = activeDataset?.units ?? EMPTY_UNITS;
+  const sourceUnits = activeDataset?.units ?? EMPTY_UNITS;
+  const [unitProfiles, setUnitProfiles] = useState(() => readUnitProfiles(projectId));
+  const [profileWritable, setProfileWritable] = useState(canEditUnitProfiles);
+  const [profileError, setProfileError] = useState("");
+  const units = useMemo(
+    () => sourceUnits.map(unit => withUnitProfile(unit, unitProfiles)),
+    [sourceUnits, unitProfiles],
+  );
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [selectedUnitCode, setSelectedUnitCode] = useState("");
   const [sheetUrl, setSheetUrl] = useState("");
@@ -331,6 +340,21 @@ function App() {
     [units, selectedUnitCode]
   );
   const selectedCode = normalizeUnitCode(selectedUnit?.unitCode);
+  const profileSource = sourceUnits.find(unit => unit.unitCode === selectedUnit?.unitCode);
+  const profileChanges = unitProfileChanges(profileSource, unitProfiles);
+  const hasProfile = Object.hasOwn(unitProfiles, selectedCode);
+  const ambiguousProfile = selectedCode && sourceUnits.filter(unit => normalizeUnitCode(unit.unitCode) === selectedCode).length > 1;
+
+  function confirmUnitProfile() {
+    if (!profileSource || ambiguousProfile || !canEditUnitProfiles()) return;
+    try {
+      const next = saveUnitProfile(projectId, profileSource, profileChanges);
+      setUnitProfiles(next || readUnitProfiles(projectId));
+      setProfileError(next ? "" : "Hồ sơ vừa thay đổi. Hãy xem lại thông số trước khi lưu.");
+    } catch {
+      setProfileError("Không lưu được hồ sơ trên trình duyệt. Vui lòng thử lại.");
+    }
+  }
   const selectedLocator = selectedCode ? locatorResults[selectedCode] || null : null;
   const selectedAssignment = useMemo(
     () => selectedUnit ? resolveDesignAssignment(selectedUnit, designAssignments) : EMPTY_ASSIGNMENT,
@@ -354,6 +378,24 @@ function App() {
   }, [projectId, storage]);
 
   useEffect(() => {
+    function syncProfiles(event) {
+      if (event.key === null || event.key === storage.key("unit-profiles")) setUnitProfiles(readUnitProfiles(projectId));
+    }
+    function refreshPermissions() {
+      setProfileWritable(canEditUnitProfiles());
+    }
+    setUnitProfiles(readUnitProfiles(projectId));
+    window.addEventListener("storage", syncProfiles);
+    window.addEventListener("plotflow-cloud-state-status", refreshPermissions);
+    return () => {
+      window.removeEventListener("storage", syncProfiles);
+      window.removeEventListener("plotflow-cloud-state-status", refreshPermissions);
+    };
+  }, [projectId, storage]);
+
+  useEffect(() => { setProfileError(""); }, [selectedCode]);
+
+  useEffect(() => {
     if (autoConnectSheetRef.current) return;
     if (connectedSheetUrl) {
       autoConnectSheetRef.current = true;
@@ -367,9 +409,9 @@ function App() {
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(SALES_EVENT, {
-      detail: { projectId, units: overviewSalesUnits(salesSource), status: connectionState, source: salesSource.active },
+      detail: { projectId, units: overviewSalesUnits(salesSource, unitProfiles), status: connectionState, source: salesSource.active },
     }));
-  }, [projectId, salesSource, connectionState]);
+  }, [projectId, salesSource, unitProfiles, connectionState]);
 
   const locatorSummary = useMemo(() => {
     const values = units.map((unit) => locatorResults[normalizeUnitCode(unit.unitCode)]).filter(Boolean);
@@ -1188,6 +1230,23 @@ function App() {
               {selectedUnit && !isLayoutEditing && (
                 <aside className="design-assignment-dock">
                   <div className="dock-heading"><span>DESIGN ASSIGNMENT</span><strong>{selectedUnit.unitCode}</strong></div>
+                  <details className="dock-unit-profile" key={selectedCode}>
+                    <summary>Hồ sơ căn · {ambiguousProfile ? "Trùng mã trong bảng" : hasProfile
+                      ? (profileChanges.length ? "Có thông số mới" : "Đã chốt")
+                      : "Chưa chốt"}</summary>
+                    {ambiguousProfile ? <p>Kiểm tra các dòng trùng mã trước khi chốt hồ sơ.</p> : <>
+                      {profileChanges.length > 0 && <ul>
+                        {profileChanges.map(({ key, label, inProfile, fromList }) => (
+                          <li key={key}><strong>{label}</strong>{inProfile ? <> · Hồ sơ {inProfile} · Bảng {fromList}</> : <> · Bảng {fromList}</>}</li>
+                        ))}
+                      </ul>}
+                      {!profileChanges.length && <p>{hasProfile ? "Căn dùng lại thông số đã chốt khi quay lại giỏ." : "Bảng chưa có thông số để chốt."}</p>}
+                      {profileChanges.length > 0 && (profileWritable
+                        ? <button type="button" className="dock-layout-button" onClick={confirmUnitProfile}>{hasProfile ? "Cập nhật hồ sơ theo bảng" : "Chốt hồ sơ căn"}</button>
+                        : <p>Cần quyền chỉnh sửa và kết nối lưu cloud để chốt hồ sơ.</p>)}
+                    </>}
+                    {profileError && <p role="alert">{profileError}</p>}
+                  </details>
                   <AssetChip label="House" asset={houseCatalog.find((item) => item.id === selectedAssignment.houseId)} onClick={() => setAssetPickerType("house")} emptyLabel="Choose house" />
                   <AssetChip label="Amenity 01" asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity1Id)} onClick={() => setAssetPickerType("amenity1")} emptyLabel="Choose amenity" />
                   <AssetChip label="Amenity 02" asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity2Id)} onClick={() => setAssetPickerType("amenity2")} emptyLabel="Choose amenity" />

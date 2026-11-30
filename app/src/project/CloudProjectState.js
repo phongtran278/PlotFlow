@@ -330,6 +330,11 @@ export async function bootstrapCloudProjectState() {
   return { enabled: true, projectId: CLOUD_PROJECT_ID, transport: TRANSPORT };
 }
 
+export function canEditUnitProfiles() {
+  if (!API_MODE) return !privateWorkspace && !productionBuild && !stagingBuild;
+  return bootstrapComplete && !writeBlocked && (cloudRole === "editor" || cloudRole === "admin");
+}
+
 export function flushCloudProjectState() {
   return writeCloudState();
 }
