@@ -581,7 +581,7 @@ export default function UnifiedFloorplanEditorV2({
     setSelectedObject(null);
   }
 
-  const preparingAuto = previewingAuto && detectState.state === "idle";
+  const preparingAuto = previewingAuto && !autoRanRef.current;
   const canSave = Boolean(liveCrop) && !saveState.pending && !preparingAuto && detectState.state !== "scanning";
 
   async function saveAndDone() {
