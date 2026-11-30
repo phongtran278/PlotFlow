@@ -185,6 +185,7 @@ export default function CampaignBadgeStrip({
   const [config, setConfig] = useState(() => readConfig(unitCode, sourceBadges));
   const [scaleDrafts, setScaleDrafts] = useState({});
   const [failed, setFailed] = useState({});
+  const [draggedBadge, setDraggedBadge] = useState(null);
   const [boundsById, setBoundsById] = useState({});
 
   useEffect(() => {
@@ -254,11 +255,11 @@ export default function CampaignBadgeStrip({
   const selectedGold = ordered.find((item) => GOLD_IDS.includes(item.id) && item.enabled)?.id || "";
   const summary = active.length ? active.map((item) => item.asset.shortName || item.asset.name).join(" · ") : "Không áp dụng";
 
-  function move(id, direction) {
+  function swapBadges(id, otherId) {
     const activeItems = active.map((item) => item.id);
     const index = activeItems.indexOf(id);
-    if (index < 0 || activeItems.length < 2) return;
-    const target = (index + direction + activeItems.length) % activeItems.length;
+    const target = activeItems.indexOf(otherId);
+    if (index < 0 || target < 0 || index === target) return;
     [activeItems[index], activeItems[target]] = [activeItems[target], activeItems[index]];
     const activeOrder = new Map(activeItems.map((badgeId, i) => [badgeId, i]));
     const inactive = ordered.filter((item) => !item.enabled).map((item) => item.id);
@@ -270,6 +271,11 @@ export default function CampaignBadgeStrip({
         order: item.enabled ? activeOrder.get(item.id) : inactiveOrder.get(item.id),
       })),
     });
+  }
+
+  function move(id, direction) {
+    const index = active.findIndex((item) => item.id === id);
+    swapBadges(id, active[(index + direction + active.length) % active.length]?.id);
   }
 
   function setScale(id, raw) {
@@ -374,13 +380,29 @@ export default function CampaignBadgeStrip({
       </label>
 
       {active.length > 0 && <div className="campaign-active-list">
-        <div className="campaign-active-caption"><span>ĐANG HIỂN THỊ</span><small>Order · Scale</small></div>
+        <label className="campaign-active-caption">
+          <span>Kích thước cả nhóm</span>
+          <input type="range" min="60" max="300" value={config.visibleHeight}
+            onChange={(event) => commit({ ...config, visibleHeight: Number(event.target.value) })} />
+          <small>{Math.round(config.visibleHeight / DEFAULT_VISIBLE_HEIGHT * 100)}%</small>
+        </label>
         {active.map((item) => {
           const pct = Math.round(item.scale * 100);
           const draft = Object.prototype.hasOwnProperty.call(scaleDrafts, item.id) ? scaleDrafts[item.id] : String(pct);
-          return <div className="campaign-active-row" key={item.id}>
-            <strong>{item.asset.name}{failed[item.id] ? " · lỗi ảnh" : ""}</strong>
-            <div className="campaign-order-buttons"><button type="button" onClick={() => move(item.id, -1)}>←</button><button type="button" onClick={() => move(item.id, 1)}>→</button></div>
+          return <div className="campaign-active-row" key={item.id}
+            onDragOver={(event) => { if (draggedBadge) event.preventDefault(); }}
+            onDrop={(event) => {
+              if (!draggedBadge) return;
+              event.preventDefault();
+              swapBadges(draggedBadge, item.id);
+              setDraggedBadge(null);
+            }}>
+            <strong draggable={active.length > 1} onDragStart={(event) => {
+              event.dataTransfer.setData("text/plain", item.id);
+              event.dataTransfer.effectAllowed = "move";
+              setDraggedBadge(item.id);
+            }} onDragEnd={() => setDraggedBadge(null)}>{item.asset.name}{failed[item.id] ? " · lỗi ảnh" : ""}</strong>
+            <div className="campaign-order-buttons"><button type="button" aria-label={`Chuyển ${item.asset.name} sang trái`} onClick={() => move(item.id, -1)}>←</button><button type="button" aria-label={`Chuyển ${item.asset.name} sang phải`} onClick={() => move(item.id, 1)}>→</button></div>
             <input className="campaign-scale-slider" type="range" min="40" max="220" step="1" value={pct} onChange={(event) => setScale(item.id, event.target.value)} />
             <label className="campaign-scale-number"><input type="text" inputMode="numeric" value={draft} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setScaleDrafts((prev) => ({ ...prev, [item.id]: event.target.value.replace(/[^0-9]/g, "") }))} onBlur={() => setScale(item.id, draft || pct)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} /><span>%</span></label>
           </div>;

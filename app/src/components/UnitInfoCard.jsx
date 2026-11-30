@@ -89,11 +89,16 @@ export function composeArchitectureLabel(typeValue, labelValue) {
   return [canonicalType, ...unique].filter(Boolean).join(" — ");
 }
 
-function displayUnitType(unit) {
+export function displayUnitType(unit) {
   const source = `${unit?.type || ""} ${unit?.sourceFeature || ""}`.trim();
   if (!source) return "—";
   const normalized = normalizeText(source);
-  let base = canonicalUnitType(unit?.type);
+  const base = canonicalUnitType(unit?.type);
+  if (/^(?:LIEN KE|LK)(?:\b|$)/.test(normalized)) {
+    if (/\b(?:CAN )?GOC\b/.test(normalized)) return "LK CĂN GÓC";
+    if (/\bSAT KE\b/.test(normalized)) return "LK SÁT KỀ";
+    if (/\bXE ?KHE\b/.test(normalized)) return "LK XẺ KHE";
+  }
 
   if (normalized.includes("SHOPHOUSE")) return `${base} - SHOPHOUSE`;
   if (normalized.includes("CAN GOC") || normalized.includes("GOC")) return `${base} - CĂN GÓC`;

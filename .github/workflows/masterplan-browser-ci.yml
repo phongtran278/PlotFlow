@@ -105,6 +105,8 @@ jobs:
           VITE_STATE_API_BASE_URL: 'https://plotflow-state-api-staging.phongtran7076.workers.dev'
           VITE_CLOUD_PROJECT_ID: 'vinhomes-saigon-park'
         run: node tools/build-private-state-staging.mjs
+      - name: Verify same-origin production build (no deployment)
+        run: node tools/build-private-state-production.mjs
       - name: Security release gate
         run: |
           node --input-type=module -e 'import fs from "node:fs";for(const f of ["dependency-audit.json","dependency-audit-runtime.json"]){const v=JSON.parse(fs.readFileSync(f)).metadata?.vulnerabilities;if(!v||v.high||v.critical)throw Error("Unresolved high/critical findings: "+f);}'

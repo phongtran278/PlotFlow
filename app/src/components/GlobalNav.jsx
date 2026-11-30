@@ -18,7 +18,7 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
       <nav className="pf-global-nav-links" aria-label="PlotFlow navigation">
         <button type="button" className={active === "product" ? "active" : ""} onClick={product}>Product</button>
         <button type="button" className={active === "projects" ? "active" : ""} onClick={projects}>Projects</button>
-        <button type="button" className={active === "pricing" ? "active" : ""} onClick={pricing}>Pricing <i aria-hidden="true">✦</i></button>
+        <button type="button" className={active === "pricing" ? "active" : ""} onClick={pricing}>Pricing <i aria-hidden="true"/></button>
       </nav>
       <button type="button" className="pf-global-nav-cta" onClick={workspace}>Open workspace <span>↗</span></button>
     </header>

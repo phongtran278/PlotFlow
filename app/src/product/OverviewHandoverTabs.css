@@ -107,3 +107,30 @@ body.pf-product-overview .pf-masterplan-stage{position:relative;z-index:1}
   body.pf-product-overview .pf-overview-header-actions { grid-row: 3; }
   body.pf-product-overview .pf-overview-header-commandbar > .pf-editor-tools { flex-wrap: wrap; }
 }
+
+/* The handover selector and the editor commands have independent rows. */
+body.pf-product-overview .pf-overview-intro {
+  height: auto!important;
+  padding: 2px 12px 8px!important;
+  grid-template-columns: minmax(0, 1fr) auto!important;
+  gap: 8px 14px;
+}
+body.pf-product-overview .pf-overview-header-tools { display: contents; }
+body.pf-product-overview .pf-overview-handover-tabs {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+body.pf-product-overview .pf-overview-header-actions { grid-column: 1 / -1; grid-row: 2; }
+body.pf-product-overview .pf-overview-header-commandbar { flex-wrap: wrap; justify-content: flex-end!important; }
+@media (min-width: 761px) {
+  body.pf-product-overview .pf-overview { display: flex; flex-direction: column; height: calc(100dvh - 70px); }
+  body.pf-product-overview .pf-overview-editor-shell { flex: 1 1 0; height: auto; }
+  body.pf-product-overview .pf-masterplan-card { container-type: size; }
+  body.pf-product-overview .pf-masterplan-stage[data-overview-render-mode] { width: min(100%, calc(100cqh * 42000 / 29709)); }
+}
+@media (max-width: 560px) {
+  body.pf-product-overview .pf-overview-intro { grid-template-columns: minmax(0, 1fr)!important; }
+  body.pf-product-overview .pf-overview-handover-tabs { grid-column: 1; grid-row: 2; }
+  body.pf-product-overview .pf-overview-header-actions { grid-row: 3; }
+}

@@ -5,7 +5,7 @@
 .pf-global-nav-links button{position:relative;padding:4px 0;border:0;background:transparent;color:#73787e;font:inherit;font-size:10px;font-weight:600;line-height:1.4;cursor:pointer;transition:color .2s ease}
 .pf-global-nav-links button:hover,.pf-global-nav-links button.active{color:#17191d}
 .pf-global-nav-links button.active::after{content:"";position:absolute;left:0;right:0;bottom:-9px;height:1px;background:#0f7a64}
-.pf-global-nav-links i{display:inline-block;margin-left:6px;color:#0f7a64;font-size:10px;font-style:normal;line-height:1;transform-origin:50% 50%;animation:pfGlobalPricingStar .85s linear infinite}
+.pf-global-nav-links i{display:inline-block;width:10px;height:10px;margin-left:4px;vertical-align:-1px;background:#0f7a64;clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%);transform-origin:center;animation:pfGlobalPricingStar 2.4s linear infinite}
 .pf-global-nav-cta{position:relative;z-index:1;justify-self:end;height:36px;padding:0 14px;border:1px solid rgba(255,255,255,.86);border-radius:12px;background:linear-gradient(138deg,rgba(255,255,255,.82),rgba(246,249,247,.56));box-shadow:0 9px 22px rgba(22,26,32,.055),inset 0 1px 0 rgba(255,255,255,.98);color:#181a1e;font:inherit;font-size:9px;font-weight:600;cursor:pointer;transition:transform .2s ease,box-shadow .2s ease}
 .pf-global-nav-cta:hover{transform:translateY(-1px);box-shadow:0 13px 28px rgba(22,26,32,.075),inset 0 1px 0 #fff}
 .pf-global-nav-cta:active{transform:translateY(0) scale(.975)}
