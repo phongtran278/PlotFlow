@@ -3742,20 +3742,81 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
 }
 
 
-/* Recent-sheet mutations must not move the paste field while removing history rows. */
-.sheet-connect{overflow-anchor:none}
-.sheet-connect>input{overflow-anchor:auto}
-.sheet-history{overflow-anchor:none;contain:layout paint}
-
-.sheet-source-dialog {
-  width: min(440px, calc(100vw - 32px));
-  padding: 20px;
-  border: 1px solid #ccd9d4;
-  border-radius: 14px;
+/* Keep the source field in place when recent links expand or change. */
+.sheet-connect { overflow-anchor: none; }
+.sheet-connect-form { display: grid; gap: 5px; }
+.sheet-connect-form label,
+.detail-unit-group > span { font-size: 12px; font-weight: 650; }
+.sheet-connect-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 6px;
 }
-.sheet-source-dialog::backdrop { background: rgb(16 36 31 / 48%); }
-.sheet-source-dialog form, .sheet-source-dialog label { display: grid; gap: 10px; }
-.sheet-source-dialog form > div { display: flex; justify-content: flex-end; gap: 8px; }
+.sheet-connect-row input { min-width: 0; }
+.sheet-connect-row button { padding-inline: 10px; white-space: nowrap; }
+.sheet-connect-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.sheet-connect .sheet-connect-actions button { min-height: 32px; padding-inline: 8px; }
+.sheet-history { overflow-anchor: none; margin: 0; }
+.sheet-history summary { cursor: pointer; font-size: 12px; padding-block: 3px; }
+.sheet-history[open] summary { margin-bottom: 6px; }
+
+.detail-unit-selection { display: grid; gap: 7px; min-width: 0; }
+.detail-unit-group { display: grid; gap: 5px; }
+.detail-unit-group select {
+  min-width: 0;
+  min-height: 36px;
+  padding-inline: 7px;
+  border: 1px solid #d8e4de;
+  border-radius: 8px;
+  color: inherit;
+  background: white;
+  font: inherit;
+}
+.detail-unit-selection-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.detail-unit-selection button {
+  padding: 3px 7px;
+  min-height: 28px;
+  border: 1px solid #d8e4de;
+  border-radius: 7px;
+  background: #fff;
+  color: #195949;
+  cursor: pointer;
+  font-size: 11px;
+}
+.detail-unit-selection button:disabled { opacity: .5; cursor: default; }
+.detail-unit-selection-list {
+  max-height: 148px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid #e0e9e4;
+  border-radius: 8px;
+  list-style: none;
+}
+.detail-unit-selection-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 3px 4px;
+}
+.detail-unit-selection-list li + li { border-top: 1px solid #e8eeea; }
+.detail-unit-selection-list label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  font-size: 12px;
+}
+.detail-unit-selection-list input { accent-color: #0f7a64; }
+.detail-unit-selection-list [aria-current] { background: #e8f5ee; }
+.detail-unit-selection p { margin: 0; color: #40554d; font-size: 11px; }
+
 .detail-issue-list { margin: 0; padding: 0 20px 20px; overflow: auto; list-style: none; }
 .detail-issue-list button {
   display: grid;

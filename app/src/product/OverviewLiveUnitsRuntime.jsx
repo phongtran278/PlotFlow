@@ -1,3 +1,4 @@
+import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { useEffect } from "react";
 import { canonicalUnitType, formatPriceBillions } from "../components/UnitInfoCard.jsx";
 import "./OverviewLiveUnitsRuntime.css";
@@ -7,15 +8,6 @@ import { headerSpec, MASTERPLAN_NATIVE } from "./overviewMasterplanHeader.js";
 import { useProjectContext } from "../project/ProjectContext.jsx";
 const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
 const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
-
-function canonicalOverviewGroup(value = "") {
-  const raw = String(value).trim();
-  const normalized = raw.toLowerCase();
-  if (normalized.includes("hoàn thiện") || normalized.includes("hoan thien")) return "Hoàn thiện";
-  if (normalized.includes("giãn xây") || normalized.includes("gian xay")) return "Giãn xây";
-  if (normalized.includes("xây thô") || normalized.includes("xay tho") || normalized.includes("bàn giao thô") || normalized.includes("ban giao tho")) return "Xây thô";
-  return raw;
-}
 
 function readSavedCardLayout() {
   try {
@@ -84,7 +76,7 @@ export default function OverviewLiveUnitsRuntime() {
     let disposed = false;
 
     function currentGroup() {
-      return canonicalOverviewGroup(stage?.dataset?.overviewGroup || document.querySelector(".pf-overview-groups button.active")?.textContent?.trim() || "");
+      return canonicalHandoverGroup(stage?.dataset?.overviewGroup || document.querySelector(".pf-overview-groups button.active")?.textContent?.trim() || "");
     }
 
     let sourceUnits = overviewSalesUnits(readSalesSource(projectId));
@@ -93,7 +85,7 @@ export default function OverviewLiveUnitsRuntime() {
       const all = sourceUnits;
       const group = currentGroup();
       if (!group || !all.some((item) => item.handover)) return all;
-      return all.filter((item) => canonicalOverviewGroup(item.handover) === group);
+      return all.filter((item) => canonicalHandoverGroup(item.handover) === group);
     }
 
     function syncConnectorStarts() {
@@ -278,7 +270,7 @@ export default function OverviewLiveUnitsRuntime() {
         const card = makeNode("article", `pf-sales-callout pf-live-sales-callout pf-sell-reference-card side-${side}`);
         const saved = savedLayout[unit.code];
         card.dataset.unitCode = unit.code;
-        card.dataset.handover = canonicalOverviewGroup(unit.handover || "");
+        card.dataset.handover = canonicalHandoverGroup(unit.handover || "");
         card.dataset.pfObjectScale = String(groupScale);
         card.style.transformOrigin = "0 0";
         card.style.scale = String(groupScale);
@@ -298,7 +290,7 @@ export default function OverviewLiveUnitsRuntime() {
             <span>DIỆN TÍCH ĐẤT:</span><b>${escapeHtml(formatArea(unit.land))}</b>
             <span>DIỆN TÍCH SÀN:</span><b>${escapeHtml(formatArea(unit.floor))}</b>
             <span>LOẠI HÌNH:</span><b>${escapeHtml(formatUnitType(unit))}</b>
-            <span>TCBG:</span><b>${escapeHtml(canonicalOverviewGroup(unit.handover || "—"))}</b>
+            <span>TCBG:</span><b>${escapeHtml(canonicalHandoverGroup(unit.handover || "—"))}</b>
           </div>
           <div class="pf-sell-card-pricebox">
             <small>GIÁ CHƯA VAT</small><strong>${escapeHtml(formatPrice(unit.priceBeforeVat))}</strong>

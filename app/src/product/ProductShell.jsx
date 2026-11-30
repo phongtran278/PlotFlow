@@ -1,3 +1,4 @@
+import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./ProductShell.css";
@@ -47,15 +48,6 @@ function writeProductRoute(screen, project, mode, { replace = false } = {}) {
   url.searchParams.delete("mode");
   const state = { plotflow: true, screen, projectId: project?.id || "", mode };
   window.history[replace ? "replaceState" : "pushState"](state, "", url);
-}
-
-function canonicalOverviewGroup(value = "") {
-  const raw = String(value).trim();
-  const normalized = raw.toLowerCase();
-  if (normalized.includes("hoàn thiện") || normalized.includes("hoan thien")) return "Hoàn thiện";
-  if (normalized.includes("giãn xây") || normalized.includes("gian xay")) return "Giãn xây";
-  if (normalized.includes("xây thô") || normalized.includes("xay tho") || normalized.includes("bàn giao thô") || normalized.includes("ban giao tho")) return "Xây thô";
-  return raw;
 }
 
 function hibernateImages(root, preserveEditor = false) {
@@ -164,14 +156,14 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }, [developer, query]);
 
   const overviewGroups = useMemo(() => {
-    const fromSheet = Array.from(new Set(sellUnits.map((item) => canonicalOverviewGroup(item.handover)).filter(Boolean)));
+    const fromSheet = Array.from(new Set(sellUnits.map((item) => canonicalHandoverGroup(item.handover)).filter(Boolean)));
     return fromSheet.length
       ? DEFAULT_OVERVIEW_GROUPS.filter((group) => fromSheet.includes(group)).concat(fromSheet.filter((group) => !DEFAULT_OVERVIEW_GROUPS.includes(group)))
       : DEFAULT_OVERVIEW_GROUPS;
   }, [sellUnits]);
 
   const visibleSellUnits = useMemo(
-    () => sellUnits.filter((item) => canonicalOverviewGroup(item.handover) === overviewGroup),
+    () => sellUnits.filter((item) => canonicalHandoverGroup(item.handover) === overviewGroup),
     [sellUnits, overviewGroup],
   );
 
