@@ -276,6 +276,13 @@ try {
   if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
     throw Error("Only the confirmed lot may appear in the workspace");
   }
+  await detail.getByRole("button", { name: "Overview", exact: true }).click();
+  const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
+  for (const [name, count] of [["Hoàn thiện", 1], ["Giãn xây", 1], ["Xây thô", 2]]) {
+    await handoverTabs.getByRole("button", { name: `${name} ${count} căn`, exact: true }).waitFor({ state: "visible" });
+  }
+  await detail.getByRole("button", { name: "Detail", exact: true }).click();
+  if (await workspaceRows.count() !== 1) throw Error("Overview must not modify the opened Detail units");
   await detail.getByRole("button", { name: "Đổi căn làm việc" }).click();
   await group.selectOption("Xây thô");
   await setup.getByRole("button", { name: "Chọn cả nhóm" }).click();
