@@ -3932,3 +3932,45 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
   color: white;
   opacity: .88;
 }
+
+.detail-unit-group input[type="search"] {
+  min-width: 0;
+  min-height: 36px;
+  padding-inline: 9px;
+  border: 1px solid #d8e4de;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.detail-workspace-setup {
+  width: min(100%, 540px);
+  margin: clamp(20px, 5vh, 56px) auto;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid #dfe7e2;
+  border-radius: 16px;
+  background: #fff;
+  color: #183c33;
+}
+.detail-workspace-setup h2 { margin: 0; font-size: clamp(20px, 3vw, 28px); }
+.detail-workspace-setup > p { margin: 6px 0 16px; color: #40554d; }
+.detail-workspace-setup .detail-unit-selection-list { max-height: min(32vh, 272px); }
+.detail-workspace-setup-actions,
+.detail-workspace-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.detail-workspace-setup-actions { margin-top: 12px; }
+.detail-workspace-summary { justify-content: space-between; font-size: 12px; }
+.detail-workspace-setup-actions button:not(.export-current-button),
+.detail-workspace-summary button {
+  padding: 5px 8px;
+  border: 1px solid #d8e4de;
+  border-radius: 7px;
+  background: #fff;
+  color: #195949;
+  cursor: pointer;
+}
+.detail-workspace-setup-actions .export-current-button { padding-inline: 14px; }
+.detail-workspace-setup-actions button:disabled,
+.detail-workspace-summary button:disabled { opacity: .5; cursor: default; }
+.plotflow-shell .locator-card[hidden] { display: none !important; }
+
+body.pf-product-detail .component-stage.detail-workspace-setup-mode { overflow: auto !important; }
