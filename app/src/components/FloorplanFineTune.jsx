@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import UnifiedFloorplanEditor, { DEFAULT_FLOORPLAN_VIEW } from "./UnifiedFloorplanEditorV2.jsx";
 import "./UnifiedFloorplanEntry.css";
 import { assetLibrary } from "../data/assetLibrary";
@@ -84,21 +84,26 @@ export default function FloorplanFineTune({
   renderPreviewRef.current = onRenderVectorPreview;
   const stableRenderPreview = useCallback((view) => renderPreviewRef.current?.(view), []);
   const posterAssets = resolvePosterAssets(unit);
+  const [autoDraftRevision, setAutoDraftRevision] = useState(0);
+  const previewingAuto = autoDraftRevision > 0;
 
   return (
     <UnifiedFloorplanEditor
+      key={autoDraftRevision}
       unit={unit}
       locatorResult={locatorResult}
       pageRender={pageRender}
-      initialView={initialView}
-      initialOverlay={initialOverlay}
+      initialView={previewingAuto ? DEFAULT_FLOORPLAN_VIEW : initialView}
+      initialOverlay={previewingAuto ? null : initialOverlay}
+      previewingAuto={previewingAuto}
+      onPreviewAuto={() => setAutoDraftRevision(revision => revision + 1)}
       posterAssets={posterAssets}
       pinSrc={pinAssets.pin2D}
       onCancel={onCancel}
       onSave={onSave}
       onCandidateChange={onCandidateChange}
-      onBoundaryResult={onBoundaryResult}
-      startManual={startManual}
+      onBoundaryResult={previewingAuto ? undefined : onBoundaryResult}
+      startManual={!previewingAuto && startManual}
       onRenderVectorPreview={stableRenderPreview}
     />
   );
