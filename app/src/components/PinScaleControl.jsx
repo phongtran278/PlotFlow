@@ -142,9 +142,9 @@ export default function PinScaleControl() {
       </div>
 
       <button type="button" className="pin-apply-all" onClick={applyAll}>
-        {applied ? "✓ Đã áp dụng" : `Apply scale to all ${unitCount || ""} units`}
+        {applied ? "✓ Đã áp dụng" : `Áp dụng kích thước cho ${unitCount ? `cả ${unitCount} căn` : "mọi căn"}`}
       </button>
-      <p>Scale có thể đồng bộ hàng loạt; vị trí vẫn lưu riêng cho từng căn.</p>
+      <p>Áp dụng hàng loạt chỉ đổi kích thước. Vị trí ghim lưu riêng từng căn.</p>
     </section>,
     target
   );

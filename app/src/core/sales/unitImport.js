@@ -1,16 +1,19 @@
 export function normalizeRow(row) {
+  row = Object.fromEntries(Object.entries(row).map(([header, value]) => [header.trim(), value]));
   return {
     unitCode: String(row.unitCode ?? row.MA_CAN ?? row["MÃ CĂN"] ?? row["Mã căn"] ?? "").trim(),
-    type: String(row.type ?? row.LOAI_HINH_SAN_PHAM ?? row["LOẠI HÌNH SẢN PHẨM"] ?? row["Loại hình sản phẩm"] ?? "").trim(),
-    floors: row.floors ?? row.SO_TANG ?? row["SỐ TẦNG"] ?? "",
-    handover: String(row.handover ?? row.TIEU_CHUAN_BAN_GIAO ?? row["TIÊU CHUẨN BÀN GIAO"] ?? "").trim(),
-    landArea: row.landArea ?? row.DT_DAT_M2 ?? row["DT ĐẤT M2"] ?? "",
-    constructionArea: row.constructionArea ?? row.DTXD_M2 ?? row["DTXD M2"] ?? "",
-    roadWidth: row.roadWidth ?? row.LO_GIOI ?? row["LỘ GIỚI"] ?? "",
-    priceStandard: row.priceStandard ?? row.TIEN_DO_CHUAN ?? row["TIẾN ĐỘ CHUẨN"] ?? row["Giá TT chuẩn"] ?? row["GIÁ TT CHUẨN"] ?? "",
-    priceEarly: row.priceEarly ?? row.TIEN_DO_SOM ?? row["TIẾN ĐỘ SỚM"] ?? row["Giá TT sớm"] ?? row["GIÁ TT SỚM"] ?? "",
-    price18: row.price18 ?? row.VAY_70_18T ?? "",
-    price24: row.price24 ?? row.VAY_70_24T ?? "",
+    type: String(row.type ?? row.LOAI_HINH_SAN_PHAM ?? row["LOẠI HÌNH SẢN PHẨM"] ?? row["Loại hình sản phẩm"] ?? row["LOẠI CĂN"] ?? "").trim(),
+    sourceFeature: String(row.sourceFeature ?? row["ĐẶC ĐIỂM"] ?? "").trim(),
+    floors: row.floors ?? row.SO_TANG ?? row["SỐ TẦNG"] ?? row["Số tầng"] ?? "",
+    handover: String(row.handover ?? row.TIEU_CHUAN_BAN_GIAO ?? row["TIÊU CHUẨN BÀN GIAO"] ?? row["HÌNH THỨC\nBÀN GIAO"] ?? row["HÌNH THỨC BÀN GIAO"] ?? "").trim(),
+    landArea: row.landArea ?? row.DT_DAT_M2 ?? row["DT ĐẤT M2"] ?? row["DIỆN TÍCH"] ?? "",
+    constructionArea: row.constructionArea ?? row.DTXD_M2 ?? row["DTXD M2"] ?? row.DTXD ?? "",
+    roadWidth: row.roadWidth ?? row.LO_GIOI ?? row["LỘ GIỚI"] ?? row["Lộ giới"] ?? "",
+    priceOriginal: row.priceOriginal ?? row["GIÁ GỐC (CHƯA VAT & KPBT)"] ?? "",
+    priceStandard: row.priceStandard ?? row.TIEN_DO_CHUAN ?? row["TIẾN ĐỘ CHUẨN"] ?? row["Giá TT chuẩn"] ?? row["GIÁ TT CHUẨN"] ?? row["GIÁ TIẾN ĐỘ CHUẨN"] ?? "",
+    priceEarly: row.priceEarly ?? row.TIEN_DO_SOM ?? row["TIẾN ĐỘ SỚM"] ?? row["Giá TT sớm"] ?? row["GIÁ TT SỚM"] ?? row["GIÁ TIẾN ĐỘ SỚM"] ?? "",
+    price18: row.price18 ?? row.VAY_70_18T ?? row["GIÁ VAY 70% - 18T"] ?? "",
+    price24: row.price24 ?? row.VAY_70_24T ?? row["GIÁ VAY 70% - 24T"] ?? "",
     price30: row.price30 ?? row.VAY_70_30T ?? row.price36 ?? row.VAY_70_36T ?? row["Giá 36TH"] ?? row["GIÁ 36TH"] ?? "",
     price36: row.price36 ?? row.VAY_70_36T ?? row.price30 ?? row.VAY_70_30T ?? row["Giá 36TH"] ?? row["GIÁ 36TH"] ?? "",
     houseModel: String(row.houseModel ?? row.houseName ?? row["Mẫu nhà"] ?? row["MÃ MẪU NHÀ"] ?? row["Mã mẫu nhà"] ?? "").trim(),
@@ -47,26 +50,28 @@ export function normalizeRow(row) {
   };
 }
 
-export async function parseCSV(text) {
+export async function parseCSV(text, mapRow = normalizeRow) {
   const XLSX = await import("xlsx");
   const workbook = XLSX.read(text, { type: "string" });
   const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-  return XLSX.utils.sheet_to_json(worksheet, { defval: "" }).map(normalizeRow).filter((unit) => unit.unitCode);
+  return XLSX.utils.sheet_to_json(worksheet, { defval: "" }).map(mapRow).filter((unit) => unit.unitCode);
 }
 
-export function parseWorkbookUnits(workbook, XLSX) {
+export function parseWorkbookUnits(workbook, XLSX, mapRow = normalizeRow) {
+  const normalizedName = (name) => String(name).trim().toUpperCase();
+  const preferred = ["PLOTFLOW", "UNITS"];
   const orderedNames = [
-    ...workbook.SheetNames.filter((name) => String(name).trim().toUpperCase() === "UNITS"),
-    ...workbook.SheetNames.filter((name) => String(name).trim().toUpperCase() !== "UNITS"),
+    ...preferred.flatMap((name) => workbook.SheetNames.filter((sheetName) => normalizedName(sheetName) === name)),
+    ...workbook.SheetNames.filter((name) => !preferred.includes(normalizedName(name))),
   ];
   let best = { units: [], sheetName: "" };
   for (const sheetName of orderedNames) {
     const worksheet = workbook.Sheets[sheetName];
     if (!worksheet) continue;
     const rows = XLSX.utils.sheet_to_json(worksheet, { defval: "", raw: false });
-    const units = rows.map(normalizeRow).filter((unit) => unit.unitCode);
+    const units = rows.map(mapRow).filter((unit) => unit.unitCode);
     if (units.length > best.units.length) best = { units, sheetName };
-    if (String(sheetName).trim().toUpperCase() === "UNITS" && units.length) return { units, sheetName };
+    if (preferred.includes(normalizedName(sheetName)) && units.length) return { units, sheetName };
   }
   return best;
 }

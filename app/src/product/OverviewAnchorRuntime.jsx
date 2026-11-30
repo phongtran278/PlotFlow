@@ -241,7 +241,7 @@ export default function OverviewAnchorRuntime() {
       if (!anchor || !point) return;
       setActive(code);
       const verified = anchor.dataset?.located === "1" || Boolean(anchors[code]);
-      setStatus(point.source === "draft" ? "Focus follows the current unsaved endpoint" : verified ? "" : code + " · needs placement");
+      setStatus(point.source === "draft" ? "Đang xem điểm nối chưa lưu" : verified ? "" : code + " · needs placement");
       window.dispatchEvent(new CustomEvent("pf-overview-focus-request", { detail: { code, x: point.x, y: point.y, scale: FOCUS_SCALE, located: verified, source: point.source } }));
     }
     function editConnector(code) {
@@ -282,7 +282,7 @@ export default function OverviewAnchorRuntime() {
         <button type="button" data-nav="prev" title="Previous unit">‹</button>
         <select aria-label="Chọn mã căn"></select>
         <button type="button" data-nav="next" title="Next unit">›</button>
-        <button type="button" class="pf-unit-focus-button" data-nav="focus">Focus</button>
+        <button type="button" class="pf-unit-focus-button" data-nav="focus">Đến vị trí căn</button>
         <button type="button" class="pf-unit-adjust-button" data-nav="adjust" title="Move the connector endpoint on the lot">Edit lot point</button>
         <button type="button" class="pf-unit-save-anchor" data-nav="save-anchor" hidden>Save position</button>
         <button type="button" class="pf-unit-reset-anchor" data-nav="reset-anchor">Reset position</button>
@@ -330,8 +330,18 @@ export default function OverviewAnchorRuntime() {
     }
 
     function onAnchorPointerDown(event) {
-      const anchor = event.target.closest?.(".pf-live-map-anchor.pf-anchor-dot-active,.pf-map-anchor.pf-anchor-dot-active");
-      if (!anchor || !stage?.contains(anchor) || event.button !== 0) return;
+      if (event.button !== 0 || !stage) return;
+      let anchor = event.target.closest?.(".pf-live-map-anchor.pf-anchor-dot-active,.pf-map-anchor.pf-anchor-dot-active");
+      // At deep zoom Chromium can hit the stage behind the inverse-scaled handle.
+      if (!anchor && event.target === stage && stage.dataset.overviewTool === "select" && !stage.classList.contains("pf-pen-active")) {
+        const activeAnchor = anchorForCode(activeCode);
+        const rect = activeAnchor?.getBoundingClientRect();
+        if (rect?.width && event.clientX >= rect.left && event.clientX <= rect.right
+          && event.clientY >= rect.top && event.clientY <= rect.bottom) {
+          anchor = activeAnchor;
+        }
+      }
+      if (!anchor || !stage.contains(anchor)) return;
       event.preventDefault();
       event.stopPropagation();
       const code = anchor.dataset?.unitCode || anchor.textContent?.trim() || activeCode;
@@ -416,6 +426,19 @@ export default function OverviewAnchorRuntime() {
       setActive(code);
       if (navSelect) navSelect.value = code;
     }
+    function onAutoShapeRequest(event) {
+      const status = event.detail?.status;
+      if (!stage?.isConnected) return;
+      if (pendingDraft) { status?.("Save or cancel the connector edit first"); return; }
+      const list = codes();
+      const code = navSelect?.value || activeCode;
+      if (!code || !list.includes(code)) { status?.("Select a unit first"); return; }
+      focusCode(code);
+      setActive(code);
+      window.dispatchEvent(new CustomEvent("pf-overview-auto-shape", {
+        detail: { code, stage, status: message => { if (activeCode === code) status?.(message); } },
+      }));
+    }
     function onEditEndpointRequest(event) {
       const requested = String(event.detail?.code || "");
       const code = requested || navSelect?.value || activeCode || codes()[0] || "";
@@ -473,6 +496,7 @@ export default function OverviewAnchorRuntime() {
     window.addEventListener("pf-overview-select-unit-request", onSelectionRequest);
     window.addEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
     window.addEventListener("pf-overview-edit-endpoint-request", onEditEndpointRequest);
+    window.addEventListener("pf-overview-auto-shape-request", onAutoShapeRequest);
 
     return () => {
       observer?.disconnect();
@@ -482,6 +506,7 @@ export default function OverviewAnchorRuntime() {
       window.removeEventListener("pf-overview-select-unit-request", onSelectionRequest);
       window.removeEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
       window.removeEventListener("pf-overview-edit-endpoint-request", onEditEndpointRequest);
+      window.removeEventListener("pf-overview-auto-shape-request", onAutoShapeRequest);
       detachStage();
     };
   }, [storage]);

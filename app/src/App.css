@@ -3746,3 +3746,128 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
 .sheet-connect{overflow-anchor:none}
 .sheet-connect>input{overflow-anchor:auto}
 .sheet-history{overflow-anchor:none;contain:layout paint}
+
+.sheet-source-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid #ccd9d4;
+  border-radius: 14px;
+}
+.sheet-source-dialog::backdrop { background: rgb(16 36 31 / 48%); }
+.sheet-source-dialog form, .sheet-source-dialog label { display: grid; gap: 10px; }
+.sheet-source-dialog form > div { display: flex; justify-content: flex-end; gap: 8px; }
+.detail-issue-list { margin: 0; padding: 0 20px 20px; overflow: auto; list-style: none; }
+.detail-issue-list button {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  padding: 12px;
+  margin-top: 6px;
+  border: 1px solid #dce6e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #163e35;
+  text-align: left;
+  cursor: pointer;
+}
+.detail-issue-list button:hover { border-color: #087665; }
+
+/* TL6-23 reference layout for the right-hand Detail panel. */
+.poster-unit-info .unit-info-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-rows: 85px 13px minmax(0, 1fr) 6px 14px;
+  column-gap: 14px;
+  padding: 0 8% 7px !important;
+  border-radius: 0 0 9px 9px !important;
+}
+
+.poster-unit-info .unit-info-card::before {
+  border-radius: inherit;
+  background: linear-gradient(180deg, #01504600 0%, #075b51de 24%, #3e9f90 100%);
+}
+
+.poster-unit-info .unit-info-card .unit-code-box {
+  grid-area: 1 / 1 / 2 / -1;
+  width: 88% !important;
+  height: 85px;
+  max-width: 364px;
+  margin: 0 auto !important;
+  border-radius: 7px;
+  font-size: 67px;
+}
+
+.poster-unit-info .unit-info-card .unit-spec-tabs {
+  grid-area: 3 / 1;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: repeat(6, minmax(0, 1fr));
+  gap: 0 !important;
+  width: 100% !important;
+  min-height: 0;
+  margin: 9px 0 !important;
+}
+
+.poster-unit-info .unit-info-card .spec-tab-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: baseline !important;
+  gap: 0 5px !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0;
+  white-space: normal;
+}
+
+.poster-unit-info .unit-info-card .spec-tab-label {
+  font-size: 18.5px !important;
+  font-weight: 500 !important;
+  color: white !important;
+}
+
+.poster-unit-info .unit-info-card .spec-tab-value {
+  font-size: 18.5px !important;
+  font-weight: 850 !important;
+  color: white !important;
+  line-height: 1.05;
+  text-shadow: none !important;
+}
+
+.poster-unit-info .unit-info-card .price-grid {
+  grid-area: 3 / 2;
+  width: 100% !important;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: 4px !important;
+}
+
+.poster-unit-info .unit-info-card .price-box {
+  min-height: 0 !important;
+  padding-block: 2px !important;
+  gap: 2px !important;
+  border-radius: min(var(--pf-price-radius), 4px) !important;
+}
+
+.poster-unit-info .unit-info-card .price-label {
+  font-size: min(var(--pf-price-label-size), 9px) !important;
+}
+
+.poster-unit-info .unit-info-card .price-value strong {
+  font-size: min(var(--pf-price-value-size), 32px) !important;
+}
+
+.poster-unit-info .unit-info-card .price-value span {
+  font-size: min(var(--pf-price-suffix-size), 14px) !important;
+}
+
+.poster-unit-info .unit-info-card .unit-note {
+  grid-area: 5 / 1 / 6 / -1;
+  align-self: center;
+  width: 100% !important;
+  margin: 0 !important;
+  text-align: right;
+  font-size: 8px !important;
+  color: white;
+  opacity: .88;
+}

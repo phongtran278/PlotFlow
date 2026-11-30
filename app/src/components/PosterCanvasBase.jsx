@@ -4,10 +4,8 @@ import UnitInfoCard, { canonicalUnitType, composeArchitectureLabel } from "./Uni
 const BASE = {
   house: { x: 0, y: 0, w: 1080, h: 578 },
 
-  // ROUND 1 PATCH 05 — balanced two-column row.
-  // Floorplan and Unit Info now have equal visual area by default.
   floorplan: { x: 24, y: 590, w: 506, h: 390 },
-  info: { x: 550, y: 590, w: 506, h: 390 },
+  info: { x: 568, y: 593, w: 486, h: 388 },
 
   amenity1: { x: 26, y: 1437, w: 515, h: 293 },
   amenity2: { x: 553, y: 1437, w: 501, h: 293 },
@@ -37,9 +35,7 @@ export default function PosterCanvas({
   unit,
   assets,
   isEditing = false,
-  floorplanStatus = null,
   onEditFloorplan = null,
-  onEditLot = null,
   onChooseAsset = null,
   lotOverlay = null,
   previewZoom = 1,
@@ -655,7 +651,7 @@ export default function PosterCanvas({
                     : null}
                 <div className="poster-architecture-label">{architectureLabel}</div>
                 {!isEditing && onChooseAsset && (
-                  <button type="button" className="poster-change-asset" onClick={(e) => { e.stopPropagation(); onChooseAsset("house"); }}>Change House</button>
+                  <button type="button" className="poster-change-asset" onClick={(e) => { e.stopPropagation(); onChooseAsset("house"); }}>Đổi ảnh nhà</button>
                 )}
                 {isEditing && <><SlotTag text="HOUSE" /><ResizeHandle onMouseDown={(e) => beginResize("house", e)} /></>}
               </div>
@@ -691,17 +687,13 @@ export default function PosterCanvas({
                     }}
                   />
                 )}
-                {!isEditing && onEditLot && (
-                  <button type="button" className="floorplan-lot-edit" onClick={(e) => { e.stopPropagation(); onEditLot(); }}>✦ Highlight Lot</button>
-                )}
                 {!isEditing && onEditFloorplan && (
                   <button
                     type="button"
                     className="floorplan-edit-view"
                     onClick={(e) => { e.stopPropagation(); onEditFloorplan(); }}
                   >
-                    <span>{floorplanStatus === "review" ? "△ Review" : floorplanStatus === "not_found" ? "✕ Not Found" : "⌖ Floorplan"}</span>
-                    <strong>Edit View</strong>
+                    <strong>Mở bản đồ lô</strong>
                   </button>
                 )}
                 {isEditing && <><SlotTag text="FLOORPLAN" /><ResizeHandle onMouseDown={(e) => beginResize("floorplan", e)} /></>}

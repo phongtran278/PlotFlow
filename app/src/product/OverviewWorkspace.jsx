@@ -18,12 +18,13 @@ export default function OverviewWorkspace({
   overviewGroup,
   onOverviewGroup,
   sellUnits,
-  units,
+  salesStatus,
+  salesSource,
+  onManageSource,
   visibleSellUnits,
 }) {
   const overviewConfigured = Boolean(project?.profile?.overview?.configured && project.masterplan);
-  const liveUnitCount = sellUnits.length ? uniqueUnitCount(sellUnits) : uniqueUnitCount(units);
-  const groupUnitCount = sellUnits.length ? uniqueUnitCount(visibleSellUnits) : liveUnitCount;
+  const groupUnitCount = uniqueUnitCount(visibleSellUnits);
   const countForGroup = (group) => {
     if (!sellUnits.length) return group === overviewGroup ? groupUnitCount : 0;
     const key = normalizedGroup(group);
@@ -35,6 +36,12 @@ export default function OverviewWorkspace({
       <header className="pf-overview-intro">
         <div className="pf-overview-intro-copy">
           <h1>{project.name}</h1>
+          {salesSource && sellUnits.length > 0 && (
+            <small className="pf-overview-source" role="status">
+              {salesStatus === "error" && "Đang dùng bản đã lưu · "}
+              {salesSource === "sheet" ? "Google Sheet" : "Excel"}
+            </small>
+          )}
         </div>
 
         {overviewConfigured && (
@@ -79,6 +86,7 @@ export default function OverviewWorkspace({
             <div
               className={`pf-masterplan-stage ${overviewConfigured ? "has-real-pdf has-callouts" : "is-project-wireframe"}`}
               data-overview-group={overviewConfigured ? overviewGroup : ""}
+              data-overview-project-id={project?.id || ""}
               data-overview-render-mode={overviewConfigured ? OVERVIEW_RENDER_MODE : "wireframe"}
               data-overview-raster-source={overviewConfigured ? "prepared-masterplan-page-1" : ""}
             >
@@ -96,10 +104,10 @@ export default function OverviewWorkspace({
               )}
 
               {overviewConfigured && sellUnits.length > 0 && visibleSellUnits.length === 0 && (
-                <div className="pf-overview-coming"><strong>{overviewGroup}</strong><span>Không có căn nào thuộc đúng tiêu chuẩn bàn giao này trong file sell đang kết nối.</span></div>
+                <div className="pf-overview-coming"><strong>{overviewGroup}</strong><span>Nhóm này chưa có căn. Hãy chọn nhóm khác hoặc kiểm tra nguồn dữ liệu.</span></div>
               )}
-              {overviewConfigured && sellUnits.length === 0 && units.length === 0 && (
-                <div className="pf-overview-coming"><strong>Chưa có dữ liệu căn thật</strong><span>Connect Sheet ở Detail. Overview sẽ đọc nguyên dữ liệu sell và không dùng dữ liệu demo.</span></div>
+              {overviewConfigured && sellUnits.length === 0 && (
+                <div className="pf-overview-coming"><strong>{salesStatus === "loading" ? "Đang tải danh sách căn…" : "Chưa có danh sách căn"}</strong>{salesStatus !== "loading" && <span>Kết nối Google Sheet hoặc nhập Excel để xem các căn.</span>}{salesStatus !== "loading" && onManageSource && <button type="button" onClick={onManageSource}>Quản lý nguồn dữ liệu</button>}</div>
               )}
             </div>
           </section>

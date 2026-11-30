@@ -1,8 +1,10 @@
 import { useEffect } from "react";
-import { formatPriceBillions } from "../components/UnitInfoCard.jsx";
+import { canonicalUnitType, formatPriceBillions } from "../components/UnitInfoCard.jsx";
 import "./OverviewLiveUnitsRuntime.css";
 
-const SELL_STORAGE_KEY = "plotflow-overview-sell-units-v1";
+import { overviewSalesUnits, readSalesSource, SALES_EVENT } from "../core/sales/projectSalesSource.js";
+import { headerSpec, MASTERPLAN_NATIVE } from "./overviewMasterplanHeader.js";
+import { useProjectContext } from "../project/ProjectContext.jsx";
 const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
 const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
 
@@ -13,14 +15,6 @@ function canonicalOverviewGroup(value = "") {
   if (normalized.includes("giãn xây") || normalized.includes("gian xay")) return "Giãn xây";
   if (normalized.includes("xây thô") || normalized.includes("xay tho") || normalized.includes("bàn giao thô") || normalized.includes("ban giao tho")) return "Xây thô";
   return raw;
-}
-
-function readSellUnits() {
-  if (Array.isArray(window.__plotflowOverviewSellUnits)) return window.__plotflowOverviewSellUnits;
-  try {
-    const value = JSON.parse(localStorage.getItem(SELL_STORAGE_KEY) || "[]");
-    return Array.isArray(value) ? value : [];
-  } catch { return []; }
 }
 
 function readSavedCardLayout() {
@@ -34,24 +28,12 @@ function readGroupScale(group) {
   try {
     const styles = JSON.parse(localStorage.getItem(GROUP_STYLE_KEY) || "{}") || {};
     const raw = Number(styles?.[group]?.scale);
-    return Number.isFinite(raw) ? clamp(raw / 100, 0.2, 2.2) : 1;
-  } catch { return 1; }
+    return Number.isFinite(raw) ? clamp(raw / 100, 0.2, 2.2) : null;
+  } catch { return null; }
 }
 
 function saveCardLayout(value) {
   try { localStorage.setItem(CARD_LAYOUT_KEY, JSON.stringify(value)); } catch { /* noop */ }
-}
-
-function readFallbackUnits() {
-  return Array.from(document.querySelectorAll(".unit-select")).map((button) => ({
-    code: button.querySelector(".unit-main strong")?.textContent?.trim() || "",
-    handover: "",
-    land: "",
-    floor: "",
-    type: "",
-    priceLandVat: Array.from(button.children).at(-1)?.textContent?.trim() || "",
-    priceAllIn: "",
-  })).filter((item) => item.code);
 }
 
 function escapeHtml(value = "") {
@@ -63,6 +45,15 @@ function formatArea(value) {
   if (!raw) return "—";
   if (/m\s*[²2]/i.test(raw)) return raw.replace(/m\s*2/ig, "M²");
   return `${raw} M²`;
+}
+
+function formatUnitType(unit) {
+  const type = canonicalUnitType(unit.type);
+  if (type !== "LIỀN KỀ") return type;
+  const feature = String(unit.sourceFeature ?? "").toLocaleLowerCase("vi-VN");
+  if (feature.includes("xẻ khe")) return "LK XẺ KHE";
+  if (feature.includes("căn góc")) return "LK - GÓC";
+  return type;
 }
 
 function formatPrice(value) {
@@ -79,6 +70,7 @@ function objectScale(card) {
 }
 
 export default function OverviewLiveUnitsRuntime() {
+  const { projectId } = useProjectContext();
   useEffect(() => {
     let stage = null;
     let layer = null;
@@ -95,13 +87,10 @@ export default function OverviewLiveUnitsRuntime() {
       return canonicalOverviewGroup(stage?.dataset?.overviewGroup || document.querySelector(".pf-overview-groups button.active")?.textContent?.trim() || "");
     }
 
-    function sourceUnits() {
-      const sell = readSellUnits();
-      return sell.length ? sell : readFallbackUnits();
-    }
+    let sourceUnits = overviewSalesUnits(readSalesSource(projectId));
 
     function visibleUnits() {
-      const all = sourceUnits();
+      const all = sourceUnits;
       const group = currentGroup();
       if (!group || !all.some((item) => item.handover)) return all;
       return all.filter((item) => canonicalOverviewGroup(item.handover) === group);
@@ -126,12 +115,28 @@ export default function OverviewLiveUnitsRuntime() {
       const rightCards = cards.filter((card) => card.classList.contains("side-right"));
       let changed = false;
       let layoutDirty = false;
+      const rows = Math.max(leftCards.length, rightCards.length);
+      const group = currentGroup();
+      const denselyPacked = rows >= 4 && readGroupScale(group) === null;
+      const headerHeight = denselyPacked
+        ? (headerSpec(projectId, group)?.rect.height ?? 0) * pdfWidth / MASTERPLAN_NATIVE.width
+        : 0;
+      const stackTop = pdfY + headerHeight + inset;
+      const stackHeight = Math.max(0, pdfHeight - headerHeight - inset * 2);
+      if (denselyPacked && arrangeUnsaved) {
+        const maxCardHeight = Math.max(...cards.map((card) => card.offsetHeight || 140));
+        const fitScale = clamp((stackHeight - 4 * (rows - 1)) / (rows * maxCardHeight), 0.2, 1);
+        cards.forEach((card) => {
+          if (savedLayout[card.dataset.unitCode]) return;
+          card.dataset.pfObjectScale = String(fitScale);
+          card.style.scale = String(fitScale);
+        });
+      }
 
       function targetTop(index, count, cardHeight) {
-        const minTop = pdfY + inset;
-        const maxTop = Math.max(minTop, pdfY + pdfHeight - inset - cardHeight);
-        const centerY = count <= 1 ? pdfY + pdfHeight / 2 : pdfY + inset + ((pdfHeight - inset * 2) * index) / Math.max(1, count - 1);
-        return clamp(centerY - cardHeight / 2, minTop, maxTop);
+        const lastTop = Math.max(stackTop, stackTop + stackHeight - cardHeight);
+        const fraction = count <= 1 ? 0.5 : index / (count - 1);
+        return stackTop + (lastTop - stackTop) * fraction;
       }
 
       function place(list, side) {
@@ -170,7 +175,7 @@ export default function OverviewLiveUnitsRuntime() {
           card.style.right = "auto";
           card.style.top = `${nextTop}px`;
 
-          if (code && !saved) {
+          if (code && !saved && !denselyPacked) {
             savedLayout[code] = { left: nextLeft, top: nextTop };
             layoutDirty = true;
           }
@@ -232,7 +237,7 @@ export default function OverviewLiveUnitsRuntime() {
       window.clearTimeout(handoffTimer);
       stage.querySelectorAll(".pf-live-overview-callouts.pf-callouts-leaving").forEach((node) => node.remove());
       const savedLayout = readSavedCardLayout();
-      const groupScale = readGroupScale(group);
+      const groupScale = readGroupScale(group) ?? 1;
       const previousLayer = layer;
       const nextLayer = makeNode("div", "pf-callout-layer pf-live-overview-callouts pf-callouts-entering");
       nextLayer.dataset.overviewGroup = group;
@@ -292,11 +297,11 @@ export default function OverviewLiveUnitsRuntime() {
           <div class="pf-sell-card-specs">
             <span>DIỆN TÍCH ĐẤT:</span><b>${escapeHtml(formatArea(unit.land))}</b>
             <span>DIỆN TÍCH SÀN:</span><b>${escapeHtml(formatArea(unit.floor))}</b>
-            <span>LOẠI HÌNH:</span><b>${escapeHtml(unit.type || "—")}</b>
+            <span>LOẠI HÌNH:</span><b>${escapeHtml(formatUnitType(unit))}</b>
             <span>TCBG:</span><b>${escapeHtml(canonicalOverviewGroup(unit.handover || "—"))}</b>
           </div>
           <div class="pf-sell-card-pricebox">
-            <small>GIÁ ĐẤT &amp; GT TM (ĐÃ VAT)</small><strong>${escapeHtml(formatPrice(unit.priceLandVat))}</strong>
+            <small>GIÁ CHƯA VAT</small><strong>${escapeHtml(formatPrice(unit.priceBeforeVat))}</strong>
             <small>GIÁ ALL-IN</small><strong>${escapeHtml(formatPrice(unit.priceAllIn))}</strong>
           </div>`;
         nextLayer.appendChild(card);
@@ -350,7 +355,11 @@ export default function OverviewLiveUnitsRuntime() {
       timer = window.setTimeout(() => sync(force), delay);
     }
 
-    const onSell = () => schedule(true);
+    const onSell = (event) => {
+      if (event.detail?.projectId !== projectId) return;
+      sourceUnits = event.detail.units;
+      schedule(false);
+    };
     const onGroup = () => {
       window.clearTimeout(timer);
       window.clearTimeout(clampTimer);
@@ -363,7 +372,7 @@ export default function OverviewLiveUnitsRuntime() {
     };
     const onPdfBounds = () => enforcePdfBoundsSoon();
 
-    window.addEventListener("plotflow-overview-sell-units", onSell);
+    window.addEventListener(SALES_EVENT, onSell);
     window.addEventListener("pf-overview-group-changed", onGroup);
     window.addEventListener("pf-overview-pdf-bounds", onPdfBounds);
 
@@ -381,7 +390,7 @@ export default function OverviewLiveUnitsRuntime() {
     return () => {
       disposed = true;
       observer?.disconnect();
-      window.removeEventListener("plotflow-overview-sell-units", onSell);
+      window.removeEventListener(SALES_EVENT, onSell);
       window.removeEventListener("pf-overview-group-changed", onGroup);
       window.removeEventListener("pf-overview-pdf-bounds", onPdfBounds);
       window.clearTimeout(timer);
@@ -393,7 +402,7 @@ export default function OverviewLiveUnitsRuntime() {
       layer = null;
       stage?.classList.remove("pf-live-overview-ready");
     };
-  }, []);
+  }, [projectId]);
 
   return null;
 }
