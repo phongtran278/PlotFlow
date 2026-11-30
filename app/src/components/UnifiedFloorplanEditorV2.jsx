@@ -135,6 +135,8 @@ export default function UnifiedFloorplanEditorV2({
   onCandidateChange,
   onRenderVectorPreview,
   onBoundaryResult,
+  onPreviewAuto,
+  previewingAuto = false,
   startManual = false,
 }) {
   const stageRef = useRef(null);
@@ -579,8 +581,11 @@ export default function UnifiedFloorplanEditorV2({
     setSelectedObject(null);
   }
 
+  const preparingAuto = previewingAuto && detectState.state === "idle";
+  const canSave = Boolean(liveCrop) && !saveState.pending && !preparingAuto && detectState.state !== "scanning";
+
   async function saveAndDone() {
-    if (!crop || !liveCrop || saveState.pending) return;
+    if (!crop || !canSave) return;
     setSaveState({ pending: true, error: "" });
     try {
       await onSave?.(view, { ...overlayToCropSpace(pageOverlay, crop), stale: false });
@@ -618,7 +623,7 @@ export default function UnifiedFloorplanEditorV2({
           <strong>{unit?.unitCode}</strong>
           <small>Bản đồ lô đất · Highlight · Ghim 2D</small>
         </div>
-        <button type="button" className="unified-save" onClick={saveAndDone} disabled={!liveCrop || saveState.pending || detectState.state === "scanning"}>{saveState.pending ? "Đang lưu…" : "Save & Done"}</button>
+        <button type="button" className="unified-save" onClick={saveAndDone} disabled={!canSave}>{saveState.pending ? "Đang lưu…" : "Save & Done"}</button>
       </header>
       {saveState.error && <p role="alert">{saveState.error}</p>}
 
@@ -737,6 +742,12 @@ export default function UnifiedFloorplanEditorV2({
 
           <div className="unified-section">
             <span className="unified-label">AUTO SHAPE</span>
+            <button type="button" className="unified-auto" onClick={onPreviewAuto} disabled={saveState.pending}>
+              Đưa căn này về Auto
+            </button>
+            {previewingAuto && <p className="unified-detect-status" role="status">
+              Đang xem trước bản Auto. Chọn Save &amp; Done để lưu hoặc Hủy để giữ thiết lập cũ.
+            </p>}
             <button type="button" className="unified-auto" onClick={runAutoDetect} disabled={!liveCrop?.dataUrl || detectState.state === "scanning"}>
               {detectState.state === "scanning" ? "… Detecting Shape" : "✨ Auto Detect Shape"}
             </button>
