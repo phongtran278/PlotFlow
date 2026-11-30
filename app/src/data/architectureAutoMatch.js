@@ -1,3 +1,5 @@
+import masterplanArchitecture from "./masterplanArchitecture.generated.json" with { type: "json" };
+
 function normalizeUnitCode(value = "") {
   return String(value)
     .normalize("NFD")
@@ -136,8 +138,24 @@ function inferArchitectureFromData(unit) {
   };
 }
 
+function mapArchitectureMatch(unitCode, type) {
+  const legendNumber = Object.hasOwn(masterplanArchitecture.byLot, unitCode)
+    ? masterplanArchitecture.byLot[unitCode]
+    : null;
+  const legend = masterplanArchitecture.legend[legendNumber];
+  const propertyType = canonicalPropertyType(type);
+  if (!legend || (propertyType && propertyType !== legend.propertyType)) return null;
+  return {
+    unitCode,
+    architectureCode: legend.architectureCode,
+    architectureLabel: legend.architectureLabel,
+    confidence: 0.95,
+  };
+}
+
 export function resolveArchitectureMatch(unit) {
-  const autoMatch = ARCHITECTURE_BY_UNIT.get(normalizeUnitCode(unit?.unitCode));
+  const unitCode = normalizeUnitCode(unit?.unitCode);
+  const autoMatch = ARCHITECTURE_BY_UNIT.get(unitCode) || mapArchitectureMatch(unitCode, unit?.type);
   const storedLabel = String(unit?.architectureLabel || "").trim();
   const storedCode = String(unit?.architectureCode || "").trim();
   const inferred = inferArchitectureFromData(unit);
@@ -315,17 +333,18 @@ export function withResolvedArchitecture(unit) {
 }
 
 export function architectureExportRows(houseCatalog = []) {
-  return ARCHITECTURE_AUTO_MATCHES.map((item) => {
-    const resolved = resolveArchitectureHouseAsset(item, houseCatalog);
+  const codes = new Set([...Object.keys(masterplanArchitecture.byLot), ...ARCHITECTURE_BY_UNIT.keys()]);
+  return [...codes].sort().map((unitCode) => {
+    const resolved = resolveArchitectureHouseAsset({ unitCode }, houseCatalog);
     return {
-      unitCode: item.unitCode,
-      architectureCode: item.architectureCode,
-      architectureLabel: item.architectureLabel,
+      unitCode,
+      architectureCode: resolved.architectureCode,
+      architectureLabel: resolved.architectureLabel,
       expectedAssetKey: resolved.expectedAssetKey,
       houseModel: resolved.asset?.id || "",
       houseAssetStatus: resolved.assetStatus,
-      architectureSource: "AUTO",
-      architectureConfidence: item.confidence,
+      architectureSource: resolved.source,
+      architectureConfidence: resolved.confidence,
     };
   });
 }
