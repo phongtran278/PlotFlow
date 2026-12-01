@@ -7,6 +7,17 @@
   "previews": {},
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/v1/*"
+    ]
+  },
+  "main": "workers/staging.mjs",
+  "services": [
+    {
+      "binding": "STATE_API",
+      "service": "plotflow-state-api-staging"
+    }
+  ]
 }

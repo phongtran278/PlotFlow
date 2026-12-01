@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import worker from '../workers/staging.mjs';
+
+test('only the stable staging project route forwards the original request', async () => {
+  const origin = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
+  const path = '/v1/projects/vinhomes-saigon-park/state';
+  const env = {
+    ASSETS: { fetch: () => new Response('app') },
+    STATE_API: { fetch: (request) => {
+      assert.equal(request, original);
+      return new Response(null, { status: 412, headers: { 'x-plotflow-state-etag': '"fresh"' } });
+    } },
+  };
+  const original = new Request(origin + path, { method: 'PUT', headers: {
+    'Cf-Access-Jwt-Assertion': 'fixture-assertion', 'If-Match': '"previous"',
+  } });
+  const response = await worker.fetch(original, env);
+  assert.equal(response.status, 412);
+  assert.equal(response.headers.get('x-plotflow-state-etag'), '"fresh"');
+  assert.equal((await worker.fetch(new Request(origin + '/projects'), env)).status, 200);
+  assert.equal((await worker.fetch(new Request(origin + '/v1/projects/other/state'), env)).status, 404);
+  assert.equal((await worker.fetch(new Request('https://preview.example' + path), env)).status, 404);
+});

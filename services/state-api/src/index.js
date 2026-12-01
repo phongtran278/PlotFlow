@@ -7,6 +7,8 @@ const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(
 });
 const deny = (status, code) => json({ error: code }, status);
 const MAX_STATE_BYTES = 256 * 1024;
+const PRODUCTION_ORIGIN = 'https://plotflow.phongtran.tech';
+const STAGING_UI_ORIGIN = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
 
 function allowedOrigin(request, env) {
   const origin = request.headers.get('Origin');
@@ -24,7 +26,18 @@ function validateState(input, projectId) {
 }
 
 export function createApp({ authenticate = verifyAccessJwt, read = readState, write = writeState } = {}) {
-  return async function handle(request, env) {
+  return async function handle(request, workerEnv) {
+    const url = new URL(request.url);
+    const production = url.origin === PRODUCTION_ORIGIN;
+    const stagingUI = url.origin === STAGING_UI_ORIGIN;
+    // The production UI forwards requests through a Worker service binding.
+    // Keep the production audience, ACL and allowed origin scoped to that host.
+    const env = production ? {
+      ...workerEnv,
+      ACCESS_AUD: workerEnv.PRODUCTION_ACCESS_AUD,
+      PROJECT_ACL_JSON: workerEnv.PRODUCTION_PROJECT_ACL_JSON,
+      ALLOWED_ORIGINS: '',
+    } : stagingUI ? { ...workerEnv, ACCESS_AUD: workerEnv.STAGING_UI_ACCESS_AUD, ALLOWED_ORIGINS: '' } : workerEnv;
     const origin = request.headers.get('Origin');
     const permitted = allowedOrigin(request, env);
     if (origin && !permitted) return deny(403, 'origin_not_allowed');
@@ -44,7 +57,9 @@ export function createApp({ authenticate = verifyAccessJwt, read = readState, wr
           'access-control-allow-headers': 'content-type, if-match', 'access-control-max-age': '600' },
       });
     }
-    const path = new URL(request.url).pathname;
+    const path = url.pathname;
+    const match = /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/state$/.exec(path);
+    if ((production || stagingUI) && !match) return reply({ error: 'not_found' }, 404);
     if (path === '/test' && request.method === 'GET') return new Response(testPage, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'" } });
     if (path === '/diagnostics' && request.method === 'GET') {
       const team = String(env.ACCESS_TEAM_DOMAIN || '').trim().replace(/\/$/, '');
@@ -62,7 +77,6 @@ export function createApp({ authenticate = verifyAccessJwt, read = readState, wr
     if (env.PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS === '1' && path.startsWith('/v1/projects/')) {
       return reply({ error: 'preview_state_disabled' }, 503);
     }
-    const match = /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/state$/.exec(path);
     if (!match) return reply({ error: 'not_found' }, 404);
     if (!['GET', 'PUT'].includes(request.method)) return reply({ error: 'method_not_allowed' }, 405, { allow: 'GET, PUT' });
     let identity;

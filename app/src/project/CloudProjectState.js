@@ -3,9 +3,8 @@ import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, m
 const CLOUD_STATE_URL = import.meta.env.VITE_PROJECT_STATE_URL || "";
 const CLOUD_PROJECT_ID = import.meta.env.VITE_CLOUD_PROJECT_ID || "vinhomes-saigon-park";
 const STATE_API_BASE_URL = (import.meta.env.VITE_STATE_API_BASE_URL || "").replace(/\/$/, "");
-// The dedicated Cloudflare staging UI may only use the stable staging API.
+// Staging and production use their own origin and Access application.
 const STAGING_UI_ORIGIN = "https://plotflow-ui-staging.phongtran7076.workers.dev";
-const STAGING_API_ORIGIN = "https://plotflow-state-api-staging.phongtran7076.workers.dev";
 const PRODUCTION_ORIGIN = "https://plotflow.phongtran.tech";
 const browserOrigin = typeof window !== "undefined" ? window.location.origin : "";
 const cloudflareHost = typeof window !== "undefined" && window.location.hostname.endsWith(".workers.dev");
@@ -16,7 +15,7 @@ const productionHost = browserOrigin === PRODUCTION_ORIGIN;
 const privateWorkspace = stagingHost || (productionBuild && productionHost);
 const API_MODE = Boolean(STATE_API_BASE_URL) && (productionBuild
   ? productionHost && STATE_API_BASE_URL === PRODUCTION_ORIGIN && !CLOUD_STATE_URL
-  : !stagingBuild && !cloudflareHost || stagingHost && STATE_API_BASE_URL === STAGING_API_ORIGIN && !CLOUD_STATE_URL);
+  : !stagingBuild && !cloudflareHost || stagingHost && STATE_API_BASE_URL === STAGING_UI_ORIGIN && !CLOUD_STATE_URL);
 const LEGACY_ENABLED = Boolean(CLOUD_STATE_URL) && !cloudflareHost && !stagingBuild && !productionBuild;
 const STATE_API_URL = API_MODE ? `${STATE_API_BASE_URL}/v1/projects/${encodeURIComponent(CLOUD_PROJECT_ID)}/state` : "";
 const TRANSPORT = (API_MODE || stagingBuild || productionBuild) ? "state-api" : "legacy";
