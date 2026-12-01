@@ -1,3 +1,4 @@
+import ArtworkProfile from "./project/ArtworkProfile.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -1219,6 +1220,7 @@ function App() {
               <div><span>{isLayoutEditing ? "LAYOUT CALIBRATION" : "COMPONENT PREVIEW"}</span><h2>{isLayoutEditing ? "Edit Layout" : "PlotFlow Preview"}</h2></div>
               <div className="stage-actions">
                 <strong>{selectedUnit?.unitCode || "NO DATA"}</strong>
+                {selectedUnit && !isLayoutEditing && <ArtworkProfile projectId={projectId} unit={selectedUnit.unitCode} canvasRef={componentCanvasRef} />}
                 {!isLayoutEditing && (
                   <div className="preview-zoom-controls">
                     <button type="button" onClick={fitPreview}>Fit</button>

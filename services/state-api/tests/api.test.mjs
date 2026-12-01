@@ -186,8 +186,10 @@ test('missing and invalid If-Match are diagnosed without leaking actual ETags', 
 });
 
 test('quoted Azure ETags with ordinary letters are accepted for conditional updates', async () => {
-  const app = handler('editor@example.org');
+  let etag = '"0x8DF2B6005A8ABEA"';
+  const app = handler('editor@example.org', { read: async () => ({ status: 200, state, etag }) });
   for (const tag of ['"0x8DF2B6005A8ABEA"', '"anAzureVersion"']) {
+    etag = tag;
     const result = await app(request('PUT', state, { 'If-Match': tag }), env);
     assert.equal(result.status, 200, 'strong quoted ETag must be accepted');
   }
