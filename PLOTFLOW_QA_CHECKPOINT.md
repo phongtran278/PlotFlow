@@ -215,3 +215,8 @@ Bản bàn giao công khai · 29/11/2026
 - Phong duyệt lên production #127 riêng. Bắt đầu rollout `1325ca5` từ `bb757a3`; diff ba file cloud cache, cảnh báo và test. Rollback UI `244e1a08`; không đổi State API/ACL. #129 tiếp tục staging. NEXT EXACT ACTION: xác minh CI/deploy production và traffic 100%, kiểm trạng thái đọc trực tiếp, không bấm lưu/reset trên dữ liệu thật.
 
 - [CI/deploy production #127](https://github.com/phongtran278/PlotFlow/actions/runs/46585420479) PASS. Cloudflare UI `9285558c` Ready, nhận 100% cho `1325ca5`; rollback `244e1a08`. GET State API qua phiên đã xác thực trả snapshot đúng schema. Nghiệm thu production chỉ đọc, không ghi/reset dữ liệu thật; cơ chế tự ghép đã được kiểm bằng fixture. #129 vẫn staging.
+
+## Detail · Thanh công cụ và Sơ đồ poster · 01/12/2026
+
+- Trên Chromium với Sheet mô phỏng, bấm **Sơ đồ poster** làm nút báo đã mở nhưng lớp giao diện chắn vùng bảng ở 1440, 1100, 960 và 820 px. [PR #130](https://github.com/phongtran278/PlotFlow/pull/130), commit `5a7484a`: đưa bảng ra ngoài vùng cắt của Detail, neo theo nút, căn lại thanh công cụ và cho xuống hàng khi cần.
+- PASS fixture cả bốn độ rộng: bảng nằm trong cửa sổ, nhận thao tác và di chuyển poster ở 180%, Escape đóng và trả focus. Thêm kiểm thử hồi quy CI tại 1100 và 960 px. Kích hoạt staging UI từ `qa/direct-staging-deploy`, phiên bản rollback `8f101bb9`. Production đang ở mốc `9285558c` đã xác nhận trước đó. NEXT EXACT ACTION: kiểm kết quả CI của `5a7484a`, xác nhận version Cloudflare staging nhận traffic, thử mở sơ đồ trên staging nếu có phiên được cấp quyền.
