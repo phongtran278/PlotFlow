@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./WorkspaceController.css";
 
@@ -52,6 +52,9 @@ export default function WorkspaceController() {
   const [panelCollapsed, setPanelCollapsed] = useState(() => window.matchMedia(NARROW_DETAIL).matches);
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const [navigator, setNavigator] = useState({ left: 0, top: 0, width: 1, height: 1 });
+  const navigatorId = useId();
+  const navigatorButtonRef = useRef(null);
+  const navigatorPopoverRef = useRef(null);
   const spaceHeldRef = useRef(false);
   const dragRef = useRef(null);
   const navigatorDragRef = useRef(false);
@@ -99,6 +102,61 @@ export default function WorkspaceController() {
     document.body.classList.toggle("workspace-hand-tool", tool === "hand");
     return () => document.body.classList.remove("workspace-hand-tool");
   }, [tool]);
+
+  useLayoutEffect(() => {
+    if (!navigatorOpen) return undefined;
+    const button = navigatorButtonRef.current;
+    const popover = navigatorPopoverRef.current;
+    if (!target || !button || !popover) {
+      setNavigatorOpen(false);
+      return undefined;
+    }
+
+    function positionPopover() {
+      // The Detail stage clips overflow, so position the body portal against its trigger.
+      const { left, right, top, bottom } = button.getBoundingClientRect();
+      const { clientWidth, clientHeight } = document.documentElement;
+      if (right <= 0 || left >= clientWidth || bottom <= 0 || top >= clientHeight || !button.offsetWidth) {
+        setNavigatorOpen(false);
+        return;
+      }
+      const { offsetWidth, offsetHeight } = popover;
+      const gap = 8;
+      const preferredTop = bottom + gap + offsetHeight <= clientHeight - gap
+        ? bottom + gap
+        : top - gap - offsetHeight;
+      popover.style.left = `${Math.max(gap, Math.min(right - offsetWidth, clientWidth - offsetWidth - gap))}px`;
+      popover.style.top = `${Math.max(gap, preferredTop)}px`;
+    }
+
+    function dismissOutside(event) {
+      if (!button.contains(event.target) && !popover.contains(event.target)) setNavigatorOpen(false);
+    }
+
+    function dismissWithEscape(event) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setNavigatorOpen(false);
+      button.focus();
+    }
+
+    positionPopover();
+    const resizeObserver = new ResizeObserver(positionPopover);
+    resizeObserver.observe(target.closest(".stage-header") || target);
+    resizeObserver.observe(popover);
+    window.addEventListener("resize", positionPopover);
+    window.addEventListener("scroll", positionPopover, true);
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("keydown", dismissWithEscape);
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", positionPopover);
+      window.removeEventListener("scroll", positionPopover, true);
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("keydown", dismissWithEscape);
+      navigatorDragRef.current = false;
+    };
+  }, [navigatorOpen, target]);
 
   function refreshNavigator() {
     if (!navigatorOpenRef.current) return;
@@ -349,35 +407,42 @@ export default function WorkspaceController() {
   const navLeft = navigator.left * (1 - navWidth);
   const navTop = navigator.top * (1 - navHeight);
 
-  return createPortal(
-    <div className="workspace-controls" aria-label="Công cụ xem poster">
-      <div className="workspace-tool-toggle">
-        <button type="button" className={tool === "select" ? "active" : ""} onClick={() => setTool("select")} title="Select tool">↖</button>
-        <button type="button" className={tool === "hand" ? "active" : ""} onClick={() => setTool("hand")} title="Hand tool · kéo toàn bộ artwork · giữ Space để dùng tạm">✋</button>
-      </div>
-      <button type="button" className="workspace-fit" onClick={fitArtwork}>Vừa khung</button>
-      <button type="button" className="workspace-zoom-step" onClick={() => applyZoom(zoom - 10)}>−</button>
-      <label className="workspace-zoom-field" title="Nhập tỷ lệ thu phóng poster">
-        <input aria-label="Thu phóng poster (%)" type="number" min={MIN_ZOOM} max={MAX_ZOOM} value={zoom} onChange={(event) => applyZoom(event.target.value)} />
-        <span>%</span>
-      </label>
-      <button type="button" className="workspace-zoom-step" onClick={() => applyZoom(zoom + 10)}>+</button>
-      <button type="button" className="workspace-100" onClick={() => applyZoom(100)}>100%</button>
-      <button type="button" className={`workspace-map-toggle ${navigatorOpen ? "active" : ""}`} onClick={() => setNavigatorOpen((value) => !value)} aria-expanded={navigatorOpen} title="Xem vị trí hiện tại trên toàn poster">Sơ đồ poster</button>
-      <button type="button" className={`workspace-panel-toggle ${panelCollapsed ? "active" : ""}`} onClick={() => setPanelCollapsed((value) => !value)} aria-expanded={!panelCollapsed} aria-label={panelCollapsed ? "Mở công cụ thiết kế" : "Ẩn công cụ thiết kế"}>
-        Thiết kế
-      </button>
-
-      {navigatorOpen && (
-        <div className="workspace-navigator-popover">
-          <div className="workspace-navigator-head"><span>SƠ ĐỒ POSTER</span><strong>{zoom}%</strong></div>
+  return <>
+    {createPortal(
+      <div className="workspace-controls" aria-label="Công cụ xem poster">
+        <div className="workspace-tool-toggle">
+          <button type="button" className={tool === "select" ? "active" : ""} onClick={() => setTool("select")} title="Select tool">↖</button>
+          <button type="button" className={tool === "hand" ? "active" : ""} onClick={() => setTool((current) => current === "hand" ? "select" : "hand")} aria-label="Kéo poster" aria-pressed={tool === "hand"} title="Kéo poster · Giữ Space để kéo tạm">✋</button>
+        </div>
+        <button type="button" className="workspace-fit" onClick={fitArtwork}>Vừa khung</button>
+        <button type="button" className="workspace-zoom-step" aria-label="Thu nhỏ poster" onClick={() => applyZoom(zoom - 10)}>−</button>
+        <label className="workspace-zoom-field" title="Nhập tỷ lệ thu phóng poster">
+          <input aria-label="Thu phóng poster (%)" type="number" min={MIN_ZOOM} max={MAX_ZOOM} value={zoom} onChange={(event) => applyZoom(event.target.value)} />
+          <span>%</span>
+        </label>
+        <button type="button" className="workspace-zoom-step" aria-label="Phóng to poster" onClick={() => applyZoom(zoom + 10)}>+</button>
+        <button type="button" className="workspace-100" onClick={() => applyZoom(100)}>100%</button>
+        <button ref={navigatorButtonRef} type="button" className={`workspace-map-toggle ${navigatorOpen ? "active" : ""}`}
+          onClick={() => setNavigatorOpen((value) => !value)} aria-expanded={navigatorOpen}
+          aria-controls={navigatorOpen ? navigatorId : undefined} title="Xem vị trí hiện tại trên toàn poster">
+          Sơ đồ poster
+        </button>
+        <button type="button" className={`workspace-panel-toggle ${panelCollapsed ? "active" : ""}`} onClick={() => setPanelCollapsed((value) => !value)} aria-expanded={!panelCollapsed} aria-label={panelCollapsed ? "Mở công cụ thiết kế" : "Ẩn công cụ thiết kế"}>
+          Thiết kế
+        </button>
+      </div>,
+      target
+    )}
+    {navigatorOpen && createPortal(
+        <section ref={navigatorPopoverRef} id={navigatorId} className="workspace-navigator-popover" aria-label="Điều hướng poster">
+          <div className="workspace-navigator-head"><span>Sơ đồ poster</span><strong>{zoom}%</strong></div>
           <div
             className="workspace-navigator-map"
             onPointerDown={navigatorPointerDown}
             onPointerMove={navigatorPointerMove}
             onPointerUp={navigatorPointerEnd}
             onPointerCancel={navigatorPointerEnd}
-            title="Click hoặc kéo để di chuyển tới vị trí khác"
+            title="Bấm hoặc kéo để di chuyển tới vị trí khác"
           >
             <div className="workspace-navigator-artwork">
               <div
@@ -392,9 +457,8 @@ export default function WorkspaceController() {
             </div>
           </div>
           <small>Bấm hoặc kéo trên sơ đồ để di chuyển trong poster.</small>
-        </div>
-      )}
-    </div>,
-    target
-  );
+        </section>,
+        document.body
+    )}
+  </>;
 }
