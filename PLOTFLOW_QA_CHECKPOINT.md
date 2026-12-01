@@ -213,3 +213,5 @@ Bản bàn giao công khai · 29/11/2026
 - 01/12 Phong xác nhận bổ sung một tài khoản Google vào production. Đã kiểm tra lại allowlist có thêm đúng một thành viên, giữ thành viên hiện có. State API version `a3d9be26` Ready, 100% cho cập nhật ACL riêng dự án; vai trò mới `admin`, các vai trò cũ được giữ nguyên. Chưa kiểm tra đăng nhập dưới danh tính mới và không gửi lời mời ngoài hệ thống.
 
 - Phong duyệt lên production #127 riêng. Bắt đầu rollout `1325ca5` từ `bb757a3`; diff ba file cloud cache, cảnh báo và test. Rollback UI `244e1a08`; không đổi State API/ACL. #129 tiếp tục staging. NEXT EXACT ACTION: xác minh CI/deploy production và traffic 100%, kiểm trạng thái đọc trực tiếp, không bấm lưu/reset trên dữ liệu thật.
+
+- [CI/deploy production #127](https://github.com/phongtran278/PlotFlow/actions/runs/46585420479) PASS. Cloudflare UI `9285558c` Ready, nhận 100% cho `1325ca5`; rollback `244e1a08`. GET State API qua phiên đã xác thực trả snapshot đúng schema. Nghiệm thu production chỉ đọc, không ghi/reset dữ liệu thật; cơ chế tự ghép đã được kiểm bằng fixture. #129 vẫn staging.
