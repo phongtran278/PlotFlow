@@ -283,6 +283,30 @@ try {
   }
   await detail.getByRole("button", { name: "Detail", exact: true }).click();
   if (await workspaceRows.count() !== 1) throw Error("Overview must not modify the opened Detail units");
+  const navigatorButton = detail.getByRole("button", { name: "Sơ đồ poster", exact: true });
+  const navigator = detail.getByRole("region", { name: "Điều hướng poster" });
+  const zoomField = detail.getByRole("spinbutton", { name: "Thu phóng poster (%)" });
+  await zoomField.fill("180");
+  for (const width of [1100, 960]) {
+    await detail.setViewportSize({ width, height: 720 });
+    await navigatorButton.click();
+    const map = navigator.locator(".workspace-navigator-map");
+    await map.click({ position: { x: 5, y: 5 } });
+    const scroll = detail.locator(".studio-canvas-scroll");
+    const beforePan = await scroll.evaluate(element => element.scrollTop);
+    const mapBox = await map.boundingBox();
+    await map.click({ position: { x: mapBox.width - 5, y: mapBox.height - 5 } });
+    await detail.waitForFunction(previous =>
+      document.querySelector(".studio-canvas-scroll").scrollTop > previous, beforePan);
+    await detail.keyboard.press("Escape");
+    await navigator.waitFor({ state: "hidden" });
+    if (await navigatorButton.getAttribute("aria-expanded") !== "false" ||
+        !await navigatorButton.evaluate(element => document.activeElement === element)) {
+      throw Error("Escape must close the poster navigator and return focus to its button");
+    }
+  }
+  await detail.setViewportSize({ width: 1100, height: 720 });
+  await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
   await detail.getByRole("button", { name: "Đổi căn làm việc" }).click();
   await group.selectOption("Xây thô");
   await setup.getByRole("button", { name: "Chọn cả nhóm" }).click();

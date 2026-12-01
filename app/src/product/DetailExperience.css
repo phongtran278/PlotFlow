@@ -107,3 +107,51 @@ body.pf-product-detail .component-stage:not(.layout-studio-mode):not(.finetune-m
 body.pf-product-detail .workspace-controls {
   flex-wrap: wrap;
 }
+
+/* Preview toolbar groups actions without a second card inside the header. */
+body.pf-product-detail .stage-header .stage-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+}
+body.pf-product-detail .stage-header .stage-actions > strong {
+  display: inline-flex;
+  align-items: center;
+  color: #34423d;
+  background: #eef3f0;
+  border-color: transparent;
+}
+body.pf-product-detail .stage-header .workspace-controls-host {
+  flex: 0 1 auto !important;
+  width: auto;
+}
+body.pf-product-detail .stage-header .workspace-controls {
+  flex-wrap: wrap !important;
+  padding: 0 !important;
+  border: 0;
+  background: transparent !important;
+  backdrop-filter: none;
+}
+body.pf-product-detail .stage-header .workspace-controls button,
+body.pf-product-detail .stage-header .workspace-zoom-field,
+body.pf-product-detail .stage-header .edit-layout-button {
+  min-height: 31px;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 11px;
+}
+body.pf-product-detail .stage-header .workspace-map-toggle {
+  border-color: #dce5df;
+  background: #fff;
+  color: #34423d !important;
+}
+body.pf-product-detail .stage-header .workspace-map-toggle:hover,
+body.pf-product-detail .stage-header .workspace-map-toggle.active {
+  border-color: #c5dbd0 !important;
+  background: #eaf3ef !important;
+  color: #155c4e !important;
+}
+body.pf-product-detail .stage-header .workspace-zoom-field:focus-within {
+  outline: 2px solid #0f7a64;
+  outline-offset: 1px;
+}
