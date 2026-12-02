@@ -239,3 +239,5 @@ Bản bàn giao công khai · 29/11/2026
 
 - [PR #133](https://github.com/phongtran278/PlotFlow/pull/133), commit `d876667`. Đổi mã kỹ thuật thành tên tác vụ, chỉ hiện phần khác nhau, tách xem mục khác nhau, tải sao lưu và dùng bản đã lưu. Vẫn cần sao lưu và xác nhận trước khi thay bản trong trình duyệt.
 - PASS 103 test, Vite, Chromium fixture 1280/760 px: nhãn dễ đọc, đúng hai bản trong tệp backup, hủy xác nhận giữ nguyên bản trên máy, State API giả lập chỉ nhận GET. Đã kích hoạt nhánh staging UI. NEXT EXACT ACTION: kiểm CI và xác minh version staging nhận traffic. Production chưa phát hành.
+
+- [CI/deploy staging #133](https://github.com/phongtran278/PlotFlow/actions/runs/46813789204) PASS. Dashboard Cloudflare xác nhận `2ea31808` Ready, 100% traffic cho `d876667`. Hành vi hộp thoại đã kiểm trên fixture, không tạo xung đột trên dữ liệu live. NEXT EXACT ACTION: Phong xem bản staging trước khi duyệt production.
