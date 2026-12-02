@@ -1,6 +1,7 @@
 import { verifyAccessJwt, projectRole, AccessConfigError } from './auth.js';
 import { readState, writeState } from './azure.js';
 import { testPage } from './test-page.js';
+import { checkPostgresConnection } from './postgres.js';
 
 const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(value), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
@@ -23,7 +24,12 @@ function validateState(input, projectId) {
     && Object.values(input.storage).every(v => typeof v === 'string');
 }
 
-export function createApp({ authenticate = verifyAccessJwt, read = readState, write = writeState } = {}) {
+export function createApp({
+  authenticate = verifyAccessJwt,
+  read = readState,
+  write = writeState,
+  checkPostgres = checkPostgresConnection,
+} = {}) {
   return async function handle(request, env) {
     const origin = request.headers.get('Origin');
     const permitted = allowedOrigin(request, env);
@@ -62,9 +68,13 @@ export function createApp({ authenticate = verifyAccessJwt, read = readState, wr
     if (env.PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS === '1' && path.startsWith('/v1/projects/')) {
       return reply({ error: 'preview_state_disabled' }, 503);
     }
-    const match = /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/state$/.exec(path);
+    const match = /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres)$/.exec(path);
     if (!match) return reply({ error: 'not_found' }, 404);
-    if (!['GET', 'PUT'].includes(request.method)) return reply({ error: 'method_not_allowed' }, 405, { allow: 'GET, PUT' });
+    const isPostgresCheck = match[2] === 'diagnostics/postgres';
+    const methods = isPostgresCheck ? ['GET'] : ['GET', 'PUT'];
+    if (!methods.includes(request.method)) {
+      return reply({ error: 'method_not_allowed' }, 405, { allow: methods.join(', ') });
+    }
     let identity;
     try { identity = await authenticate(request, env); }
     catch (error) { return reply({ error: error instanceof AccessConfigError ? 'access_config_invalid' : 'authentication_unavailable' }, 503); }
@@ -72,7 +82,18 @@ export function createApp({ authenticate = verifyAccessJwt, read = readState, wr
     let role;
     try { role = projectRole(env, match[1], identity); }
     catch { return reply({ error: 'authorization_unavailable' }, 503); }
-    if (!role || (request.method === 'PUT' && role === 'viewer')) return reply({ error: 'forbidden' }, 403);
+    if (!role || (role === 'viewer' && (request.method === 'PUT' || isPostgresCheck))) {
+      return reply({ error: 'forbidden' }, 403);
+    }
+    if (isPostgresCheck) {
+      if (!env.HYPERDRIVE) return reply({ error: 'postgres_not_configured' }, 503);
+      try {
+        const ok = await checkPostgres(env.HYPERDRIVE);
+        return ok ? reply({ ok: true }) : reply({ error: 'postgres_unavailable' }, 502);
+      } catch {
+        return reply({ error: 'postgres_unavailable' }, 502);
+      }
+    }
     try {
       if (request.method === 'GET') {
         const result = await read(env, match[1]);
@@ -111,3 +132,4 @@ export function createApp({ authenticate = verifyAccessJwt, read = readState, wr
 }
 
 export default { fetch: createApp() };
+
