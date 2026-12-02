@@ -241,3 +241,7 @@ Bản bàn giao công khai · 29/11/2026
 - PASS 103 test, Vite, Chromium fixture 1280/760 px: nhãn dễ đọc, đúng hai bản trong tệp backup, hủy xác nhận giữ nguyên bản trên máy, State API giả lập chỉ nhận GET. Đã kích hoạt nhánh staging UI. NEXT EXACT ACTION: kiểm CI và xác minh version staging nhận traffic. Production chưa phát hành.
 
 - [CI/deploy staging #133](https://github.com/phongtran278/PlotFlow/actions/runs/46813789204) PASS. Dashboard Cloudflare xác nhận `2ea31808` Ready, 100% traffic cho `d876667`. Hành vi hộp thoại đã kiểm trên fixture, không tạo xung đột trên dữ liệu live. NEXT EXACT ACTION: Phong xem bản staging trước khi duyệt production.
+
+## Production · Đối chiếu theo căn và hộp thoại bản lưu · 02/12/2026
+
+- Phong duyệt cả #132 và #133. [PR phát hành #134](https://github.com/phongtran278/PlotFlow/pull/134) commit `1bcb1b5`, từ production `ff65ef7`, diff sáu file frontend/test. Giữ đường kết nối production, State API, ACL và ETag. 104/104 test local. Đã kích hoạt release production. Rollback UI `32bc82fa`. NEXT EXACT ACTION: kiểm CI/deploy, version nhận traffic Cloudflare và chỉ đọc UI production.
