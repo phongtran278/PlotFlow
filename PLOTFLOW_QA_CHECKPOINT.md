@@ -264,3 +264,9 @@ Bản bàn giao công khai · 29/11/2026
 - Trường hợp Sheet chỉ còn tiêu đề: refresh báo không có căn hợp lệ, danh sách cũ vẫn ở cache; hồ sơ không mất. Bên ngoài ca giỏ còn căn cần thiết kế phân biệt giỏ rỗng hợp lệ với đầu vào lỗi. Đã kích hoạt staging UI, chưa phát hành production. NEXT EXACT ACTION: kiểm CI, version staging và chốt #137 trước rollout production.
 
 - [CI/deploy staging #137](https://github.com/phongtran278/PlotFlow/actions/runs/46824200981) PASS, gồm ca ảnh nhà tải chậm và kiểm pixel PNG. Cloudflare UI `61ced2fc` Ready, 100% traffic cho `bc6d47d`. Không xuất hoặc sửa dữ liệu thật. NEXT EXACT ACTION: khi Phong duyệt, phát hành riêng #137 vào production, sau đó đối chiếu version traffic. Production lần kiểm này vẫn ở `ac0bad2d`.
+
+## Pilot PostgreSQL trên Azure for Students · 02/12/2026
+
+- Subscription Student Active, quyền Owner. Cấu hình: PostgreSQL 18 Southeast Asia, Burstable B1ms, SSD 32 GiB, backup 7 ngày, Entra, tắt truy cập công khai. Review hiển thị ưu đãi 750 giờ compute và 32 GB storage. Sau khi bấm Create, Azure Portal dừng tại `Validating…`; Activity Log sau refresh chưa ghi nhận deployment tạo server. BLOCKED Azure và staging.
+- PASS PostgreSQL cục bộ với hai kết nối và dữ liệu tổng hợp: hai căn khác nhau lưu đồng thời, ghi cùng căn bằng phiên bản cũ bị từ chối, mã trùng ở dự án khác giữ nguyên. Căn rời giỏ rồi trở lại với giá mới vẫn giữ hồ sơ. Test có sẵn: hồ sơ căn 1/1, State API 35/35 PASS. Chưa tích hợp hoặc phát hành.
+- NEXT EXACT ACTION: xem Resource groups và Deployments của nhóm `plotflow-student-pg-pilot`. Nếu chưa có deployment, dùng Azure CLI đã xác thực subscription Student để validate và lấy kết quả. Khi server Ready, chạy lại fixture hai kết nối trên database thử nghiệm với dữ liệu tổng hợp.
