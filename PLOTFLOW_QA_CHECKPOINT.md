@@ -245,3 +245,5 @@ Bản bàn giao công khai · 29/11/2026
 ## Production · Đối chiếu theo căn và hộp thoại bản lưu · 02/12/2026
 
 - Phong duyệt cả #132 và #133. [PR phát hành #134](https://github.com/phongtran278/PlotFlow/pull/134) commit `1bcb1b5`, từ production `ff65ef7`, diff sáu file frontend/test. Giữ đường kết nối production, State API, ACL và ETag. 104/104 test local. Đã kích hoạt release production. Rollback UI `32bc82fa`. NEXT EXACT ACTION: kiểm CI/deploy, version nhận traffic Cloudflare và chỉ đọc UI production.
+
+- [CI/deploy production #134](https://github.com/phongtran278/PlotFlow/actions/runs/46815049803) PASS. Cloudflare xác nhận `327ed1ee` Ready, nhận 100% cho `1bcb1b5`. Wrangler 7 giây. Fixture cấu hình production PASS: hai phiên sửa khác căn lưu được cả hai, cùng căn/phần báo đúng và giữ hai bản; Chromium 1280/760 px kiểm hộp thoại, tải bản sao lưu và hủy. Live Detail chuyển tới Google chọn tài khoản; chưa kiểm giao diện sau đăng nhập và không ghi dữ liệu live. NEXT EXACT ACTION: không còn bước rollout #132/#133; khi có phiên được cấp quyền, kiểm Detail chỉ đọc và đối chiếu theo version `327ed1ee`.
