@@ -21,6 +21,10 @@ const FIELD_DEFS = [
   { key: "price24", label: "Giá HTLS 70% - 24TH", group: "Giá" },
 ];
 
+function editableFields(unit) {
+  return FIELD_DEFS.filter(field => !(unit?.overview && field.group === "Giá") && !unit?.profileFields?.includes(field.key));
+}
+
 function normalizeCode(value = "") {
   return String(value || "")
     .normalize("NFD")
@@ -61,7 +65,7 @@ function resetQuickTextOverride(unitCode) {
 export function applyQuickTextOverride(unit, override) {
   if (!unit) return unit;
   const next = { ...unit };
-  for (const { key } of FIELD_DEFS) {
+  for (const { key } of editableFields(unit)) {
     if (Object.prototype.hasOwnProperty.call(override || {}, key)) next[key] = override[key];
   }
   return next;
@@ -79,18 +83,18 @@ export default function QuickTextOverride({ unit, resolvedUnit, target, isEditin
 
   const groups = useMemo(() => {
     const map = new Map();
-    for (const field of FIELD_DEFS) {
+    for (const field of editableFields(unit)) {
       if (!map.has(field.group)) map.set(field.group, []);
       map.get(field.group).push(field);
     }
     return [...map.entries()];
-  }, []);
+  }, [unit]);
 
   useEffect(() => {
     const next = readQuickTextOverride(unit?.unitCode);
     setOverride(next);
     const nextDrafts = {};
-    for (const field of FIELD_DEFS) nextDrafts[field.key] = valueFor(field, next, resolvedUnit);
+    for (const field of editableFields(unit)) nextDrafts[field.key] = valueFor(field, next, resolvedUnit);
     setDrafts(nextDrafts);
   }, [unit?.unitCode, resolvedUnit]);
 
@@ -107,11 +111,11 @@ export default function QuickTextOverride({ unit, resolvedUnit, target, isEditin
     resetQuickTextOverride(unit.unitCode);
     setOverride({});
     const nextDrafts = {};
-    for (const field of FIELD_DEFS) nextDrafts[field.key] = String(resolvedUnit?.[field.key] ?? "");
+    for (const field of editableFields(unit)) nextDrafts[field.key] = String(resolvedUnit?.[field.key] ?? "");
     setDrafts(nextDrafts);
   }
 
-  const overrideCount = Object.keys(override || {}).length;
+  const overrideCount = editableFields(unit).filter(field => Object.hasOwn(override || {}, field.key)).length;
 
   return createPortal(
     <details className="quick-text-card">
@@ -121,7 +125,7 @@ export default function QuickTextOverride({ unit, resolvedUnit, target, isEditin
       </summary>
 
       <div className="quick-text-intro">
-        Sửa trực tiếp text hiển thị của căn này khi dữ liệu tự động chưa đúng. Không thay đổi dữ liệu nguồn.
+        Chỉnh chữ hiển thị cho căn này. Giá lấy từ bảng giỏ hàng. Thông số đã chốt dùng hồ sơ căn.
       </div>
 
       <div className="quick-text-scroll">

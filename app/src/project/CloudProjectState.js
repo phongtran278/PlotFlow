@@ -57,6 +57,7 @@ let saveAgain = false;
 let suspendTracking = false;
 let installed = false;
 let remoteEtag = null;
+let cloudRole = null;
 let remoteStorage = {};
 let writeBlocked = false;
 let bootstrapComplete = false;
@@ -153,6 +154,7 @@ async function readCloudState() {
     const etag = normalizeEtag(response.headers.get("x-plotflow-state-etag"));
     if (!etag) throw cloudLoadFailure("missing_read_version");
     remoteEtag = etag;
+    cloudRole = response.headers.get("x-plotflow-state-role");
   }
   remoteStorage = { ...value.storage };
   return value;
@@ -165,7 +167,7 @@ function scopedStorage(storage) {
 async function recoverUnitEdits(base) {
   const cloud = scopedStorage((await readCloudState()).storage);
   // Another same-browser tab may have changed the shared cache while fetching.
-  if (writeBlocked) return false;
+  if (writeBlocked || cloudRole === "viewer") return false;
   const { storage, conflicts, localUnitEdit } = reconcileProjectStorage(
     base, collectStorage({ strict: true }), cloud, { live: true },
   );
@@ -186,7 +188,7 @@ async function recoverUnitEdits(base) {
 }
 
 async function writeCloudState() {
-  if ((!API_MODE && !LEGACY_ENABLED) || !bootstrapComplete || writeBlocked) return false;
+  if ((!API_MODE && !LEGACY_ENABLED) || !bootstrapComplete || writeBlocked || cloudRole === "viewer") return false;
   if (API_MODE && !remoteEtag) return false;
   if (saving) {
     saveAgain = true;
@@ -261,7 +263,7 @@ async function writeCloudState() {
 }
 
 function scheduleCloudSave(delay = SAVE_DELAY_MS) {
-  if ((!API_MODE && !LEGACY_ENABLED) || suspendTracking || !bootstrapComplete || writeBlocked) return;
+  if ((!API_MODE && !LEGACY_ENABLED) || suspendTracking || !bootstrapComplete || writeBlocked || cloudRole === "viewer") return;
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     saveTimer = 0;
@@ -376,7 +378,7 @@ export async function bootstrapCloudProjectState() {
 }
 
 export function canUseArtworkWorkflow(projectId) {
-  return API_MODE && stagingHost && projectId === CLOUD_PROJECT_ID;
+  return API_MODE && privateWorkspace && projectId === CLOUD_PROJECT_ID;
 }
 
 export async function readArtworkProfile(projectId, unit = "") {
@@ -450,6 +452,11 @@ export async function saveArtworkAction(projectId, payload) {
       scheduleCloudSave(250);
     }
   }
+}
+
+export function canEditUnitProfiles() {
+  if (!API_MODE) return !privateWorkspace && !productionBuild && !stagingBuild;
+  return bootstrapComplete && !writeBlocked && (cloudRole === "editor" || cloudRole === "admin");
 }
 
 export function flushCloudProjectState() {

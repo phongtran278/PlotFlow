@@ -41,13 +41,16 @@ test('returns and self approvals break the first-pass streak', () => {
   assert.deepEqual(profileView(w, lin, 'editor').badges, ['first_approval']);
 });
 
-test('staging workflow uses the authenticated actor and regular state writes cannot inject or remove it', async () => {
-  const origin = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
+for (const origin of ['https://plotflow-ui-staging.phongtran7076.workers.dev', 'https://plotflow.phongtran.tech']) {
+test(`${origin}: artwork workflow uses authenticated roles and protects review records`, async () => {
   const url = origin + '/v1/projects/project-a/state';
   let state = { version: 1, projectId: 'project-a', storage: { layout: '{}' } };
   let version = 1;
   const etag = () => `"v${version}"`;
-  const env = { PROJECT_ACL_JSON: '{"project-a":{"member@example.org":"editor","viewer@example.org":"viewer"}}' };
+  const acl = JSON.stringify({ 'project-a': {
+    'member@example.org': 'editor', 'reviewer@example.org': 'admin', 'viewer@example.org': 'viewer',
+  } });
+  const env = { PROJECT_ACL_JSON: acl, PRODUCTION_PROJECT_ACL_JSON: acl };
   const app = createApp({
     authenticate: async req => ({ id: req.headers.get('Test-Email'), name: 'Tên đã xác thực', email: req.headers.get('Test-Email') }),
     read: async () => ({ status: 200, state, etag: etag() }),
@@ -62,6 +65,8 @@ test('staging workflow uses the authenticated actor and regular state writes can
     method, headers: { Origin: origin, 'Test-Email': email, 'If-Match': version },
     ...(body ? { body: JSON.stringify(body) } : {}),
   }), env);
+  const viewer = await send('', 'GET', undefined, 'viewer@example.org');
+  assert.equal(viewer.headers.get('x-plotflow-state-role'), 'viewer');
   const input = { ...payload('submit'), actor: { name: 'Giả mạo' } };
   assert.equal((await send('?workflow=1', 'POST', input, 'viewer@example.org')).status, 403);
   assert.equal((await send('?workflow=1', 'POST', input, 'member@example.org', '"stale"')).status, 412);
@@ -73,4 +78,10 @@ test('staging workflow uses the authenticated actor and regular state writes can
   assert.equal(state.storage[WORKFLOW_KEY], original);
   const profile = await send('?workflow=1&unit=AS85-34', 'GET');
   assert.equal((await profile.json()).contributions.length, 1);
+  assert.equal((await send('?workflow=1', 'POST', payload('return'), 'reviewer@example.org')).status, 200);
+  assert.equal((await send('?workflow=1', 'POST', payload('submit', 'AS85-34', '2'))).status, 200);
+  assert.equal((await send('?workflow=1', 'POST', payload('approve', 'AS85-34', '2'), 'reviewer@example.org')).status, 200);
+  const approved = await send('?workflow=1&unit=AS85-34', 'GET', undefined, 'viewer@example.org');
+  assert.equal((await approved.json()).artwork.approved.revision, '2'.repeat(64));
 });
+}

@@ -47,7 +47,7 @@ export function createApp({ authenticate = verifyAccessJwt, read = readState, wr
     const cors = permitted ? {
       'access-control-allow-origin': permitted,
       'access-control-allow-credentials': 'true',
-      'access-control-expose-headers': 'etag, x-plotflow-state-etag',
+      'access-control-expose-headers': 'etag, x-plotflow-state-etag, x-plotflow-state-role',
       'vary': 'Origin',
     } : {};
     const reply = (data, status = 200, headers = {}) => json(data, status, { ...cors, ...headers });
@@ -79,7 +79,7 @@ export function createApp({ authenticate = verifyAccessJwt, read = readState, wr
       return reply({ error: 'preview_state_disabled' }, 503);
     }
     if (!match) return reply({ error: 'not_found' }, 404);
-    const workflowRequest = stagingUI && url.searchParams.get('workflow') === '1';
+    const workflowRequest = (stagingUI || production) && url.searchParams.get('workflow') === '1';
     const methods = workflowRequest ? ['GET', 'POST'] : ['GET', 'PUT'];
     if (!methods.includes(request.method)) return reply({ error: 'method_not_allowed' }, 405, { allow: methods.join(', ') });
     if (workflowRequest && request.method === 'POST' && origin !== url.origin) return reply({ error: 'origin_not_allowed' }, 403);
@@ -100,7 +100,7 @@ export function createApp({ authenticate = verifyAccessJwt, read = readState, wr
           ? { ...profileView(readWorkflow(result.state.storage), await artworkActor(identity), role, url.searchParams.get('unit')),
               baseRevision: await artworkBaseRevision(result.state.storage) }
           : result.state;
-        return reply(data, 200, { etag: result.etag, 'x-plotflow-state-etag': result.etag });
+        return reply(data, 200, { etag: result.etag, 'x-plotflow-state-etag': result.etag, 'x-plotflow-state-role': role });
       }
       const etag = request.headers.get('If-Match');
       if (!etag) return reply({ error: 'etag_required', reason: 'missing_if_match' }, 428);
