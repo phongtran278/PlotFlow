@@ -329,6 +329,15 @@ function App() {
   const [locatorResults, setLocatorResults] = useState({});
   const [floorplanImages, setFloorplanImages] = useState({});
   const [overrides, setOverrides] = useState(loadOverrides);
+  useEffect(() => {
+    function applyReconciledUnitSettings() {
+      setDesignAssignments(loadLocalJson("plotflow-design-assignments-r1", {}));
+      setLotOverlays(loadLocalJson("plotflow-lot-overlays-r1-v9", {}));
+      setOverrides(loadOverrides());
+    }
+    window.addEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
+    return () => window.removeEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
+  }, []);
   const [manuallyLocated, setManuallyLocated] = useState(() => Object.fromEntries(
     Object.entries(loadLocalJson("plotflow-manual-floorplans-v1", {}))
       .filter(([, item]) => item?.dataUrl?.startsWith("data:image/"))
@@ -459,8 +468,9 @@ function App() {
   function patchSelectedAssignment(patch) {
     if (!selectedUnit) return;
     const code = normalizeUnitCode(selectedUnit.unitCode);
-    const current = resolveDesignAssignment(selectedUnit, designAssignments);
-    saveDesignAssignments({ ...designAssignments, [code]: { ...current, ...patch } });
+    const assignments = loadLocalJson("plotflow-design-assignments-r1", {});
+    const current = resolveDesignAssignment(selectedUnit, assignments);
+    saveDesignAssignments({ ...assignments, [code]: { ...current, ...patch } });
   }
 
   function toggleBadge(id) {
@@ -835,8 +845,8 @@ function App() {
     if (request !== fineTuneRequestRef.current) return;
     if (!hq?.dataUrl) throw new Error("Khung bản đồ đã đổi. Hãy chờ tải ảnh rồi lưu lại.");
     const signature = cropSignature(match, fineTuneCandidateIndex, view);
-    const nextOverrides = { ...overrides, [code]: { selectedMatchIndex: fineTuneCandidateIndex, view } };
-    const nextLots = { ...lotOverlays, [code]: { ...overlay, cropSignature: signature, stale: false } };
+    const nextOverrides = { ...loadOverrides(), [code]: { selectedMatchIndex: fineTuneCandidateIndex, view } };
+    const nextLots = { ...loadLocalJson("plotflow-lot-overlays-r1-v9", {}), [code]: { ...overlay, cropSignature: signature, stale: false } };
     previewGenerationRef.current += 1;
     setOverrides(nextOverrides);
     setLotOverlays(nextLots);
