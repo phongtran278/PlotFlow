@@ -31,8 +31,8 @@ const messages = {
   },
   manual_migration_required: {
     label: "Cần đối chiếu bản lưu",
-    title: "Dữ liệu cục bộ chưa được đồng bộ",
-    detail: "Bản trong trình duyệt khác bản cloud và chưa thể ghép an toàn. PlotFlow đang giữ cả hai bản. Hãy xem phần khác biệt trước khi chọn dùng bản cloud.",
+    title: "Bản trên máy khác bản đã lưu",
+    detail: "PlotFlow đang giữ cả hai bản. Chỉnh sửa trên máy này chưa được lưu lên hệ thống.",
   },
 };
 
@@ -52,6 +52,32 @@ const loadDiagnostics = {
   unknown: "Chưa xác định được nguyên nhân.",
 };
 
+const reviewLabels = new Map([
+  ["plotflow-design-assignments-r1", "Ảnh nhà và tiện ích"],
+  ["plotflow-lot-overlays-r1-v9", "Vùng tô lô"],
+  ["plotflow-floorplan-overrides-v6", "Khung bản đồ lô"],
+  ["plotflow-manual-floorplans-v1", "Ảnh bản đồ lô"],
+  ["plotflow-unit-pin-layouts-v1", "Vị trí và kích thước ghim"],
+  ["plotflow-campaign-badges-by-unit-v2", "Nhãn khuyến mãi"],
+  ["plotflow-quick-text-overrides-v1", "Nội dung chỉnh tay"],
+  ["plotflow-policy-images-r2", "Ảnh chính sách bán hàng"],
+  ["plotflow-layout-round1-v9", "Bố cục poster"],
+  ["plotflow-grid-round1-v9", "Lưới căn chỉnh poster"],
+  ["plotflow-overview-precision-arrange-v3", "Sắp xếp thẻ căn"],
+  ["plotflow-overview-group-style-v1", "Kiểu hiển thị nhóm căn"],
+  ["plotflow-sheet-history-r1", "Nguồn Google Sheet gần đây"],
+  ["phongflow-overview-card-layout-v2", "Vị trí thẻ căn trên Overview"],
+  ["phongflow-overview-anchor-layout-v2", "Điểm nối trên Overview"],
+  ["phongflow-overview-pen-shapes-v1", "Nét vẽ trên Overview"],
+  ["phongflow-overview-pen-style-v4", "Kiểu nét vẽ trên Overview"],
+]);
+
+const reviewStates = {
+  different: "Hai bản khác nhau",
+  local_only: "Chỉ có trên máy này",
+  remote_only: "Chỉ có trong bản đã lưu",
+};
+
 export default function CloudSaveStatus({ compact = false }) {
   const dialog = useRef(null);
   const [state, setState] = useState(null);
@@ -63,7 +89,7 @@ export default function CloudSaveStatus({ compact = false }) {
     status === "manual_migration_required" ? ({
       overlapping_edits: "Một hoặc nhiều mục đã được sửa ở cả hai bản.",
       merge_unavailable: "Bản cloud có thay đổi cần kiểm tra trước khi tiếp tục lưu.",
-      no_confirmed_base: "Trình duyệt chưa có bản đã đồng bộ để xác định thay đổi nào cần giữ.",
+      no_confirmed_base: "Chưa đủ thông tin để biết mục nào mới hơn.",
     })[state?.diagnostic] : null;
   useEffect(() => {
     const handler = (event) => {
@@ -80,7 +106,9 @@ export default function CloudSaveStatus({ compact = false }) {
     try {
       backedUpLocal.current = null;
       setBackupMessage("");
-      setReview(getCloudConflictReview()?.comparison || null);
+      const comparison = getCloudConflictReview()?.comparison;
+      if (comparison) setReview(comparison);
+      else setBackupMessage("Chưa có bản đã lưu để so sánh.");
     } catch {
       setBackupMessage("Không đọc được bản trong trình duyệt. Hãy giữ nguyên cửa sổ.");
     }
@@ -101,14 +129,14 @@ export default function CloudSaveStatus({ compact = false }) {
       // Hold the local snapshot only in memory to reject changes since backup.
       backedUpLocal.current = snapshot.local.storage;
       setReview(snapshot.comparison);
-      setBackupMessage("Đã yêu cầu tải file sao lưu. Kiểm tra thư mục Downloads trước khi thao tác tiếp. File chứa dữ liệu dự án riêng tư; không gửi file lên chat.");
+      setBackupMessage("Hãy kiểm tra tệp sao lưu trong thư mục Tải xuống trước khi thay bản trên máy này.");
     } catch {
       setBackupMessage("Không tạo được bản sao lưu. Giữ nguyên dữ liệu và thử lại.");
     }
   }
   function resetLocal() {
     if (!backedUpLocal.current) return;
-    if (!window.confirm("Bạn đã kiểm tra file JSON trong Downloads chưa? Thao tác này xóa dữ liệu thiết lập cục bộ của dự án Vinhomes Saigon Park trên trình duyệt này, giữ nguyên dữ liệu máy chủ và tải lại dữ liệu cloud. Chỉ tiếp tục nếu đã có bản sao lưu và đã đóng các tab PlotFlow khác.")) return;
+    if (!window.confirm("Dùng bản đã lưu trên hệ thống? Thao tác này thay thiết lập của dự án trên trình duyệt này. Hãy kiểm tra tệp sao lưu và đóng các tab PlotFlow khác trước khi tiếp tục.")) return;
     try {
       const result = resetLocalCloudConflict(backedUpLocal.current);
       if (result === "reset") {
@@ -140,19 +168,27 @@ export default function CloudSaveStatus({ compact = false }) {
     {state?.conflicts?.length > 0 && <ul aria-label="Các căn cần đối chiếu">
       {state.conflicts.map(({ unitCode, section }) => <li key={unitCode + section}><strong>{unitCode}</strong> · {section}</li>)}
     </ul>}
-    {status === "manual_migration_required" && <>
-      {!review && <button type="button" onClick={showConflictReview} style={{ display: "block", marginTop: 12 }}>Xem phần khác biệt</button>}
-      <button type="button" onClick={downloadConflictBackup} style={{ display: "block", marginTop: 12, padding: "9px 12px", border: "1px solid #666", borderRadius: 6, cursor: "pointer", background: "#fff", color: "#272727" }}>Sao lưu và đối chiếu</button>
-      {backupMessage && <p role="status" style={{ fontSize: 12, lineHeight: 1.5 }}>{backupMessage}</p>}
-      {review && <div style={{ fontSize: 12, lineHeight: 1.5 }}>
-        <p>{review.filter(item => item.status === "same").length} giống nhau · {review.filter(item => item.status === "different").length} khác nhau · {review.filter(item => item.status === "local_only").length} chỉ cục bộ · {review.filter(item => item.status === "remote_only").length} chỉ cloud</p>
-        <ul style={{ maxHeight: 120, overflowY: "auto", overflowWrap: "anywhere", paddingLeft: 18 }}>
-          {review.filter(item => item.status !== "same").map(item => <li key={item.key}>{item.key}: {({ different: "Khác nhau", local_only: "Chỉ cục bộ", remote_only: "Chỉ cloud" })[item.status]}</li>)}
+    {status === "manual_migration_required" && <div className="cloud-conflict-actions">
+      {review && <section aria-label="Các mục khác nhau">
+        <h3>Các mục khác nhau</h3>
+        <ul className="cloud-conflict-items">
+          {review.filter(item => item.status !== "same").map(item => (
+            <li key={item.key}>
+              <strong>{reviewLabels.get(item.key) ?? "Thiết lập khác"}</strong>
+              <span>{reviewStates[item.status]}</span>
+            </li>
+          ))}
         </ul>
-        <span>Cloud: bản đọc thành công gần nhất trong phiên này. Không có dữ liệu nào được ghi hoặc xóa.</span>
-        {backedUpLocal.current && <button type="button" onClick={resetLocal} style={{ display: "block", marginTop: 12, padding: "9px 12px", border: "1px solid #ad3838", borderRadius: 6, cursor: "pointer", background: "#fff", color: "#943030" }}>Dùng bản cloud đã lưu</button>}
-      </div>}
-    </>}
+      </section>}
+      <div className="cloud-conflict-buttons">
+        {!review && <button type="button" onClick={showConflictReview}>Xem mục khác nhau</button>}
+        <button type="button" onClick={downloadConflictBackup}>Tải bản sao lưu</button>
+      </div>
+      {backupMessage && <p role="status">{backupMessage}</p>}
+      {backedUpLocal.current && <button className="cloud-conflict-replace" type="button" onClick={resetLocal}>
+        Dùng bản đã lưu trên hệ thống
+      </button>}
+    </div>}
   </div>;
   if (!compact) return details;
 
