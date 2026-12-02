@@ -234,3 +234,8 @@ Bản bàn giao công khai · 29/11/2026
 - Đã kích hoạt staging UI từ `f0894e5`; rollback `c5882647`. NEXT EXACT ACTION: kiểm CI/deploy và xác minh version staging nhận traffic. Ca ghi chỉ chạy trên fixture; production không deploy.
 
 - [CI/deploy staging #132](https://github.com/phongtran278/PlotFlow/actions/runs/46811865110) PASS. Dashboard Cloudflare xác nhận UI `d47a25af` Ready, nhận 100% cho `f0894e5`. Job State API được bỏ qua đúng theo phạm vi UI. LIVE WRITE NOT TESTED. Production chưa phát hành bản sửa. NEXT EXACT ACTION: nghiệm thu trên fixture cô lập có hai phiên độc lập trước khi Phong duyệt production. Nếu yêu cầu ETag riêng cho mỗi hồ sơ, cần thiết kế và thử migration kho lưu trữ riêng, gồm chuyển bản sao, xác minh dữ liệu và rollback.
+
+## Hộp thoại đối chiếu bản lưu · 02/12/2026
+
+- [PR #133](https://github.com/phongtran278/PlotFlow/pull/133), commit `d876667`. Đổi mã kỹ thuật thành tên tác vụ, chỉ hiện phần khác nhau, tách xem mục khác nhau, tải sao lưu và dùng bản đã lưu. Vẫn cần sao lưu và xác nhận trước khi thay bản trong trình duyệt.
+- PASS 103 test, Vite, Chromium fixture 1280/760 px: nhãn dễ đọc, đúng hai bản trong tệp backup, hủy xác nhận giữ nguyên bản trên máy, State API giả lập chỉ nhận GET. Đã kích hoạt nhánh staging UI. NEXT EXACT ACTION: kiểm CI và xác minh version staging nhận traffic. Production chưa phát hành.
