@@ -1,4 +1,5 @@
 import "./WorkspaceNav.css";
+import ArtworkProfile from "../project/ArtworkProfile.jsx";
 import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import BrandWordmark from "../components/BrandWordmark.jsx";
 import GlobalNav from "../components/GlobalNav.jsx";
@@ -32,6 +33,7 @@ export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, o
       </nav>
       <div className="pf-shell-nav-right">
         <div className="pf-shell-nav-context">{project?.name || "Project"}</div>
+        <ArtworkProfile projectId={project?.id} />
         <CloudSaveStatus compact />
       </div>
     </header>

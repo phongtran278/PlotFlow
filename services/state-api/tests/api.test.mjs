@@ -186,8 +186,10 @@ test('missing and invalid If-Match are diagnosed without leaking actual ETags', 
 });
 
 test('quoted Azure ETags with ordinary letters are accepted for conditional updates', async () => {
-  const app = handler('editor@example.org');
+  let etag = '"0x8DF2B6005A8ABEA"';
+  const app = handler('editor@example.org', { read: async () => ({ status: 200, state, etag }) });
   for (const tag of ['"0x8DF2B6005A8ABEA"', '"anAzureVersion"']) {
+    etag = tag;
     const result = await app(request('PUT', state, { 'If-Match': tag }), env);
     assert.equal(result.status, 200, 'strong quoted ETag must be accepted');
   }
@@ -235,4 +237,33 @@ test('Preview disables both state GET and PUT even when credentials and ACL are 
   assert.equal(writes, 0);
   const health = await preview(new Request('https://api.example.net/health'), previewEnv);
   assert.equal(health.status, 200);
+});
+
+test('same-origin staging uses the UI audience and only the staging ACL', async () => {
+  const staging = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
+  const config = {
+    ...env,
+    ACCESS_AUD: 'direct-api-audience',
+    STAGING_UI_ACCESS_AUD: 'staging-ui-audience',
+    PRODUCTION_ACCESS_AUD: 'production-audience',
+  };
+  const app = handler(null, {
+    authenticate: async (req, variables) => req.headers.get('X-Test-Audience') === variables.ACCESS_AUD
+      ? { email: req.headers.get('X-Test-Email') } : null,
+    write: async (_env, _project, _body, etag) => ({ status: etag === '"v1"' ? 201 : 412, etag: '"v2"' }),
+  });
+  const uiRequest = (method, audience, email, headers) => new Request(staging + new URL(url).pathname, {
+    method, headers: { Origin: staging, 'X-Test-Audience': audience, 'X-Test-Email': email, ...headers },
+    ...(method === 'PUT' ? { body: JSON.stringify(state) } : {}),
+  });
+  const editor = (method, headers) => uiRequest(method, 'staging-ui-audience', 'editor@example.org', headers);
+  assert.equal((await app(editor('GET'), config)).headers.get('x-plotflow-state-etag'), '"v1"');
+  assert.equal((await app(editor('PUT'), config)).status, 428);
+  assert.equal((await app(editor('PUT', { 'If-Match': '"stale"' }), config)).status, 412);
+  assert.equal((await app(editor('PUT', { 'If-Match': '"v1"' }), config)).status, 200);
+  assert.equal((await app(editor('GET', { Origin: 'https://staging.example.org' }), config)).status, 403);
+  assert.equal((await app(uiRequest('PUT', 'staging-ui-audience', 'viewer@example.org', { 'If-Match': '"v1"' }), config)).status, 403);
+  assert.equal((await app(uiRequest('GET', 'direct-api-audience', 'editor@example.org'), config)).status, 401);
+  assert.equal((await app(uiRequest('GET', 'production-audience', 'editor@example.org'), config)).status, 401);
+  assert.equal((await app(request('GET', undefined, { 'X-Test-Audience': 'staging-ui-audience', 'X-Test-Email': 'editor@example.org' }), config)).status, 401);
 });

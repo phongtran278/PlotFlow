@@ -58,6 +58,7 @@ let saveAgain = false;
 let suspendTracking = false;
 let installed = false;
 let remoteEtag = null;
+let cloudRole = null;
 let remoteStorage = {};
 let writeBlocked = false;
 let bootstrapComplete = false;
@@ -154,6 +155,7 @@ async function readCloudState() {
     const etag = normalizeEtag(response.headers.get("x-plotflow-state-etag"));
     if (!etag) throw cloudLoadFailure("missing_read_version");
     remoteEtag = etag;
+    cloudRole = response.headers.get("x-plotflow-state-role");
   }
   remoteStorage = { ...value.storage };
   return value;
@@ -166,7 +168,7 @@ function scopedStorage(storage) {
 async function recoverUnitEdits(base) {
   const cloud = scopedStorage((await readCloudState()).storage);
   // Another same-browser tab may have changed the shared cache while fetching.
-  if (writeBlocked) return false;
+  if (writeBlocked || cloudRole === "viewer") return false;
   const { storage, conflicts, localUnitEdit } = reconcileProjectStorage(
     base, collectStorage({ strict: true }), cloud, { live: true },
   );
@@ -187,7 +189,7 @@ async function recoverUnitEdits(base) {
 }
 
 async function writeCloudState() {
-  if ((!API_MODE && !LEGACY_ENABLED) || !bootstrapComplete || writeBlocked) return false;
+  if ((!API_MODE && !LEGACY_ENABLED) || !bootstrapComplete || writeBlocked || cloudRole === "viewer") return false;
   if (API_MODE && !remoteEtag) return false;
   if (saving) {
     saveAgain = true;
@@ -262,7 +264,7 @@ async function writeCloudState() {
 }
 
 function scheduleCloudSave(delay = SAVE_DELAY_MS) {
-  if ((!API_MODE && !LEGACY_ENABLED) || suspendTracking || !bootstrapComplete || writeBlocked) return;
+  if ((!API_MODE && !LEGACY_ENABLED) || suspendTracking || !bootstrapComplete || writeBlocked || cloudRole === "viewer") return;
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     saveTimer = 0;
@@ -374,6 +376,88 @@ export async function bootstrapCloudProjectState() {
     scheduleCloudSave();
   }
   return { enabled: true, projectId: CLOUD_PROJECT_ID, transport: TRANSPORT };
+}
+
+export function canUseArtworkWorkflow(projectId) {
+  return API_MODE && privateWorkspace && projectId === CLOUD_PROJECT_ID;
+}
+
+export async function readArtworkProfile(projectId, unit = "") {
+  if (!canUseArtworkWorkflow(projectId)) return null;
+  const query = new URLSearchParams({ workflow: "1", ...(unit && { unit }) });
+  const response = await fetch(`${STATE_API_URL}?${query}`, {
+    credentials: "include", cache: "no-store", redirect: "error",
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error("Chưa đọc được thông tin duyệt artwork.");
+  return response.json();
+}
+
+export async function saveArtworkAction(projectId, payload) {
+  if (!canUseArtworkWorkflow(projectId) || !bootstrapComplete || writeBlocked || !remoteEtag || saving) {
+    throw new Error("Chưa thể cập nhật artwork. Hãy kiểm tra trạng thái lưu cloud rồi thử lại.");
+  }
+  if (saveTimer) {
+    window.clearTimeout(saveTimer);
+    saveTimer = 0;
+    if (!await writeCloudState() || saveTimer || saving || writeBlocked) {
+      throw new Error("Hãy chờ lưu xong bản đang chỉnh rồi thử lại.");
+    }
+  }
+  saving = true;
+  try {
+    const latest = await fetch(`${STATE_API_URL}?workflow=1`, {
+      credentials: "include", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000),
+    });
+    const latestEtag = normalizeEtag(latest.headers.get("x-plotflow-state-etag"));
+    if (!latest.ok || !latestEtag) throw new Error("Chưa đọc được bản cloud mới nhất.");
+    if (latestEtag !== remoteEtag) {
+      const keys = Object.keys(remoteStorage).sort().filter(key => key !== "plotflow-artwork-workflow-v1");
+      const bytes = new TextEncoder().encode(JSON.stringify(keys.map(key => [key, remoteStorage[key]])));
+      const hash = await crypto.subtle.digest("SHA-256", bytes);
+      const baseRevision = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
+      if ((await latest.json()).baseRevision !== baseRevision) {
+        writeBlocked = true;
+        notifyState("version_conflict");
+        throw new Error("Bản thiết kế trên cloud vừa thay đổi. Hãy đối chiếu và tải lại trước khi duyệt.");
+      }
+      remoteEtag = latestEtag;
+    }
+    if (writeBlocked || saveTimer) throw new Error("Bản đang chỉnh vừa thay đổi. Hãy chờ đồng bộ rồi thử lại.");
+    const response = await fetch(`${STATE_API_URL}?workflow=1`, {
+      method: "POST", credentials: "include", cache: "no-store", redirect: "error",
+      signal: AbortSignal.timeout(15000),
+      headers: { "Content-Type": "application/json", "If-Match": remoteEtag },
+      body: JSON.stringify(payload),
+    });
+    if (response.status === 412) {
+      writeBlocked = true;
+      notifyState("version_conflict");
+      throw new Error("Cloud vừa thay đổi. Hãy đối chiếu bản đang sửa và tải lại trước khi thao tác tiếp.");
+    }
+    if (response.status === 409) throw new Error("Phiên bản artwork đã thay đổi hoặc đã được xử lý. Hãy mở lại bảng duyệt.");
+    if (!response.ok) throw new Error("Cloud chưa xác nhận thao tác artwork.");
+    const nextEtag = normalizeEtag(response.headers.get("x-plotflow-state-etag"));
+    if (!nextEtag) {
+      writeBlocked = true;
+      notifyState("missing_write_version");
+      throw new Error("Cloud chưa xác nhận phiên bản mới. Hãy kiểm tra trước khi thử lại.");
+    }
+    remoteEtag = nextEtag;
+    if (!writeBlocked) notifyState("saved");
+    return await response.json();
+  } finally {
+    saving = false;
+    if (saveAgain) {
+      saveAgain = false;
+      scheduleCloudSave(250);
+    }
+  }
+}
+
+export function canEditUnitProfiles() {
+  if (!API_MODE) return !privateWorkspace && !productionBuild && !stagingBuild;
+  return bootstrapComplete && !writeBlocked && (cloudRole === "editor" || cloudRole === "admin");
 }
 
 export function flushCloudProjectState() {

@@ -1,3 +1,5 @@
+import { withUnitProfile } from "./unitProfiles.js";
+
 // A browser cache of imported rows. Sheet history continues to use project
 // storage for recovery on a new device. Sales rows never enter cloud design state.
 const CACHE_PREFIX = "plotflow-sales-source-v1:";
@@ -32,6 +34,6 @@ export function disconnectSalesSheet(source) {
   return { ...source, sheet: null, active: source.excel ? "excel" : null };
 }
 
-export function overviewSalesUnits(source) {
-  return (activeSalesDataset(source)?.units || []).map(unit => unit.overview).filter(Boolean);
+export function overviewSalesUnits(source, profiles = {}) {
+  return (activeSalesDataset(source)?.units || []).map(unit => withUnitProfile(unit, profiles).overview).filter(Boolean);
 }
