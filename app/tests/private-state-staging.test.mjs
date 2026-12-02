@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage } from '../src/project/ProjectCloudScope.js';
+import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage } from '../src/project/ProjectCloudScope.js';
 
 const source = readFileSync(new URL('../src/project/CloudProjectState.js', import.meta.url), 'utf8');
 const ui = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
 const key = 'plotflow-design-assignments-r1';
-function harness({origin=ui, env={}, local={}, responses=[]}={}) {
+function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
   const calls=[], events={}, mutations=[], data=new Map(Object.entries(local));
   class Storage {
     get length(){return data.size}
@@ -18,8 +18,8 @@ function harness({origin=ui, env={}, local={}, responses=[]}={}) {
     clear(){data.clear()}
   }
   const window={location:new URL(origin),localStorage:new Storage(),dispatchEvent(){},addEventListener(n,f){events[n]=f},clearTimeout(){},setTimeout(){return 1}};
-  const context={window,Storage,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{},URLSearchParams,AbortSignal,
-    fetch:async(url,opts)=>{calls.push({url,opts});assert.ok(responses.length,'unexpected network call');const next=responses.shift();if(next instanceof Error)throw next;return next}};
+  const context={window,Storage,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{},URLSearchParams,AbortSignal,
+    fetch:async(url,opts)=>{calls.push({url,opts});if(server)return server(opts);assert.ok(responses.length,'unexpected network call');const next=responses.shift();if(next instanceof Error)throw next;return next}};
   const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:ui,...env};
   const code=source.replace(/^import[^\n]*ProjectCloudScope\.js[^\n]*\n/m, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
   vm.runInNewContext(code,context);
@@ -274,4 +274,103 @@ test('production recovers a local deletion and blocks if the cloud changed durin
   assert.equal(h.window.__plotflowCloudStateStatus.status, 'version_conflict');
   assert.equal(await h.flush(), false);
   assert.equal(h.calls.length, 2);
+});
+
+const pinKey = 'plotflow-unit-pin-layouts-v1';
+const cropKey = 'plotflow-floorplan-overrides-v6';
+const overlayKey = 'plotflow-lot-overlays-r1-v9';
+const a = 'AS48-42';
+const b = 'TL38-37';
+
+function teamServer(storage) {
+  let version = 1;
+  let snapshot = { ...state, storage };
+  return {
+    read: () => snapshot.storage,
+    handle({ method, headers, body }) {
+      const responseHeaders = { 'x-plotflow-state-etag': `"${version}"` };
+      if (method === 'GET') return new Response(JSON.stringify(snapshot), { headers: responseHeaders });
+      if (headers['If-Match'] !== responseHeaders['x-plotflow-state-etag']) return new Response('{}', { status: 412 });
+      snapshot = JSON.parse(body);
+      version += 1;
+      return new Response('{}', { headers: { 'x-plotflow-state-etag': `"${version}"` } });
+    },
+  };
+}
+
+for (const field of [
+  [pinKey, { x: 1 }, { x: 2 }],
+  [key, { houseId: 'HOUSE_A' }, { houseId: 'HOUSE_B' }],
+  [overlayKey, { shape: { points: [[1, 2]] } }, { shape: { points: [[3, 4]] } }],
+]) {
+  test(`two sessions can both save different units in ${field[0]}`, async () => {
+    const [group, first, second] = field;
+    const server = teamServer({ [group]: '{}' });
+    const one = harness({ server: server.handle });
+    const two = harness({ server: server.handle });
+    await Promise.all([one.bootstrap(), two.bootstrap()]);
+    one.window.localStorage.setItem(group, JSON.stringify({ [a]: first }));
+    two.window.localStorage.setItem(group, JSON.stringify({ [b]: second }));
+    assert.equal(await one.flush(), true);
+    assert.equal(await two.flush(), true);
+    assert.deepEqual(two.calls.map(call => call.opts.method), ['GET', 'PUT', 'GET', 'PUT']);
+    assert.deepEqual(two.calls.filter(call => call.opts.method === 'PUT').map(call => call.opts.headers['If-Match']), ['"1"', '"2"']);
+    const expected = { [a]: first, [b]: second };
+    assert.deepEqual(JSON.parse(server.read()[group]), expected);
+    assert.deepEqual(JSON.parse(two.data.get(group)), expected);
+
+    const refreshed = harness({ server: server.handle, local: Object.fromEntries(one.data) });
+    await refreshed.bootstrap();
+    assert.deepEqual(JSON.parse(refreshed.data.get(group)), expected);
+  });
+}
+
+test('the same unit and pin report an exact conflict and preserve both copies', async () => {
+  const server = teamServer({ [pinKey]: JSON.stringify({ [a]: { x: 0 } }) });
+  const one = harness({ server: server.handle });
+  const two = harness({ server: server.handle });
+  await Promise.all([one.bootstrap(), two.bootstrap()]);
+  one.window.localStorage.setItem(pinKey, JSON.stringify({ [a]: { x: 1 } }));
+  two.window.localStorage.setItem(pinKey, JSON.stringify({ [a]: { x: 2 } }));
+  assert.equal(await one.flush(), true);
+  assert.equal(await two.flush(), false);
+  const status = two.window.__plotflowCloudStateStatus;
+  assert.equal(status.status, 'manual_migration_required');
+  assert.deepEqual(JSON.parse(JSON.stringify(status.conflicts)), [{
+    unitCode: a, section: 'Vị trí và kích thước ghim',
+  }]);
+  assert.equal(JSON.parse(two.review().local.storage[pinKey])[a].x, 2);
+  assert.equal(JSON.parse(two.review().remote.storage[pinKey])[a].x, 1);
+  assert.deepEqual(two.calls.map(call => call.opts.method), ['GET', 'PUT', 'GET']);
+});
+
+test('a crop and highlight cannot be independently merged for the same unit', () => {
+  const empty = { [cropKey]: '{}', [overlayKey]: '{}' };
+  const result = reconcileProjectStorage(empty, {
+    ...empty, [cropKey]: JSON.stringify({ [a]: { selectedMatchIndex: 1 } }),
+  }, {
+    ...empty, [overlayKey]: JSON.stringify({ [a]: { cropSignature: 'other-view' } }),
+  }, { live: true });
+  assert.equal(result.storage, null);
+  assert.deepEqual(result.conflicts, [{ unitCode: a, section: 'Khung bản đồ và vùng tô lô' }]);
+});
+
+test('changes to different sections of the same unit merge independently', () => {
+  const base = { [key]: '{}', [pinKey]: '{}' };
+  const local = { ...base, [key]: JSON.stringify({ [a]: { houseId: 'HOUSE_A' } }) };
+  const cloud = { ...base, [pinKey]: JSON.stringify({ [a]: { x: 12 } }) };
+  const result = reconcileProjectStorage(base, local, cloud, { live: true });
+  assert.deepEqual({ ...result.storage }, { [key]: local[key], [pinKey]: cloud[pinKey] });
+});
+
+test('unit deletion is preserved when another session edits a different unit', () => {
+  const oldPins = { [a]: { x: 1 }, [b]: { x: 2 } };
+  const latestPins = { ...oldPins, [b]: { x: 3 } };
+  const result = reconcileProjectStorage(
+    { [pinKey]: JSON.stringify(oldPins) },
+    { [pinKey]: JSON.stringify({ [b]: oldPins[b] }) },
+    { [pinKey]: JSON.stringify(latestPins) },
+    { live: true },
+  );
+  assert.deepEqual(JSON.parse(result.storage[pinKey]), { [b]: { x: 3 } });
 });

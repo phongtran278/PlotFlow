@@ -1,4 +1,4 @@
-import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage } from "./ProjectCloudScope.js";
+import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage } from "./ProjectCloudScope.js";
 
 const CLOUD_STATE_URL = import.meta.env.VITE_PROJECT_STATE_URL || "";
 const CLOUD_PROJECT_ID = import.meta.env.VITE_CLOUD_PROJECT_ID || "vinhomes-saigon-park";
@@ -27,7 +27,7 @@ function storageSignature(storage) {
 }
 
 function readConfirmedCache() {
-  if (!productionBuild) return null;
+  if (!privateWorkspace) return null;
   try {
     const entries = JSON.parse(window.localStorage.getItem(CONFIRMED_CACHE_KEY));
     if (!Array.isArray(entries)) return null;
@@ -43,22 +43,8 @@ function readConfirmedCache() {
   }
 }
 
-// A confirmed snapshot distinguishes an unsaved local edit (including a
-// deletion) from a stale copy of a remote edit. Never guess at overlapping keys.
-function reconcileConfirmedCache(confirmed, local, remote) {
-  const merged = Object.create(null);
-  const keys = new Set([...Object.keys(confirmed), ...Object.keys(local), ...Object.keys(remote)]);
-  for (const key of keys) {
-    const localChanged = local[key] !== confirmed[key];
-    if (localChanged && remote[key] !== confirmed[key] && remote[key] !== local[key]) return null;
-    const value = localChanged ? local[key] : remote[key];
-    if (value !== undefined) merged[key] = value;
-  }
-  return merged;
-}
-
 function rememberConfirmedCache(storage) {
-  if (!productionBuild) return;
+  if (!privateWorkspace) return;
   try { window.localStorage.setItem(CONFIRMED_CACHE_KEY, storageSignature(storage)); }
   catch { /* A cache without a confirmed baseline is treated conservatively. */ }
 }
@@ -79,11 +65,11 @@ let migrationReviewAvailable = false;
 function cloudLoadFailure(code) {
   return Object.assign(new Error("Cloud state load failed: " + code), { cloudDiagnostic: code });
 }
-function notifyState(status, diagnostic = null) {
+function notifyState(status, diagnostic = null, conflicts = []) {
   if (typeof window !== "undefined") {
-    window.__plotflowCloudStateStatus = { status, diagnostic, transport: TRANSPORT };
+    window.__plotflowCloudStateStatus = { status, diagnostic, conflicts, transport: TRANSPORT };
     window.dispatchEvent(new CustomEvent("plotflow-cloud-state-status", {
-      detail: { status, diagnostic, projectId: CLOUD_PROJECT_ID, transport: TRANSPORT },
+      detail: { status, diagnostic, conflicts, projectId: CLOUD_PROJECT_ID, transport: TRANSPORT },
     }));
   }
 }
@@ -172,6 +158,33 @@ async function readCloudState() {
   return value;
 }
 
+function scopedStorage(storage) {
+  return Object.fromEntries(Object.entries(storage).filter(([key]) => shouldShareKey(key)));
+}
+
+async function recoverUnitEdits(base) {
+  const cloud = scopedStorage((await readCloudState()).storage);
+  // Another same-browser tab may have changed the shared cache while fetching.
+  if (writeBlocked) return false;
+  const { storage, conflicts, localUnitEdit } = reconcileProjectStorage(
+    base, collectStorage({ strict: true }), cloud, { live: true },
+  );
+  if (!storage || !localUnitEdit) {
+    writeBlocked = true;
+    migrationReviewAvailable = true;
+    notifyState("manual_migration_required", conflicts.length ? "overlapping_edits" : "merge_unavailable", conflicts);
+    return false;
+  }
+  applyStorage(storage);
+  if (storageSignature(collectStorage({ strict: true })) !== storageSignature(storage)) {
+    throw cloudLoadFailure("local_cache_unavailable");
+  }
+  rememberConfirmedCache(cloud);
+  window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+  window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+  return true;
+}
+
 async function writeCloudState() {
   if ((!API_MODE && !LEGACY_ENABLED) || !bootstrapComplete || writeBlocked) return false;
   if (API_MODE && !remoteEtag) return false;
@@ -182,27 +195,37 @@ async function writeCloudState() {
 
   saving = true;
   try {
-    const payload = {
-      version: 1,
-      projectId: CLOUD_PROJECT_ID,
-      updatedAt: new Date().toISOString(),
-      storage: mergeProjectCloudStorage(CLOUD_PROJECT_ID, remoteStorage, collectStorage()),
-    };
-    const response = await fetch(API_MODE ? STATE_API_URL : CLOUD_STATE_URL, {
-      method: "PUT",
-      credentials: API_MODE ? "include" : "same-origin",
-      headers: API_MODE ? {
-        "Content-Type": "application/json; charset=utf-8",
-        "If-Match": remoteEtag,
-      } : {
-        "Content-Type": "application/json; charset=utf-8",
-        "x-ms-blob-type": "BlockBlob",
-      },
-      body: JSON.stringify(payload),
-      cache: "no-store",
-      ...(API_MODE ? { redirect: "error", signal: AbortSignal.timeout(15000) } : {}),
-    });
-    if (API_MODE && response.status === 412) {
+    let payload;
+    let response;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const base = scopedStorage(remoteStorage);
+      const local = collectStorage({ strict: API_MODE && privateWorkspace });
+      payload = {
+        version: 1,
+        projectId: CLOUD_PROJECT_ID,
+        updatedAt: new Date().toISOString(),
+        storage: mergeProjectCloudStorage(CLOUD_PROJECT_ID, remoteStorage, local),
+      };
+      response = await fetch(API_MODE ? STATE_API_URL : CLOUD_STATE_URL, {
+        method: "PUT",
+        credentials: API_MODE ? "include" : "same-origin",
+        headers: API_MODE ? {
+          "Content-Type": "application/json; charset=utf-8",
+          "If-Match": remoteEtag,
+        } : {
+          "Content-Type": "application/json; charset=utf-8",
+          "x-ms-blob-type": "BlockBlob",
+        },
+        body: JSON.stringify(payload),
+        cache: "no-store",
+        ...(API_MODE ? { redirect: "error", signal: AbortSignal.timeout(15000) } : {}),
+      });
+      if (!API_MODE || response.status !== 412) break;
+      if (attempt === 0 && privateWorkspace && !writeBlocked &&
+          reconcileProjectStorage(base, local, base).localUnitEdit) {
+        if (!await recoverUnitEdits(base)) return false;
+        continue;
+      }
       writeBlocked = true;
       notifyState("version_conflict");
       return false;
@@ -218,7 +241,7 @@ async function writeCloudState() {
       remoteEtag = nextEtag;
     }
     remoteStorage = payload.storage;
-    rememberConfirmedCache(Object.fromEntries(Object.entries(payload.storage).filter(([key]) => shouldShareKey(key))));
+    rememberConfirmedCache(scopedStorage(payload.storage));
     if (API_MODE && !writeBlocked) notifyState("saved");
     window.dispatchEvent(new CustomEvent("plotflow-cloud-state-saved", {
       detail: { projectId: CLOUD_PROJECT_ID, updatedAt: payload.updatedAt },
@@ -311,19 +334,20 @@ export async function bootstrapCloudProjectState() {
   let recoveredLocalEdits = false;
   try {
     const cloud = await readCloudState();
-    const scoped = Object.fromEntries(Object.entries(cloud.storage).filter(([key]) => shouldShareKey(key)));
+    const scoped = scopedStorage(cloud.storage);
     const local = collectStorage({ strict: API_MODE && privateWorkspace });
     const hasRemote = Object.keys(scoped).length > 0;
     const differs = storageSignature(local) !== storageSignature(scoped);
     const confirmed = API_MODE && privateWorkspace ? readConfirmedCache() : null;
-    const recovered = confirmed && reconcileConfirmedCache(confirmed, local, scoped);
+    const reconciliation = confirmed && reconcileProjectStorage(confirmed, local, scoped);
+    const recovered = reconciliation?.storage;
     const uncertain = differs && (confirmed ? !recovered : (
       Object.keys(local).length > 0 && (!hasRemote || (API_MODE && privateWorkspace))
     ));
     if (uncertain) {
       writeBlocked = true;
       migrationReviewAvailable = API_MODE && privateWorkspace;
-      notifyState("manual_migration_required", confirmed ? "overlapping_edits" : "no_confirmed_base");
+      notifyState("manual_migration_required", confirmed ? "overlapping_edits" : "no_confirmed_base", reconciliation?.conflicts);
     } else {
       const next = recovered || scoped;
       if (hasRemote || confirmed) {

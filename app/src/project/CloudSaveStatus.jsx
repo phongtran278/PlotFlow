@@ -62,6 +62,7 @@ export default function CloudSaveStatus({ compact = false }) {
   const diagnostic = status === "load_error" ? loadDiagnostics[state?.diagnostic] :
     status === "manual_migration_required" ? ({
       overlapping_edits: "Một hoặc nhiều mục đã được sửa ở cả hai bản.",
+      merge_unavailable: "Bản cloud có thay đổi cần kiểm tra trước khi tiếp tục lưu.",
       no_confirmed_base: "Trình duyệt chưa có bản đã đồng bộ để xác định thay đổi nào cần giữ.",
     })[state?.diagnostic] : null;
   useEffect(() => {
@@ -136,6 +137,9 @@ export default function CloudSaveStatus({ compact = false }) {
     <strong style={{ display: "block", marginBottom: 8, fontSize: 16 }}>{message.title}</strong>
     <span style={{ fontSize: 13, lineHeight: 1.5 }}>{message.detail}</span>
     {diagnostic && <p style={{ margin: "8px 0 0", fontSize: 12, lineHeight: 1.5 }}>{diagnostic}</p>}
+    {state?.conflicts?.length > 0 && <ul aria-label="Các căn cần đối chiếu">
+      {state.conflicts.map(({ unitCode, section }) => <li key={unitCode + section}><strong>{unitCode}</strong> · {section}</li>)}
+    </ul>}
     {status === "manual_migration_required" && <>
       {!review && <button type="button" onClick={showConflictReview} style={{ display: "block", marginTop: 12 }}>Xem phần khác biệt</button>}
       <button type="button" onClick={downloadConflictBackup} style={{ display: "block", marginTop: 12, padding: "9px 12px", border: "1px solid #666", borderRadius: 6, cursor: "pointer", background: "#fff", color: "#272727" }}>Sao lưu và đối chiếu</button>
@@ -145,7 +149,7 @@ export default function CloudSaveStatus({ compact = false }) {
         <ul style={{ maxHeight: 120, overflowY: "auto", overflowWrap: "anywhere", paddingLeft: 18 }}>
           {review.filter(item => item.status !== "same").map(item => <li key={item.key}>{item.key}: {({ different: "Khác nhau", local_only: "Chỉ cục bộ", remote_only: "Chỉ cloud" })[item.status]}</li>)}
         </ul>
-        <span>Cloud: bản đọc thành công lúc khởi động trang. Không có dữ liệu nào được ghi hoặc xóa.</span>
+        <span>Cloud: bản đọc thành công gần nhất trong phiên này. Không có dữ liệu nào được ghi hoặc xóa.</span>
         {backedUpLocal.current && <button type="button" onClick={resetLocal} style={{ display: "block", marginTop: 12, padding: "9px 12px", border: "1px solid #ad3838", borderRadius: 6, cursor: "pointer", background: "#fff", color: "#943030" }}>Dùng bản cloud đã lưu</button>}
       </div>}
     </>}
