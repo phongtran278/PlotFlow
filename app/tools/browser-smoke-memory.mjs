@@ -225,8 +225,8 @@ try {
   // A mocked CSV retains every row, including units the user doesn't want to export.
   const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit#gid=41";
   const fixtureCsv = [
-    "unitCode,handover,landArea,constructionArea",
-    "TQ1-01,Thô,50,140",
+    "unitCode,handover,landArea,constructionArea,houseModel",
+    "TQ1-01,Thô,50,140,HOUSE_CH53_LK",
     "TQ1-02,Xây thô,60,150",
     "TQ1-03,Hoàn thiện,70,160",
     "TQ1-04,Gian xay,80,170",
@@ -237,6 +237,15 @@ try {
     contentType: "text/csv; charset=utf-8",
     body: fixtureCsv,
   }));
+  const { default: sharp } = await import("sharp");
+  const houseColor = { r: 108, g: 55, b: 181 };
+  const houseFixture = await sharp({
+    create: { width: 120, height: 120, channels: 3, background: houseColor },
+  }).png().toBuffer();
+  await context.route("**/assets/houses/CH53_LK.jpg*", async (route) => {
+    await new Promise(resolve => setTimeout(resolve, 150));
+    await route.fulfill({ contentType: "image/png", headers: { "Cache-Control": "no-store" }, body: houseFixture });
+  });
   const detail = await context.newPage();
   await detail.setViewportSize({ width: 1100, height: 720 });
   const masterplanRequests = [];
@@ -319,7 +328,13 @@ try {
   if (png.suggestedFilename() !== "TQ1-01.png") throw Error("Exported the displayed unit instead of the selected unit");
   const { readFile } = await import("node:fs/promises");
   const pngSignature = "89504e470d0a1a0a";
-  if ((await readFile(await png.path())).subarray(0, 8).toString("hex") !== pngSignature) throw Error("Expected a PNG");
+  const pngBytes = await readFile(await png.path());
+  if (pngBytes.subarray(0, 8).toString("hex") !== pngSignature) throw Error("Expected a PNG");
+  const { data: housePixel } = await sharp(pngBytes)
+    .extract({ left: 540, top: 150, width: 1, height: 1 }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  if (!housePixel.equals(Buffer.from([houseColor.r, houseColor.g, houseColor.b]))) {
+    throw Error("Expected the selected unit's fully loaded house image in its PNG");
+  }
   await picker.getByRole("button", { name: "Chọn toàn bộ" }).click();
   const zipDownload = detail.waitForEvent("download", { timeout: 25000 });
   await detail.getByRole("button", { name: "Xuất ZIP · 2 căn" }).click();

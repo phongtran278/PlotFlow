@@ -194,6 +194,7 @@ async function renderUnitToPngBlob(unit, floorplanImages, assignment, lotOverlay
         lotOverlay={lotOverlay}
         isEditing={false}
         previewZoom={1}
+        exportMode
       />
     );
     await waitTwoFrames();

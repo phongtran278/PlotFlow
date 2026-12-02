@@ -39,6 +39,7 @@ export default function PosterCanvas({
   onChooseAsset = null,
   lotOverlay = null,
   previewZoom = 1,
+  exportMode = false,
 }) {
   const [layout, setLayout] = useState(BASE);
   const [selected, setSelected] = useState(["amenity1", "amenity2"]);
@@ -66,7 +67,10 @@ export default function PosterCanvas({
   const canUndo = historyIndex > 0;
   const canRedo = historyIndex < history.length - 1;
 
+  const houseImage = exportMode ? assets?.houseImage : readyHouseImage;
+
   useEffect(() => {
+    if (exportMode) return undefined;
     const nextSrc = assets?.houseImage || null;
     setReadyHouseImage(null);
     if (!nextSrc) return undefined;
@@ -86,7 +90,7 @@ export default function PosterCanvas({
       image.onload = null;
       image.onerror = null;
     };
-  }, [assets?.houseImage, unit?.unitCode]);
+  }, [assets?.houseImage, unit?.unitCode, exportMode]);
 
     function pushHistory(nextLayout) {
     setHistory((prev) => {
@@ -644,8 +648,8 @@ export default function PosterCanvas({
                 onMouseDown={(e) => beginDrag("house", e)}
                 onClick={(e) => selectSlot("house", e)}
               >
-                {readyHouseImage
-                  ? <img key={readyHouseImage} className="house-image-fade house-image-ready" src={readyHouseImage} alt="House model" />
+                {houseImage
+                  ? <img key={houseImage} className={exportMode ? "house-image-fade" : "house-image-fade house-image-ready"} src={houseImage} alt="House model" />
                   : assets.houseImage
                     ? <div className="poster-house-loading" aria-live="polite">Đang tải mẫu nhà…</div>
                     : null}
