@@ -35,13 +35,14 @@ function fixture() {
   });
   function poll(user, visit, {
     activity = 'view', unit = 'TL6-23', method = 'POST', origin = STAGING_UI_ORIGIN,
-    host = STAGING_UI_ORIGIN, settings = env,
+    host = STAGING_UI_ORIGIN, settings = env, cursor,
   } = {}) {
     return handle(new Request(`${host}/v1/projects/${project}/units/${unit}/presence`, {
       method,
       headers: {
         'test-user': user, ...(origin ? { Origin: origin } : {}),
         'X-PlotFlow-Visit': visit, 'X-PlotFlow-Activity': activity,
+        ...(cursor !== undefined && { 'X-PlotFlow-Cursor': JSON.stringify(cursor) }),
       },
     }), settings);
   }
@@ -103,4 +104,21 @@ test('live cursor frames carry only validated coordinates and never override ide
     JSON.stringify({ ...allowed, y: 1.1 }),
     JSON.stringify({ ...allowed, surface: "other" }),
   ]) assert.equal(parseCursor(invalid), undefined);
+});
+
+test('the authenticated presence poll relays recent pointers when a socket is unavailable', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 500 });
+  const { poll } = fixture();
+  const editor = crypto.randomUUID();
+  const viewer = crypto.randomUUID();
+  const cursor = { surface: "amenity2", x: 0.3, y: 0.4 };
+  await poll('designer', editor, { activity: 'amenity', cursor });
+  const same = await (await poll('viewer', viewer)).json();
+  assert.deepEqual(same.participants[0].cursor, cursor);
+  assert.deepEqual((await (await poll('viewer', viewer, { unit: 'TL6-24' })).json()).participants, []);
+  t.mock.timers.tick(3_001);
+  assert.equal((await (await poll('viewer', viewer)).json()).participants[0].cursor, undefined);
+  await poll('designer', editor, { cursor });
+  await poll('designer', editor, { cursor: null });
+  assert.equal((await (await poll('viewer', viewer)).json()).participants[0].cursor, undefined);
 });

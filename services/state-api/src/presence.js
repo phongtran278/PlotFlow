@@ -7,6 +7,7 @@ const visitPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
 const presenceTtl = 75_000;
 const closedVisitTtl = 16_000;
 const maxVisits = 128;
+const cursorTtl = 3000;
 const headers = { 'cache-control': 'no-store' };
 
 export async function updateUnitPresence(request, env, identity, role, projectId, unitCode, mode = 'presence') {
@@ -34,9 +35,11 @@ export async function updateUnitPresence(request, env, identity, role, projectId
       },
     });
   }
+  const cursorHeader = request.headers.get('X-PlotFlow-Cursor');
+  const cursor = cursorHeader === null ? undefined : parseCursor(cursorHeader);
   return room.fetch('https://presence.internal/', {
     method: 'POST',
-    body: JSON.stringify({ visit, id, displayName, activity: role === 'viewer' ? 'view' : activity, leaving }),
+    body: JSON.stringify({ visit, id, displayName, activity: role === 'viewer' ? 'view' : activity, leaving, cursor }),
   });
 }
 
@@ -115,7 +118,7 @@ export class UnitPresenceRoom {
     if (new URL(request.url).pathname === '/cursor' && request.headers.get('Upgrade') === 'websocket') {
       return this.openCursor(request);
     }
-    const { visit, id, displayName, activity, leaving } = await request.json();
+    const { visit, id, displayName, activity, leaving, cursor } = await request.json();
     const now = Date.now();
     for (const [key, session] of this.sessions) {
       if (session.expiresAt <= now) this.sessions.delete(key);
@@ -137,10 +140,18 @@ export class UnitPresenceRoom {
     if (!this.sessions.has(key) && this.sessions.size >= maxVisits) {
       return Response.json({ error: 'presence_room_full' }, { status: 429, headers });
     }
-    this.sessions.set(key, { id, displayName, activity, expiresAt: now + presenceTtl });
+    const previous = this.sessions.get(key);
+    const pointer = cursor === undefined ? previous?.pointer
+      : cursor ? { cursor, at: now } : undefined;
+    this.sessions.set(key, { id, displayName, activity, pointer, expiresAt: now + presenceTtl });
     const participants = new Map();
+    const pointers = new Map();
     for (const session of this.sessions.values()) {
       if (session.id === id) continue;
+      if (session.pointer && now - session.pointer.at < cursorTtl
+          && (pointers.get(session.id)?.at ?? -1) < session.pointer.at) {
+        pointers.set(session.id, session.pointer);
+      }
       const existing = participants.get(session.id);
       if (!existing || (existing.activity === 'view' && session.activity !== 'view')
         || ((existing.activity === 'view') === (session.activity === 'view') && existing.expiresAt <= session.expiresAt)) {
@@ -148,7 +159,9 @@ export class UnitPresenceRoom {
       }
     }
     return Response.json({
-      participants: [...participants.values()].map(({ id, displayName, activity }) => ({ id, displayName, activity })),
+      participants: [...participants.values()].map(({ id, displayName, activity }) => ({
+        id, displayName, activity, cursor: pointers.get(id)?.cursor,
+      })),
     }, { headers });
   }
 }
