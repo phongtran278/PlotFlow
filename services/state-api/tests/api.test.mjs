@@ -319,3 +319,31 @@ test('unit PATCH requires a VSP editor, valid revisions and unit fields', async 
   assert.equal(stale.status, 412);
   assert.deepEqual(await stale.json(), { error: 'unit_conflict', unitCodes: ['TL6-23'] });
 });
+
+test('additional VSP editors are scoped to staging and preserve existing members', async () => {
+  const project = 'vinhomes-saigon-park';
+  const editor = { email: 'new-editor@example.org' };
+  const admin = { email: 'project-admin@example.org' };
+  const viewer = { email: 'project-viewer@example.org' };
+  const scope = {
+    STAGING_UI_ACCESS_AUD: 'staging-aud',
+    VSP_STAGING_EDITOR_EMAILS: ' NEW-EDITOR@example.org\nproject-admin@example.org',
+    PROJECT_ACL_JSON: JSON.stringify({ [project]: {
+      [admin.email]: 'admin', [viewer.email]: 'viewer',
+    } }),
+  };
+  assert.equal(projectRole(scope, project, editor), 'editor');
+  assert.equal(projectRole(scope, project, admin), 'admin');
+  assert.equal(projectRole(scope, project, viewer), 'viewer');
+  assert.equal(projectRole(scope, 'other-project', editor), null);
+  assert.equal(projectRole({ ...scope, STAGING_UI_ACCESS_AUD: '' }, project, editor), null);
+  assert.equal(projectRole(scope, project, { email: 'prefix-new-editor@example.org' }), null);
+
+  const endpoint = new Request(`https://api.example.net/v1/projects/${project}/state`, {
+    method: 'PUT',
+    headers: { 'If-Match': '"old"' },
+    body: JSON.stringify({ ...state, projectId: project }),
+  });
+  const updated = await handler(editor.email)(endpoint, scope);
+  assert.equal(updated.status, 200);
+});

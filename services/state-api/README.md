@@ -14,6 +14,7 @@ Routes:
 - Fail closed: no Access JWT, missing config, invalid signature, missing project role → reject. Never trust email or role supplied by the browser.
 - `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` identify the intended Access issuer and app.
 - `PROJECT_ACL_JSON`: `{"vinhomes-saigon-park":{"designer@example.com":"editor","reviewer@example.com":"viewer"}}`. This is a prototype per-email ACL; change to audited identity/membership management before scaling.
+- `VSP_STAGING_EDITOR_EMAILS`: optional Worker runtime Secret with a comma- or newline-separated list of exact email addresses for additional Vinhomes Saigon Park staging editors. Existing editor and admin roles retain precedence.
 - `AZURE_BLOB_URLS_JSON`: secret map of project IDs to **Azure Blob endpoint URLs including narrowly scoped SAS**; NEVER commit or expose to frontend. Staging must use a separate blob and short-lived least-privilege credentials. Do not reuse production's 365-day SAS.
 - `ALLOWED_ORIGINS`: comma-separated exact staging site origins. CORS is not authentication.
 - The Wrangler configuration in this directory targets the staging Worker.
