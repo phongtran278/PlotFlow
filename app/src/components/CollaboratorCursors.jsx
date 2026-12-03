@@ -5,7 +5,13 @@ const cursorOrigin = "https://plotflow-ui-staging.phongtran7076.workers.dev";
 const cursorLifetime = 4000;
 const sendInterval = 80;
 
-export default function CollaboratorCursors({ projectId, unitCode, surface, surfaceRef }) {
+const toolLabels = {
+  amenity1: "đang chọn tiện ích", amenity2: "đang chọn tiện ích",
+  house: "đang chọn mẫu nhà", logo: "đang chọn logo",
+  lot: "đang chỉnh bản đồ lô", layout: "đang sửa bố cục",
+};
+
+export default function CollaboratorCursors({ projectId, unitCode, surface, surfaceRef, cursorRef, participants }) {
   const [peers, setPeers] = useState({});
   const path = globalThis.location?.origin === cursorOrigin
     && projectId === "vinhomes-saigon-park" && /^[A-Z0-9][A-Z0-9-]{0,31}$/.test(unitCode || "")
@@ -31,7 +37,7 @@ export default function CollaboratorCursors({ projectId, unitCode, surface, surf
           if (typeof id !== "string" || typeof name !== "string") return;
           setPeers(previous => {
             const next = { ...previous };
-            if (cursor?.surface === surface && [cursor.x, cursor.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) {
+            if (cursor && [cursor.x, cursor.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) {
               next[id] = { name, cursor, expires: Date.now() + cursorLifetime };
             } else if (Object.hasOwn(next, id)) {
               delete next[id];
@@ -52,19 +58,25 @@ export default function CollaboratorCursors({ projectId, unitCode, surface, surf
 
     function move(event) {
       const now = performance.now();
-      if (event.pointerType === "touch" || socket?.readyState !== WebSocket.OPEN || now - lastSent < sendInterval) return;
+      if (event.pointerType === "touch" || now - lastSent < sendInterval) return;
       const { left, top, width, height } = area.getBoundingClientRect();
       if (!width || !height) return;
       const x = (event.clientX - left) / width;
       const y = (event.clientY - top) / height;
       if (x < 0 || x > 1 || y < 0 || y > 1) return;
       lastSent = now;
-      if (socket.bufferedAmount > 4096) return;
-      socket.send(JSON.stringify({ surface, x, y }));
-      sent = true;
+      const cursor = { surface, x, y };
+      if (cursorRef) cursorRef.current = { at: Date.now(), value: cursor };
+      if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount <= 4096) {
+        socket.send(JSON.stringify(cursor));
+        sent = true;
+      }
     }
 
     function leave() {
+      if (cursorRef?.current?.value?.surface === surface) {
+        cursorRef.current = { at: Date.now(), value: null };
+      }
       if (sent && socket?.readyState === WebSocket.OPEN) socket.send("null");
       sent = false;
     }
@@ -92,15 +104,26 @@ export default function CollaboratorCursors({ projectId, unitCode, surface, surf
       leave();
       socket?.close();
     };
-  }, [path, surface, surfaceRef]);
+  }, [path, surface, surfaceRef, cursorRef]);
 
+  const visible = new Map((participants || []).filter(person => person.cursor).map(person => [
+    person.id, { name: person.displayName, cursor: person.cursor },
+  ]));
+  for (const [id, peer] of Object.entries(peers)) visible.set(id, peer);
+  const sameSurface = [...visible].filter(([, peer]) => peer.cursor.surface === surface);
+  const otherSurfaces = surface === "detail"
+    ? [...visible].filter(([, peer]) => peer.cursor.surface !== surface && toolLabels[peer.cursor.surface])
+    : [];
   return <div className="pf-cursor-layer" aria-hidden="true">
-    {Object.entries(peers).map(([id, peer]) => (
+    {sameSurface.map(([id, peer]) => (
       <div key={id} className={`pf-live-cursor pf-live-cursor--${Number.parseInt(id[0], 16) % 4}`}
         style={{ left: `${peer.cursor.x * 100}%`, top: `${peer.cursor.y * 100}%` }}>
         <i />
         <span className={peer.cursor.x > 0.7 ? "pf-cursor-label-left" : undefined}>{peer.name} đang thao tác</span>
       </div>
     ))}
+    {otherSurfaces.length > 0 && <div className="pf-live-cursor-tools">
+      {otherSurfaces.map(([id, peer]) => <span key={id}>{peer.name} {toolLabels[peer.cursor.surface]}</span>)}
+    </div>}
   </div>;
 }

@@ -23,7 +23,7 @@ function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
   const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:ui,...env};
   const code=source.replace(/^import[^\n]*ProjectCloudScope\.js[^\n]*\n/m, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
   vm.runInNewContext(code,context);
-  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,profile:context.readArtworkProfile,refresh:context.refreshCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict};
+  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,profile:context.readArtworkProfile,refresh:context.refreshCloudProjectState,recovery:context.readCloudRecoveryDrafts,adopt:context.useLatestCloudVersion,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict};
 }
 const state={version:1,projectId:'vinhomes-saigon-park',storage:{[key]:'{}',untracked:'preserve'}};
 const get=()=>new Response(JSON.stringify(state),{headers:{'x-plotflow-state-etag':'"old"'}});
@@ -403,6 +403,10 @@ test('staging keeps the local unit draft when its revision conflicts', async () 
   const h = harness({ responses: [
     new Response(JSON.stringify(initial), { headers: { 'x-plotflow-state-etag': '"pg-old"' } }),
     Response.json({ error: 'unit_conflict', unitCodes: ['TL6-23'] }, { status: 412 }),
+    new Response(JSON.stringify({ ...initial,
+      unitRevisions: { 'TL6-23': 'rev-b' },
+      storage: { ...initial.storage, [key]: '{"TL6-23":{"houseId":"cloud change"}}' },
+    }), { headers: { 'x-plotflow-state-etag': '"pg-new"' } }),
   ] });
   await h.bootstrap();
   const local = '{"TL6-23":{"houseId":"my draft"}}';
@@ -412,7 +416,7 @@ test('staging keeps the local unit draft when its revision conflicts', async () 
   assert.equal(h.data.get(key), local);
   assert.equal(h.window.__plotflowCloudStateStatus.conflicts[0].unitCode, 'TL6-23');
   assert.equal(await h.flush(), false);
-  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls.length, 3);
 });
 
 test('a partial staging cache that exactly matches its cloud values loads missing settings without a review', async () => {
@@ -466,4 +470,42 @@ test('staging cloud refresh keeps a local draft when both editors change the sam
   assert.equal(h.data.get(key), draft);
   assert.equal(h.review().remote.storage[key], stored("pool").storage[key]);
   assert.equal(h.window.__plotflowCloudStateStatus.conflicts[0].unitCode, "TL6-23");
+});
+
+test('staging opens the verified cloud version and keeps an unversioned local draft independently', async () => {
+  const code = "TL6-23";
+  const local = JSON.stringify({ [code]: { amenity2Id: "older device draft" } });
+  const cloud = JSON.stringify({ [code]: { amenity2Id: "shared garden" } });
+  const h = harness({ local: { [key]: local }, responses: [
+    new Response(JSON.stringify({ ...state, storage: { [key]: cloud }, unitRevisions: { [code]: "rev-now" } }),
+      { headers: { "x-plotflow-state-etag": '"latest"' } }),
+  ] });
+  await h.bootstrap();
+  assert.equal(h.data.get(key), cloud);
+  assert.equal(h.recovery()[0].storage[key], local);
+  assert.equal(h.window.__plotflowCloudStateStatus.status, 'recovery_archived');
+  assert.equal(h.review(), null);
+  assert.equal(h.calls.length, 1);
+});
+
+test('an outdated unit PATCH merges two different amenity slots and retries the current version', async () => {
+  const code = "TL6-23";
+  const initial = { amenity1Id: "a", amenity2Id: "b" };
+  const snapshot = (unit, revision) => new Response(JSON.stringify({
+    ...state, storage: { ...state.storage, [key]: JSON.stringify({ [code]: unit }) },
+    unitRevisions: { [code]: revision },
+  }), { headers: { "x-plotflow-state-etag": `"${revision}"` } });
+  const h = harness({ responses: [
+    snapshot(initial, "base"),
+    Response.json({ error: "unit_conflict", unitCodes: [code] }, { status: 412 }),
+    snapshot({ ...initial, amenity2Id: "new-b" }, "remote"),
+    snapshot({ amenity1Id: "new-a", amenity2Id: "new-b" }, "saved"),
+  ] });
+  await h.bootstrap();
+  h.window.localStorage.setItem(key, JSON.stringify({ [code]: { ...initial, amenity1Id: "new-a" } }));
+  assert.equal(await h.flush(), true);
+  assert.equal(h.calls[3].opts.method, "PATCH");
+  const change = JSON.parse(h.calls[3].opts.body).changes[0];
+  assert.equal(change.revision, "remote");
+  assert.deepEqual(change.data[key], { amenity1Id: "new-a", amenity2Id: "new-b" });
 });

@@ -18,7 +18,7 @@ export function getPresenceActivity({ floorplan, layout, asset }) {
   return assetActivities[asset] || (layout ? "layout" : "view");
 }
 
-export function useUnitPresence(projectId, unitCode, activity) {
+export function useUnitPresence(projectId, unitCode, activity, cursorRef) {
   const path = globalThis.location?.origin === STAGING_ORIGIN
     && projectId === "vinhomes-saigon-park" && /^[A-Z0-9][A-Z0-9-]{0,31}$/.test(unitCode || "")
     ? `/v1/projects/${projectId}/units/${unitCode}/presence` : "";
@@ -36,6 +36,7 @@ export function useUnitPresence(projectId, unitCode, activity) {
     let visit = null;
     let request = null;
     let timer;
+    let inCompany = false;
 
     function stop() {
       clearTimeout(timer);
@@ -59,23 +60,32 @@ export function useUnitPresence(projectId, unitCode, activity) {
       const sentActivity = activityRef.current;
       const timeout = setTimeout(() => controller.abort(), 6500);
       try {
+        const pointer = cursorRef?.current;
+        const cursor = pointer && Date.now() - pointer.at < 2200 ? pointer.value : null;
         const response = await fetch(path, {
           method: "POST",
-          headers: { "X-PlotFlow-Visit": visit, "X-PlotFlow-Activity": sentActivity },
+          headers: {
+            "X-PlotFlow-Visit": visit, "X-PlotFlow-Activity": sentActivity,
+            ...(cursorRef && { "X-PlotFlow-Cursor": JSON.stringify(cursor) }),
+          },
           redirect: "error",
           signal: controller.signal,
         });
         if (!response.ok) throw new Error("Presence unavailable");
         const { participants } = await response.json();
         if (!Array.isArray(participants)) throw new Error("Invalid presence");
-        if (request === controller) setResult({ path, participants });
+        if (request === controller) {
+          inCompany = participants.length > 0;
+          setResult({ path, participants });
+        }
       } catch {
         if (request === controller) setResult(null);
       } finally {
         clearTimeout(timeout);
         if (request === controller) {
           request = null;
-          timer = setTimeout(poll, sentActivity === activityRef.current ? CHECK_INTERVAL : 0);
+          const delay = inCompany && cursorRef && !document.hidden ? 1000 : CHECK_INTERVAL;
+          timer = setTimeout(poll, sentActivity === activityRef.current ? delay : 0);
         }
       }
     }
@@ -97,7 +107,7 @@ export function useUnitPresence(projectId, unitCode, activity) {
       window.removeEventListener("pagehide", stop);
       window.removeEventListener("pageshow", poll);
     };
-  }, [path]);
+  }, [path, cursorRef]);
 
   return path && result?.path === path ? result.participants : null;
 }

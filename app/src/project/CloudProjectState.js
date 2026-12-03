@@ -21,6 +21,7 @@ const STATE_API_URL = API_MODE ? `${STATE_API_BASE_URL}/v1/projects/${encodeURIC
 const TRANSPORT = (API_MODE || stagingBuild || productionBuild) ? "state-api" : "legacy";
 const SAVE_DELAY_MS = 900;
 const CONFIRMED_CACHE_KEY = `plotflow-confirmed-cloud-cache:${CLOUD_PROJECT_ID}`;
+const RECOVERY_DRAFTS_KEY = `plotflow-cloud-recovery-drafts:${CLOUD_PROJECT_ID}`;
 
 function storageSignature(storage) {
   return JSON.stringify(Object.entries(storage).sort(([a], [b]) => a.localeCompare(b)));
@@ -166,12 +167,12 @@ function scopedStorage(storage) {
   return Object.fromEntries(Object.entries(storage).filter(([key]) => shouldShareKey(key)));
 }
 
-async function recoverUnitEdits(base) {
+async function recoverUnitEdits(base, { live = true } = {}) {
   const cloud = scopedStorage((await readCloudState()).storage);
   // Another same-browser tab may have changed the shared cache while fetching.
   if (writeBlocked || cloudRole === "viewer") return false;
   const { storage, conflicts, localUnitEdit } = reconcileProjectStorage(
-    base, collectStorage({ strict: true }), cloud, { live: true },
+    base, collectStorage({ strict: true }), cloud, { live, designFields: stagingHost },
   );
   if (!storage || !localUnitEdit) {
     writeBlocked = true;
@@ -204,7 +205,7 @@ function pauseForUnitConflict(codes) {
   })));
 }
 
-async function saveCloudUnitChanges(changes, localAtSend) {
+async function saveCloudUnitChanges(changes, localAtSend, retryBase) {
   const response = await fetch(STATE_API_URL, {
     method: "PATCH", credentials: "include",
     headers: { "Content-Type": "application/json; charset=utf-8" },
@@ -212,6 +213,7 @@ async function saveCloudUnitChanges(changes, localAtSend) {
     cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000),
   });
   if (response.status === 412) {
+    if (retryBase) return await recoverUnitEdits(retryBase, { live: false }) ? "retry" : false;
     const { unitCodes } = await response.json();
     pauseForUnitConflict(Array.isArray(unitCodes) ? unitCodes : changes.map(change => change.code));
     return false;
@@ -232,7 +234,7 @@ async function saveCloudUnitChanges(changes, localAtSend) {
   // Keep input entered after the save started while adopting changes from
   // other people that were committed before this response.
   const pending = collectStorage({ strict: true });
-  const { storage, conflicts } = reconcileProjectStorage(localAtSend, pending, cloud);
+  const { storage, conflicts } = reconcileProjectStorage(localAtSend, pending, cloud, { designFields: stagingHost });
   if (!storage) {
     pauseForUnitConflict([...new Set(conflicts.map(item => item.unitCode))]);
     return false;
@@ -271,7 +273,11 @@ async function writeCloudState() {
       const base = scopedStorage(remoteStorage);
       const local = collectStorage({ strict: API_MODE && privateWorkspace });
       const unitChanges = unitRevisions && collectVspUnitChanges(base, local, unitRevisions);
-      if (unitChanges?.length) return await saveCloudUnitChanges(unitChanges, local);
+      if (unitChanges?.length) {
+        const outcome = await saveCloudUnitChanges(unitChanges, local, attempt === 0 ? base : null);
+        if (outcome === "retry") continue;
+        return outcome;
+      }
       if (unitChanges && storageSignature(base) === storageSignature(local)) return true;
       payload = {
         version: 1,
@@ -414,7 +420,7 @@ export async function refreshCloudProjectState(projectId, signal) {
 
     const latest = scopedStorage(snapshot.storage);
     const local = collectStorage({ strict: true });
-    const { storage, conflicts } = reconcileProjectStorage(base, local, latest);
+    const { storage, conflicts } = reconcileProjectStorage(base, local, latest, { designFields: true });
     remoteEtag = nextEtag;
     remoteStorage = { ...snapshot.storage };
     unitRevisions = readUnitRevisions(snapshot.unitRevisions);
@@ -464,6 +470,49 @@ export function watchCloudProjectState(projectId) {
   };
 }
 
+export function readCloudRecoveryDrafts() {
+  if (!stagingHost) return [];
+  try {
+    const archive = JSON.parse(window.localStorage.getItem(RECOVERY_DRAFTS_KEY));
+    return Array.isArray(archive?.drafts) && archive.projectId === CLOUD_PROJECT_ID ? archive.drafts : [];
+  } catch {
+    return [];
+  }
+}
+
+function archiveLocalDraft(local) {
+  const drafts = readCloudRecoveryDrafts();
+  const signature = storageSignature(local);
+  if (drafts.some(item => storageSignature(item.storage) === signature)) return;
+  const archived = JSON.stringify({
+    version: 1, projectId: CLOUD_PROJECT_ID,
+    drafts: [...drafts, { capturedAt: new Date().toISOString(), storage: local }],
+  });
+  const storage = window.localStorage;
+  storage.setItem(RECOVERY_DRAFTS_KEY, archived);
+  if (storage.getItem(RECOVERY_DRAFTS_KEY) !== archived) throw cloudLoadFailure("local_cache_unavailable");
+}
+
+export async function useLatestCloudVersion() {
+  if (!stagingHost || !getCloudConflictReview() || saving || refreshingCloud) return false;
+  const local = collectStorage({ strict: true });
+  const signature = storageSignature(local);
+  const snapshot = await readCloudState();
+  if (storageSignature(collectStorage({ strict: true })) !== signature) return false;
+
+  archiveLocalDraft(local);
+  const latest = scopedStorage(snapshot.storage);
+  applyStorage(latest);
+  if (storageSignature(collectStorage({ strict: true })) !== storageSignature(latest)) return false;
+  rememberConfirmedCache(latest);
+  writeBlocked = false;
+  migrationReviewAvailable = false;
+  notifyState("recovery_archived");
+  window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+  window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+  return true;
+}
+
 export async function bootstrapCloudProjectState() {
   if (!API_MODE && (stagingBuild || productionBuild) && privateWorkspace) {
     writeBlocked = true;
@@ -488,7 +537,7 @@ export async function bootstrapCloudProjectState() {
     const hasRemote = Object.keys(scoped).length > 0;
     const differs = storageSignature(local) !== storageSignature(scoped);
     const confirmed = API_MODE && privateWorkspace ? readConfirmedCache() : null;
-    const reconciliation = confirmed && reconcileProjectStorage(confirmed, local, scoped);
+    const reconciliation = confirmed && reconcileProjectStorage(confirmed, local, scoped, { designFields: stagingHost });
     const recovered = reconciliation?.storage;
     // A partial cache may be missing cloud keys without containing any edits.
     // Only skip review when every value already on this browser matches.
@@ -496,7 +545,14 @@ export async function bootstrapCloudProjectState() {
     const uncertain = differs && (confirmed ? !recovered : (
       hasLocalDifferences && (!hasRemote || (API_MODE && privateWorkspace))
     ));
-    if (uncertain) {
+    let archivedLegacyDraft = false;
+    if (uncertain && !confirmed && hasRemote && unitRevisions) {
+      try {
+        archiveLocalDraft(local);
+        archivedLegacyDraft = true;
+      } catch { /* Keep both sources in review when browser storage cannot hold a backup. */ }
+    }
+    if (uncertain && !archivedLegacyDraft) {
       writeBlocked = true;
       migrationReviewAvailable = API_MODE && privateWorkspace;
       notifyState("manual_migration_required", confirmed ? "overlapping_edits" : "no_confirmed_base", reconciliation?.conflicts);
@@ -509,6 +565,7 @@ export async function bootstrapCloudProjectState() {
         }
       }
       rememberConfirmedCache(scoped);
+      if (archivedLegacyDraft || readCloudRecoveryDrafts().length) notifyState("recovery_archived");
       recoveredLocalEdits = Boolean(recovered && storageSignature(recovered) !== storageSignature(scoped));
       if (hasRemote) console.info(`[PlotFlow] cloud project restored: ${CLOUD_PROJECT_ID}`);
     }

@@ -48,3 +48,21 @@
 @media (prefers-reduced-motion: reduce) {
   .pf-live-cursor { transition: none; }
 }
+
+
+.pf-live-cursor-tools {
+  position: absolute;
+  top: 72px;
+  right: 14px;
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+}
+
+.pf-live-cursor-tools span {
+  background: #252b34;
+  color: white;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: 600 11px/1.3 system-ui, sans-serif;
+}
