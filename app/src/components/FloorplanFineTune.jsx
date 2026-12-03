@@ -80,6 +80,7 @@ export default function FloorplanFineTune({
   onBoundaryResult,
   startManual,
   presence,
+  onPresenceDetail,
 }) {
   const renderPreviewRef = useRef(onRenderVectorPreview);
   renderPreviewRef.current = onRenderVectorPreview;
@@ -106,6 +107,7 @@ export default function FloorplanFineTune({
       onBoundaryResult={previewingAuto ? undefined : onBoundaryResult}
       startManual={!previewingAuto && startManual}
       presence={presence}
+      onPresenceDetail={onPresenceDetail}
       onRenderVectorPreview={stableRenderPreview}
     />
   );

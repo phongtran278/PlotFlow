@@ -380,6 +380,7 @@ function App() {
   const [legacyHighlightReview, setLegacyHighlightReview] = useState(null);
   const [fineTuneCandidateIndex, setFineTuneCandidateIndex] = useState(0);
   const [fineTuneManual, setFineTuneManual] = useState(false);
+  const [floorplanPresence, setFloorplanPresence] = useState("");
   const fineTuneRequestRef = useRef(0);
   const [fineTuneUnitCode, setFineTuneUnitCode] = useState(null);
   const [fineTunePageRender, setFineTunePageRender] = useState(null);
@@ -890,6 +891,7 @@ function App() {
   function closeFineTune() {
     fineTuneRequestRef.current += 1;
     setFineTuneUnitCode(null);
+    setFloorplanPresence("");
     setFineTunePageRender(null);
     setFineTuneLoading(false);
   }
@@ -1118,9 +1120,11 @@ function App() {
   });
   const collaborationUnit = choosingWorkspace ? "" : fineTuneUnitCode || selectedCode;
   const cursorSurface = assetPickerType ? "" : fineTuneUnitCode ? "lot" : isLayoutEditing ? "layout" : "detail";
-  const participants = useUnitPresence(projectId, collaborationUnit, presenceActivity, collaborationCursorRef);
+  const presenceDetail = presenceActivity === "amenity" ? assetPickerType
+    : presenceActivity === "lot" ? floorplanPresence : "";
+  const participants = useUnitPresence(projectId, collaborationUnit, presenceActivity, collaborationCursorRef, presenceDetail);
   const assetCollaboration = { projectId, unitCode: collaborationUnit, surface: assetPickerType, cursorRef: collaborationCursorRef, participants };
-  const unitPresence = <UnitPresence participants={participants} activity={presenceActivity} />;
+  const unitPresence = <UnitPresence participants={participants} activity={presenceActivity} detail={presenceDetail} />;
 
   const fineTuneUnit = fineTuneUnitCode ? units.find((unit) => normalizeUnitCode(unit.unitCode) === fineTuneUnitCode) : null;
   const fineTuneLocator = locatorResults[fineTuneUnitCode];
@@ -1321,6 +1325,7 @@ function App() {
                 ...previous, [fineTuneUnitCode]: accepted ? null : fineTuneCandidateIndex,
               }))}
               startManual={fineTuneManual}
+              onPresenceDetail={setFloorplanPresence}
               presence={unitPresence}
             />
           )

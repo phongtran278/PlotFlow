@@ -139,6 +139,7 @@ export default function UnifiedFloorplanEditorV2({
   previewingAuto = false,
   startManual = false,
   presence,
+  onPresenceDetail,
 }) {
   const stageRef = useRef(null);
   const renderSequence = useRef(0);
@@ -170,6 +171,13 @@ export default function UnifiedFloorplanEditorV2({
     if (initialOverlay?.pin?.visible) return "pin";
     return null;
   });
+  const presenceDetail = tool === "pin" || (tool === "select" && selectedObject === "pin") ? "lot-pin"
+    : tool === "pen" || tool === "rectangle" ? "lot-draw"
+    : tool === "pan" ? "lot-pan" : selectedObject === "shape" ? "lot-shape" : "";
+  useEffect(() => {
+    onPresenceDetail?.(presenceDetail);
+  }, [onPresenceDetail, presenceDetail]);
+
   const [drag, setDrag] = useState(null);
   const [dragNode, setDragNode] = useState(null);
   const [rectStart, setRectStart] = useState(null);

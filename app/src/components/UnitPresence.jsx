@@ -11,6 +11,20 @@ const labels = {
   amenity: "Đang chọn tiện ích",
   logo: "Đang chọn logo",
 };
+const activityDetails = {
+  amenity1: "Đang chọn ảnh Tiện ích 01",
+  amenity2: "Đang chọn ảnh Tiện ích 02",
+  "lot-pin": "Đang chỉnh ghim trên bản đồ",
+  "lot-draw": "Đang vẽ vùng tô lô",
+  "lot-shape": "Đang chỉnh vùng tô lô",
+  "lot-pan": "Đang di chuyển bản đồ",
+};
+
+export function getPresenceLabel(activity, detail) {
+  if (Object.hasOwn(activityDetails, detail)) return activityDetails[detail];
+  return Object.hasOwn(labels, activity) ? labels[activity] : labels.view;
+}
+
 const assetActivities = { house: "house", amenity1: "amenity", amenity2: "amenity", logo: "logo" };
 
 export function getPresenceActivity({ floorplan, layout, asset }) {
@@ -18,18 +32,18 @@ export function getPresenceActivity({ floorplan, layout, asset }) {
   return assetActivities[asset] || (layout ? "layout" : "view");
 }
 
-export function useUnitPresence(projectId, unitCode, activity, cursorRef) {
+export function useUnitPresence(projectId, unitCode, activity, cursorRef, detail) {
   const path = globalThis.location?.origin === STAGING_ORIGIN
     && projectId === "vinhomes-saigon-park" && /^[A-Z0-9][A-Z0-9-]{0,31}$/.test(unitCode || "")
     ? `/v1/projects/${projectId}/units/${unitCode}/presence` : "";
   const [result, setResult] = useState(null);
-  const activityRef = useRef(activity);
+  const activityRef = useRef({ activity, detail });
   const refresh = useRef(null);
 
   useEffect(() => {
-    activityRef.current = activity;
+    activityRef.current = { activity, detail };
     refresh.current?.();
-  }, [activity]);
+  }, [activity, detail]);
 
   useEffect(() => {
     if (!path) return;
@@ -65,7 +79,8 @@ export function useUnitPresence(projectId, unitCode, activity, cursorRef) {
         const response = await fetch(path, {
           method: "POST",
           headers: {
-            "X-PlotFlow-Visit": visit, "X-PlotFlow-Activity": sentActivity,
+            "X-PlotFlow-Visit": visit, "X-PlotFlow-Activity": sentActivity.activity,
+            ...(sentActivity.detail && { "X-PlotFlow-Activity-Detail": sentActivity.detail }),
             ...(cursorRef && { "X-PlotFlow-Cursor": JSON.stringify(cursor) }),
           },
           redirect: "error",
@@ -114,18 +129,20 @@ export function useUnitPresence(projectId, unitCode, activity, cursorRef) {
 
 const avatarColors = ["plum", "teal", "blue", "ochre"];
 
-function PresenceAvatar({ participant }) {
+export function PresenceAvatar({ participant }) {
   const initials = participant.displayName.trim().split(/\s+/u).slice(0, 2)
     .map(word => Array.from(word)[0]).join("").toLocaleUpperCase("vi");
-  const hue = Number.parseInt(participant.id[0], 16) % avatarColors.length;
+  const hue = (Number.parseInt(participant.id[0], 16) || 0) % avatarColors.length;
   return <b className={`unit-presence-avatar unit-presence-avatar--${avatarColors[hue]}`} aria-hidden="true">{initials}</b>;
 }
 
-export default function UnitPresence({ participants, activity }) {
+export default function UnitPresence({ participants, activity, detail }) {
   if (!participants) return null;
   if (!participants.length) return <small className="unit-presence-alone">Chỉ mình bạn</small>;
 
-  const othersEditingHere = activity !== "view" && participants.filter(person => person.activity === activity).length;
+  const othersEditingHere = activity !== "view" && participants.some(person =>
+    person.activity === activity && (activity !== "amenity" || !detail || !person.detail || person.detail === detail),
+  );
   const active = participants.find(person => person.activity !== "view");
   return (
     <details className="unit-presence">
@@ -133,7 +150,7 @@ export default function UnitPresence({ participants, activity }) {
         {participants.slice(0, 3).map(person => <PresenceAvatar key={person.id} participant={person} />)}
         {participants.length > 3 && <b aria-hidden="true">+{participants.length - 3}</b>}
         {othersEditingHere ? <small className="unit-presence-conflict">Đang chỉnh cùng mục</small>
-          : active && <small className="unit-presence-activity">{labels[active.activity]}</small>}
+          : active && <small className="unit-presence-activity">{getPresenceLabel(active.activity, active.detail)}</small>}
       </summary>
       <ul className="unit-presence-list">
         {participants.map(person => (
@@ -141,7 +158,7 @@ export default function UnitPresence({ participants, activity }) {
             <PresenceAvatar participant={person} />
             <div>
               <strong>{person.displayName}</strong>
-              <small>{labels[person.activity]}</small>
+              <small>{getPresenceLabel(person.activity, person.detail)}</small>
             </div>
           </li>
         ))}

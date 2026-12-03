@@ -7,7 +7,7 @@
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  z-index: 45;
+  z-index: 6600;
 }
 
 .pf-live-cursor {
@@ -22,47 +22,68 @@
 
 .pf-live-cursor i {
   display: block;
-  width: 16px;
-  height: 19px;
+  width: 17px;
+  height: 20px;
   background: currentColor;
   clip-path: polygon(0 0, 100% 66%, 56% 66%, 39% 100%);
 }
 
-.pf-live-cursor span {
+.pf-cursor-label {
   position: absolute;
-  top: 13px;
-  left: 12px;
-  padding: 4px 7px;
-  border-radius: 6px;
-  background: #252b34;
+  top: 14px;
+  left: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 172px;
+  padding: 4px 8px 4px 4px;
+  border: 1px solid #ffffff52;
+  border-radius: 22px;
+  background: #20242e;
   color: white;
-  font: 600 11px/1.3 system-ui, sans-serif;
+  box-shadow: 0 3px 10px #16192538;
+  font: 600 11px/1.25 system-ui, sans-serif;
+}
+
+.pf-cursor-text {
+  min-width: 0;
+}
+
+.pf-cursor-text strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.pf-live-cursor .pf-cursor-label-left {
-  right: 5px;
-  left: auto;
+.pf-cursor-text small {
+  display: block;
+  color: #e5e7ef;
+  font-size: 10px;
+}
+
+.pf-cursor-label-left { right: 5px; left: auto; }
+.pf-cursor-label-above { top: auto; bottom: 19px; }
+
+.pf-cursor-press {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  width: 18px;
+  height: 18px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: 0;
+  animation: pf-cursor-press 480ms ease-out;
+}
+
+@keyframes pf-cursor-press {
+  from { opacity: .85; transform: scale(.65); }
+  to { opacity: 0; transform: scale(1.8); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .pf-live-cursor { transition: none; }
-}
-
-
-.pf-live-cursor-tools {
-  position: absolute;
-  top: 72px;
-  right: 14px;
-  display: grid;
-  gap: 5px;
-  justify-items: end;
-}
-
-.pf-live-cursor-tools span {
-  background: #252b34;
-  color: white;
-  border-radius: 6px;
-  padding: 5px 8px;
-  font: 600 11px/1.3 system-ui, sans-serif;
+  .pf-cursor-press { animation: none; }
 }

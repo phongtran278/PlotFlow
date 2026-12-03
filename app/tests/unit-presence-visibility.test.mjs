@@ -33,7 +33,7 @@ test("switching to another tab keeps presence alive until navigating away", asyn
       return { ok: true, json: async () => ({ participants: [] }) };
     },
   };
-  vm.runInNewContext(hook + 'useUnitPresence("vinhomes-saigon-park", "TL6-23", "view");', context);
+  vm.runInNewContext(hook + 'useUnitPresence("vinhomes-saigon-park", "TL6-23", "amenity", undefined, "amenity2");', context);
   await flush();
   document.hidden = true;
   document.dispatch("visibilitychange");
@@ -42,7 +42,17 @@ test("switching to another tab keeps presence alive until navigating away", asyn
   await flush();
   assert.deepEqual(calls.map(call => call.method), ["POST", "POST"]);
   assert.equal(calls[0].headers["X-PlotFlow-Visit"], calls[1].headers["X-PlotFlow-Visit"]);
+  assert.equal(calls[0].headers["X-PlotFlow-Activity"], "amenity");
+  assert.equal(calls[0].headers["X-PlotFlow-Activity-Detail"], "amenity2");
   window.dispatch("pagehide");
   assert.equal(calls[2].method, "DELETE");
   assert.equal(calls[2].headers["X-PlotFlow-Visit"], calls[0].headers["X-PlotFlow-Visit"]);
+});
+
+test("known controls have distinct labels with an activity fallback", () => {
+  const getLabel = vm.runInNewContext(hook + "\ngetPresenceLabel;");
+  assert.notEqual(getLabel("amenity", "amenity1"), getLabel("amenity", "amenity2"));
+  assert.equal(getLabel("lot", "lot-pin"), "Đang chỉnh ghim trên bản đồ");
+  assert.equal(getLabel("lot", "lot-draw"), "Đang vẽ vùng tô lô");
+  assert.equal(getLabel("lot", "unknown"), "Đang chỉnh bản đồ lô");
 });
