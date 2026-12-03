@@ -2,6 +2,7 @@ import { PRESENCE_ROUTE, STAGING_UI_ORIGIN, updateUnitPresence } from './presenc
 export { UnitPresenceRoom } from './presence.js';
 import { verifyAccessJwt, projectRole, AccessConfigError } from './auth.js';
 import { readState as readBlobState, writeState as writeBlobState } from './azure.js';
+import { WORKFLOW_KEY, artworkActor, artworkBaseRevision, profileView, readWorkflow, updateArtwork } from './artwork-workflow.js';
 import { testPage } from './test-page.js';
 import {
   checkPostgresConnection,
@@ -79,14 +80,14 @@ export function createApp({
     const cors = permitted ? {
       'access-control-allow-origin': permitted,
       'access-control-allow-credentials': 'true',
-      'access-control-expose-headers': 'etag, x-plotflow-state-etag',
+      'access-control-expose-headers': 'etag, x-plotflow-state-etag, x-plotflow-state-role',
       'vary': 'Origin',
     } : {};
     const reply = (data, status = 200, headers = {}) => json(data, status, { ...cors, ...headers });
     if (request.method === 'OPTIONS') {
       if (!permitted) return deny(403, 'origin_not_allowed');
       return new Response(null, {
-        status: 204, headers: { ...cors, 'access-control-allow-methods': 'GET, PUT, PATCH, OPTIONS',
+        status: 204, headers: { ...cors, 'access-control-allow-methods': 'GET, PUT, PATCH, POST, OPTIONS',
           'access-control-allow-headers': 'content-type, if-match', 'access-control-max-age': '600' },
       });
     }
@@ -120,10 +121,16 @@ export function createApp({
     const isUnitCheck = !presence && match[2] === 'diagnostics/postgres/units';
     if (isUnitCheck && match[1] !== VSP_PROJECT) return reply({ error: 'not_found' }, 404);
     const isPostgresCheck = isUnitCheck || (!presence && match[2] === 'diagnostics/postgres');
+    const vsp = !presence && !isPostgresCheck && match[1] === VSP_PROJECT;
+    const workflow = vsp && url.origin === STAGING_UI_ORIGIN && url.searchParams.get('workflow') === '1';
     const methods = presence ? ['POST', 'DELETE'] : isUnitCheck ? ['GET']
-      : isPostgresCheck ? ['GET', 'POST'] : ['GET', 'PUT', ...(match[1] === VSP_PROJECT && usesPostgres(env, VSP_PROJECT) ? ['PATCH'] : [])];
+      : isPostgresCheck || workflow ? ['GET', 'POST'] : ['GET', 'PUT', ...(match[1] === VSP_PROJECT && usesPostgres(env, VSP_PROJECT) ? ['PATCH'] : [])];
     if (!methods.includes(request.method)) {
       return reply({ error: 'method_not_allowed' }, 405, { allow: methods.join(', ') });
+    }
+    if (workflow && request.method === 'POST'
+        && (origin !== STAGING_UI_ORIGIN || request.headers.get('Sec-Fetch-Site') === 'cross-site')) {
+      return reply({ error: 'origin_not_allowed' }, 403);
     }
     let identity;
     const authEnv = url.origin === STAGING_UI_ORIGIN && env.STAGING_UI_ACCESS_AUD
@@ -135,7 +142,7 @@ export function createApp({
     let role;
     try { role = projectRole(env, match[1], identity); }
     catch { return reply({ error: 'authorization_unavailable' }, 503); }
-    if (!role || (role === 'viewer' && (request.method === 'PUT' || request.method === 'PATCH' || isPostgresCheck))) {
+    if (!role || (role === 'viewer' && (request.method === 'PUT' || request.method === 'PATCH' || (workflow && request.method === 'POST') || isPostgresCheck))) {
       return reply({ error: 'forbidden' }, 403);
     }
     if (presence) {
@@ -164,15 +171,25 @@ export function createApp({
       }
     }
     const postgres = usesPostgres(env, match[1]);
-    if (postgres && !env.HYPERDRIVE) return reply({ error: 'postgres_not_configured' }, 503);
+    if ((workflow && !postgres) || (postgres && !env.HYPERDRIVE)) return reply({ error: 'postgres_not_configured' }, 503);
+    const loadState = () => postgres ? readPostgres(env.HYPERDRIVE, match[1]) : read(env, match[1]);
+    const versionHeaders = etag => ({
+      etag, 'x-plotflow-state-etag': etag, 'x-plotflow-state-role': role,
+    });
     try {
       if (request.method === 'GET') {
-        const result = postgres
-          ? await readPostgres(env.HYPERDRIVE, match[1])
-          : await read(env, match[1]);
+        const result = await loadState();
         if (result.status !== 200) return reply({ error: 'storage_unavailable' }, 502);
         if (!validateState(result.state, match[1]) || !result.etag) return reply({ error: 'invalid_storage_state' }, 502);
-        return reply(result.state, 200, { etag: result.etag, 'x-plotflow-state-etag': result.etag });
+        if (workflow) {
+          const storage = result.state.storage;
+          const actor = await artworkActor(identity);
+          return reply({
+            ...profileView(readWorkflow(storage), actor, role, url.searchParams.get('unit')),
+            baseRevision: await artworkBaseRevision(storage),
+          }, 200, versionHeaders(result.etag));
+        }
+        return reply(result.state, 200, versionHeaders(result.etag));
       }
       if (request.method === 'PATCH') {
         if (Number(request.headers.get('content-length') || 0) > MAX_STATE_BYTES) return reply({ error: 'too_large' }, 413);
@@ -207,14 +224,47 @@ export function createApp({
       let payload;
       try { payload = JSON.parse(raw); }
       catch { return reply({ error: 'invalid_json' }, 400); }
-      if (!validateState(payload, match[1])) return reply({ error: 'invalid_state' }, 400);
+      if (!workflow && !validateState(payload, match[1])) return reply({ error: 'invalid_state' }, 400);
+      let response = { saved: true };
+      if (vsp && postgres) {
+        const current = await loadState();
+        if (current.status !== 200 || !validateState(current.state, match[1]) || !current.etag) {
+          return reply({ error: 'storage_unavailable' }, 502);
+        }
+        if (current.etag !== etag) return reply({ error: 'version_conflict' }, 412);
+        if (workflow) {
+          if (!isRecord(payload)) return reply({ error: 'invalid_artwork_action' }, 400);
+          const actor = await artworkActor(identity);
+          const state = readWorkflow(current.state.storage);
+          const updatedAt = new Date().toISOString();
+          const result = updateArtwork(state, payload, actor, updatedAt);
+          if (result.error) return reply({ error: result.error }, result.status);
+          const serialized = JSON.stringify(state);
+          if (new TextEncoder().encode(serialized).byteLength > 96 * 1024) {
+            return reply({ error: 'workflow_capacity' }, 413);
+          }
+          response = profileView(state, actor, role, payload.unit);
+          payload = {
+            ...current.state, updatedAt, storage: { ...current.state.storage, [WORKFLOW_KEY]: serialized },
+          };
+        } else if (Object.hasOwn(current.state.storage, WORKFLOW_KEY)) {
+          payload.storage[WORKFLOW_KEY] = current.state.storage[WORKFLOW_KEY];
+        } else {
+          delete payload.storage[WORKFLOW_KEY];
+        }
+        delete payload.unitRevisions;
+        if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > MAX_STATE_BYTES) {
+          return reply({ error: 'too_large' }, 413);
+        }
+      }
       const result = postgres
         ? await writePostgres(env.HYPERDRIVE, match[1],
           Object.fromEntries(Object.entries(payload).filter(([key]) => key !== 'unitRevisions')), etag)
         : await write(env, match[1], payload, etag);
       if (result.status === 412) return reply({ error: 'version_conflict', message: 'Reload state before retrying.' }, 412);
       if (![200, 201].includes(result.status)) return reply({ error: 'storage_unavailable' }, 502);
-      return reply({ saved: true, ...(result.unitRevisions && { unitRevisions: result.unitRevisions }) }, 200, result.etag ? { etag: result.etag, 'x-plotflow-state-etag': result.etag } : {});
+      return reply({ ...response, ...(result.unitRevisions && { unitRevisions: result.unitRevisions }) },
+        200, result.etag ? versionHeaders(result.etag) : {});
     } catch {
       return reply({ error: 'storage_unavailable' }, 502);
     }

@@ -3,7 +3,9 @@ export const PRESENCE_ROUTE = /^\/v1\/projects\/(vinhomes-saigon-park)\/units\/(
 
 const activities = new Set(['view', 'layout', 'lot', 'house', 'amenity', 'logo']);
 const visitPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const presenceTtl = 16_000;
+// A background tab can run its heartbeat on a one-minute timer.
+const presenceTtl = 75_000;
+const closedVisitTtl = 16_000;
 const maxVisits = 128;
 const headers = { 'cache-control': 'no-store' };
 
@@ -50,7 +52,7 @@ export class UnitPresenceRoom {
       if (!this.closedSessions.has(key) && this.closedSessions.size >= maxVisits) {
         this.closedSessions.delete(this.closedSessions.keys().next().value);
       }
-      this.closedSessions.set(key, now + presenceTtl);
+      this.closedSessions.set(key, now + closedVisitTtl);
       return new Response(null, { status: 204, headers });
     }
     if (this.closedSessions.has(key)) return new Response(null, { status: 204, headers });

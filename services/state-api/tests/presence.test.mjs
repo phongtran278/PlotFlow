@@ -75,7 +75,9 @@ test('closed or expired visits disappear without a workspace write', async (t) =
   assert.equal((await poll('designer', editorVisit)).status, 204);
   assert.deepEqual((await (await poll('viewer', viewerVisit)).json()).participants, []);
   await poll('designer', crypto.randomUUID());
-  t.mock.timers.tick(16_001);
+  t.mock.timers.tick(60_000);
+  assert.equal((await (await poll('viewer', viewerVisit)).json()).participants.length, 1);
+  t.mock.timers.tick(15_001);
   assert.deepEqual((await (await poll('viewer', viewerVisit)).json()).participants, []);
 });
 
