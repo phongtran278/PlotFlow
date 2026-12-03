@@ -55,3 +55,28 @@ project opted into PostgreSQL fails closed if PostgreSQL is unavailable. To
 switch an active PostgreSQL project back to Blob, first reconcile its latest
 PostgreSQL state to Blob so saved changes survive the switch.
 
+
+## Vinhomes Saigon Park unit state
+
+Apply `migrations/002_vsp_unit_state.sql` to the staging database as the
+PostgreSQL pilot administrator, after the Vinhomes Saigon Park snapshot has been
+seeded. The migration backfills per-unit rows from that snapshot and keeps them
+current on each Vinhomes Saigon Park save. Shared project and Sheet settings stay
+in the project snapshot.
+
+The existing API still reads and writes the project snapshot at this stage.
+The unit rows have their own revisions and the application role has read access.
+A Sheet refresh by itself does not change the revision or stored design of any unit.
+
+Check the backfill as the pilot administrator:
+
+```sql
+SELECT count(*) AS stored_units FROM plotflow.vsp_unit_state
+WHERE project_id = 'vinhomes-saigon-park';
+```
+
+Before changing the API to read or write these rows directly, verify the backfill
+against real staging edits. If the projection must be paused, remove the
+`sync_vsp_unit_state` trigger from `plotflow.project_state` as the pilot
+administrator. Reapplying the migration refreshes the projection and reinstalls
+the trigger.
