@@ -1,9 +1,9 @@
-# PlotFlow State API — Step 1, source only
+# PlotFlow State API
 
-**Status: not deployed.** This folder is an isolated Cloudflare Worker foundation for authenticated, per-project state reads/writes. The production Worker `plotflow-proxy`, Azure Blob data and the existing React app are unchanged.
+This directory defines the staging Worker for authenticated, per-project state reads and writes.
 
 ## Request flow
-Cloudflare Access (user login) → JWT signature/issuer/audience verification → project ACL → Azure Blob per-project SAS held only as a Worker secret → ETag conditional write.
+Cloudflare Access → JWT verification → project ACL → configured storage backend → ETag conditional write.
 
 Routes:
 - `GET /health` (no user data)
@@ -16,7 +16,7 @@ Routes:
 - `PROJECT_ACL_JSON`: `{"vinhomes-saigon-park":{"designer@example.com":"editor","reviewer@example.com":"viewer"}}`. This is a prototype per-email ACL; change to audited identity/membership management before scaling.
 - `AZURE_BLOB_URLS_JSON`: secret map of project IDs to **Azure Blob endpoint URLs including narrowly scoped SAS**; NEVER commit or expose to frontend. Staging must use a separate blob and short-lived least-privilege credentials. Do not reuse production's 365-day SAS.
 - `ALLOWED_ORIGINS`: comma-separated exact staging site origins. CORS is not authentication.
-- No Wrangler config and no deployment workflow intentionally: staging configuration must be reviewed before any live binding.
+- The Wrangler configuration in this directory targets the staging Worker.
 - Azure blob versioning/backup remains independent of ETag conflict detection.
 
 ## Local tests
@@ -39,3 +39,19 @@ The two non-secret Access identifiers (`ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`) ar
 `PROJECT_ACL_JSON` must be configured as a **Worker runtime Secret** (not Build Variable) for staging. `AZURE_BLOB_URLS_JSON` must also be a Worker runtime Secret. After deploying from GitHub, verify both secrets still exist and that the secured GET endpoint is accessible. No client-side or build-time variables should hold credentials.
 
 A successful build or `/health` response does not prove runtime bindings exist; authenticated state reads are the integration check.
+# PostgreSQL staging pilot
+
+Apply `migrations/001_postgres_state.sql` as the PostgreSQL pilot administrator.
+Disable query caching on the dedicated Hyperdrive configuration before using it
+for state. In the staging Worker's `/test` page, run the PostgreSQL test with an
+editor or admin session. It checks the seeded fixture and rolls back its writes.
+
+`POSTGRES_STATE_PROJECTS` is an optional, comma-separated runtime variable.
+Before opting in a real staging project, pause its writers, take a versioned
+backup of its current state, seed that exact snapshot into
+`plotflow.project_state` as the administrator, and verify both copies. Enable the
+project and verify reads and conditional writes before resuming writers. A
+project opted into PostgreSQL fails closed if PostgreSQL is unavailable. To
+switch an active PostgreSQL project back to Blob, first reconcile its latest
+PostgreSQL state to Blob so saved changes survive the switch.
+

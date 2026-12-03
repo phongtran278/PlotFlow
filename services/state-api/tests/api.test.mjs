@@ -69,6 +69,39 @@ test('ACL is explicit per email and project', () => {
   assert.equal(projectRole(env, 'project-b', { email: 'editor@example.org' }), null);
 });
 
+test('Postgres routing is opt-in per project and never falls back after selection', async () => {
+  const postgres = { HYPERDRIVE: {}, POSTGRES_STATE_PROJECTS: 'other, project-a' };
+  const calls = [];
+  let blobWrites = 0;
+  const app = handler('editor@example.org', {
+    readPostgres: async (binding, projectId) => {
+      assert.equal(binding, postgres.HYPERDRIVE);
+      calls.push(projectId);
+      return { status: 200, etag: '"pg-current"', state };
+    },
+    writePostgres: async () => { throw Error('unavailable'); },
+    write: async () => { blobWrites++; return { status: 201 }; },
+  });
+  assert.equal((await app(request('GET'), env)).headers.get('etag'), '"v1"');
+  assert.equal((await app(request('GET'), { ...env, ...postgres })).headers.get('etag'), '"pg-current"');
+  assert.equal((await app(request('PUT', state, { 'If-Match': '"pg-current"' }), { ...env, ...postgres })).status, 502);
+  assert.equal((await app(request('GET'), { ...env, POSTGRES_STATE_PROJECTS: 'project-a' })).status, 503);
+  assert.deepEqual(calls, ['project-a']);
+  assert.equal(blobWrites, 0);
+});
+
+test('Postgres write diagnostics require project write access and stay disabled in previews', async () => {
+  const probe = new Request(url.replace(/state$/, 'diagnostics/postgres'), { method: 'POST' });
+  const scope = { ...env, HYPERDRIVE: {} };
+  const result = { ok: true, read: 200, write: 200, stale: 412, rolledBack: true };
+  const checkState = async () => result;
+  assert.equal((await handler('viewer@example.org', { checkState })(probe, scope)).status, 403);
+  assert.equal((await handler('editor@example.org', { checkState })(probe, {
+    ...scope, PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS: '1',
+  })).status, 503);
+  assert.deepEqual(await (await handler('editor@example.org', { checkState })(probe, scope)).json(), result);
+});
+
 test('missing Access verification settings give a specific non-secret diagnostic', async () => {
   const app = createApp({ authenticate: async (_request, variables) => {
     const { AccessConfigError } = await import('../src/auth.js');

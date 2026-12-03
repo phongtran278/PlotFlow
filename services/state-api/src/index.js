@@ -1,13 +1,22 @@
 import { verifyAccessJwt, projectRole, AccessConfigError } from './auth.js';
-import { readState, writeState } from './azure.js';
+import { readState as readBlobState, writeState as writeBlobState } from './azure.js';
 import { testPage } from './test-page.js';
-import { checkPostgresConnection } from './postgres.js';
+import {
+  checkPostgresConnection,
+  checkPostgresState,
+  readPostgresState,
+  writePostgresState,
+} from './postgres.js';
 
 const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(value), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
 });
 const deny = (status, code) => json({ error: code }, status);
 const MAX_STATE_BYTES = 256 * 1024;
+
+function usesPostgres(env, projectId) {
+  return (env.POSTGRES_STATE_PROJECTS || '').split(',').some(id => id.trim() === projectId);
+}
 
 function allowedOrigin(request, env) {
   const origin = request.headers.get('Origin');
@@ -26,16 +35,19 @@ function validateState(input, projectId) {
 
 export function createApp({
   authenticate = verifyAccessJwt,
-  read = readState,
-  write = writeState,
+  read = readBlobState,
+  write = writeBlobState,
+  readPostgres = readPostgresState,
+  writePostgres = writePostgresState,
   checkPostgres = checkPostgresConnection,
+  checkState = checkPostgresState,
 } = {}) {
   return async function handle(request, env) {
     const origin = request.headers.get('Origin');
     const permitted = allowedOrigin(request, env);
     if (origin && !permitted) return deny(403, 'origin_not_allowed');
     // Cross-origin staging UI requests use Cloudflare Access cookies. Expose the
-    // strong Azure ETag so the browser can send it back in If-Match on PUT.
+    // strong storage ETag so the browser can send it back in If-Match on PUT.
     const cors = permitted ? {
       'access-control-allow-origin': permitted,
       'access-control-allow-credentials': 'true',
@@ -71,7 +83,7 @@ export function createApp({
     const match = /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres)$/.exec(path);
     if (!match) return reply({ error: 'not_found' }, 404);
     const isPostgresCheck = match[2] === 'diagnostics/postgres';
-    const methods = isPostgresCheck ? ['GET'] : ['GET', 'PUT'];
+    const methods = isPostgresCheck ? ['GET', 'POST'] : ['GET', 'PUT'];
     if (!methods.includes(request.method)) {
       return reply({ error: 'method_not_allowed' }, 405, { allow: methods.join(', ') });
     }
@@ -88,15 +100,22 @@ export function createApp({
     if (isPostgresCheck) {
       if (!env.HYPERDRIVE) return reply({ error: 'postgres_not_configured' }, 503);
       try {
-        const ok = await checkPostgres(env.HYPERDRIVE);
-        return ok ? reply({ ok: true }) : reply({ error: 'postgres_unavailable' }, 502);
+        if (request.method === 'GET') {
+          const ok = await checkPostgres(env.HYPERDRIVE);
+          return ok ? reply({ ok: true }) : reply({ error: 'postgres_unavailable' }, 502);
+        }
+        return reply(await checkState(env.HYPERDRIVE));
       } catch {
         return reply({ error: 'postgres_unavailable' }, 502);
       }
     }
+    const postgres = usesPostgres(env, match[1]);
+    if (postgres && !env.HYPERDRIVE) return reply({ error: 'postgres_not_configured' }, 503);
     try {
       if (request.method === 'GET') {
-        const result = await read(env, match[1]);
+        const result = postgres
+          ? await readPostgres(env.HYPERDRIVE, match[1])
+          : await read(env, match[1]);
         if (result.status !== 200) return reply({ error: 'storage_unavailable' }, 502);
         if (!validateState(result.state, match[1]) || !result.etag) return reply({ error: 'invalid_storage_state' }, 502);
         return reply(result.state, 200, { etag: result.etag, 'x-plotflow-state-etag': result.etag });
@@ -121,7 +140,9 @@ export function createApp({
       try { payload = JSON.parse(raw); }
       catch { return reply({ error: 'invalid_json' }, 400); }
       if (!validateState(payload, match[1])) return reply({ error: 'invalid_state' }, 400);
-      const result = await write(env, match[1], payload, etag);
+      const result = postgres
+        ? await writePostgres(env.HYPERDRIVE, match[1], payload, etag)
+        : await write(env, match[1], payload, etag);
       if (result.status === 412) return reply({ error: 'version_conflict', message: 'Reload state before retrying.' }, 412);
       if (![200, 201].includes(result.status)) return reply({ error: 'storage_unavailable' }, 502);
       return reply({ saved: true }, 200, result.etag ? { etag: result.etag, 'x-plotflow-state-etag': result.etag } : {});
