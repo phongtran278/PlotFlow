@@ -7,13 +7,13 @@ import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, m
 const source = readFileSync(new URL('../src/project/CloudProjectState.js', import.meta.url), 'utf8');
 const ui = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
 const key = 'plotflow-design-assignments-r1';
-function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
+function harness({origin=ui, env={}, local={}, responses=[], server, rejectWrite = () => false}={}) {
   const calls=[], events={}, mutations=[], data=new Map(Object.entries(local));
   class Storage {
     get length(){return data.size}
     key(i){return [...data.keys()][i]}
     getItem(k){return data.get(k)??null}
-    setItem(k,v){mutations.push(k);data.set(k,String(v))}
+    setItem(k,v){if(rejectWrite(k))throw new Error("browser storage unavailable");mutations.push(k);data.set(k,String(v))}
     removeItem(k){mutations.push(k);data.delete(k)}
     clear(){data.clear()}
   }
@@ -455,9 +455,9 @@ test('a second staging browser sees a saved amenity without reloading or writing
   assert.ok(h.calls.every(call => !['PATCH', 'PUT'].includes(call.opts.method)));
 });
 
-test('staging cloud refresh keeps a local draft when both editors change the same unit setting', async () => {
+test('staging cloud refresh archives the local draft and adopts the saved value for a conflicting amenity', async () => {
   const stored = amenity1Id => ({ ...state, storage: { ...state.storage,
-    [key]: JSON.stringify({ "TL6-23": { amenity1Id } }) }, unitRevisions: {} });
+    [key]: JSON.stringify({ "TL6-23": { amenity1Id } }) }, unitRevisions: { "TL6-23": "rev" } });
   const headers = etag => ({ "x-plotflow-state-etag": etag });
   const h = harness({ responses: [
     new Response(JSON.stringify(stored("park")), { headers: headers('"base"') }),
@@ -466,10 +466,13 @@ test('staging cloud refresh keeps a local draft when both editors change the sam
   await h.bootstrap();
   const draft = stored("garden").storage[key];
   h.window.localStorage.setItem(key, draft);
-  assert.equal(await h.refresh(state.projectId), false);
-  assert.equal(h.data.get(key), draft);
-  assert.equal(h.review().remote.storage[key], stored("pool").storage[key]);
-  assert.equal(h.window.__plotflowCloudStateStatus.conflicts[0].unitCode, "TL6-23");
+  assert.equal(await h.refresh(state.projectId), true);
+  assert.equal(h.data.get(key), stored("pool").storage[key]);
+  assert.equal(h.recovery()[0].storage[key], draft);
+  assert.equal(h.review(), null);
+  assert.equal(h.window.__plotflowCloudStateStatus.status, "recovery_archived");
+  assert.equal(await h.flush(), true);
+  assert.equal(h.calls.length, 2);
 });
 
 test('staging opens the verified cloud version and keeps an unversioned local draft independently', async () => {
@@ -508,4 +511,46 @@ test('an outdated unit PATCH merges two different amenity slots and retries the 
   const change = JSON.parse(h.calls[3].opts.body).changes[0];
   assert.equal(change.revision, "remote");
   assert.deepEqual(change.data[key], { amenity1Id: "new-a", amenity2Id: "new-b" });
+});
+
+test("stale amenity PATCH keeps both browsers on the saved value and never sends the conflicting draft again", async () => {
+  const code = "TL6-23";
+  const storage = amenity1Id => ({ ...state.storage, [key]: JSON.stringify({ [code]: { amenity1Id } }) });
+  const snapshot = (amenity1Id, revision) => Response.json({
+    ...state, storage: storage(amenity1Id), unitRevisions: { [code]: revision },
+  }, { headers: { "x-plotflow-state-etag": `"${revision}"`, "x-plotflow-state-role": "editor" } });
+  const h = harness({ responses: [
+    snapshot("park", "base"),
+    Response.json({ error: "unit_conflict", unitCodes: [code] }, { status: 412 }),
+    snapshot("garden", "saved"),
+    snapshot("pool", "newer"),
+  ] });
+  await h.bootstrap();
+  h.window.localStorage.setItem(key, storage("lake")[key]);
+  assert.equal(await h.flush(), true);
+  assert.equal(h.data.get(key), storage("garden")[key]);
+  assert.equal(h.recovery()[0].storage[key], storage("lake")[key]);
+  assert.equal(h.review(), null);
+  assert.equal(h.calls.length, 3);
+  assert.equal(await h.refresh(state.projectId), true);
+  assert.equal(h.data.get(key), storage("pool")[key]);
+  assert.equal(h.calls.filter(call => call.opts.method === "PATCH").length, 1);
+});
+
+test("a conflicting amenity stays in review if the browser cannot retain the draft", async () => {
+  const code = "TL6-23";
+  const storage = amenity2Id => ({ ...state.storage, [key]: JSON.stringify({ [code]: { amenity2Id } }) });
+  const snapshot = (amenity2Id, revision) => Response.json({
+    ...state, storage: storage(amenity2Id), unitRevisions: { [code]: revision },
+  }, { headers: { "x-plotflow-state-etag": `"${revision}"` } });
+  const h = harness({
+    rejectWrite: name => name.startsWith("plotflow-cloud-recovery-drafts:"),
+    responses: [snapshot("park", "base"), snapshot("garden", "saved")],
+  });
+  await h.bootstrap();
+  h.window.localStorage.setItem(key, storage("lake")[key]);
+  assert.equal(await h.refresh(state.projectId), false);
+  assert.equal(h.data.get(key), storage("lake")[key]);
+  assert.equal(h.review().remote.storage[key], storage("garden")[key]);
+  assert.equal(h.window.__plotflowCloudStateStatus.status, "manual_migration_required");
 });
