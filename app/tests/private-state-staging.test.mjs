@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage } from '../src/project/ProjectCloudScope.js';
+import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges } from '../src/project/ProjectCloudScope.js';
 
 const source = readFileSync(new URL('../src/project/CloudProjectState.js', import.meta.url), 'utf8');
 const ui = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
@@ -18,7 +18,7 @@ function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
     clear(){data.clear()}
   }
   const window={location:new URL(origin),localStorage:new Storage(),dispatchEvent(){},addEventListener(n,f){events[n]=f},clearTimeout(){},setTimeout(){return 1}};
-  const context={window,Storage,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{},URLSearchParams,AbortSignal,
+  const context={window,Storage,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,collectVspUnitChanges,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{},URLSearchParams,AbortSignal,
     fetch:async(url,opts)=>{calls.push({url,opts});if(server)return server(opts);assert.ok(responses.length,'unexpected network call');const next=responses.shift();if(next instanceof Error)throw next;return next}};
   const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:ui,...env};
   const code=source.replace(/^import[^\n]*ProjectCloudScope\.js[^\n]*\n/m, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
@@ -373,4 +373,44 @@ test('unit deletion is preserved when another session edits a different unit', (
     { live: true },
   );
   assert.deepEqual(JSON.parse(result.storage[pinKey]), { [b]: { x: 3 } });
+});
+
+test('staging sends only changed unit data and adopts the other editor’s saved unit', async () => {
+  const a = 'TL6-23';
+  const b = 'TL38-37';
+  const snapshot = (units, revisions, etag) => new Response(JSON.stringify({
+    ...state, storage: { ...state.storage, [key]: JSON.stringify(units) }, unitRevisions: revisions,
+  }), { headers: { 'x-plotflow-state-etag': etag } });
+  const h = harness({ responses: [
+    snapshot({ [a]: { houseId: 'old' }, [b]: { houseId: 'old' } }, { [a]: 'rev-a', [b]: 'rev-b' }, '"pg-old"'),
+    snapshot({ [a]: { houseId: 'mine' }, [b]: { houseId: 'theirs' } }, { [a]: 'rev-a2', [b]: 'rev-b2' }, '"pg-new"'),
+  ] });
+  await h.bootstrap();
+  h.window.localStorage.setItem(key, JSON.stringify({ [a]: { houseId: 'mine' }, [b]: { houseId: 'old' } }));
+  assert.equal(await h.flush(), true);
+  assert.equal(h.calls[1].opts.method, 'PATCH');
+  assert.deepEqual(JSON.parse(h.calls[1].opts.body), {
+    changes: [{ code: a, revision: 'rev-a', data: { [key]: { houseId: 'mine' } } }],
+  });
+  assert.deepEqual(JSON.parse(h.data.get(key)), { [a]: { houseId: 'mine' }, [b]: { houseId: 'theirs' } });
+  assert.equal(await h.flush(), true);
+  assert.equal(h.calls.length, 2);
+});
+
+test('staging keeps the local unit draft when its revision conflicts', async () => {
+  const initial = { ...state, storage: { ...state.storage, [key]: '{"TL6-23":{"houseId":"old"}}' },
+    unitRevisions: { 'TL6-23': 'rev-a' } };
+  const h = harness({ responses: [
+    new Response(JSON.stringify(initial), { headers: { 'x-plotflow-state-etag': '"pg-old"' } }),
+    Response.json({ error: 'unit_conflict', unitCodes: ['TL6-23'] }, { status: 412 }),
+  ] });
+  await h.bootstrap();
+  const local = '{"TL6-23":{"houseId":"my draft"}}';
+  h.window.localStorage.setItem(key, local);
+  assert.equal(await h.flush(), false);
+  assert.equal(h.calls[1].opts.method, 'PATCH');
+  assert.equal(h.data.get(key), local);
+  assert.equal(h.window.__plotflowCloudStateStatus.conflicts[0].unitCode, 'TL6-23');
+  assert.equal(await h.flush(), false);
+  assert.equal(h.calls.length, 2);
 });
