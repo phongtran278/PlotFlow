@@ -1,3 +1,5 @@
+import { PRESENCE_ROUTE, STAGING_UI_ORIGIN, updateUnitPresence } from './presence.js';
+export { UnitPresenceRoom } from './presence.js';
 import { verifyAccessJwt, projectRole, AccessConfigError } from './auth.js';
 import { readState as readBlobState, writeState as writeBlobState } from './azure.js';
 import { testPage } from './test-page.js';
@@ -62,7 +64,8 @@ export function createApp({
           'access-control-allow-headers': 'content-type, if-match', 'access-control-max-age': '600' },
       });
     }
-    const path = new URL(request.url).pathname;
+    const url = new URL(request.url);
+    const path = url.pathname;
     if (path === '/test' && request.method === 'GET') return new Response(testPage, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'" } });
     if (path === '/diagnostics' && request.method === 'GET') {
       const team = String(env.ACCESS_TEAM_DOMAIN || '').trim().replace(/\/$/, '');
@@ -80,15 +83,22 @@ export function createApp({
     if (env.PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS === '1' && path.startsWith('/v1/projects/')) {
       return reply({ error: 'preview_state_disabled' }, 503);
     }
-    const match = /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres)$/.exec(path);
+    const presence = PRESENCE_ROUTE.exec(path);
+    if (presence && (url.origin !== STAGING_UI_ORIGIN || origin !== STAGING_UI_ORIGIN)) {
+      return reply({ error: 'not_found' }, 404);
+    }
+    const match = presence || /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres)$/.exec(path);
     if (!match) return reply({ error: 'not_found' }, 404);
-    const isPostgresCheck = match[2] === 'diagnostics/postgres';
-    const methods = isPostgresCheck ? ['GET', 'POST'] : ['GET', 'PUT'];
+    const isPostgresCheck = !presence && match[2] === 'diagnostics/postgres';
+    const methods = presence ? ['POST', 'DELETE'] : isPostgresCheck ? ['GET', 'POST'] : ['GET', 'PUT'];
     if (!methods.includes(request.method)) {
       return reply({ error: 'method_not_allowed' }, 405, { allow: methods.join(', ') });
     }
     let identity;
-    try { identity = await authenticate(request, env); }
+    const authEnv = url.origin === STAGING_UI_ORIGIN && env.STAGING_UI_ACCESS_AUD
+      ? { ...env, ACCESS_AUD: env.STAGING_UI_ACCESS_AUD }
+      : env;
+    try { identity = await authenticate(request, authEnv); }
     catch (error) { return reply({ error: error instanceof AccessConfigError ? 'access_config_invalid' : 'authentication_unavailable' }, 503); }
     if (!identity) return reply({ error: 'unauthorized' }, 401);
     let role;
@@ -96,6 +106,10 @@ export function createApp({
     catch { return reply({ error: 'authorization_unavailable' }, 503); }
     if (!role || (role === 'viewer' && (request.method === 'PUT' || isPostgresCheck))) {
       return reply({ error: 'forbidden' }, 403);
+    }
+    if (presence) {
+      try { return await updateUnitPresence(request, env, identity, role, match[1], match[2]); }
+      catch { return reply({ error: 'presence_unavailable' }, 503); }
     }
     if (isPostgresCheck) {
       if (!env.HYPERDRIVE) return reply({ error: 'postgres_not_configured' }, 503);

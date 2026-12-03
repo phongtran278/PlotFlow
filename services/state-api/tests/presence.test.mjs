@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createApp } from '../src/index.js';
+import { STAGING_UI_ORIGIN, UnitPresenceRoom } from '../src/presence.js';
+
+const project = 'vinhomes-saigon-park';
+const sessions = {
+  designer: { id: 'one', email: 'phan.an@example.test' },
+  viewer: { id: 'two', email: 'kim@example.test' },
+  outsider: { id: 'three', email: 'stranger@example.test' },
+};
+function fixture() {
+  const rooms = new Map();
+  const env = {
+    ACCESS_AUD: 'api-audience',
+    STAGING_UI_ACCESS_AUD: 'ui-audience',
+    ALLOWED_ORIGINS: STAGING_UI_ORIGIN,
+    PROJECT_ACL_JSON: JSON.stringify({ [project]: {
+      [sessions.designer.email]: 'editor',
+      [sessions.viewer.email]: 'viewer',
+    } }),
+    UNIT_PRESENCE: {
+      idFromName: name => name,
+      get(name) {
+        if (!rooms.has(name)) rooms.set(name, new UnitPresenceRoom());
+        return { fetch: (url, options) => rooms.get(name).fetch(new Request(url, options)) };
+      },
+    },
+  };
+  const handle = createApp({
+    authenticate: (request, settings) => {
+      assert.equal(settings.ACCESS_AUD, 'ui-audience');
+      return sessions[request.headers.get('test-user')];
+    },
+  });
+  function poll(user, visit, {
+    activity = 'view', unit = 'TL6-23', method = 'POST', origin = STAGING_UI_ORIGIN,
+    host = STAGING_UI_ORIGIN, settings = env,
+  } = {}) {
+    return handle(new Request(`${host}/v1/projects/${project}/units/${unit}/presence`, {
+      method,
+      headers: {
+        'test-user': user, Origin: origin,
+        'X-PlotFlow-Visit': visit, 'X-PlotFlow-Activity': activity,
+      },
+    }), settings);
+  }
+  return { env, poll, rooms };
+}
+
+test('active collaborators are private to the same unit, with viewer roles enforced', async () => {
+  const { poll } = fixture();
+  const editorVisit = crypto.randomUUID();
+  const viewerVisit = crypto.randomUUID();
+  await poll('designer', editorVisit, { activity: 'layout' });
+  await poll('designer', crypto.randomUUID());
+  const response = await poll('viewer', viewerVisit, { activity: 'layout' });
+  const { participants } = await response.json();
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(participants.map(({ displayName, activity }) => ({ displayName, activity })), [
+    { displayName: 'phan an', activity: 'layout' },
+  ]);
+  assert.match(participants[0].id, /^[0-9a-f]{64}$/);
+  assert.deepEqual((await (await poll('designer', editorVisit)).json()).participants.map(p => p.activity), ['view']);
+  assert.deepEqual((await (await poll('viewer', viewerVisit, { unit: 'TL6-24' })).json()).participants, []);
+});
+
+test('closed or expired visits disappear without a workspace write', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 500 });
+  const { poll } = fixture();
+  const editorVisit = crypto.randomUUID();
+  const viewerVisit = crypto.randomUUID();
+  await poll('designer', editorVisit);
+  assert.equal((await poll('designer', editorVisit, { method: 'DELETE' })).status, 204);
+  assert.equal((await poll('designer', editorVisit)).status, 204);
+  assert.deepEqual((await (await poll('viewer', viewerVisit)).json()).participants, []);
+  await poll('designer', crypto.randomUUID());
+  t.mock.timers.tick(16_001);
+  assert.deepEqual((await (await poll('viewer', viewerVisit)).json()).participants, []);
+});
+
+test('only the staged UI and authorized project members can open a presence room', async () => {
+  const { env, poll, rooms } = fixture();
+  const visit = crypto.randomUUID();
+  assert.equal((await poll('unknown', visit)).status, 401);
+  assert.equal((await poll('outsider', visit)).status, 403);
+  assert.equal((await poll('designer', visit, { origin: 'https://other.example' })).status, 403);
+  assert.equal((await poll('designer', visit, { host: 'https://api.example' })).status, 404);
+  assert.equal((await poll('designer', visit, { settings: { ...env, PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS: '1' } })).status, 503);
+  assert.equal((await poll('designer', visit, { activity: 'arbitrary' })).status, 400);
+  assert.equal((await poll('designer', visit, { unit: 'tl6-23' })).status, 404);
+  assert.equal(rooms.size, 0);
+});
