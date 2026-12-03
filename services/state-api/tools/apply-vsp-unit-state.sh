@@ -8,7 +8,9 @@ server=plotflow-student-pg-pilot.postgres.database.azure.com
 database=plotflow_staging
 job="vsp-unit-$(python3 -c 'import secrets; print(secrets.token_hex(5))')"
 migration="$(dirname -- "${BASH_SOURCE[0]}")/../migrations/002_vsp_unit_state.sql"
+ca_bundle="$(dirname -- "${BASH_SOURCE[0]}")/azure-postgres-root-ca.pem"
 test -r "$migration"
+test -r "$ca_bundle"
 
 environments=$(az containerapp env list -g "$group" --query '[].id' -o tsv --only-show-errors)
 mapfile -t environment_ids <<<"$environments"
@@ -35,20 +37,28 @@ IFS= read -rs -p 'PostgreSQL admin password (plotflow_pilot_admin): ' password <
 printf '\n'
 test -n "$password"
 export password
-python3 - "$config" "$migration" "$environment_id" "$location" "$server" "$database" <<'PY'
+python3 - "$config" "$migration" "$ca_bundle" "$environment_id" "$location" "$server" "$database" <<'PY'
+import base64
 import json
 import os
 import sys
 from pathlib import Path
 
-config, migration, environment, location, host, database = sys.argv[1:]
+config, migration, ca_bundle, environment, location, host, database = sys.argv[1:]
 sql = Path(migration).read_text(encoding="utf-8")
 check = """SELECT count(*) AS stored_units FROM plotflow.vsp_unit_state
 WHERE project_id = 'vinhomes-saigon-park';"""
-command = "psql -X -w -v ON_ERROR_STOP=1 <<'PLOTFLOW_VSP_SQL'\n" + sql + check + "\nPLOTFLOW_VSP_SQL"
+command = (
+    "set -eu\numask 077\n"
+    'printf "%s" "$VSP_ROOT_CA" | base64 -d > "$PGSSLROOTCERT"\n'
+    "exec psql -X -w -v ON_ERROR_STOP=1 <<'PLOTFLOW_VSP_SQL'\n"
+    + sql + check + "\nPLOTFLOW_VSP_SQL"
+)
 connection = {
     "PGHOST": host, "PGDATABASE": database, "PGUSER": "plotflow_pilot_admin",
-    "PGSSLMODE": "verify-full", "PGSSLROOTCERT": "system", "PGCONNECT_TIMEOUT": "10",
+    "PGSSLMODE": "verify-full", "PGSSLROOTCERT": "/tmp/plotflow-vsp-root-ca.pem",
+    "PGCONNECT_TIMEOUT": "10",
+    "VSP_ROOT_CA": base64.b64encode(Path(ca_bundle).read_bytes()).decode("ascii"),
 }
 env = [{"name": name, "value": value} for name, value in connection.items()]
 env.append({"name": "PGPASSWORD", "secretRef": "vsp-admin"})
