@@ -7,7 +7,11 @@ import {
   checkPostgresConnection,
   checkPostgresState,
   checkVspUnitState,
+  checkVspUnitWrites,
   VSP_PROJECT,
+  VSP_UNIT_KEYS,
+  MAX_STATE_BYTES,
+  writeVspUnits,
   readPostgresState,
   writePostgresState,
 } from './postgres.js';
@@ -16,7 +20,24 @@ const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
 });
 const deny = (status, code) => json({ error: code }, status);
-const MAX_STATE_BYTES = 256 * 1024;
+const UNIT_CODE = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
+const UNIT_REVISION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function validUnitChanges(body) {
+  const changes = body?.changes;
+  if (!Array.isArray(changes) || !changes.length || changes.length > 100) return false;
+  const codes = new Set();
+  for (const change of changes) {
+    if (!isRecord(change)) return false;
+    const { code, revision, data } = change;
+    if (typeof code !== 'string' || code.length > 128 || !UNIT_CODE.test(code) || codes.has(code)
+      || (revision !== null && (typeof revision !== 'string' || !UNIT_REVISION.test(revision)))
+      || !isRecord(data) || !Object.entries(data).every(([key, value]) => VSP_UNIT_KEYS.includes(key) && isRecord(value))) return false;
+    codes.add(code);
+  }
+  return true;
+}
 
 function usesPostgres(env, projectId) {
   return (env.POSTGRES_STATE_PROJECTS || '').split(',').some(id => id.trim() === projectId);
@@ -46,6 +67,8 @@ export function createApp({
   checkPostgres = checkPostgresConnection,
   checkState = checkPostgresState,
   checkUnitState = checkVspUnitState,
+  checkUnitWrites = checkVspUnitWrites,
+  writeUnits = writeVspUnits,
 } = {}) {
   return async function handle(request, env) {
     const origin = request.headers.get('Origin');
@@ -63,7 +86,7 @@ export function createApp({
     if (request.method === 'OPTIONS') {
       if (!permitted) return deny(403, 'origin_not_allowed');
       return new Response(null, {
-        status: 204, headers: { ...cors, 'access-control-allow-methods': 'GET, PUT, OPTIONS',
+        status: 204, headers: { ...cors, 'access-control-allow-methods': 'GET, PUT, PATCH, OPTIONS',
           'access-control-allow-headers': 'content-type, if-match', 'access-control-max-age': '600' },
       });
     }
@@ -98,7 +121,7 @@ export function createApp({
     if (isUnitCheck && match[1] !== VSP_PROJECT) return reply({ error: 'not_found' }, 404);
     const isPostgresCheck = isUnitCheck || (!presence && match[2] === 'diagnostics/postgres');
     const methods = presence ? ['POST', 'DELETE'] : isUnitCheck ? ['GET']
-      : isPostgresCheck ? ['GET', 'POST'] : ['GET', 'PUT'];
+      : isPostgresCheck ? ['GET', 'POST'] : ['GET', 'PUT', ...(match[1] === VSP_PROJECT && usesPostgres(env, VSP_PROJECT) ? ['PATCH'] : [])];
     if (!methods.includes(request.method)) {
       return reply({ error: 'method_not_allowed' }, 405, { allow: methods.join(', ') });
     }
@@ -112,7 +135,7 @@ export function createApp({
     let role;
     try { role = projectRole(env, match[1], identity); }
     catch { return reply({ error: 'authorization_unavailable' }, 503); }
-    if (!role || (role === 'viewer' && (request.method === 'PUT' || isPostgresCheck))) {
+    if (!role || (role === 'viewer' && (request.method === 'PUT' || request.method === 'PATCH' || isPostgresCheck))) {
       return reply({ error: 'forbidden' }, 403);
     }
     if (presence) {
@@ -131,7 +154,11 @@ export function createApp({
           const ok = await checkPostgres(env.HYPERDRIVE);
           return ok ? reply({ ok: true }) : reply({ error: 'postgres_unavailable' }, 502);
         }
-        return reply(await checkState(env.HYPERDRIVE));
+        const result = await checkState(env.HYPERDRIVE);
+        if (match[1] === VSP_PROJECT && usesPostgres(env, VSP_PROJECT)) {
+          result.unitWrites = await checkUnitWrites(env.HYPERDRIVE);
+        }
+        return reply(result);
       } catch {
         return reply({ error: 'postgres_unavailable' }, 502);
       }
@@ -145,6 +172,20 @@ export function createApp({
           : await read(env, match[1]);
         if (result.status !== 200) return reply({ error: 'storage_unavailable' }, 502);
         if (!validateState(result.state, match[1]) || !result.etag) return reply({ error: 'invalid_storage_state' }, 502);
+        return reply(result.state, 200, { etag: result.etag, 'x-plotflow-state-etag': result.etag });
+      }
+      if (request.method === 'PATCH') {
+        if (Number(request.headers.get('content-length') || 0) > MAX_STATE_BYTES) return reply({ error: 'too_large' }, 413);
+        const raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > MAX_STATE_BYTES) return reply({ error: 'too_large' }, 413);
+        let body;
+        try { body = JSON.parse(raw); }
+        catch { return reply({ error: 'invalid_json' }, 400); }
+        if (!validUnitChanges(body)) return reply({ error: 'invalid_unit_changes' }, 400);
+        const result = await writeUnits(env.HYPERDRIVE, body.changes, new Date().toISOString());
+        if (result.status === 412) return reply({ error: 'unit_conflict', unitCodes: result.conflicts }, 412);
+        if (result.status === 413) return reply({ error: 'too_large' }, 413);
+        if (result.status !== 200) return reply({ error: 'storage_unavailable' }, 502);
         return reply(result.state, 200, { etag: result.etag, 'x-plotflow-state-etag': result.etag });
       }
       const etag = request.headers.get('If-Match');
@@ -168,11 +209,12 @@ export function createApp({
       catch { return reply({ error: 'invalid_json' }, 400); }
       if (!validateState(payload, match[1])) return reply({ error: 'invalid_state' }, 400);
       const result = postgres
-        ? await writePostgres(env.HYPERDRIVE, match[1], payload, etag)
+        ? await writePostgres(env.HYPERDRIVE, match[1],
+          Object.fromEntries(Object.entries(payload).filter(([key]) => key !== 'unitRevisions')), etag)
         : await write(env, match[1], payload, etag);
       if (result.status === 412) return reply({ error: 'version_conflict', message: 'Reload state before retrying.' }, 412);
       if (![200, 201].includes(result.status)) return reply({ error: 'storage_unavailable' }, 502);
-      return reply({ saved: true }, 200, result.etag ? { etag: result.etag, 'x-plotflow-state-etag': result.etag } : {});
+      return reply({ saved: true, ...(result.unitRevisions && { unitRevisions: result.unitRevisions }) }, 200, result.etag ? { etag: result.etag, 'x-plotflow-state-etag': result.etag } : {});
     } catch {
       return reply({ error: 'storage_unavailable' }, 502);
     }

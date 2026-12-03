@@ -68,7 +68,13 @@ async function testPostgres(){
     });
     const result=await responseJSON(response);
     if(!response.ok||!result.rolledBack) throw Error('HTTP '+response.status+' '+(result.error||'invalid_result'));
-    $('postgresState').textContent='PASS · Đọc 200, ghi 200, bản cũ bị chặn 412, đã hoàn tác.';
+    if (result.unitWrites) {
+      const units=result.unitWrites;
+      if (units.differentUnits.join(',')!=='200,200' || units.sameUnitStale!==412 || !units.rolledBack) throw new Error('Kiểm tra lưu theo căn thất bại');
+      $('postgresState').textContent='PASS · Hai căn lưu riêng 200/200, bản cũ cùng căn bị chặn 412, đã hoàn tác.';
+    } else {
+      $('postgresState').textContent='PASS · Đọc 200, ghi 200, bản cũ bị chặn 412, đã hoàn tác.';
+    }
   }catch(error){$('postgresState').textContent='Không kiểm tra được · '+error.message}
   finally{$('postgres').disabled=false}
 }

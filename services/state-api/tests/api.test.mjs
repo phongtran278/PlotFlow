@@ -280,3 +280,42 @@ test('VSP unit verification is read-only and reports aggregate counts to authori
   assert.equal(mismatch.status, 409);
   assert.deepEqual(await mismatch.json(), drift);
 });
+
+test('unit PATCH requires a VSP editor, valid revisions and unit fields', async () => {
+  const project = 'vinhomes-saigon-park';
+  const endpoint = new URL(`/v1/projects/${project}/state`, url);
+  const scope = {
+    ...env, HYPERDRIVE: {}, POSTGRES_STATE_PROJECTS: project,
+    PROJECT_ACL_JSON: JSON.stringify({ [project]: {
+      'viewer@example.org': 'viewer', 'editor@example.org': 'editor',
+    } }),
+  };
+  const revision = '123e4567-e89b-42d3-a456-426614174000';
+  const changes = [{ code: 'TL6-23', revision, data: { 'plotflow-design-assignments-r1': { houseId: 'new' } } }];
+  const patch = body => new Request(endpoint, { method: 'PATCH', body: JSON.stringify(body) });
+  const updated = { version: 1, projectId: project, storage: {}, unitRevisions: {} };
+  let calls = 0;
+  const writeUnits = async (binding, actual) => {
+    calls++;
+    assert.equal(binding, scope.HYPERDRIVE);
+    assert.deepEqual(actual, changes);
+    return { status: 200, state: updated, etag: '"pg-next"' };
+  };
+  const editor = handler('editor@example.org', { writeUnits });
+  assert.equal((await handler(null, { writeUnits })(patch({ changes }), scope)).status, 401);
+  assert.equal((await handler('viewer@example.org', { writeUnits })(patch({ changes }), scope)).status, 403);
+  assert.equal((await editor(patch({ changes }), { ...scope, PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS: '1' })).status, 503);
+  assert.equal((await editor(patch({ changes: [changes[0], changes[0]] }), scope)).status, 400);
+  assert.equal((await editor(patch({ changes: [{ ...changes[0], revision: 'bad' }] }), scope)).status, 400);
+  assert.equal((await editor(patch({ changes: [{ ...changes[0], data: { project: {} } }] }), scope)).status, 400);
+  assert.equal(calls, 0);
+  const saved = await editor(patch({ changes }), scope);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.headers.get('x-plotflow-state-etag'), '"pg-next"');
+  assert.deepEqual(await saved.json(), updated);
+  const stale = await handler('editor@example.org', {
+    writeUnits: async () => ({ status: 412, conflicts: ['TL6-23'] }),
+  })(patch({ changes }), scope);
+  assert.equal(stale.status, 412);
+  assert.deepEqual(await stale.json(), { error: 'unit_conflict', unitCodes: ['TL6-23'] });
+});

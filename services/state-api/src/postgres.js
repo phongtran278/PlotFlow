@@ -1,7 +1,7 @@
 import { Client } from 'pg';
 
 export const VSP_PROJECT = 'vinhomes-saigon-park';
-const VSP_UNIT_KEYS = [
+export const VSP_UNIT_KEYS = [
   'plotflow-design-assignments-r1',
   'plotflow-unit-pin-layouts-v1',
   'plotflow-floorplan-overrides-v6',
@@ -11,6 +11,7 @@ const VSP_UNIT_KEYS = [
   'plotflow-quick-text-overrides-v1',
 ];
 
+export const MAX_STATE_BYTES = 256 * 1024;
 const SMOKE_PROJECT = 'plotflow-postgres-smoke';
 const STATE_ETAG = /^"pg-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"$/;
 
@@ -33,11 +34,17 @@ function asETag(revision) {
 }
 
 async function readRow(client, projectId, lock = false) {
-  const sql = 'SELECT payload, revision FROM plotflow.project_state WHERE project_id = $1';
+  const revisions = projectId === VSP_PROJECT
+    ? `, (SELECT coalesce(jsonb_object_agg(unit_code, revision), '{}'::jsonb)
+          FROM plotflow.vsp_unit_state WHERE project_id = $1) AS "unitRevisions"`
+    : '';
+  const sql = `SELECT payload, revision${revisions} FROM plotflow.project_state WHERE project_id = $1`;
   const result = await client.query(lock ? sql + ' FOR UPDATE' : sql, [projectId]);
   const row = result.rows[0];
   if (!row) return { status: 404 };
-  return { status: 200, state: JSON.parse(row.payload), etag: asETag(row.revision) };
+  const state = JSON.parse(row.payload);
+  if (row.unitRevisions) state.unitRevisions = row.unitRevisions;
+  return { status: 200, state, etag: asETag(row.revision) };
 }
 
 async function writeRow(client, projectId, payload, etag) {
@@ -59,7 +66,15 @@ export function readPostgresState(hyperdrive, projectId) {
 }
 
 export function writePostgresState(hyperdrive, projectId, payload, etag) {
-  return withPostgres(hyperdrive, client => writeRow(client, projectId, payload, etag));
+  return withPostgres(hyperdrive, async client => {
+    if (projectId !== VSP_PROJECT) return writeRow(client, projectId, payload, etag);
+    return inTransaction(client, async () => {
+      const result = await writeRow(client, projectId, payload, etag);
+      if (result.status !== 200) return result;
+      const { state } = await readRow(client, projectId);
+      return { ...result, unitRevisions: state.unitRevisions };
+    });
+  });
 }
 
 export function checkPostgresConnection(hyperdrive) {
@@ -123,4 +138,84 @@ export async function compareVspUnitState(client) {
 
 export function checkVspUnitState(hyperdrive) {
   return withPostgres(hyperdrive, compareVspUnitState);
+}
+
+async function inTransaction(client, callback) {
+  await client.query('BEGIN');
+  try {
+    const result = await callback();
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  }
+}
+
+async function saveVspUnitsInTransaction(client, changes, updatedAt) {
+  // Serialize with existing snapshot writers, then read the revisions in a
+  // fresh statement after the lock is acquired.
+  await client.query('SELECT project_id FROM plotflow.project_state WHERE project_id = $1 FOR UPDATE', [VSP_PROJECT]);
+  const current = await readRow(client, VSP_PROJECT);
+  if (current.status !== 200) return current;
+  const { unitRevisions, ...state } = current.state;
+  const conflicts = changes.filter(({ code, revision }) => (unitRevisions[code] ?? null) !== revision);
+  if (conflicts.length) return { status: 412, conflicts: conflicts.map(({ code }) => code) };
+
+  for (const key of VSP_UNIT_KEYS) {
+    const raw = state.storage[key];
+    const units = raw === undefined ? {} : JSON.parse(raw);
+    let changed = false;
+    for (const { code, data } of changes) {
+      if (Object.hasOwn(data, key)) {
+        units[code] = data[key];
+        changed = true;
+      } else if (Object.hasOwn(units, code)) {
+        delete units[code];
+        changed = true;
+      }
+    }
+    if (changed) state.storage[key] = JSON.stringify(units);
+  }
+  state.updatedAt = updatedAt;
+  if (new TextEncoder().encode(JSON.stringify(state)).byteLength > MAX_STATE_BYTES) return { status: 413 };
+  // Migration 002 applies these changes to the affected unit rows in the
+  // same transaction, preserving the snapshot contract for older clients.
+  const saved = await writeRow(client, VSP_PROJECT, state, current.etag);
+  if (saved.status !== 200) throw new Error('VSP project revision changed while locked');
+  return readRow(client, VSP_PROJECT);
+}
+
+export function applyVspUnitChanges(client, changes, updatedAt) {
+  return inTransaction(client, () => saveVspUnitsInTransaction(client, changes, updatedAt));
+}
+
+export function writeVspUnits(hyperdrive, changes, updatedAt) {
+  return withPostgres(hyperdrive, client => applyVspUnitChanges(client, changes, updatedAt));
+}
+
+export function checkVspUnitWrites(hyperdrive) {
+  return withPostgres(hyperdrive, async client => {
+    const code = () => 'QA-' + crypto.randomUUID().toUpperCase();
+    const first = code();
+    const second = code();
+    const updatedAt = new Date().toISOString();
+    const key = VSP_UNIT_KEYS[0];
+    const draft = (unitCode, marker) => ({ code: unitCode, revision: null, data: { [key]: { marker } } });
+    await client.query('BEGIN');
+    try {
+      const a = await saveVspUnitsInTransaction(client, [draft(first, 'first')], updatedAt);
+      const b = await saveVspUnitsInTransaction(client, [draft(second, 'second')], updatedAt);
+      const stale = await saveVspUnitsInTransaction(client, [draft(first, 'stale')], updatedAt);
+      const units = JSON.parse(b.state.storage[key]);
+      if (a.status !== 200 || b.status !== 200 || stale.status !== 412 || stale.conflicts[0] !== first
+        || units[first]?.marker !== 'first' || units[second]?.marker !== 'second'
+        || b.state.unitRevisions[first] !== a.state.unitRevisions[first]) {
+        throw new Error('VSP unit write check failed');
+      }
+    } finally {
+      await client.query('ROLLBACK');
+    }
+    return { differentUnits: [200, 200], sameUnitStale: 412, rolledBack: true };
+  });
 }
