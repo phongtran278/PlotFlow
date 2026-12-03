@@ -2,6 +2,10 @@ export const STAGING_UI_ORIGIN = 'https://plotflow-ui-staging.phongtran7076.work
 export const PRESENCE_ROUTE = /^\/v1\/projects\/(vinhomes-saigon-park)\/units\/([A-Z0-9][A-Z0-9-]{0,31})\/(presence|cursor)$/;
 
 const activities = new Set(['view', 'layout', 'lot', 'house', 'amenity', 'logo']);
+const activityDetails = new Map([
+  ['amenity', new Set(['amenity1', 'amenity2'])],
+  ['lot', new Set(['lot-pin', 'lot-draw', 'lot-shape', 'lot-pan'])],
+]);
 const visitPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 // A background tab can run its heartbeat on a one-minute timer.
 const presenceTtl = 75_000;
@@ -35,11 +39,13 @@ export async function updateUnitPresence(request, env, identity, role, projectId
       },
     });
   }
+  const requestedDetail = request.headers.get('X-PlotFlow-Activity-Detail');
+  const detail = role !== 'viewer' && activityDetails.get(activity)?.has(requestedDetail) ? requestedDetail : undefined;
   const cursorHeader = request.headers.get('X-PlotFlow-Cursor');
   const cursor = cursorHeader === null ? undefined : parseCursor(cursorHeader);
   return room.fetch('https://presence.internal/', {
     method: 'POST',
-    body: JSON.stringify({ visit, id, displayName, activity: role === 'viewer' ? 'view' : activity, leaving, cursor }),
+    body: JSON.stringify({ visit, id, displayName, activity: role === 'viewer' ? 'view' : activity, detail, leaving, cursor }),
   });
 }
 
@@ -50,7 +56,7 @@ export function parseCursor(message) {
     if (value === null) return null;
     if (!['detail', 'lot', 'layout', 'house', 'amenity1', 'amenity2', 'logo'].includes(value?.surface)
       || ![value.x, value.y].every(number => Number.isFinite(number) && number >= 0 && number <= 1)) return undefined;
-    return { surface: value.surface, x: value.x, y: value.y };
+    return { surface: value.surface, x: value.x, y: value.y, ...(value.pressed === true && { pressed: true }) };
   } catch {
     return undefined;
   }
@@ -101,7 +107,11 @@ export class UnitPresenceRoom {
       return;
     }
     const cursor = parseCursor(message);
-    if (cursor === undefined || (cursor && now - peer.lastSent < 65)) return;
+    if (cursor === undefined) return;
+    if (cursor?.pressed) {
+      if (now - (peer.lastPress ?? 0) < 120) return;
+      peer.lastPress = now;
+    } else if (cursor && now - peer.lastSent < 65) return;
     peer.lastSent = now;
     socket.serializeAttachment(peer);
     this.relayCursor(socket, cursor);
@@ -118,7 +128,7 @@ export class UnitPresenceRoom {
     if (new URL(request.url).pathname === '/cursor' && request.headers.get('Upgrade') === 'websocket') {
       return this.openCursor(request);
     }
-    const { visit, id, displayName, activity, leaving, cursor } = await request.json();
+    const { visit, id, displayName, activity, detail, leaving, cursor } = await request.json();
     const now = Date.now();
     for (const [key, session] of this.sessions) {
       if (session.expiresAt <= now) this.sessions.delete(key);
@@ -143,7 +153,7 @@ export class UnitPresenceRoom {
     const previous = this.sessions.get(key);
     const pointer = cursor === undefined ? previous?.pointer
       : cursor ? { cursor, at: now } : undefined;
-    this.sessions.set(key, { id, displayName, activity, pointer, expiresAt: now + presenceTtl });
+    this.sessions.set(key, { id, displayName, activity, detail, pointer, expiresAt: now + presenceTtl });
     const participants = new Map();
     const pointers = new Map();
     for (const session of this.sessions.values()) {
@@ -159,8 +169,8 @@ export class UnitPresenceRoom {
       }
     }
     return Response.json({
-      participants: [...participants.values()].map(({ id, displayName, activity }) => ({
-        id, displayName, activity, cursor: pointers.get(id)?.cursor,
+      participants: [...participants.values()].map(({ id, displayName, activity, detail }) => ({
+        id, displayName, activity, detail, cursor: pointers.get(id)?.cursor,
       })),
     }, { headers });
   }

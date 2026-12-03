@@ -35,13 +35,14 @@ function fixture() {
   });
   function poll(user, visit, {
     activity = 'view', unit = 'TL6-23', method = 'POST', origin = STAGING_UI_ORIGIN,
-    host = STAGING_UI_ORIGIN, settings = env, cursor,
+    host = STAGING_UI_ORIGIN, settings = env, cursor, detail,
   } = {}) {
     return handle(new Request(`${host}/v1/projects/${project}/units/${unit}/presence`, {
       method,
       headers: {
         'test-user': user, ...(origin ? { Origin: origin } : {}),
         'X-PlotFlow-Visit': visit, 'X-PlotFlow-Activity': activity,
+        ...(detail !== undefined && { 'X-PlotFlow-Activity-Detail': detail }),
         ...(cursor !== undefined && { 'X-PlotFlow-Cursor': JSON.stringify(cursor) }),
       },
     }), settings);
@@ -121,4 +122,47 @@ test('the authenticated presence poll relays recent pointers when a socket is un
   await poll('designer', editor, { cursor });
   await poll('designer', editor, { cursor: null });
   assert.equal((await (await poll('viewer', viewer)).json()).participants[0].cursor, undefined);
+});
+
+test('activity details distinguish tools without allowing custom text or viewer edits', async () => {
+  const { poll } = fixture();
+  const editor = crypto.randomUUID();
+  const viewer = crypto.randomUUID();
+  await poll('designer', editor, { activity: 'amenity', detail: 'amenity2' });
+  const view = async () => (await (await poll('viewer', viewer)).json()).participants[0];
+  assert.equal((await view()).detail, 'amenity2');
+  await poll('designer', editor, { activity: 'lot', detail: 'lot-pin' });
+  assert.equal((await view()).detail, 'lot-pin');
+  await poll('designer', editor, { activity: 'lot', detail: 'amenity2' });
+  assert.equal((await view()).detail, undefined);
+  await poll('designer', editor, { activity: 'lot', detail: 'arbitrary text' });
+  assert.equal((await view()).detail, undefined);
+  await poll('viewer', viewer, { activity: 'lot', detail: 'lot-draw' });
+  const participant = (await (await poll('designer', editor)).json()).participants[0];
+  assert.equal(participant.activity, 'view');
+  assert.equal(participant.detail, undefined);
+});
+
+test('a cursor press is delivered immediately after motion and has its own rate limit', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 500 });
+  const frames = [];
+  const socket = (id, receive) => {
+    let attachment = { id, name: id, expiresAt: 1000, lastSent: 0 };
+    return {
+      readyState: 1,
+      deserializeAttachment: () => attachment,
+      serializeAttachment: value => { attachment = value; },
+      send: receive,
+    };
+  };
+  const sender = socket('editor');
+  const other = socket('viewer', value => frames.push(JSON.parse(value)));
+  const room = new UnitPresenceRoom({ getWebSockets: () => [sender, other] });
+  const cursor = { surface: 'detail', x: 0.2, y: 0.8 };
+  room.webSocketMessage(sender, JSON.stringify(cursor));
+  room.webSocketMessage(sender, JSON.stringify({ ...cursor, pressed: true, name: 'ignored' }));
+  room.webSocketMessage(sender, JSON.stringify({ ...cursor, pressed: true }));
+  assert.deepEqual(frames.map(frame => frame.cursor), [cursor, { ...cursor, pressed: true }]);
+  assert.equal(frames[1].name, 'editor');
+  assert.equal(parseCursor(JSON.stringify({ ...cursor, pressed: 'true' })).pressed, undefined);
 });
