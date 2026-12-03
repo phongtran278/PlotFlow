@@ -1,0 +1,31 @@
+const PRODUCTION_ORIGIN = "https://plotflow.phongtran.tech";
+const STATE_PATH = /^\/v1\/projects\/[a-z0-9]+(?:-[a-z0-9]+)*\/state$/;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.origin !== PRODUCTION_ORIGIN) {
+      return new Response("Not Found", { status: 404 });
+    }
+    if (url.pathname === "/login" || url.pathname === "/login/") {
+      if (!["GET", "HEAD"].includes(request.method)) {
+        return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+      }
+      if (url.pathname === "/login/") return Response.redirect(new URL("/login", url), 308);
+      url.pathname = "/login.html";
+      const page = await env.ASSETS.fetch(new Request(url, request));
+      const response = new Response(page.body, page);
+      response.headers.set("Cache-Control", "no-store");
+      response.headers.set("X-Content-Type-Options", "nosniff");
+      response.headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+      return response;
+    }
+    if (url.pathname.startsWith("/v1/")) {
+      if (!STATE_PATH.test(url.pathname)) return new Response("Not Found", { status: 404 });
+      // Access authenticates the custom domain. The State API independently
+      // verifies the production audience, project role and write preconditions.
+      return env.STATE_API.fetch(request);
+    }
+    return env.ASSETS.fetch(request);
+  },
+};
