@@ -84,7 +84,9 @@ export function createApp({
       return reply({ error: 'preview_state_disabled' }, 503);
     }
     const presence = PRESENCE_ROUTE.exec(path);
-    if (presence && (url.origin !== STAGING_UI_ORIGIN || origin !== STAGING_UI_ORIGIN)) {
+    if (presence && (url.origin !== STAGING_UI_ORIGIN
+      || (origin && origin !== STAGING_UI_ORIGIN)
+      || request.headers.get('Sec-Fetch-Site') === 'cross-site')) {
       return reply({ error: 'not_found' }, 404);
     }
     const match = presence || /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres)$/.exec(path);

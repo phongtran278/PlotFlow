@@ -40,7 +40,7 @@ function fixture() {
     return handle(new Request(`${host}/v1/projects/${project}/units/${unit}/presence`, {
       method,
       headers: {
-        'test-user': user, Origin: origin,
+        'test-user': user, ...(origin ? { Origin: origin } : {}),
         'X-PlotFlow-Visit': visit, 'X-PlotFlow-Activity': activity,
       },
     }), settings);
@@ -54,7 +54,7 @@ test('active collaborators are private to the same unit, with viewer roles enfor
   const viewerVisit = crypto.randomUUID();
   await poll('designer', editorVisit, { activity: 'layout' });
   await poll('designer', crypto.randomUUID());
-  const response = await poll('viewer', viewerVisit, { activity: 'layout' });
+  const response = await poll('viewer', viewerVisit, { activity: 'layout', origin: null });
   const { participants } = await response.json();
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.deepEqual(participants.map(({ displayName, activity }) => ({ displayName, activity })), [
