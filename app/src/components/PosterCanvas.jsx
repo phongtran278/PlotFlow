@@ -109,16 +109,21 @@ export default function PosterCanvas({
     setQuickTextOverride(readQuickTextOverride(unit?.unitCode));
     window.addEventListener("plotflow-quick-text-updated", syncQuickText);
     window.addEventListener("storage", syncQuickText);
+    window.addEventListener("plotflow-unit-settings-reconciled", syncQuickText);
     return () => {
       window.removeEventListener("plotflow-quick-text-updated", syncQuickText);
       window.removeEventListener("storage", syncQuickText);
+      window.removeEventListener("plotflow-unit-settings-reconciled", syncQuickText);
     };
   }, [unit?.unitCode, placeholderMode]);
 
   useEffect(() => {
     setQuickPinMode(false);
     setManualLocatorOpen(false);
-    setManualFloorplanImage(placeholderMode ? null : readManualFloorplan(unit?.unitCode));
+    const syncManualFloorplan = () => setManualFloorplanImage(placeholderMode ? null : readManualFloorplan(unit?.unitCode));
+    syncManualFloorplan();
+    window.addEventListener("plotflow-unit-settings-reconciled", syncManualFloorplan);
+    return () => window.removeEventListener("plotflow-unit-settings-reconciled", syncManualFloorplan);
   }, [unit?.unitCode, isEditing, placeholderMode]);
 
   useEffect(() => {

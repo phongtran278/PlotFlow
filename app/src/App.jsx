@@ -275,6 +275,14 @@ function extractFilenameFromDisposition(value = "") {
   try { return decodeURIComponent(raw).replace(/\.csv$/i, "").trim(); } catch { return raw.replace(/\.csv$/i, "").trim(); }
 }
 
+function loadManuallyLocated() {
+  return Object.fromEntries(
+    Object.entries(loadLocalJson("plotflow-manual-floorplans-v1", {}))
+      .filter(([, item]) => item?.dataUrl?.startsWith("data:image/"))
+      .map(([code]) => [code, true])
+  );
+}
+
 function App() {
   const { projectId, storage } = useProjectContext();
   const [salesSource, setSalesSource] = useState(() => readSalesSource(projectId));
@@ -341,20 +349,17 @@ function App() {
   const [locatorResults, setLocatorResults] = useState({});
   const [floorplanImages, setFloorplanImages] = useState({});
   const [overrides, setOverrides] = useState(loadOverrides);
+  const [manuallyLocated, setManuallyLocated] = useState(loadManuallyLocated);
   useEffect(() => {
     function applyReconciledUnitSettings() {
       setDesignAssignments(loadLocalJson("plotflow-design-assignments-r1", {}));
       setLotOverlays(loadLocalJson("plotflow-lot-overlays-r1-v9", {}));
       setOverrides(loadOverrides());
+      setManuallyLocated(loadManuallyLocated());
     }
     window.addEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
     return () => window.removeEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
   }, []);
-  const [manuallyLocated, setManuallyLocated] = useState(() => Object.fromEntries(
-    Object.entries(loadLocalJson("plotflow-manual-floorplans-v1", {}))
-      .filter(([, item]) => item?.dataUrl?.startsWith("data:image/"))
-      .map(([code]) => [code, true])
-  ));
   const [manualLocateRequest, setManualLocateRequest] = useState(null);
   const issuesDialogRef = useRef(null);
   const [boundaryFailures, setBoundaryFailures] = useState({});

@@ -47,12 +47,16 @@ export function mergeProjectCloudStorage(projectId, remote, local) {
   };
 }
 
-// A saved crop and its highlight describe the same map view. Reconcile them
-// together so a highlight can never be paired with someone else's crop.
+// Keep the map image, crop and highlight together for each Vinhomes Saigon Park unit.
 const UNIT_SECTIONS = [
   { label: "Ảnh mẫu và thiết lập thiết kế", keys: ["plotflow-design-assignments-r1"] },
   { label: "Vị trí và kích thước ghim", keys: ["plotflow-unit-pin-layouts-v1"] },
-  { label: "Khung bản đồ và vùng tô lô", keys: ["plotflow-floorplan-overrides-v6", "plotflow-lot-overlays-r1-v9"] },
+  {
+    label: "Khung bản đồ và vùng tô lô",
+    keys: ["plotflow-floorplan-overrides-v6", "plotflow-lot-overlays-r1-v9", "plotflow-manual-floorplans-v1"],
+  },
+  { label: "Nhãn khuyến mãi", keys: ["plotflow-campaign-badges-by-unit-v2"] },
+  { label: "Nội dung chỉnh tay", keys: ["plotflow-quick-text-overrides-v1"] },
 ];
 const UNIT_KEYS = new Set(UNIT_SECTIONS.flatMap(({ keys }) => keys));
 const validUnitCode = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;

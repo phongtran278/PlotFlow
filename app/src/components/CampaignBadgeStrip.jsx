@@ -204,9 +204,11 @@ export default function CampaignBadgeStrip({
     };
     window.addEventListener("plotflow-campaign-badges-updated", sync);
     window.addEventListener("storage", storage);
+    window.addEventListener("plotflow-unit-settings-reconciled", sync);
     return () => {
       window.removeEventListener("plotflow-campaign-badges-updated", sync);
       window.removeEventListener("storage", storage);
+      window.removeEventListener("plotflow-unit-settings-reconciled", sync);
     };
   }, [unitCode, sourceSignature]);
 
