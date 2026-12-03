@@ -1,5 +1,5 @@
 export const STAGING_UI_ORIGIN = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
-export const PRESENCE_ROUTE = /^\/v1\/projects\/(vinhomes-saigon-park)\/units\/([A-Z0-9][A-Z0-9-]{0,31})\/presence$/;
+export const PRESENCE_ROUTE = /^\/v1\/projects\/(vinhomes-saigon-park)\/units\/([A-Z0-9][A-Z0-9-]{0,31})\/(presence|cursor)$/;
 
 const activities = new Set(['view', 'layout', 'lot', 'house', 'amenity', 'logo']);
 const visitPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -9,11 +9,11 @@ const closedVisitTtl = 16_000;
 const maxVisits = 128;
 const headers = { 'cache-control': 'no-store' };
 
-export async function updateUnitPresence(request, env, identity, role, projectId, unitCode) {
+export async function updateUnitPresence(request, env, identity, role, projectId, unitCode, mode = 'presence') {
   const visit = request.headers.get('X-PlotFlow-Visit');
   const leaving = request.method === 'DELETE';
   const activity = request.headers.get('X-PlotFlow-Activity');
-  if (!visitPattern.test(visit) || (!leaving && !activities.has(activity))) {
+  if (mode !== 'cursor' && (!visitPattern.test(visit) || (!leaving && !activities.has(activity)))) {
     return Response.json({ error: 'invalid_presence' }, { status: 400, headers });
   }
   if (!env.UNIT_PRESENCE) {
@@ -26,17 +26,95 @@ export async function updateUnitPresence(request, env, identity, role, projectId
   const localName = identity.email.split('@')[0].replace(/[._+-]+/g, ' ').trim();
   const displayName = /\p{L}/u.test(localName) ? localName.slice(0, 36) : `Thành viên ${id.slice(0, 4).toUpperCase()}`;
   const room = env.UNIT_PRESENCE.get(env.UNIT_PRESENCE.idFromName(`${projectId}/${unitCode}`));
+  if (mode === 'cursor') {
+    return room.fetch('https://presence.internal/cursor', {
+      headers: {
+        Upgrade: 'websocket', 'X-Cursor-Id': id, 'X-Cursor-Name': encodeURIComponent(displayName),
+        'X-Cursor-Expires': String(Math.min(identity.expiresAt || Infinity, Date.now() + 15 * 60_000)),
+      },
+    });
+  }
   return room.fetch('https://presence.internal/', {
     method: 'POST',
     body: JSON.stringify({ visit, id, displayName, activity: role === 'viewer' ? 'view' : activity, leaving }),
   });
 }
 
+export function parseCursor(message) {
+  if (typeof message !== 'string' || message.length > 180) return undefined;
+  try {
+    const value = JSON.parse(message);
+    if (value === null) return null;
+    if (!['detail', 'lot', 'layout', 'house', 'amenity1', 'amenity2', 'logo'].includes(value?.surface)
+      || ![value.x, value.y].every(number => Number.isFinite(number) && number >= 0 && number <= 1)) return undefined;
+    return { surface: value.surface, x: value.x, y: value.y };
+  } catch {
+    return undefined;
+  }
+}
+
 export class UnitPresenceRoom {
+  constructor(state) {
+    this.state = state;
+  }
+
+  openCursor(request) {
+    if (this.state.getWebSockets().length >= maxVisits) {
+      return new Response(null, { status: 429, headers });
+    }
+    const [client, server] = Object.values(new WebSocketPair());
+    this.state.acceptWebSocket(server);
+    server.serializeAttachment({
+      id: request.headers.get('X-Cursor-Id'),
+      name: decodeURIComponent(request.headers.get('X-Cursor-Name')),
+      expiresAt: Number(request.headers.get('X-Cursor-Expires')),
+      lastSent: 0,
+    });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  relayCursor(source, cursor) {
+    const sender = source.deserializeAttachment();
+    if (!sender) return;
+    const message = JSON.stringify({ id: sender.id, name: sender.name, cursor });
+    for (const socket of this.state.getWebSockets()) {
+      const recipient = socket.deserializeAttachment();
+      if (socket === source || !recipient || recipient.id === sender.id) continue;
+      if (recipient.expiresAt <= Date.now()) {
+        socket.close(4001, 'Reconnect identity');
+        continue;
+      }
+      if (socket.readyState === 1) {
+        try { socket.send(message); } catch { /* The peer may be closing. */ }
+      }
+    }
+  }
+
+  webSocketMessage(socket, message) {
+    const peer = socket.deserializeAttachment();
+    const now = Date.now();
+    if (!peer || peer.expiresAt <= now) {
+      socket.close(4001, 'Reconnect identity');
+      return;
+    }
+    const cursor = parseCursor(message);
+    if (cursor === undefined || (cursor && now - peer.lastSent < 65)) return;
+    peer.lastSent = now;
+    socket.serializeAttachment(peer);
+    this.relayCursor(socket, cursor);
+  }
+
+  webSocketClose(socket) {
+    this.relayCursor(socket, null);
+  }
+
   sessions = new Map();
   closedSessions = new Map();
 
   async fetch(request) {
+    if (new URL(request.url).pathname === '/cursor' && request.headers.get('Upgrade') === 'websocket') {
+      return this.openCursor(request);
+    }
     const { visit, id, displayName, activity, leaving } = await request.json();
     const now = Date.now();
     for (const [key, session] of this.sessions) {

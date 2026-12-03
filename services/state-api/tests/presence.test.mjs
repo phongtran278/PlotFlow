@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApp } from '../src/index.js';
-import { STAGING_UI_ORIGIN, UnitPresenceRoom } from '../src/presence.js';
+import { STAGING_UI_ORIGIN, UnitPresenceRoom, parseCursor } from '../src/presence.js';
 
 const project = 'vinhomes-saigon-park';
 const sessions = {
@@ -92,4 +92,15 @@ test('only the staged UI and authorized project members can open a presence room
   assert.equal((await poll('designer', visit, { activity: 'arbitrary' })).status, 400);
   assert.equal((await poll('designer', visit, { unit: 'tl6-23' })).status, 404);
   assert.equal(rooms.size, 0);
+});
+
+test('live cursor frames carry only validated coordinates and never override identity', () => {
+  const allowed = { surface: "amenity1", x: 0.2, y: 0.8 };
+  assert.deepEqual(parseCursor(JSON.stringify({ ...allowed, name: "fake" })), allowed);
+  assert.equal(parseCursor("null"), null);
+  for (const invalid of [
+    "{", "[]", JSON.stringify({ ...allowed, x: "0.2" }),
+    JSON.stringify({ ...allowed, y: 1.1 }),
+    JSON.stringify({ ...allowed, surface: "other" }),
+  ]) assert.equal(parseCursor(invalid), undefined);
 });

@@ -88,7 +88,7 @@ export function createApp({
       if (!permitted) return deny(403, 'origin_not_allowed');
       return new Response(null, {
         status: 204, headers: { ...cors, 'access-control-allow-methods': 'GET, PUT, PATCH, POST, OPTIONS',
-          'access-control-allow-headers': 'content-type, if-match', 'access-control-max-age': '600' },
+          'access-control-allow-headers': 'content-type, if-match, if-none-match', 'access-control-max-age': '600' },
       });
     }
     const url = new URL(request.url);
@@ -116,6 +116,10 @@ export function createApp({
       || request.headers.get('Sec-Fetch-Site') === 'cross-site')) {
       return reply({ error: 'not_found' }, 404);
     }
+    const cursor = presence?.[3] === 'cursor';
+    if (cursor && (origin !== STAGING_UI_ORIGIN || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')) {
+      return reply({ error: 'websocket_required' }, 400);
+    }
     const match = presence || /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres(?:\/units)?)$/.exec(path);
     if (!match) return reply({ error: 'not_found' }, 404);
     const isUnitCheck = !presence && match[2] === 'diagnostics/postgres/units';
@@ -123,7 +127,7 @@ export function createApp({
     const isPostgresCheck = isUnitCheck || (!presence && match[2] === 'diagnostics/postgres');
     const vsp = !presence && !isPostgresCheck && match[1] === VSP_PROJECT;
     const workflow = vsp && url.origin === STAGING_UI_ORIGIN && url.searchParams.get('workflow') === '1';
-    const methods = presence ? ['POST', 'DELETE'] : isUnitCheck ? ['GET']
+    const methods = cursor ? ['GET'] : presence ? ['POST', 'DELETE'] : isUnitCheck ? ['GET']
       : isPostgresCheck || workflow ? ['GET', 'POST'] : ['GET', 'PUT', ...(match[1] === VSP_PROJECT && usesPostgres(env, VSP_PROJECT) ? ['PATCH'] : [])];
     if (!methods.includes(request.method)) {
       return reply({ error: 'method_not_allowed' }, 405, { allow: methods.join(', ') });
@@ -146,7 +150,7 @@ export function createApp({
       return reply({ error: 'forbidden' }, 403);
     }
     if (presence) {
-      try { return await updateUnitPresence(request, env, identity, role, match[1], match[2]); }
+      try { return await updateUnitPresence(request, env, identity, role, match[1], match[2], match[3]); }
       catch { return reply({ error: 'presence_unavailable' }, 503); }
     }
     if (isPostgresCheck) {
@@ -188,6 +192,9 @@ export function createApp({
             ...profileView(readWorkflow(storage), actor, role, url.searchParams.get('unit')),
             baseRevision: await artworkBaseRevision(storage),
           }, 200, versionHeaders(result.etag));
+        }
+        if (request.headers.get('If-None-Match') === result.etag) {
+          return new Response(null, { status: 304, headers: { ...cors, ...versionHeaders(result.etag), 'cache-control': 'no-store' } });
         }
         return reply(result.state, 200, versionHeaders(result.etag));
       }

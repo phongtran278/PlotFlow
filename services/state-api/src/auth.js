@@ -38,7 +38,7 @@ export async function verifyAccessJwt(request, env, fetcher = fetch) {
     const signedData = new TextEncoder().encode(sections[0] + '.' + sections[1]);
     const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, decodeBase64Url(sections[2]), signedData);
     if (!valid) return null;
-    return { id: claims.sub, email: claims.email.trim().toLowerCase() };
+    return { id: claims.sub, email: claims.email.trim().toLowerCase(), expiresAt: claims.exp * 1000 };
   } catch {
     return null;
   }
