@@ -242,3 +242,41 @@ test('Preview disables both state GET and PUT even when credentials and ACL are 
   const health = await preview(new Request('https://api.example.net/health'), previewEnv);
   assert.equal(health.status, 200);
 });
+
+test('VSP unit verification is read-only and reports aggregate counts to authorized members', async () => {
+  const project = 'vinhomes-saigon-park';
+  const endpoint = new URL(`/v1/projects/${project}/diagnostics/postgres/units`, url);
+  const probe = new Request(endpoint);
+  const scope = {
+    ...env,
+    HYPERDRIVE: {},
+    POSTGRES_STATE_PROJECTS: project,
+    PROJECT_ACL_JSON: JSON.stringify({ [project]: {
+      'viewer@example.org': 'viewer', 'editor@example.org': 'editor',
+    } }),
+  };
+  let calls = 0;
+  const result = { ok: true, expectedUnits: 13, storedUnits: 13, matchingUnits: 13 };
+  const checkUnitState = async (binding) => {
+    assert.equal(binding, scope.HYPERDRIVE);
+    calls += 1;
+    return result;
+  };
+  const editor = handler('editor@example.org', { checkUnitState });
+  assert.equal((await handler(null, { checkUnitState })(probe, scope)).status, 401);
+  assert.equal((await handler('viewer@example.org', { checkUnitState })(probe, scope)).status, 403);
+  assert.equal((await editor(new Request(endpoint, { method: 'POST' }), scope)).status, 405);
+  assert.equal((await editor(probe, { ...scope, PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS: '1' })).status, 503);
+  assert.equal((await editor(probe, { ...scope, POSTGRES_STATE_PROJECTS: '' })).status, 503);
+  assert.equal(calls, 0);
+
+  const verified = await editor(probe, scope);
+  assert.equal(verified.status, 200);
+  assert.equal(verified.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await verified.json(), result);
+
+  const drift = { ...result, ok: false, matchingUnits: 12 };
+  const mismatch = await handler('editor@example.org', { checkUnitState: async () => drift })(probe, scope);
+  assert.equal(mismatch.status, 409);
+  assert.deepEqual(await mismatch.json(), drift);
+});

@@ -1,5 +1,16 @@
 import { Client } from 'pg';
 
+export const VSP_PROJECT = 'vinhomes-saigon-park';
+const VSP_UNIT_KEYS = [
+  'plotflow-design-assignments-r1',
+  'plotflow-unit-pin-layouts-v1',
+  'plotflow-floorplan-overrides-v6',
+  'plotflow-lot-overlays-r1-v9',
+  'plotflow-manual-floorplans-v1',
+  'plotflow-campaign-badges-by-unit-v2',
+  'plotflow-quick-text-overrides-v1',
+];
+
 const SMOKE_PROJECT = 'plotflow-postgres-smoke';
 const STATE_ETAG = /^"pg-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"$/;
 
@@ -78,4 +89,38 @@ export function checkPostgresState(hyperdrive) {
     }
     return { ok: true, read: 200, write: 200, stale: 412, rolledBack: true };
   });
+}
+
+// Read both sources in one statement so concurrent saves cannot look like drift.
+export async function compareVspUnitState(client) {
+  const { rows: [counts] } = await client.query(
+    `WITH project AS (
+      SELECT payload::jsonb -> 'storage' AS storage
+      FROM plotflow.project_state WHERE project_id = $1
+    ), expected AS (
+      SELECT entry.key AS unit_code, jsonb_object_agg(section.key, entry.value) AS unit_data
+      FROM project
+      CROSS JOIN unnest($2::text[]) AS section(key)
+      CROSS JOIN LATERAL jsonb_each((project.storage ->> section.key)::jsonb) AS entry
+      GROUP BY entry.key
+    ), stored AS (
+      SELECT unit_code, unit_data FROM plotflow.vsp_unit_state WHERE project_id = $1
+    )
+    SELECT
+      EXISTS (SELECT FROM project) AS "projectExists",
+      count(expected.unit_code)::int AS "expectedUnits",
+      count(stored.unit_code)::int AS "storedUnits",
+      count(*) FILTER (WHERE expected.unit_data = stored.unit_data)::int AS "matchingUnits"
+    FROM expected FULL JOIN stored USING (unit_code)`,
+    [VSP_PROJECT, VSP_UNIT_KEYS],
+  );
+  const { projectExists, expectedUnits, storedUnits, matchingUnits } = counts;
+  return {
+    ok: projectExists && expectedUnits === matchingUnits && storedUnits === matchingUnits,
+    expectedUnits, storedUnits, matchingUnits,
+  };
+}
+
+export function checkVspUnitState(hyperdrive) {
+  return withPostgres(hyperdrive, compareVspUnitState);
 }

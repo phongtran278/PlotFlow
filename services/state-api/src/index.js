@@ -6,6 +6,8 @@ import { testPage } from './test-page.js';
 import {
   checkPostgresConnection,
   checkPostgresState,
+  checkVspUnitState,
+  VSP_PROJECT,
   readPostgresState,
   writePostgresState,
 } from './postgres.js';
@@ -43,6 +45,7 @@ export function createApp({
   writePostgres = writePostgresState,
   checkPostgres = checkPostgresConnection,
   checkState = checkPostgresState,
+  checkUnitState = checkVspUnitState,
 } = {}) {
   return async function handle(request, env) {
     const origin = request.headers.get('Origin');
@@ -89,10 +92,13 @@ export function createApp({
       || request.headers.get('Sec-Fetch-Site') === 'cross-site')) {
       return reply({ error: 'not_found' }, 404);
     }
-    const match = presence || /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres)$/.exec(path);
+    const match = presence || /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres(?:\/units)?)$/.exec(path);
     if (!match) return reply({ error: 'not_found' }, 404);
-    const isPostgresCheck = !presence && match[2] === 'diagnostics/postgres';
-    const methods = presence ? ['POST', 'DELETE'] : isPostgresCheck ? ['GET', 'POST'] : ['GET', 'PUT'];
+    const isUnitCheck = !presence && match[2] === 'diagnostics/postgres/units';
+    if (isUnitCheck && match[1] !== VSP_PROJECT) return reply({ error: 'not_found' }, 404);
+    const isPostgresCheck = isUnitCheck || (!presence && match[2] === 'diagnostics/postgres');
+    const methods = presence ? ['POST', 'DELETE'] : isUnitCheck ? ['GET']
+      : isPostgresCheck ? ['GET', 'POST'] : ['GET', 'PUT'];
     if (!methods.includes(request.method)) {
       return reply({ error: 'method_not_allowed' }, 405, { allow: methods.join(', ') });
     }
@@ -116,6 +122,11 @@ export function createApp({
     if (isPostgresCheck) {
       if (!env.HYPERDRIVE) return reply({ error: 'postgres_not_configured' }, 503);
       try {
+        if (isUnitCheck) {
+          if (!usesPostgres(env, VSP_PROJECT)) return reply({ error: 'postgres_not_configured' }, 503);
+          const result = await checkUnitState(env.HYPERDRIVE);
+          return reply(result, result.ok ? 200 : 409);
+        }
         if (request.method === 'GET') {
           const ok = await checkPostgres(env.HYPERDRIVE);
           return ok ? reply({ ok: true }) : reply({ error: 'postgres_unavailable' }, 502);
