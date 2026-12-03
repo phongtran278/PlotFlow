@@ -57,6 +57,7 @@ export default function AssetPicker({
   onSelect,
   onClose,
   allowNone = false,
+  presence,
 }) {
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("ALL");
@@ -86,6 +87,7 @@ export default function AssetPicker({
             <h3>{title}</h3>
             {subtitle && <p>{subtitle}</p>}
           </div>
+          {presence}
           <button type="button" className="asset-picker-close" onClick={onClose}>×</button>
         </div>
 

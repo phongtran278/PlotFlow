@@ -138,6 +138,7 @@ export default function UnifiedFloorplanEditorV2({
   onPreviewAuto,
   previewingAuto = false,
   startManual = false,
+  presence,
 }) {
   const stageRef = useRef(null);
   const renderSequence = useRef(0);
@@ -621,6 +622,7 @@ export default function UnifiedFloorplanEditorV2({
         <div>
           <span>Bản đồ lô</span>
           <strong>{unit?.unitCode}</strong>
+          {presence}
         </div>
         <button type="button" className="unified-save" onClick={saveAndDone} disabled={!canSave}>{saveState.pending ? "Đang lưu…" : "Save & Done"}</button>
       </header>

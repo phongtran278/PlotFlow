@@ -1,0 +1,144 @@
+import { useEffect, useRef, useState } from "react";
+import "./UnitPresence.css";
+
+const STAGING_ORIGIN = "https://plotflow-ui-staging.phongtran7076.workers.dev";
+const CHECK_INTERVAL = 4000;
+const labels = {
+  view: "Đang xem",
+  layout: "Đang sửa bố cục",
+  lot: "Đang chỉnh bản đồ lô",
+  house: "Đang chọn mẫu nhà",
+  amenity: "Đang chọn tiện ích",
+  logo: "Đang chọn logo",
+};
+const assetActivities = { house: "house", amenity1: "amenity", amenity2: "amenity", logo: "logo" };
+
+export function getPresenceActivity({ floorplan, layout, asset }) {
+  if (floorplan) return "lot";
+  return assetActivities[asset] || (layout ? "layout" : "view");
+}
+
+export function useUnitPresence(projectId, unitCode, activity) {
+  const path = globalThis.location?.origin === STAGING_ORIGIN
+    && projectId === "vinhomes-saigon-park" && /^[A-Z0-9][A-Z0-9-]{0,31}$/.test(unitCode || "")
+    ? `/v1/projects/${projectId}/units/${unitCode}/presence` : "";
+  const [result, setResult] = useState(null);
+  const activityRef = useRef(activity);
+  const refresh = useRef(null);
+
+  useEffect(() => {
+    activityRef.current = activity;
+    refresh.current?.();
+  }, [activity]);
+
+  useEffect(() => {
+    if (!path) return;
+    let visit = null;
+    let request = null;
+    let timer;
+
+    function stop() {
+      clearTimeout(timer);
+      request?.abort();
+      request = null;
+      if (!visit) return;
+      fetch(path, {
+        method: "DELETE",
+        headers: { "X-PlotFlow-Visit": visit },
+        keepalive: true,
+      }).catch(() => {});
+      visit = null;
+    }
+
+    async function poll() {
+      if (document.hidden || request) return;
+      clearTimeout(timer);
+      visit ||= crypto.randomUUID();
+      const controller = new AbortController();
+      request = controller;
+      const sentActivity = activityRef.current;
+      const timeout = setTimeout(() => controller.abort(), 6500);
+      try {
+        const response = await fetch(path, {
+          method: "POST",
+          headers: { "X-PlotFlow-Visit": visit, "X-PlotFlow-Activity": sentActivity },
+          redirect: "error",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Presence unavailable");
+        const { participants } = await response.json();
+        if (!Array.isArray(participants)) throw new Error("Invalid presence");
+        if (request === controller) setResult({ path, participants });
+      } catch {
+        if (request === controller) setResult(null);
+      } finally {
+        clearTimeout(timeout);
+        if (request === controller) {
+          request = null;
+          timer = setTimeout(poll, sentActivity === activityRef.current ? CHECK_INTERVAL : 0);
+        }
+      }
+    }
+
+    function onVisibility() {
+      if (document.hidden) {
+        stop();
+        setResult(null);
+      } else {
+        poll();
+      }
+    }
+
+    refresh.current = poll;
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", stop);
+    window.addEventListener("pageshow", poll);
+    poll();
+    return () => {
+      stop();
+      setResult(null);
+      refresh.current = null;
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", stop);
+      window.removeEventListener("pageshow", poll);
+    };
+  }, [path]);
+
+  return path && result?.path === path ? result.participants : null;
+}
+
+const avatarColors = ["plum", "teal", "blue", "ochre"];
+
+function PresenceAvatar({ participant }) {
+  const initials = participant.displayName.trim().split(/\s+/u).slice(0, 2)
+    .map(word => Array.from(word)[0]).join("").toLocaleUpperCase("vi");
+  const hue = Number.parseInt(participant.id[0], 16) % avatarColors.length;
+  return <b className={`unit-presence-avatar unit-presence-avatar--${avatarColors[hue]}`} aria-hidden="true">{initials}</b>;
+}
+
+export default function UnitPresence({ participants, activity }) {
+  if (!participants) return null;
+  if (!participants.length) return <small className="unit-presence-alone">Chỉ mình bạn</small>;
+
+  const othersEditingHere = activity !== "view" && participants.filter(person => person.activity === activity).length;
+  return (
+    <details className="unit-presence">
+      <summary aria-label={`${participants.length} người khác đang ở căn này${othersEditingHere ? ", có người đang chỉnh cùng mục" : ""}`}>
+        {participants.slice(0, 3).map(person => <PresenceAvatar key={person.id} participant={person} />)}
+        {participants.length > 3 && <b aria-hidden="true">+{participants.length - 3}</b>}
+        {Boolean(othersEditingHere) && <small className="unit-presence-conflict">Đang chỉnh cùng mục</small>}
+      </summary>
+      <ul className="unit-presence-list">
+        {participants.map(person => (
+          <li key={person.id}>
+            <PresenceAvatar participant={person} />
+            <div>
+              <strong>{person.displayName}</strong>
+              <small>{labels[person.activity]}</small>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}

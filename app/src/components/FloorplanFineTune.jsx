@@ -79,6 +79,7 @@ export default function FloorplanFineTune({
   initialOverlay,
   onBoundaryResult,
   startManual,
+  presence,
 }) {
   const renderPreviewRef = useRef(onRenderVectorPreview);
   renderPreviewRef.current = onRenderVectorPreview;
@@ -104,6 +105,7 @@ export default function FloorplanFineTune({
       onCandidateChange={onCandidateChange}
       onBoundaryResult={previewingAuto ? undefined : onBoundaryResult}
       startManual={!previewingAuto && startManual}
+      presence={presence}
       onRenderVectorPreview={stableRenderPreview}
     />
   );
