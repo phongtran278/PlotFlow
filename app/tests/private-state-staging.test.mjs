@@ -23,7 +23,7 @@ function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
   const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:ui,...env};
   const code=source.replace(/^import[^\n]*ProjectCloudScope\.js[^\n]*\n/m, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
   vm.runInNewContext(code,context);
-  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,profile:context.readArtworkProfile,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict};
+  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,profile:context.readArtworkProfile,refresh:context.refreshCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict};
 }
 const state={version:1,projectId:'vinhomes-saigon-park',storage:{[key]:'{}',untracked:'preserve'}};
 const get=()=>new Response(JSON.stringify(state),{headers:{'x-plotflow-state-etag':'"old"'}});
@@ -430,4 +430,40 @@ test('an older State API snapshot cannot crash the member profile', async () => 
   const h = harness({ responses: [get()] });
   await assert.rejects(h.profile(state.projectId), /Chưa tải được hồ sơ thành viên/);
   assert.ok(h.calls[0].url.endsWith('?workflow=1'));
+});
+
+test('a second staging browser sees a saved amenity without reloading or writing', async () => {
+  const label = "TL6-23";
+  const response = (etag, amenities, revision) => new Response(JSON.stringify({
+    ...state,
+    storage: { ...state.storage, [key]: JSON.stringify({ [label]: { amenity1Id: amenities } }) },
+    unitRevisions: { [label]: revision },
+  }), { headers: { "x-plotflow-state-etag": etag, "x-plotflow-state-role": "editor" } });
+  const h = harness({ responses: [
+    response('"before"', 'park', 'v1'), response('"after"', 'pool', 'v2'), new Response(null, { status: 304 }),
+  ] });
+  await h.bootstrap();
+  assert.equal(await h.refresh(state.projectId), true);
+  assert.equal(JSON.parse(h.data.get(key))[label].amenity1Id, 'pool');
+  assert.equal(h.calls[1].opts.headers["If-None-Match"], '"before"');
+  assert.equal(await h.refresh(state.projectId), false);
+  assert.equal(h.calls[2].opts.headers["If-None-Match"], '"after"');
+  assert.ok(h.calls.every(call => !['PATCH', 'PUT'].includes(call.opts.method)));
+});
+
+test('staging cloud refresh keeps a local draft when both editors change the same unit setting', async () => {
+  const stored = amenity1Id => ({ ...state, storage: { ...state.storage,
+    [key]: JSON.stringify({ "TL6-23": { amenity1Id } }) }, unitRevisions: {} });
+  const headers = etag => ({ "x-plotflow-state-etag": etag });
+  const h = harness({ responses: [
+    new Response(JSON.stringify(stored("park")), { headers: headers('"base"') }),
+    new Response(JSON.stringify(stored("pool")), { headers: headers('"remote"') }),
+  ] });
+  await h.bootstrap();
+  const draft = stored("garden").storage[key];
+  h.window.localStorage.setItem(key, draft);
+  assert.equal(await h.refresh(state.projectId), false);
+  assert.equal(h.data.get(key), draft);
+  assert.equal(h.review().remote.storage[key], stored("pool").storage[key]);
+  assert.equal(h.window.__plotflowCloudStateStatus.conflicts[0].unitCode, "TL6-23");
 });

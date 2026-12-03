@@ -392,6 +392,78 @@ function installStorageTracking() {
   });
 }
 
+let refreshingCloud = false;
+
+export async function refreshCloudProjectState(projectId, signal) {
+  if (!stagingHost || !API_MODE || projectId !== CLOUD_PROJECT_ID
+    || !bootstrapComplete || !remoteEtag || writeBlocked || saving || refreshingCloud) return false;
+  const baseEtag = remoteEtag;
+  const base = scopedStorage(remoteStorage);
+  refreshingCloud = true;
+  try {
+    const response = await fetch(STATE_API_URL, {
+      credentials: "include", cache: "no-store", redirect: "error", signal,
+      headers: { "If-None-Match": baseEtag },
+    });
+    if (!response.ok) return false;
+    const nextEtag = normalizeEtag(response.headers.get("x-plotflow-state-etag"));
+    if (!nextEtag || nextEtag === baseEtag) return false;
+    const snapshot = validateCloudSnapshot(await response.json(), CLOUD_PROJECT_ID);
+    // Another save or a tab change may have completed while the GET was pending.
+    if (signal?.aborted || remoteEtag !== baseEtag || writeBlocked || saving) return false;
+
+    const latest = scopedStorage(snapshot.storage);
+    const local = collectStorage({ strict: true });
+    const { storage, conflicts } = reconcileProjectStorage(base, local, latest);
+    remoteEtag = nextEtag;
+    remoteStorage = { ...snapshot.storage };
+    unitRevisions = readUnitRevisions(snapshot.unitRevisions);
+    cloudRole = response.headers.get("x-plotflow-state-role");
+    if (!storage) {
+      writeBlocked = true;
+      migrationReviewAvailable = true;
+      notifyState("manual_migration_required", conflicts.length ? "overlapping_edits" : "merge_unavailable", conflicts);
+      return false;
+    }
+
+    if (storageSignature(storage) !== storageSignature(local)) {
+      applyStorage(storage);
+      if (storageSignature(collectStorage({ strict: true })) !== storageSignature(storage)) {
+        writeBlocked = true;
+        notifyState("load_error", "local_cache_unavailable");
+        return false;
+      }
+      window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+      window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+    }
+    rememberConfirmedCache(latest);
+    if (storageSignature(storage) !== storageSignature(latest)) scheduleCloudSave();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    refreshingCloud = false;
+  }
+}
+
+export function watchCloudProjectState(projectId) {
+  if (!stagingHost || !API_MODE || projectId !== CLOUD_PROJECT_ID) return;
+  const controller = new AbortController();
+  function check() {
+    if (!document.hidden) {
+      void refreshCloudProjectState(projectId, AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]));
+    }
+  }
+  const timer = window.setInterval(check, 2500);
+  document.addEventListener("visibilitychange", check);
+  check();
+  return () => {
+    controller.abort();
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", check);
+  };
+}
+
 export async function bootstrapCloudProjectState() {
   if (!API_MODE && (stagingBuild || productionBuild) && privateWorkspace) {
     writeBlocked = true;

@@ -116,12 +116,14 @@ export default function UnitPresence({ participants, activity }) {
   if (!participants.length) return <small className="unit-presence-alone">Chỉ mình bạn</small>;
 
   const othersEditingHere = activity !== "view" && participants.filter(person => person.activity === activity).length;
+  const active = participants.find(person => person.activity !== "view");
   return (
     <details className="unit-presence">
       <summary aria-label={`${participants.length} người khác đang ở căn này${othersEditingHere ? ", có người đang chỉnh cùng mục" : ""}`}>
         {participants.slice(0, 3).map(person => <PresenceAvatar key={person.id} participant={person} />)}
         {participants.length > 3 && <b aria-hidden="true">+{participants.length - 3}</b>}
-        {Boolean(othersEditingHere) && <small className="unit-presence-conflict">Đang chỉnh cùng mục</small>}
+        {othersEditingHere ? <small className="unit-presence-conflict">Đang chỉnh cùng mục</small>
+          : active && <small className="unit-presence-activity">{labels[active.activity]}</small>}
       </summary>
       <ul className="unit-presence-list">
         {participants.map(person => (

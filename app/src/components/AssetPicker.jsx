@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import CollaboratorCursors from "./CollaboratorCursors.jsx";
 
 function AssetThumbnail({ item, selected, eager = false }) {
   const src = item.thumbnailSrc || item.src;
@@ -58,7 +59,9 @@ export default function AssetPicker({
   onClose,
   allowNone = false,
   presence,
+  collaboration,
 }) {
+  const panelRef = useRef(null);
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("ALL");
 
@@ -80,7 +83,8 @@ export default function AssetPicker({
 
   return (
     <div className="asset-picker-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose?.()}>
-      <aside className="asset-picker-panel" onMouseDown={(event) => event.stopPropagation()}>
+      <aside ref={panelRef} className="asset-picker-panel" onMouseDown={(event) => event.stopPropagation()}>
+        {collaboration && <CollaboratorCursors {...collaboration} surfaceRef={panelRef} />}
         <div className="asset-picker-header">
           <div>
             <span>ASSET LIBRARY</span>

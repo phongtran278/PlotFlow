@@ -1,7 +1,7 @@
 const STAGING_ORIGIN = "https://plotflow-ui-staging.phongtran7076.workers.dev";
 const PROJECT_PATH = "/v1/projects/vinhomes-saigon-park";
 const STATE_PATH = `${PROJECT_PATH}/state`;
-const PRESENCE_PATH = /^\/units\/[A-Z0-9][A-Z0-9-]{0,31}\/presence$/;
+const PRESENCE_PATH = /^\/units\/[A-Z0-9][A-Z0-9-]{0,31}\/(?:presence|cursor)$/;
 
 export default {
   async fetch(request, env) {

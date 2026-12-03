@@ -107,3 +107,13 @@
     white-space: normal;
   }
 }
+
+
+.unit-presence .unit-presence-activity {
+  max-width: 128px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: #385784;
+}

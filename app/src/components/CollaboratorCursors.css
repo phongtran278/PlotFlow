@@ -1,0 +1,50 @@
+.pf-cursor-surface {
+  position: relative;
+}
+
+.pf-cursor-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 45;
+}
+
+.pf-live-cursor {
+  position: absolute;
+  color: #704caa;
+  transition: left 80ms linear, top 80ms linear;
+}
+
+.pf-live-cursor--1 { color: #177a67; }
+.pf-live-cursor--2 { color: #2a62aa; }
+.pf-live-cursor--3 { color: #a45917; }
+
+.pf-live-cursor i {
+  display: block;
+  width: 16px;
+  height: 19px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 66%, 56% 66%, 39% 100%);
+}
+
+.pf-live-cursor span {
+  position: absolute;
+  top: 13px;
+  left: 12px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #252b34;
+  color: white;
+  font: 600 11px/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+.pf-live-cursor .pf-cursor-label-left {
+  right: 5px;
+  left: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-live-cursor { transition: none; }
+}

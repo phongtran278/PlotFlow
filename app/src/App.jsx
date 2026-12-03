@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import "./App.css";
 import PosterCanvas from "./components/PosterCanvas";
 import { formatPriceBillions } from "./components/UnitInfoCard";
+import CollaboratorCursors from "./components/CollaboratorCursors.jsx";
 import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components/UnitPresence.jsx";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
 import DetailUnitSelection from "./components/DetailUnitSelection.jsx";
@@ -23,7 +24,7 @@ import {
 import { brandFont, buildBrandFontCss } from "./data/brandConfig";
 import { getMemoryProfile } from "./runtime/memoryProfile";
 import { useProjectContext } from "./project/ProjectContext.jsx";
-import { canEditUnitProfiles } from "./project/CloudProjectState.js";
+import { canEditUnitProfiles, watchCloudProjectState } from "./project/CloudProjectState.js";
 import { readUnitProfiles, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
 import { normalizeProjectSalesRow } from "./core/sales/overviewRow.js";
 import {
@@ -283,6 +284,16 @@ function loadManuallyLocated() {
   );
 }
 
+function readDetailWorkspace(projectId) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(`plotflow-detail-workspace:${projectId}`));
+    const codes = Array.isArray(saved?.codes) ? saved.codes.filter(code => typeof code === "string") : [];
+    return { codes, selected: codes.includes(saved?.selected) ? saved.selected : "" };
+  } catch {
+    return { codes: [], selected: "" };
+  }
+}
+
 function App() {
   const { projectId, storage } = useProjectContext();
   const [salesSource, setSalesSource] = useState(() => readSalesSource(projectId));
@@ -294,9 +305,10 @@ function App() {
   const [reviewedProfileCode, setReviewedProfileCode] = useState(null);
   const sheetUnits = useMemo(() => sourceUnits.map(unit => withUnitProfile(unit, unitProfiles)), [sourceUnits, unitProfiles]);
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
-  const [selectedUnitCode, setSelectedUnitCode] = useState("");
+  const [restoredWorkspace] = useState(() => readDetailWorkspace(projectId));
+  const [selectedUnitCode, setSelectedUnitCode] = useState(restoredWorkspace.selected);
   const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);
-  const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set());
+  const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set(restoredWorkspace.codes));
   const [draftUnitCodes, setDraftUnitCodes] = useState(null);
   const [exportUnitCodes, setExportUnitCodes] = useState(() => new Set());
   const selectableUnits = useMemo(() => {
@@ -330,6 +342,7 @@ function App() {
   const [lotOverlays, setLotOverlays] = useState(() => loadLocalJson("plotflow-lot-overlays-r1-v9", {}));
   const [assetPickerType, setAssetPickerType] = useState(null);
   const componentCanvasRef = useRef(null);
+  const collaborationSurfaceRef = useRef(null);
   const sheetInputRef = useRef(null);
   const autoConnectSheetRef = useRef(false);
 
@@ -376,6 +389,18 @@ function App() {
     [units, selectedUnitCode]
   );
   const selectedCode = normalizeUnitCode(selectedUnit?.unitCode);
+  useEffect(() => {
+    if (!selectedUnit) return;
+    try {
+      sessionStorage.setItem(`plotflow-detail-workspace:${projectId}`, JSON.stringify({
+        codes: [...workspaceUnitCodes], selected: selectedUnit.unitCode,
+      }));
+    } catch { /* Browser session storage can be unavailable. */ }
+  }, [projectId, workspaceUnitCodes, selectedUnit]);
+  const watchingCloud = !choosingWorkspace && Boolean(selectedCode);
+  useEffect(() => {
+    if (watchingCloud) return watchCloudProjectState(projectId);
+  }, [projectId, watchingCloud]);
   const profileSource = sourceUnits.find(unit => unit.unitCode === selectedUnit?.unitCode);
   const profileChanges = unitProfileChanges(profileSource, unitProfiles);
   const hasProfile = Object.hasOwn(unitProfiles, selectedCode);
@@ -1090,7 +1115,10 @@ function App() {
   const presenceActivity = getPresenceActivity({
     floorplan: fineTuneUnitCode, layout: isLayoutEditing, asset: assetPickerType,
   });
-  const participants = useUnitPresence(projectId, choosingWorkspace ? "" : fineTuneUnitCode || selectedCode, presenceActivity);
+  const collaborationUnit = choosingWorkspace ? "" : fineTuneUnitCode || selectedCode;
+  const cursorSurface = assetPickerType ? "" : fineTuneUnitCode ? "lot" : isLayoutEditing ? "layout" : "detail";
+  const participants = useUnitPresence(projectId, collaborationUnit, presenceActivity);
+  const assetCollaboration = { projectId, unitCode: collaborationUnit, surface: assetPickerType };
   const unitPresence = <UnitPresence participants={participants} activity={presenceActivity} />;
 
   const fineTuneUnit = fineTuneUnitCode ? units.find((unit) => normalizeUnitCode(unit.unitCode) === fineTuneUnitCode) : null;
@@ -1255,7 +1283,8 @@ function App() {
         </div>
       </aside>
 
-      <main className={`component-stage ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""}`}>
+      <main ref={collaborationSurfaceRef} className={`component-stage pf-cursor-surface ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""}`}>
+        <CollaboratorCursors projectId={projectId} unitCode={collaborationUnit} surface={cursorSurface} surfaceRef={collaborationSurfaceRef} />
         {choosingWorkspace ? (
           <section className="detail-workspace-setup" aria-labelledby="detail-workspace-setup-title">
             <h2 id="detail-workspace-setup-title">{selectableUnits.length ? "Chọn căn làm việc" : "Kết nối giỏ hàng"}</h2>
@@ -1396,9 +1425,9 @@ function App() {
       </main>
 
 
-      <AssetPicker presence={unitPresence} open={assetPickerType === "house"} title="Choose House Model" subtitle="Chọn bằng thumbnail; Sheet vẫn có thể preset bằng tên mẫu nhà." catalog={houseCatalog} value={selectedAssignment.houseId} onSelect={(id) => { patchSelectedAssignment({ houseId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
-      <AssetPicker presence={unitPresence} open={assetPickerType === "amenity1" || assetPickerType === "amenity2"} title={assetPickerType === "amenity1" ? "Choose Amenity 01" : "Choose Amenity 02"} subtitle="Featured amenities only." catalog={amenityCatalog} value={assetPickerType === "amenity1" ? selectedAssignment.amenity1Id : selectedAssignment.amenity2Id} onSelect={(id) => { patchSelectedAssignment(assetPickerType === "amenity1" ? { amenity1Id: id } : { amenity2Id: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
-      <AssetPicker presence={unitPresence} open={assetPickerType === "logo"} title="Choose Project Logo" subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "house"} title="Choose House Model" subtitle="Chọn bằng thumbnail; Sheet vẫn có thể preset bằng tên mẫu nhà." catalog={houseCatalog} value={selectedAssignment.houseId} onSelect={(id) => { patchSelectedAssignment({ houseId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "amenity1" || assetPickerType === "amenity2"} title={assetPickerType === "amenity1" ? "Choose Amenity 01" : "Choose Amenity 02"} subtitle="Featured amenities only." catalog={amenityCatalog} value={assetPickerType === "amenity1" ? selectedAssignment.amenity1Id : selectedAssignment.amenity2Id} onSelect={(id) => { patchSelectedAssignment(assetPickerType === "amenity1" ? { amenity1Id: id } : { amenity2Id: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title="Choose Project Logo" subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
     </div>
   );
 }
