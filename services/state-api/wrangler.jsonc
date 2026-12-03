@@ -4,6 +4,7 @@
   "main": "src/index.js",
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
+  "compatibility_flags": ["nodejs_compat"],
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "4f91b21fd1ee4e0a97f006b34000054a" }],
   "durable_objects": {
     "bindings": [{ "name": "UNIT_PRESENCE", "class_name": "UnitPresenceRoom" }]
