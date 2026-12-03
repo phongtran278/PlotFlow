@@ -45,19 +45,21 @@ import sys
 from pathlib import Path
 
 config, migration, ca_bundle, environment, location, host, database = sys.argv[1:]
-sql = Path(migration).read_text(encoding="utf-8")
+sql = Path(migration).read_bytes()
 check = """SELECT count(*) AS stored_units FROM plotflow.vsp_unit_state
 WHERE project_id = 'vinhomes-saigon-park';"""
 command = (
     "set -eu\numask 077\n"
     'printf "%s" "$VSP_ROOT_CA" | base64 -d > "$PGSSLROOTCERT"\n'
-    "exec psql -X -w -v ON_ERROR_STOP=1 <<'PLOTFLOW_VSP_SQL'\n"
-    + sql + check + "\nPLOTFLOW_VSP_SQL"
+    'printf "%s" "$VSP_MIGRATION_SQL" | base64 -d > /tmp/plotflow-vsp-migration.sql\n'
+    "exec psql -X -w -v ON_ERROR_STOP=1 -f /tmp/plotflow-vsp-migration.sql"
 )
 connection = {
     "PGHOST": host, "PGDATABASE": database, "PGUSER": "plotflow_pilot_admin",
     "PGSSLMODE": "verify-full", "PGSSLROOTCERT": "/tmp/plotflow-vsp-root-ca.pem",
     "PGCONNECT_TIMEOUT": "10",
+    # Keep SQL dollar quotes out of the Container Apps command and args.
+    "VSP_MIGRATION_SQL": base64.b64encode(sql + b"\n" + check.encode("utf-8") + b"\n").decode("ascii"),
     "VSP_ROOT_CA": base64.b64encode(Path(ca_bundle).read_bytes()).decode("ascii"),
 }
 env = [{"name": name, "value": value} for name, value in connection.items()]
