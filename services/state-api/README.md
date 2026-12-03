@@ -60,7 +60,11 @@ PostgreSQL state to Blob so saved changes survive the switch.
 
 Apply `migrations/002_vsp_unit_state.sql` to the staging database as the
 PostgreSQL pilot administrator, after the Vinhomes Saigon Park snapshot has been
-seeded. The migration backfills per-unit rows from that snapshot and keeps them
+seeded. From Azure Cloud Shell, run
+`bash services/state-api/tools/apply-vsp-unit-state.sh` from a checkout with the
+migration. The script uses the staging resource group's private Container Apps
+environment, prompts for the administrator password, and prints the stored-unit
+count. The migration backfills per-unit rows from that snapshot and keeps them
 current on each Vinhomes Saigon Park save. Shared project and Sheet settings stay
 in the project snapshot.
 
