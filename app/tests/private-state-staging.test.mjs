@@ -23,7 +23,7 @@ function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
   const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:ui,...env};
   const code=source.replace(/^import[^\n]*ProjectCloudScope\.js[^\n]*\n/m, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
   vm.runInNewContext(code,context);
-  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict};
+  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,profile:context.readArtworkProfile,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict};
 }
 const state={version:1,projectId:'vinhomes-saigon-park',storage:{[key]:'{}',untracked:'preserve'}};
 const get=()=>new Response(JSON.stringify(state),{headers:{'x-plotflow-state-etag':'"old"'}});
@@ -413,4 +413,21 @@ test('staging keeps the local unit draft when its revision conflicts', async () 
   assert.equal(h.window.__plotflowCloudStateStatus.conflicts[0].unitCode, 'TL6-23');
   assert.equal(await h.flush(), false);
   assert.equal(h.calls.length, 2);
+});
+
+test('a partial staging cache that exactly matches its cloud values loads missing settings without a review', async () => {
+  const other = 'plotflow:vinhomes-saigon-park:shared';
+  const h = harness({ local: { [key]: '{}' }, responses: [new Response(JSON.stringify({
+    ...state, storage: { ...state.storage, [other]: 'kept in cloud' },
+  }), { headers: { 'x-plotflow-state-etag': '"old"' } })] });
+  await h.bootstrap();
+  assert.equal(h.data.get(other), 'kept in cloud');
+  assert.equal(h.review(), null);
+  assert.equal(h.calls.length, 1);
+});
+
+test('an older State API snapshot cannot crash the member profile', async () => {
+  const h = harness({ responses: [get()] });
+  await assert.rejects(h.profile(state.projectId), /Chưa tải được hồ sơ thành viên/);
+  assert.ok(h.calls[0].url.endsWith('?workflow=1'));
 });

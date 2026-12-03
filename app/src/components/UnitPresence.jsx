@@ -51,7 +51,7 @@ export function useUnitPresence(projectId, unitCode, activity) {
     }
 
     async function poll() {
-      if (document.hidden || request) return;
+      if (request) return;
       clearTimeout(timer);
       visit ||= crypto.randomUUID();
       const controller = new AbortController();
@@ -81,12 +81,7 @@ export function useUnitPresence(projectId, unitCode, activity) {
     }
 
     function onVisibility() {
-      if (document.hidden) {
-        stop();
-        setResult(null);
-      } else {
-        poll();
-      }
+      if (!document.hidden) poll();
     }
 
     refresh.current = poll;

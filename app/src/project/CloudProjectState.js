@@ -418,8 +418,11 @@ export async function bootstrapCloudProjectState() {
     const confirmed = API_MODE && privateWorkspace ? readConfirmedCache() : null;
     const reconciliation = confirmed && reconcileProjectStorage(confirmed, local, scoped);
     const recovered = reconciliation?.storage;
+    // A partial cache may be missing cloud keys without containing any edits.
+    // Only skip review when every value already on this browser matches.
+    const hasLocalDifferences = Object.entries(local).some(([key, value]) => scoped[key] !== value);
     const uncertain = differs && (confirmed ? !recovered : (
-      Object.keys(local).length > 0 && (!hasRemote || (API_MODE && privateWorkspace))
+      hasLocalDifferences && (!hasRemote || (API_MODE && privateWorkspace))
     ));
     if (uncertain) {
       writeBlocked = true;
@@ -464,7 +467,15 @@ export async function readArtworkProfile(projectId, unit = "") {
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error("Chưa đọc được thông tin duyệt artwork.");
-  return response.json();
+  return validateArtworkProfile(await response.json());
+}
+
+function validateArtworkProfile(profile) {
+  if (typeof profile?.actor?.name !== "string" || !["viewer", "editor", "admin"].includes(profile.actor.role)
+      || !Array.isArray(profile.badges) || !Array.isArray(profile.contributions)) {
+    throw new Error("Chưa tải được hồ sơ thành viên. Vui lòng thử lại.");
+  }
+  return profile;
 }
 
 export async function saveArtworkAction(projectId, payload) {
@@ -519,7 +530,7 @@ export async function saveArtworkAction(projectId, payload) {
     }
     remoteEtag = nextEtag;
     if (!writeBlocked) notifyState("saved");
-    return await response.json();
+    return validateArtworkProfile(await response.json());
   } finally {
     saving = false;
     if (saveAgain) {
