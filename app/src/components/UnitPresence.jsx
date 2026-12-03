@@ -51,6 +51,7 @@ export function useUnitPresence(projectId, unitCode, activity, cursorRef, detail
     let request = null;
     let timer;
     let inCompany = false;
+    let lastSuccess = 0;
 
     function stop() {
       clearTimeout(timer);
@@ -74,8 +75,7 @@ export function useUnitPresence(projectId, unitCode, activity, cursorRef, detail
       const sentActivity = activityRef.current;
       const timeout = setTimeout(() => controller.abort(), 6500);
       try {
-        const pointer = cursorRef?.current;
-        const cursor = pointer && Date.now() - pointer.at < 2200 ? pointer.value : null;
+        const cursor = document.hidden ? null : cursorRef?.current ?? null;
         const response = await fetch(path, {
           method: "POST",
           headers: {
@@ -90,16 +90,17 @@ export function useUnitPresence(projectId, unitCode, activity, cursorRef, detail
         const { participants } = await response.json();
         if (!Array.isArray(participants)) throw new Error("Invalid presence");
         if (request === controller) {
+          lastSuccess = Date.now();
           inCompany = participants.length > 0;
           setResult({ path, participants });
         }
       } catch {
-        if (request === controller) setResult(null);
+        if (request === controller && Date.now() - lastSuccess >= 8000) setResult(null);
       } finally {
         clearTimeout(timeout);
         if (request === controller) {
           request = null;
-          const delay = inCompany && cursorRef && !document.hidden ? 1000 : CHECK_INTERVAL;
+          const delay = cursorRef && !document.hidden && (inCompany || cursorRef.current) ? 1000 : CHECK_INTERVAL;
           timer = setTimeout(poll, sentActivity === activityRef.current ? delay : 0);
         }
       }
@@ -150,7 +151,7 @@ export default function UnitPresence({ participants, activity, detail }) {
         {participants.slice(0, 3).map(person => <PresenceAvatar key={person.id} participant={person} />)}
         {participants.length > 3 && <b aria-hidden="true">+{participants.length - 3}</b>}
         {othersEditingHere ? <small className="unit-presence-conflict">Đang chỉnh cùng mục</small>
-          : active && <small className="unit-presence-activity">{getPresenceLabel(active.activity, active.detail)}</small>}
+          : active && <small className="unit-presence-activity">{active.displayName} · {getPresenceLabel(active.activity, active.detail)}</small>}
       </summary>
       <ul className="unit-presence-list">
         {participants.map(person => (

@@ -6,7 +6,7 @@ import vm from "node:vm";
 const hook = readFileSync(new URL("../src/components/UnitPresence.jsx", import.meta.url), "utf8")
   .split("const avatarColors")[0].replace(/^import .*\n/gm, "").replaceAll("export function", "function");
 
-test("switching to another tab keeps presence alive until navigating away", async () => {
+test("presence keeps the stationary cursor and avatar through heartbeats and clears the cursor in a hidden tab", async () => {
   const calls = [];
   const scheduled = new Map();
   const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -20,33 +20,49 @@ test("switching to another tab keeps presence alive until navigating away", asyn
   };
   const document = { ...makeEventTarget(), hidden: false };
   const window = makeEventTarget();
+  const cursor = { surface: "amenity2", x: 0.42, y: 0.81 };
+  const pointerRef = { current: cursor };
+  const participants = [{ id: "example", displayName: "Phong", activity: "amenity", detail: "amenity2" }];
+  const results = [];
+  let failPoll = false;
   const context = {
-    AbortController, crypto, document, window,
+    AbortController, crypto, document, window, pointerRef,
     location: new URL("https://plotflow-ui-staging.phongtran7076.workers.dev"),
-    useState: initial => [initial, () => {}],
+    useState: initial => [initial, value => results.push(value)],
     useRef: current => ({ current }),
     useEffect: callback => callback(),
     clearTimeout: id => scheduled.delete(id),
     setTimeout: (callback, ms) => { const id = ++next; scheduled.set(id, { callback, ms }); return id; },
     fetch: async (_url, request) => {
       calls.push(request);
-      return { ok: true, json: async () => ({ participants: [] }) };
+      return { ok: !failPoll, json: async () => ({ participants }) };
     },
   };
-  vm.runInNewContext(hook + 'useUnitPresence("vinhomes-saigon-park", "TL6-23", "amenity", undefined, "amenity2");', context);
+  vm.runInNewContext(hook + 'useUnitPresence("vinhomes-saigon-park", "TL6-23", "amenity", pointerRef, "amenity2");', context);
   await flush();
+  const heartbeat = () => [...scheduled.values()].find(({ ms }) => ms === 1000).callback();
+  assert.deepEqual(JSON.parse(calls[0].headers["X-PlotFlow-Cursor"]), cursor);
+  heartbeat();
+  await flush();
+  assert.deepEqual(JSON.parse(calls[1].headers["X-PlotFlow-Cursor"]), cursor);
+  failPoll = true;
+  heartbeat();
+  await flush();
+  assert.deepEqual(results.at(-1).participants, participants);
+  failPoll = false;
   document.hidden = true;
   document.dispatch("visibilitychange");
-  assert.deepEqual(calls.map(call => call.method), ["POST"]);
-  [...scheduled.values()].find(({ ms }) => ms === 4000).callback();
+  assert.deepEqual(calls.map(call => call.method), ["POST", "POST", "POST"]);
+  heartbeat();
   await flush();
-  assert.deepEqual(calls.map(call => call.method), ["POST", "POST"]);
+  assert.deepEqual(calls.map(call => call.method), ["POST", "POST", "POST", "POST"]);
+  assert.equal(calls[3].headers["X-PlotFlow-Cursor"], "null");
   assert.equal(calls[0].headers["X-PlotFlow-Visit"], calls[1].headers["X-PlotFlow-Visit"]);
   assert.equal(calls[0].headers["X-PlotFlow-Activity"], "amenity");
   assert.equal(calls[0].headers["X-PlotFlow-Activity-Detail"], "amenity2");
   window.dispatch("pagehide");
-  assert.equal(calls[2].method, "DELETE");
-  assert.equal(calls[2].headers["X-PlotFlow-Visit"], calls[0].headers["X-PlotFlow-Visit"]);
+  assert.equal(calls[4].method, "DELETE");
+  assert.equal(calls[4].headers["X-PlotFlow-Visit"], calls[0].headers["X-PlotFlow-Visit"]);
 });
 
 test("known controls have distinct labels with an activity fallback", () => {

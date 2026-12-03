@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import "./App.css";
 import PosterCanvas from "./components/PosterCanvas";
 import { formatPriceBillions } from "./components/UnitInfoCard";
-import CollaboratorCursors from "./components/CollaboratorCursors.jsx";
+import CollaboratorCursors, { useCollaboratorCursors } from "./components/CollaboratorCursors.jsx";
 import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components/UnitPresence.jsx";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
 import DetailUnitSelection from "./components/DetailUnitSelection.jsx";
@@ -1119,11 +1119,12 @@ function App() {
     floorplan: fineTuneUnitCode, layout: isLayoutEditing, asset: assetPickerType,
   });
   const collaborationUnit = choosingWorkspace ? "" : fineTuneUnitCode || selectedCode;
-  const cursorSurface = assetPickerType ? "" : fineTuneUnitCode ? "lot" : isLayoutEditing ? "layout" : "detail";
+  const cursorSurface = fineTuneUnitCode ? "lot" : isLayoutEditing ? "layout" : "detail";
   const presenceDetail = presenceActivity === "amenity" ? assetPickerType
     : presenceActivity === "lot" ? floorplanPresence : "";
   const participants = useUnitPresence(projectId, collaborationUnit, presenceActivity, collaborationCursorRef, presenceDetail);
-  const assetCollaboration = { projectId, unitCode: collaborationUnit, surface: assetPickerType, cursorRef: collaborationCursorRef, participants };
+  const cursorConnection = useCollaboratorCursors(projectId, collaborationUnit, collaborationCursorRef);
+  const assetCollaboration = { connection: cursorConnection, surface: assetPickerType, participants };
   const unitPresence = <UnitPresence participants={participants} activity={presenceActivity} detail={presenceDetail} />;
 
   const fineTuneUnit = fineTuneUnitCode ? units.find((unit) => normalizeUnitCode(unit.unitCode) === fineTuneUnitCode) : null;
@@ -1289,7 +1290,7 @@ function App() {
       </aside>
 
       <main ref={collaborationSurfaceRef} className={`component-stage pf-cursor-surface ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""}`}>
-        <CollaboratorCursors projectId={projectId} unitCode={collaborationUnit} surface={cursorSurface} surfaceRef={collaborationSurfaceRef} cursorRef={collaborationCursorRef} participants={participants} />
+        <CollaboratorCursors connection={cursorConnection} surface={cursorSurface} surfaceRef={collaborationSurfaceRef} participants={participants} />
         {choosingWorkspace ? (
           <section className="detail-workspace-setup" aria-labelledby="detail-workspace-setup-title">
             <h2 id="detail-workspace-setup-title">{selectableUnits.length ? "Chọn căn làm việc" : "Kết nối giỏ hàng"}</h2>
@@ -1335,7 +1336,7 @@ function App() {
               <div><span>{isLayoutEditing ? "LAYOUT CALIBRATION" : "COMPONENT PREVIEW"}</span><h2>{isLayoutEditing ? "Edit Layout" : "PlotFlow Preview"}</h2></div>
               <div className="stage-actions">
                 <strong>{selectedUnit?.unitCode || "NO DATA"}</strong>
-                {!assetPickerType && unitPresence}
+                {unitPresence}
                 {selectedUnit && !isLayoutEditing && <ArtworkProfile projectId={projectId} unit={selectedUnit.unitCode} canvasRef={componentCanvasRef} />}
                 {!isLayoutEditing && (
                   <div className="preview-zoom-controls">
