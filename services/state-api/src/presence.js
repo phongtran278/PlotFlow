@@ -11,7 +11,6 @@ const visitPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
 const presenceTtl = 75_000;
 const closedVisitTtl = 16_000;
 const maxVisits = 128;
-const cursorTtl = 3000;
 const headers = { 'cache-control': 'no-store' };
 
 export async function updateUnitPresence(request, env, identity, role, projectId, unitCode, mode = 'presence') {
@@ -58,7 +57,12 @@ export function parseCursor(message) {
       || ![value.x, value.y].every(number => Number.isFinite(number) && number >= 0 && number <= 1)) return undefined;
     const { surface, x, y, viewportX, viewportY } = value;
     const hasViewport = [viewportX, viewportY].every(number => Number.isFinite(number) && number >= 0 && number <= 1);
-    return { surface, x, y, ...(hasViewport && { viewportX, viewportY }), ...(value.pressed === true && { pressed: true }) };
+    return {
+      surface, x, y,
+      ...(hasViewport && { viewportX, viewportY }),
+      ...(value.paused === true && { paused: true }),
+      ...(value.pressed === true && value.paused !== true && { pressed: true }),
+    };
   } catch {
     return undefined;
   }
@@ -160,8 +164,7 @@ export class UnitPresenceRoom {
     const pointers = new Map();
     for (const session of this.sessions.values()) {
       if (session.id === id) continue;
-      if (session.pointer && now - session.pointer.at < cursorTtl
-          && (pointers.get(session.id)?.at ?? -1) < session.pointer.at) {
+      if (session.pointer && (pointers.get(session.id)?.at ?? -1) < session.pointer.at) {
         pointers.set(session.id, session.pointer);
       }
       const existing = participants.get(session.id);

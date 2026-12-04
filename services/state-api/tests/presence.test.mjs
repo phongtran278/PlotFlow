@@ -112,7 +112,7 @@ test('live cursor frames carry only validated coordinates and never override ide
   ]) assert.equal(parseCursor(invalid), undefined);
 });
 
-test('the authenticated presence poll relays recent pointers when a socket is unavailable', async t => {
+test('the presence poll retains the last pointer until the editor leaves the unit room', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: 500 });
   const { poll } = fixture();
   const editor = crypto.randomUUID();
@@ -122,11 +122,12 @@ test('the authenticated presence poll relays recent pointers when a socket is un
   const same = await (await poll('viewer', viewer)).json();
   assert.deepEqual(same.participants[0].cursor, cursor);
   assert.deepEqual((await (await poll('viewer', viewer, { unit: 'TL6-24' })).json()).participants, []);
-  t.mock.timers.tick(3_001);
-  assert.equal((await (await poll('viewer', viewer)).json()).participants[0].cursor, undefined);
-  await poll('designer', editor, { cursor });
-  await poll('designer', editor, { cursor: null });
-  assert.equal((await (await poll('viewer', viewer)).json()).participants[0].cursor, undefined);
+  const parked = { ...cursor, paused: true };
+  await poll('designer', editor, { cursor: { ...parked, pressed: true } });
+  t.mock.timers.tick(60_000);
+  assert.deepEqual((await (await poll('viewer', viewer)).json()).participants[0].cursor, parked);
+  await poll('designer', editor, { method: 'DELETE' });
+  assert.deepEqual((await (await poll('viewer', viewer)).json()).participants, []);
 });
 
 test('activity details distinguish tools without allowing custom text or viewer edits', async () => {
