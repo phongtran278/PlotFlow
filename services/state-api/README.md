@@ -56,3 +56,33 @@ project opted into PostgreSQL fails closed if PostgreSQL is unavailable. To
 switch an active PostgreSQL project back to Blob, first reconcile its latest
 PostgreSQL state to Blob so saved changes survive the switch.
 
+
+### Pilot ghi trực tiếp theo mã căn
+
+Migration `003_vsp_direct_unit_writes.sql` chuẩn bị chế độ ghi trực tiếp trên
+`plotflow_staging_isolated` sau khi đã áp dụng
+[`002_vsp_unit_state.sql`](https://github.com/phongtran278/PlotFlow/blob/f0bad1a5b18d071a98499b70b36b1f8b0170630e/services/state-api/migrations/002_vsp_unit_state.sql).
+Chế độ mới mặc định tắt. Migration từ chối database dùng chung `plotflow_staging`.
+Tạo trước role riêng `plotflow_vsp_isolated_app` và cấu hình Hyperdrive cho Worker
+staging riêng bằng tài khoản đó. Migration gỡ quyền CONNECT mặc định cho PUBLIC
+và cho role của hệ thống cũ trên database mới. Chốt backup và đối chiếu bảng
+căn với snapshot qua endpoint diagnostics hiện có ở chế độ cũ.
+
+Quản trị viên chạy các câu lệnh sau trên database staging. Lệnh bật từ chối nếu
+snapshot và bảng căn lệch. Lệnh tắt dựng lại snapshot từ các hàng căn hiện tại
+trong cùng giao dịch, nên cần chạy lệnh này trước khi quay lại Worker cũ.
+
+```sql
+-- Enable for the isolated staging pilot.
+SELECT plotflow.set_vsp_direct_unit_mode(true);
+
+-- Roll back the storage mode before rolling back the Worker.
+SELECT plotflow.set_vsp_direct_unit_mode(false);
+```
+
+`PATCH` khóa theo mã căn, kiểm tra revision của toàn bộ lô thao tác rồi mới ghi.
+Các đường tương thích `GET` và `PUT` dùng ETag của snapshot tổng hợp. Một bản
+`PUT` cũ bị từ chối nếu đã có thay đổi ở cấp căn. Giới hạn byte hiện tại vẫn được
+áp dụng trên từng request. Nếu snapshot tổng hợp vượt giới hạn 256 KiB của bản
+cũ, lệnh tắt dừng và giữ nguyên chế độ trực tiếp cùng dữ liệu. Đo kích thước
+snapshot, thời gian chờ khóa và p95 trước khi mở rộng pilot.
