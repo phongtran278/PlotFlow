@@ -99,6 +99,11 @@ test('only the staged UI and authorized project members can open a presence room
 test('live cursor frames carry only validated coordinates and never override identity', () => {
   const allowed = { surface: "amenity1", x: 0.2, y: 0.8 };
   assert.deepEqual(parseCursor(JSON.stringify({ ...allowed, name: "fake" })), allowed);
+  const viewport = { viewportX: 0.76, viewportY: 0.12 };
+  assert.deepEqual(parseCursor(JSON.stringify({ ...allowed, ...viewport })), { ...allowed, ...viewport });
+  assert.deepEqual(parseCursor(JSON.stringify({ ...allowed, viewportX: 1.1, viewportY: 0.12 })), allowed);
+  assert.deepEqual(parseCursor(JSON.stringify({ ...allowed, ...viewport, surface: 'workspace' })),
+    { ...allowed, ...viewport, surface: 'workspace' });
   assert.equal(parseCursor("null"), null);
   for (const invalid of [
     "{", "[]", JSON.stringify({ ...allowed, x: "0.2" }),

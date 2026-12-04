@@ -54,9 +54,11 @@ export function parseCursor(message) {
   try {
     const value = JSON.parse(message);
     if (value === null) return null;
-    if (!['detail', 'lot', 'layout', 'house', 'amenity1', 'amenity2', 'logo'].includes(value?.surface)
+    if (!['detail', 'lot', 'layout', 'house', 'amenity1', 'amenity2', 'logo', 'workspace'].includes(value?.surface)
       || ![value.x, value.y].every(number => Number.isFinite(number) && number >= 0 && number <= 1)) return undefined;
-    return { surface: value.surface, x: value.x, y: value.y, ...(value.pressed === true && { pressed: true }) };
+    const { surface, x, y, viewportX, viewportY } = value;
+    const hasViewport = [viewportX, viewportY].every(number => Number.isFinite(number) && number >= 0 && number <= 1);
+    return { surface, x, y, ...(hasViewport && { viewportX, viewportY }), ...(value.pressed === true && { pressed: true }) };
   } catch {
     return undefined;
   }
