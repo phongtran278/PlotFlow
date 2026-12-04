@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import PosterCanvasBase from "./PosterCanvasBase.jsx";
@@ -159,7 +160,7 @@ export default function PosterCanvas({
   const houseResolution = placeholderMode ? { asset: null, suggestedHouseModel: "", expectedAssetKey: "" } : resolveArchitectureHouseAsset(resolvedUnit, houseCatalog);
   const resolvedHouse = manualHouse || sheetHouse || houseResolution.asset || null;
   const missingKey = placeholderMode
-    ? "Mẫu nhà sẽ hiển thị sau khi có dữ liệu"
+    ? uiText("Mẫu nhà sẽ hiển thị sau khi có dữ liệu")
     : (resolvedHouse ? "" : (houseResolution.suggestedHouseModel || houseResolution.expectedAssetKey || ""));
   const baseAssets = {
     ...assets,
@@ -207,7 +208,7 @@ export default function PosterCanvas({
   const manualControl = !placeholderMode && !isEditing && quickControlsTarget && floorplanStatus === "not_found"
     ? createPortal(
         <div className="manual-locator-quick-card">
-          <div><span>FLOORPLAN</span><strong>Auto Locate chưa tìm thấy</strong></div>
+          <div><span>{uiText("FLOORPLAN")}</span><strong>{uiText("Auto Locate chưa tìm thấy")}</strong></div>
           <button type="button" onClick={() => setManualLocatorOpen(true)}>✎ Manual Locate</button>
         </div>,
         quickControlsTarget
@@ -216,13 +217,13 @@ export default function PosterCanvas({
 
   if (placeholderMode) {
     return (
-      <section className="pf-detail-empty-state" aria-label="Chưa có dữ liệu căn">
+      <section className="pf-detail-empty-state" aria-label={uiText("Chưa có dữ liệu căn")}>
         <div className="pf-detail-empty-orbit" aria-hidden="true"><i /><i /><i /><b /></div>
         <div className="pf-detail-empty-copy">
-          <h3>Chưa có dữ liệu căn</h3>
-          <p>Kết nối Google Sheet để xem danh sách căn theo nhóm bàn giao và chọn căn cần xuất.</p>
+          <h3>{uiText("Chưa có dữ liệu căn")}</h3>
+          <p>{uiText("Kết nối Google Sheet để xem danh sách căn theo nhóm bàn giao và chọn căn cần xuất.")}</p>
           <div className="pf-detail-empty-actions">
-            <button type="button" className="primary" onClick={focusSheetInput}>Đi tới ô Google Sheet <span aria-hidden="true">→</span></button>
+            <button type="button" className="primary" onClick={focusSheetInput}>{uiText("Đi tới ô Google Sheet") + " "}<span aria-hidden="true">→</span></button>
           </div>
         </div>
       </section>

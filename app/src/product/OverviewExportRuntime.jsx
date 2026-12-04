@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import { headerSpec, MASTERPLAN_NATIVE } from "./overviewMasterplanHeader.js";
 import { renderOverviewExportBase } from "./renderOverviewExportBase.js";
@@ -320,7 +321,7 @@ export default function OverviewExportRuntime() {
       const controls = exportMenu?.querySelectorAll("[data-export-proxy], [data-export-width-preset], [data-export-width-input]");
       const format = action.toUpperCase();
       controls?.forEach((control) => { control.disabled = true; });
-      if (status) status.textContent = `Đang xuất ${format}…`;
+      if (status) status.textContent = uiText("Đang xuất {{1}}…", format);
       button.disabled = true;
       stage.classList.add("is-exporting-overview");
       try {
@@ -331,7 +332,7 @@ export default function OverviewExportRuntime() {
         if (action === "png") {
           const blob = await canvasBlob(composite, "image/png");
           downloadBlob(blob, `PlotFlow-${group || "Overview"}-${composite.width}x${composite.height}.png`);
-          if (status) status.textContent = "Đã tạo PNG.";
+          if (status) status.textContent = uiText("Đã tạo PNG.");
           return;
         }
 
@@ -339,10 +340,10 @@ export default function OverviewExportRuntime() {
         const jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
         const pdfBlob = imagePdf(jpegBytes, composite.width, composite.height);
         downloadBlob(pdfBlob, `PlotFlow-${group || "Overview"}-composite.pdf`);
-        if (status) status.textContent = "Đã tạo PDF.";
+        if (status) status.textContent = uiText("Đã tạo PDF.");
       } catch (error) {
         console.error(`Overview ${action.toUpperCase()} export failed`, error);
-        const message = `Không xuất được ${format}. Hãy thử lại.`;
+        const message = uiText("Không xuất được {{1}}. Hãy thử lại.", format);
         if (status) status.textContent = message;
         else window.alert(message);
       } finally {

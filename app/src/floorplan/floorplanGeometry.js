@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 export const FLOORPLAN_ZOOM_MIN = 50;
 export const FLOORPLAN_ZOOM_MAX = 2000;
 export const FLOORPLAN_FRAME_WIDTH = 506;
@@ -13,7 +14,7 @@ export function resolvePdfSourceUrl(input) {
     const base = typeof window !== "undefined" ? window.location.origin : undefined;
     url = base ? new URL(raw, base) : new URL(raw);
   } catch {
-    throw new Error("Link PDF không hợp lệ.");
+    throw new Error(uiText("Link PDF không hợp lệ."));
   }
 
   if (!["http:", "https:"].includes(url.protocol)) {

@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { detectLotShape } from "../floorplan/autoLotShape";
 
@@ -38,10 +39,10 @@ function pointFromEvent(event, element) {
 
 function detectionCopy(result) {
   if (!result?.accepted) {
-    if (result?.reason === "low-confidence") return `Chưa đủ chắc chắn · ${Math.round((result.confidence || 0) * 100)}%`;
-    return "Không tìm thấy boundary khép kín đủ tin cậy.";
+    if (result?.reason === "low-confidence") return uiText("Chưa đủ chắc chắn · {{1}}%", Math.round((result.confidence || 0) * 100));
+    return uiText("Không tìm thấy boundary khép kín đủ tin cậy.");
   }
-  const kind = result.classification === "rectangle" ? "Rectangle" : `Polygon ${result.vertices} cạnh`;
+  const kind = result.classification === "rectangle" ? "Rectangle" : uiText("Polygon {{1}} cạnh", result.vertices);
   return `${kind} · ${Math.round(result.confidence * 100)}% confidence`;
 }
 
@@ -127,7 +128,7 @@ export default function LotHighlightEditor({
   useEffect(() => {
     if (!imageSrc || !shouldAutoDetectOnOpen) return undefined;
     let cancelled = false;
-    setAutoDetectState({ state: "scanning", message: "Đang dò boundary quanh mã lô…" });
+    setAutoDetectState({ state: "scanning", message: uiText("Đang dò boundary quanh mã lô…") });
 
     detectLotShape(imageSrc, autoAnchor)
       .then((result) => {
@@ -156,7 +157,7 @@ export default function LotHighlightEditor({
       .catch((error) => {
         if (cancelled) return;
         replaceBaseline({ ...initial, shape: emptyShape(), status: "locator" });
-        setAutoDetectState({ state: "fallback", message: error.message || "Auto Detect thất bại." });
+        setAutoDetectState({ state: "fallback", message: error.message || uiText("Auto Detect thất bại.") });
       });
 
     return () => { cancelled = true; };
@@ -221,7 +222,7 @@ export default function LotHighlightEditor({
 
   async function runAutoDetect() {
     if (!imageSrc || autoDetectState.state === "scanning") return;
-    setAutoDetectState({ state: "scanning", message: "Đang dò boundary quanh mã lô…" });
+    setAutoDetectState({ state: "scanning", message: uiText("Đang dò boundary quanh mã lô…") });
     try {
       const result = await detectLotShape(imageSrc, autoAnchor);
       if (result.accepted) {
@@ -236,10 +237,10 @@ export default function LotHighlightEditor({
         setTool("direct");
         setAutoDetectState({ state: "detected", message: detectionCopy(result) });
       } else {
-        setAutoDetectState({ state: "fallback", message: `${detectionCopy(result)} Giữ shape hiện tại; bạn có thể vẽ Rectangle/Polygon.` });
+        setAutoDetectState({ state: "fallback", message: uiText("{{1}} Giữ shape hiện tại; bạn có thể vẽ Rectangle/Polygon.", detectionCopy(result)) });
       }
     } catch (error) {
-      setAutoDetectState({ state: "fallback", message: error.message || "Auto Detect thất bại." });
+      setAutoDetectState({ state: "fallback", message: error.message || uiText("Auto Detect thất bại.") });
     }
   }
 
@@ -408,21 +409,21 @@ export default function LotHighlightEditor({
       ? `✨ Auto Shape · ${Math.round((overlay.autoConfidence || 0) * 100)}%`
       : "• Locator Only";
   const statusBody = overlay.status === "edited"
-    ? "Designer path được ưu tiên khi export."
+    ? uiText("Designer path được ưu tiên khi export.")
     : overlay.status === "auto-detected"
-      ? `${overlay.autoClassification === "rectangle" ? "Rectangle" : `Polygon ${shapePoints.length} cạnh`} được dò từ boundary quanh mã lô. Bạn vẫn có thể chỉnh từng node.`
-      : "Chưa đủ chắc chắn để tự tô shape. Dot nhỏ chỉ vị trí mã lô; dùng Rectangle/Polygon để vẽ đè.";
+      ? uiText("{{1}} được dò từ boundary quanh mã lô. Bạn vẫn có thể chỉnh từng node.", overlay.autoClassification === "rectangle" ? "Rectangle" : `Polygon ${shapePoints.length} cạnh`)
+      : uiText("Chưa đủ chắc chắn để tự tô shape. Dot nhỏ chỉ vị trí mã lô; dùng Rectangle/Polygon để vẽ đè.");
 
   return (
     <div className="lot-editor-shell">
       <header className="lot-editor-header">
         <div>
-          <span>EDIT LOT HIGHLIGHT</span>
-          <h2>{unit?.unitCode || "Floorplan"}</h2>
+          <span>{uiText("EDIT LOT HIGHLIGHT")}</span>
+          <h2>{unit?.unitCode || uiText("Floorplan")}</h2>
         </div>
 
-        <div className="lot-view-controls" aria-label="Lot editor view zoom">
-          <button type="button" onClick={fitView}>Fit</button>
+        <div className="lot-view-controls" aria-label={uiText("Lot editor view zoom")}>
+          <button type="button" onClick={fitView}>{uiText("Fit")}</button>
           <button type="button" onClick={() => patchViewZoom(viewZoom - 50)}>−</button>
           <label>
             <input type="number" min={VIEW_ZOOM_MIN} max={VIEW_ZOOM_MAX} step="25" value={Math.round(viewZoom)} onChange={(e) => patchViewZoom(e.target.value)} />
@@ -435,8 +436,8 @@ export default function LotHighlightEditor({
         <div className="lot-editor-actions">
           <button type="button" onClick={undo} disabled={historyIndex <= 0}>↶</button>
           <button type="button" onClick={redo} disabled={historyIndex >= history.length - 1}>↷</button>
-          <button type="button" onClick={onCancel}>Cancel</button>
-          <button type="button" className="primary" onClick={() => onSave?.({ ...overlay, viewSignature })}>Save Override</button>
+          <button type="button" onClick={onCancel}>{uiText("Cancel")}</button>
+          <button type="button" className="primary" onClick={() => onSave?.({ ...overlay, viewSignature })}>{uiText("Save Override")}</button>
         </div>
       </header>
 
@@ -454,10 +455,10 @@ export default function LotHighlightEditor({
           ))}
           <button type="button" onClick={() => setOverlay((prev) => ({ ...prev, pin: { ...(prev.pin || {}), visible: !prev.pin?.visible } }))}>⌖ {overlay.pin?.visible ? "Hide Pin" : "Show Pin"}</button>
           <button type="button" className="auto-tool" onClick={runAutoDetect} disabled={autoDetectState.state === "scanning"}>{autoDetectState.state === "scanning" ? "… Detecting Shape" : "✨ Auto Detect Shape"}</button>
-          <p><b>Auto Shape:</b> tìm boundary khép kín gần mã lô. Confidence thấp sẽ không tự tô.</p>
-          <p><b>View only:</b> zoom/pan ở editor không đổi shape đã lưu. Giữ Space + drag để pan.</p>
-          <p>Polygon/Pen: click từng đỉnh, click lại điểm đầu hoặc Enter để đóng path.</p>
-          {autoDetectState.message && <p><b>Detector:</b> {autoDetectState.message}</p>}
+          <p><b>{uiText("Auto Shape:")}</b>{" " + uiText("tìm boundary khép kín gần mã lô. Confidence thấp sẽ không tự tô.")}</p>
+          <p><b>View only:</b>{" " + uiText("zoom/pan ở editor không đổi shape đã lưu. Giữ Space + drag để pan.")}</p>
+          <p>{uiText("Polygon/Pen: click từng đỉnh, click lại điểm đầu hoặc Enter để đóng path.")}</p>
+          {autoDetectState.message && <p><b>{uiText("Detector:")}</b> {autoDetectState.message}</p>}
         </aside>
 
         <main className="lot-canvas-wrap">
@@ -474,7 +475,7 @@ export default function LotHighlightEditor({
               className="lot-canvas-scene"
               style={{ transform: `translate(${viewPan.x}px, ${viewPan.y}px) scale(${cameraScale})` }}
             >
-              {imageSrc ? <img src={imageSrc} alt="Floorplan crop" draggable="false" /> : <div className="lot-empty">Floorplan chưa được render.</div>}
+              {imageSrc ? <img src={imageSrc} alt={uiText("Floorplan crop")} draggable="false" /> : <div className="lot-empty">{uiText("Floorplan chưa được render.")}</div>}
 
               <svg className="lot-overlay-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
                 {hasShape && (
@@ -521,7 +522,7 @@ export default function LotHighlightEditor({
                   onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); setDragNode({ index }); }}
                   onDoubleClick={(event) => { event.preventDefault(); event.stopPropagation(); addNodeAfter(index); }}
                   onContextMenu={(event) => { event.preventDefault(); deleteNode(index); }}
-                  title="Drag · Double-click add point · Right-click delete"
+                  title={uiText("Drag · Double-click add point · Right-click delete")}
                 />
               ))}
 
@@ -539,9 +540,9 @@ export default function LotHighlightEditor({
                     transform: `translate(-50%, -100%) scale(${1 / cameraScale})`,
                   }}
                   onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); setDragPin(true); }}
-                  title="Drag 2D pin"
+                  title={uiText("Drag 2D pin")}
                 >
-                  <img src={pinSrc} alt="2D pin" draggable="false" style={{ transform: `rotate(${overlay.pin?.rotation || 0}deg) scale(${overlay.pin?.scale || 1})` }} />
+                  <img src={pinSrc} alt={uiText("2D pin")} draggable="false" style={{ transform: `rotate(${overlay.pin?.rotation || 0}deg) scale(${overlay.pin?.scale || 1})` }} />
                 </button>
               )}
             </div>
@@ -549,13 +550,13 @@ export default function LotHighlightEditor({
         </main>
 
         <aside className="lot-style-panel">
-          <span className="section-label">STYLE</span>
-          <label><span>Fill</span><input type="color" value={style.fill} onChange={(e) => setStyle("fill", e.target.value)} /></label>
-          <label><span>Opacity</span><input type="range" min="0" max="0.8" step="0.01" value={style.opacity} onChange={(e) => setStyle("opacity", Number(e.target.value))} /><b>{Math.round(style.opacity * 100)}%</b></label>
-          <label><span>Blend</span><select value={style.blendMode} onChange={(e) => setStyle("blendMode", e.target.value)}><option value="multiply">Multiply</option><option value="normal">Normal</option><option value="screen">Screen</option><option value="overlay">Overlay</option></select></label>
+          <span className="section-label">{uiText("STYLE")}</span>
+          <label><span>{uiText("Fill")}</span><input type="color" value={style.fill} onChange={(e) => setStyle("fill", e.target.value)} /></label>
+          <label><span>{uiText("Opacity")}</span><input type="range" min="0" max="0.8" step="0.01" value={style.opacity} onChange={(e) => setStyle("opacity", Number(e.target.value))} /><b>{Math.round(style.opacity * 100)}%</b></label>
+          <label><span>{uiText("Blend")}</span><select value={style.blendMode} onChange={(e) => setStyle("blendMode", e.target.value)}><option value="multiply">{uiText("Multiply")}</option><option value="normal">{uiText("Normal")}</option><option value="screen">Screen</option><option value="overlay">{uiText("Overlay")}</option></select></label>
 
           <div className="pin-scale-control">
-            <span>2D PIN SIZE</span>
+            <span>{uiText("2D PIN SIZE")}</span>
             <div className="pin-scale-stepper">
               <button type="button" onClick={() => setPinScale((overlay.pin?.scale || 1) - 0.1)}>−</button>
               <label><input type="number" min="25" max="400" step="5" value={Math.round((overlay.pin?.scale || 1) * 100)} onChange={(e) => setPinScale(Number(e.target.value) / 100)} /><span>%</span></label>
@@ -565,7 +566,7 @@ export default function LotHighlightEditor({
           </div>
 
           <div className="pin-rotate-control">
-            <span>2D PIN ROTATION</span>
+            <span>{uiText("2D PIN ROTATION")}</span>
             <div className="pin-rotate-stepper">
               <button type="button" onClick={() => setPinRotation((overlay.pin?.rotation || 0) - 15)}>↶ 15°</button>
               <label><input type="number" min="0" max="359" step="1" value={Math.round(overlay.pin?.rotation || 0)} onChange={(e) => setPinRotation(e.target.value)} /><span>°</span></label>

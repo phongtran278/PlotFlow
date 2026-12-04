@@ -1,7 +1,7 @@
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { readUnitProfiles } from "../core/sales/unitProfiles.js";
 import { useEffect } from "react";
-import { displayUnitType, formatPriceBillions } from "../components/UnitInfoCard.jsx";
+import { displayUnitType, formatUnitPrice } from "../components/UnitInfoCard.jsx";
 import "./OverviewLiveUnitsRuntime.css";
 
 import { overviewSalesUnits, readSalesSource, SALES_EVENT } from "../core/sales/projectSalesSource.js";
@@ -38,11 +38,6 @@ function formatArea(value) {
   if (!raw) return "—";
   if (/m\s*[²2]/i.test(raw)) return raw.replace(/m\s*2/ig, "M²");
   return `${raw} M²`;
-}
-
-function formatPrice(value) {
-  const text = formatPriceBillions(value);
-  return text === "—" ? text : `${text} tỷ`;
 }
 
 function signature(units, group) { return JSON.stringify({ group, units }); }
@@ -260,6 +255,7 @@ export default function OverviewLiveUnitsRuntime() {
         nextLayer.appendChild(anchor);
 
         const card = makeNode("article", `pf-sales-callout pf-live-sales-callout pf-sell-reference-card side-${side}`);
+        card.lang = "vi";
         const saved = savedLayout[unit.code];
         card.dataset.unitCode = unit.code;
         card.dataset.handover = canonicalHandoverGroup(unit.handover || "");
@@ -276,18 +272,23 @@ export default function OverviewLiveUnitsRuntime() {
           else card.style.right = "5.5%";
         }
         card.innerHTML = `
-          <button type="button" class="pf-sales-callout-hit" aria-label="Chọn ${escapeHtml(unit.code)}"></button>
+          <button type="button" class="pf-sales-callout-hit"></button>
           <div class="pf-sell-card-code">${escapeHtml(unit.code)}</div>
           <div class="pf-sell-card-specs">
             <span>DIỆN TÍCH ĐẤT:</span><b>${escapeHtml(formatArea(unit.land))}</b>
             <span>DIỆN TÍCH SÀN:</span><b>${escapeHtml(formatArea(unit.floor))}</b>
-            <span>LOẠI HÌNH:</span><b>${escapeHtml(displayUnitType(unit))}</b>
-            <span>TCBG:</span><b>${escapeHtml(canonicalHandoverGroup(unit.handover || "—"))}</b>
+            <span>LOẠI HÌNH:</span><b data-sales-type></b>
+            <span>TCBG:</span><b data-sales-handover></b>
           </div>
           <div class="pf-sell-card-pricebox">
-            <small>GIÁ CHƯA VAT</small><strong>${escapeHtml(formatPrice(unit.priceBeforeVat))}</strong>
-            <small>GIÁ ALL-IN</small><strong>${escapeHtml(formatPrice(unit.priceAllIn))}</strong>
+            <small>GIÁ CHƯA VAT</small><strong data-sales-price-before></strong>
+            <small>GIÁ ALL-IN</small><strong data-sales-price-all></strong>
           </div>`;
+        card.querySelector(".pf-sales-callout-hit").setAttribute("aria-label", `Chọn ${unit.code}`);
+        card.querySelector("[data-sales-type]").textContent = displayUnitType(unit);
+        card.querySelector("[data-sales-handover]").textContent = canonicalHandoverGroup(unit.handover || "—");
+        card.querySelector("[data-sales-price-before]").textContent = formatUnitPrice(unit.priceBeforeVat);
+        card.querySelector("[data-sales-price-all]").textContent = formatUnitPrice(unit.priceAllIn);
         nextLayer.appendChild(card);
       });
 

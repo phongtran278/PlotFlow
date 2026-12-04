@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import "./ProjectCard.css";
 import Button from "./Button.jsx";
 
@@ -21,7 +22,7 @@ export default function ProjectCard({ project, index, onOpenLibrary }) {
         <div className="pf-project-card__utility">
           <small>{project.developer} · {project.location}</small>
           <Button variant="secondary" className="pf-project-card__action" onClick={onOpenLibrary}>
-            <span>Open in library</span>
+            <span>{uiText("Open in library")}</span>
             <b aria-hidden="true">→</b>
           </Button>
         </div>

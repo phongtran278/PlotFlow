@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f5f4f1" />
     <meta name="robots" content="noindex" />
-    <title>Đăng nhập · PlotFlow</title>
+    <title>Sign in · PlotFlow</title>
     <style>
       :root {
         color: #15171a;
@@ -70,18 +70,26 @@
       .accent { color: #0f7a64; }
       .manifesto { margin: 1.5rem 0; padding: 1rem 0; border-block: 1px solid #e5e4df; color: #30343a; font-size: .95rem; line-height: 1.6; }
       .footnote { margin: .9rem 0 0; font-size: .75rem; }
+      .languages { display: flex; justify-content: flex-end; gap: 4px; margin-bottom: 1rem; }
+      .languages a { display: inline-flex; min-height: 28px; padding: 4px 8px; border-radius: 6px; background: #f5f4f1; color: #41494b; }
+      .languages a[aria-current="true"] { background: #def1e9; color: #075a48; }
+      :lang(vi) h1 { letter-spacing: -.025em; line-height: 1.18; }
       a:hover { background: #30343a; }
       a:focus-visible { outline: 3px solid #0f7a64; outline-offset: 4px; }
     </style>
   </head>
   <body>
     <main>
+      <nav class="languages" aria-label="Language">
+        <a href="/?lang=en" lang="en" aria-label="English" aria-current="true">EN</a>
+        <a href="/?lang=vi" lang="vi" aria-label="Tiếng Việt">VI</a>
+      </nav>
       <p class="brand">PlotFlow</p>
       <p class="eyebrow">Less clicking. More creating.</p>
-      <h1>Life’s too short<br><span class="accent">để chấm căn<br>chậm và sai.</span></h1>
-      <p>Từ giỏ hàng đến sản phẩm thiết kế. Tất cả trong một workspace.</p>
-      <a href="https://white-flower-20f9.cloudflareaccess.com/cdn-cgi/access/login/plotflow.phongtran.tech?kid=efbb9635b383824c6c92ad9bc7dbcd591ef8557c15507c355aa06050e55f22b3&amp;redirect_url=%2Fprojects">Đăng nhập bằng Google</a>
-      <div class="manifesto"><strong>Setup once. Create endlessly.</strong><br>Bớt thao tác lặp lại. Thêm thời gian cho những ý tưởng hay.</div>
+      <h1>Life’s too short<br><span class="accent">for slow, error-prone<br>lot layouts.</span></h1>
+      <p>From the sales inventory to finished artwork, all in one workspace.</p>
+      <a href="https://white-flower-20f9.cloudflareaccess.com/cdn-cgi/access/login/plotflow.phongtran.tech?kid=efbb9635b383824c6c92ad9bc7dbcd591ef8557c15507c355aa06050e55f22b3&amp;redirect_url=%2Fprojects">Sign in with Google</a>
+      <div class="manifesto"><strong>Setup once. Create endlessly.</strong><br>Spend less time on repetitive work and more time on design.</div>
       <p class="footnote">Made for creative minds.</p>
     </main>
   </body>

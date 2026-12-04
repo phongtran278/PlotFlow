@@ -94,6 +94,22 @@ try {
   const page = await context.newPage();
   const session = await context.newCDPSession(page);
   await session.send("Performance.enable");
+  await checkRoute(page, "/");
+  const english = page.getByRole("button", { name: "English", exact: true });
+  if (await english.getAttribute("aria-pressed") !== "true") throw Error("PlotFlow must default to English");
+  const headline = page.locator(".pf-home-hero-title > *");
+  const headlineLayout = () => headline.evaluateAll(elements => elements.map(element => {
+    const style = getComputedStyle(element);
+    return [element.tagName, element.className, style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight, style.letterSpacing];
+  }));
+  const englishHeadlineLayout = await headlineLayout();
+  await page.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
+  await page.reload();
+  if (await page.locator("html").getAttribute("lang") !== "vi") throw Error("PlotFlow must remember Vietnamese after reload");
+  if (JSON.stringify(await headlineLayout()) !== JSON.stringify(englishHeadlineLayout) ||
+      (await headline.allTextContents()).join(" ") !== "Bỏ bớt thao tác lặp lại. Tập trung thiết kế.") {
+    throw Error("Vietnamese headline must preserve the English typographic hierarchy");
+  }
   for (const route of routes) await checkRoute(page, route);
   await snapshot(page, session, "after-route-smoke");
   await checkRoute(page, "/projects/vinhomes-saigon-park/overview");
@@ -196,17 +212,17 @@ try {
   }
   await checkRoute(page,"/projects/vinhomes-green-paradise/detail");
   await verifyForeign("detail");
-  await page.getByRole("button",{name:"Overview",exact:true}).click();
+  await page.getByRole("button",{name:"Tổng quan",exact:true}).click();
   await verifyForeign("overview");
-  await page.getByRole("button",{name:"All Projects"}).click();
+  await page.getByRole("button",{name:"Tất cả dự án"}).click();
   await page.locator('[data-active-project=""][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
   await page.locator(".pf-hub-project-card").filter({hasText:"Vinhomes Saigon Park"}).click();
   await page.locator('[data-active-project="vinhomes-saigon-park"][data-legacy-workspace="active"]').waitFor({state:"visible"});
-  await page.getByRole("button",{name:"Detail",exact:true}).click();
+  await page.getByRole("button",{name:"Chi tiết",exact:true}).click();
   await page.locator(".pf-product-workspace.is-visible").waitFor({state:"visible"});
   // Detail intentionally hides All Projects; navigate via the visible Project Home tab.
   // A real pointer must reach the nav; never force click or bypass an overlay.
-  const projectHome = page.getByRole("button",{name:"Project Home",exact:true});
+  const projectHome = page.getByRole("button",{name:"Trang dự án",exact:true});
   await projectHome.click({trial:true,timeout:10000});
   const navigationHit = await projectHome.evaluate(button=>{
     const rect=button.getBoundingClientRect();
@@ -217,19 +233,19 @@ try {
   if(!navigationHit.reachable)throw Error("Detail toolbar intercepts project navigation");
   await projectHome.click();
   await page.waitForURL(base+"/projects/vinhomes-saigon-park");
-  await page.getByRole("button",{name:"All Projects",exact:true}).click();
+  await page.getByRole("button",{name:"Tất cả dự án",exact:true}).click();
   await page.locator('[data-active-project=""][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
   await page.locator(".pf-hub-project-card").filter({hasText:"Vinhomes Green Paradise"}).click();
-  await page.getByRole("button",{name:"Detail",exact:true}).click();
+  await page.getByRole("button",{name:"Chi tiết",exact:true}).click();
   await verifyForeign("detail");
   // A mocked CSV retains every row, including units the user doesn't want to export.
   const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit#gid=41";
   const literalUnitCode = 'TQ1-03 &amp; "Góc"';
   const fixtureCsv = [
-    "unitCode,handover,landArea,constructionArea",
-    "TQ1-01,Thô,50,140",
+    "unitCode,handover,landArea,constructionArea,priceOriginal,priceBeforeVat,priceAllIn",
+    "TQ1-01,Thô,50,140,4123456789",
     "TQ1-02,Xây thô,60,150",
-    `"${literalUnitCode.replaceAll('"', '""')}",Hoàn thiện,70,160`,
+    `"${literalUnitCode.replaceAll('"', '""')}",Hoàn thiện,70,160,,5123456789,6123456789`,
     "TQ1-04,Gian xay,80,170",
     "TQ1-05,,90,180",
   ].join("\n");
@@ -245,7 +261,7 @@ try {
     if (new URL(request.url()).pathname.startsWith("/masterplan/")) masterplanRequests.push(request.url());
   });
   await detail.goto(base + "/projects/vinhomes-saigon-park/detail");
-  const sheetInput = detail.getByRole("textbox", { name: "Link Google Sheet" });
+  const sheetInput = detail.getByRole("textbox", { name: "Liên kết Google Sheets" });
   await sheetInput.fill(sheet);
   await sheetInput.press("Enter");
   const setup = detail.getByRole("region", { name: "Danh sách căn trong Sheet" });
@@ -277,7 +293,7 @@ try {
   if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
     throw Error("Only the confirmed lot may appear in the workspace");
   }
-  await detail.getByRole("button", { name: "Overview", exact: true }).click();
+  await detail.getByRole("button", { name: "Tổng quan", exact: true }).click();
   const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
   for (const [name, count] of [["Hoàn thiện", 1], ["Giãn xây", 1], ["Xây thô", 2]]) {
     await handoverTabs.getByRole("button", { name: `${name} ${count} căn`, exact: true }).waitFor({ state: "visible" });
@@ -291,8 +307,26 @@ try {
       await auditUnit.locator("[data-unit-badge]").getAttribute("data-unit-badge") !== literalUnitCode) {
     throw Error("Overview must keep a Sheet unit code literal in audit text and attributes");
   }
+  const overviewArtwork = detail.locator(".pf-live-overview-callouts:not(.pf-callouts-leaving) .pf-live-sales-callout").filter({ hasText: "TQ1-03" });
+  const vietnameseOverviewArtwork = await overviewArtwork.innerText();
+  await detail.getByRole("button", { name: "English", exact: true }).click();
+  if (!vietnameseOverviewArtwork.includes("5.123 tỷ") ||
+      !vietnameseOverviewArtwork.includes("DIỆN TÍCH ĐẤT") ||
+      await overviewArtwork.innerText() !== vietnameseOverviewArtwork) {
+    throw Error("Overview artwork must keep Vietnamese labels and tỷ in both languages");
+  }
   await detail.getByRole("button", { name: "Detail", exact: true }).click();
+  await detail.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
   if (await workspaceRows.count() !== 1) throw Error("Overview must not modify the opened Detail units");
+  const detailArtwork = poster.locator(".unit-info-card");
+  const vietnameseDetailArtwork = await detailArtwork.innerText();
+  await detail.getByRole("button", { name: "English", exact: true }).click();
+  if (!/4\.123\s*tỷ/.test(vietnameseDetailArtwork) ||
+      !vietnameseDetailArtwork.includes("LOẠI HÌNH") ||
+      await detailArtwork.innerText() !== vietnameseDetailArtwork) {
+    throw Error("Detail artwork must keep Vietnamese labels and tỷ in both languages");
+  }
+  await detail.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
   const navigatorButton = detail.getByRole("button", { name: "Sơ đồ poster", exact: true });
   const navigator = detail.getByRole("region", { name: "Điều hướng poster" });
   const zoomField = detail.getByRole("spinbutton", { name: "Thu phóng poster (%)" });

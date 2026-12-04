@@ -15,9 +15,16 @@ export default {
         return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
       }
       if (url.pathname === "/login/") return Response.redirect(new URL("/", url), 308);
-      url.pathname = "/login.html";
+      const requestedLanguage = url.searchParams.get("lang");
+      const explicitLanguage = requestedLanguage === "en" || requestedLanguage === "vi";
+      const cookie = request.headers.get("Cookie") || "";
+      const language = explicitLanguage ? requestedLanguage
+        : /(?:^|;\s*)plotflow_language=vi(?:;|$)/.test(cookie) ? "vi" : "en";
+      url.pathname = language === "vi" ? "/login.vi.html" : "/login.html";
+      url.searchParams.delete("lang");
       const page = await env.ASSETS.fetch(new Request(url, request));
       const response = new Response(page.body, page);
+      if (explicitLanguage) response.headers.set("Set-Cookie", `plotflow_language=${language}; Path=/; Max-Age=31536000; Secure; SameSite=Lax`);
       response.headers.set("Cache-Control", "no-store");
       response.headers.set("X-Content-Type-Options", "nosniff");
       response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");

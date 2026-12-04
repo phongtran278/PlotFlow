@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import "./EmptyWorkspaceEnhancer.css";
@@ -31,11 +32,11 @@ export default function EmptyWorkspaceEnhancer() {
         <strong>Your composition<br />starts here.</strong>
       </div>
       <div className="pf-empty-copy">
-        <span>DETAIL WORKSPACE</span>
-        <h2>Connect data.<br /><em>Shape the story.</em></h2>
-        <p>Bring in a Google Sheet or Excel file, choose a unit, then refine the artwork with PlotFlow’s layout, floorplan and highlight tools.</p>
-        <div className="pf-empty-steps"><b>01</b><span>Connect project data</span><b>02</b><span>Select a unit</span><b>03</b><span>Refine & export</span></div>
-        <div className="pf-empty-note"><strong>Ready</strong><span>This preview disappears automatically as soon as live unit data is connected.</span></div>
+        <span>{uiText("DETAIL WORKSPACE")}</span>
+        <h2>{uiText("Connect data.")}<br /><em>Shape the story.</em></h2>
+        <p>{uiText("Bring in a Google Sheet or Excel file, choose a unit, then refine the artwork with PlotFlow’s layout, floorplan and highlight tools.")}</p>
+        <div className="pf-empty-steps"><b>01</b><span>{uiText("Connect project data")}</span><b>02</b><span>Select a unit</span><b>03</b><span>Refine & export</span></div>
+        <div className="pf-empty-note"><strong>{uiText("Ready")}</strong><span>This preview disappears automatically as soon as live unit data is connected.</span></div>
       </div>
     </div>,
     target

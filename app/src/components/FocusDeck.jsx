@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./FocusDeckPosition.css";
@@ -195,7 +196,7 @@ export default function FocusDeck() {
           <div className="focus-progress"><i style={{ width: `${progress * 100}%` }} /></div>
           <div className="focus-clock-actions">
             <button type="button" className="primary" onClick={() => setRunning((value) => !value)}>{running ? "Pause" : secondsLeft === 0 ? "Restart" : "Start"}</button>
-            <button type="button" onClick={resetTimer}>Reset</button>
+            <button type="button" onClick={resetTimer}>{uiText("Reset")}</button>
           </div>
         </div>
 
@@ -222,7 +223,7 @@ export default function FocusDeck() {
                 onKeyDown={(event) => { if (event.key === "Enter") connectSpotify(); }}
                 placeholder="Paste playlist / track / album link"
               />
-              <button type="button" onClick={connectSpotify}>Connect</button>
+              <button type="button" onClick={connectSpotify}>{uiText("Connect")}</button>
             </div>
           </label>
           {spotifyMessage && <small className="spotify-message">{spotifyMessage}</small>}

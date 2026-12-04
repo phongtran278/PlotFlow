@@ -26,7 +26,7 @@ test('production root and legacy login serve the public landing page', async () 
 test('public landing signs in through the Workspace app and returns to projects', async () => {
   const { readFileSync } = await import('node:fs');
   const html = readFileSync(new URL('../homepage/login.html', import.meta.url), 'utf8');
-  const match = html.match(/<a href="([^"]+)">Đăng nhập bằng Google<\/a>/);
+  const match = html.match(/<a href="([^"]+)">Sign in with Google<\/a>/);
   assert.ok(match);
   const url = new URL(match[1].replaceAll('&amp;', '&'));
   assert.equal(url.origin, 'https://white-flower-20f9.cloudflareaccess.com');
@@ -64,4 +64,15 @@ test('production forwards collaboration only for valid VSP unit paths', async ()
   assert.equal((await worker.fetch(new Request(root.replace('TL6-23', 'tl6-23') + 'presence'), env)).status, 404);
   assert.equal((await worker.fetch(new Request(root.replace('vinhomes-saigon-park', 'other') + 'cursor'), env)).status, 404);
   assert.deepEqual(forwarded, [presence, cursor]);
+});
+
+test('login defaults to English and remembers Vietnamese on the same hostname', async () => {
+  const env = { ASSETS: { fetch: request => new Response(new URL(request.url).pathname) } };
+  const english = await worker.fetch(new Request(origin + "/"), env);
+  assert.equal(await english.text(), "/login.html");
+  const vietnamese = await worker.fetch(new Request(origin + "/?lang=vi"), env);
+  assert.equal(await vietnamese.text(), "/login.vi.html");
+  assert.match(vietnamese.headers.get("Set-Cookie"), /^plotflow_language=vi; Path=\//);
+  const saved = await worker.fetch(new Request(origin + "/", { headers: { Cookie: "another=1; plotflow_language=vi" } }), env);
+  assert.equal(await saved.text(), "/login.vi.html");
 });

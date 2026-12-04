@@ -22,4 +22,4 @@ const result = spawnSync("npm", ["run", "build"], {
   },
 });
 if (result.error || result.status !== 0) throw new Error("Production build failed");
-copyFileSync("homepage/login.html", "dist/login.html");
+for (const file of ["login.html", "login.vi.html"]) copyFileSync(`homepage/${file}`, `dist/${file}`);

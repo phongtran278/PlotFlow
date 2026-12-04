@@ -1,4 +1,6 @@
+import { t as uiText } from "../i18n/language.js";
 import "./GlobalNav.css";
+import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
 import BrandWordmark from "./BrandWordmark.jsx";
 
 function go(path) {
@@ -15,12 +17,15 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
   return (
     <header className="pf-global-nav">
       <BrandWordmark className="pf-global-nav-brand" onClick={product} />
-      <nav className="pf-global-nav-links" aria-label="PlotFlow navigation">
-        <button type="button" className={active === "product" ? "active" : ""} onClick={product}>Product</button>
-        <button type="button" className={active === "projects" ? "active" : ""} onClick={projects}>Projects</button>
-        <button type="button" className={active === "pricing" ? "active" : ""} onClick={pricing}>Pricing <i aria-hidden="true">✦</i></button>
+      <nav className="pf-global-nav-links" aria-label={uiText("PlotFlow navigation")}>
+        <button type="button" className={active === "product" ? "active" : ""} onClick={product}>{uiText("Product")}</button>
+        <button type="button" className={active === "projects" ? "active" : ""} onClick={projects}>{uiText("Projects")}</button>
+        <button type="button" className={active === "pricing" ? "active" : ""} onClick={pricing}>{uiText("Pricing") + " "}<i aria-hidden="true">✦</i></button>
       </nav>
-      <button type="button" className="pf-global-nav-cta" onClick={workspace}>Open workspace <span>↗</span></button>
+      <div className="pf-global-nav-actions">
+        <LanguageSwitch />
+        <button type="button" className="pf-global-nav-cta" onClick={workspace}>{uiText("Open workspace") + " "}<span>↗</span></button>
+      </div>
     </header>
   );
 }

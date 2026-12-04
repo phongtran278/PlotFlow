@@ -1,3 +1,4 @@
+import { useLanguage } from "./i18n/LanguageSwitch.jsx";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
@@ -209,6 +210,7 @@ function PlotFlowExperience() {
 }
 
 function RootExperience() {
+  useLanguage();
   const params = new URLSearchParams(window.location.search);
   if (params.get("design-system") === "1") return <PlotFlowDesignSystem/>;
   return <PlotFlowExperience/>;

@@ -46,6 +46,11 @@ export function formatPriceBillions(value) {
   return `${integer}.${fraction}`;
 }
 
+export function formatUnitPrice(value) {
+  const price = formatPriceBillions(value);
+  return price === "—" ? price : `${price} tỷ`;
+}
+
 function normalizeText(value = "") {
   return String(value)
     .normalize("NFD")
@@ -129,7 +134,7 @@ export default function UnitInfoCard({ unit = {} }) {
   ];
 
   return (
-    <section className="unit-info-card" style={{
+    <section className="unit-info-card" lang="vi" style={{
       "--pf-price-bg": priceStyle.background,
       "--pf-price-label-color": priceStyle.labelColor,
       "--pf-price-value-color": priceStyle.valueColor,
@@ -176,7 +181,7 @@ export default function UnitInfoCard({ unit = {} }) {
         <PriceBox label="GIÁ HTLS 70% - 24TH" value={unit.price24} />
       </div>
 
-      <div className="unit-note">*Lưu ý: Giá chưa bao gồm VAT &amp; KBPT - đã trừ chiết khấu</div>
+      <div className="unit-note">*Lưu ý: Giá chưa bao gồm VAT & KBPT - đã trừ chiết khấu</div>
     </section>
   );
 }
