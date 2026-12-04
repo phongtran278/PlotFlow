@@ -224,11 +224,12 @@ try {
   await verifyForeign("detail");
   // A mocked CSV retains every row, including units the user doesn't want to export.
   const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit#gid=41";
+  const literalUnitCode = 'TQ1-03 &amp; "Góc"';
   const fixtureCsv = [
     "unitCode,handover,landArea,constructionArea,houseModel",
     "TQ1-01,Thô,50,140,HOUSE_CH53_LK",
     "TQ1-02,Xây thô,60,150",
-    "TQ1-03,Hoàn thiện,70,160",
+    `"${literalUnitCode.replaceAll('"', '""')}",Hoàn thiện,70,160`,
     "TQ1-04,Gian xay,80,170",
     "TQ1-05,,90,180",
   ].join("\n");
@@ -353,6 +354,17 @@ try {
   await detail.getByRole("button", { name: "Mở 5 căn", exact: true }).click();
   if (await workspaceRows.count() !== 5) throw Error("Opening all Sheet rows must be explicit");
   results.sheetSelection = { viewport: "1100×720", rows: 5, initialWorkspaceRows: 0, firstWorkspaceRows: 1, groupRows: 2, png: png.suggestedFilename(), zip: Object.keys(zip.files) };
+  await detail.getByRole("button", { name: "Overview", exact: true }).click();
+  const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
+  await handoverTabs.getByRole("button", { name: "Hoàn thiện 1 căn", exact: true }).click();
+  const auditUnit = detail.locator(".pf-overview-layer-panel .pf-layer-unit").filter({ hasText: "TQ1-03" });
+  await auditUnit.waitFor({ state: "attached" });
+  const auditToggle = auditUnit.locator("[data-layer-toggle]");
+  if (await auditToggle.locator("span").textContent() !== literalUnitCode ||
+      !(await auditToggle.getAttribute("title"))?.endsWith(literalUnitCode) ||
+      await auditUnit.locator("[data-unit-badge]").getAttribute("data-unit-badge") !== literalUnitCode) {
+    throw Error("Overview must keep a Sheet unit code literal in audit text and attributes");
+  }
   await detail.close();
   console.log("Masterplan header QA passed: "+results.headerOverlay.length+" live DOM alignment checks");
   console.log("Project isolation QA passed: "+results.projectIsolation.length+" foreign-view checks");

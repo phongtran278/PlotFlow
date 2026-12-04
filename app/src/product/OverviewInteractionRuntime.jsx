@@ -218,15 +218,30 @@ export default function OverviewInteractionRuntime() {
         const group = document.createElement("section");
         group.className = `pf-layer-unit${needsPlacement ? " is-unresolved" : ""}${selectedUnitCode === code ? " is-selected" : ""}`;
         group.dataset.unitCode = code;
-        group.innerHTML = `<button type="button" class="pf-layer-unit-toggle" data-layer-toggle aria-expanded="${openUnit === code}" title="Click to expand · double-click to zoom ${code}"><span>${code}</span><small>${needsPlacement ? "Needs placement" : unitShapes.length ? `${unitShapes.length} highlight` : "card · connector"}</small></button><div class="pf-layer-unit-body" ${openUnit === code ? "" : "hidden"}></div>`;
+        group.innerHTML = '<button type="button" class="pf-layer-unit-toggle" data-layer-toggle><span></span><small></small></button><div class="pf-layer-unit-body"></div>';
+        const toggle = group.querySelector("[data-layer-toggle]");
+        toggle.title = `Click to expand · double-click to zoom ${code}`;
+        toggle.querySelector("span").textContent = code;
+        toggle.querySelector("small").textContent = needsPlacement ? "Needs placement"
+          : unitShapes.length ? `${unitShapes.length} highlight` : "card · connector";
         const body = group.querySelector(".pf-layer-unit-body");
         body.insertAdjacentHTML("beforeend", row("Info card", "card", !hidden[code]?.card));
         body.insertAdjacentHTML("beforeend", connectorBlock(!hidden[code]?.connector));
         unitShapes.forEach((shape, index) => {
           const id = shape.dataset.penShapeId || "";
-          body.insertAdjacentHTML("beforeend", `<div class="pf-layer-row pf-layer-highlight-row"><span class="pf-layer-shape-dot"></span><button type="button" class="pf-layer-name" data-highlight-focus="${id}" title="Double-click to zoom">Highlight ${String(index + 1).padStart(2, "0")}</button><button type="button" class="pf-layer-remove" data-highlight-remove="${id}" title="Delete highlight">×</button></div>`);
+          const item = document.createElement("div");
+          item.className = "pf-layer-row pf-layer-highlight-row";
+          item.innerHTML = '<span class="pf-layer-shape-dot"></span><button type="button" class="pf-layer-name" data-highlight-focus title="Double-click to zoom"></button><button type="button" class="pf-layer-remove" data-highlight-remove title="Delete highlight">×</button>';
+          const focus = item.querySelector("[data-highlight-focus]");
+          focus.dataset.highlightFocus = id;
+          focus.textContent = `Highlight ${String(index + 1).padStart(2, "0")}`;
+          item.querySelector("[data-highlight-remove]").dataset.highlightRemove = id;
+          body.appendChild(item);
         });
-        body.insertAdjacentHTML("beforeend", `<label class="pf-layer-badge-row"><span>Label</span><input type="text" data-unit-badge="${code}" value="${String(badges[code] || "").replaceAll('"', '&quot;')}" placeholder="VOS / Về ở sớm"></label>`);
+        body.insertAdjacentHTML("beforeend", '<label class="pf-layer-badge-row"><span>Label</span><input type="text" data-unit-badge placeholder="VOS / Về ở sớm"></label>');
+        const badge = body.querySelector("[data-unit-badge]");
+        badge.dataset.unitBadge = code;
+        badge.value = String(badges[code] || "");
         list.appendChild(group);
       });
 
@@ -236,9 +251,10 @@ export default function OverviewInteractionRuntime() {
         exceptions.innerHTML = `<div class="pf-layer-unit-toggle"><span>Exceptions</span><small>${orphanLines.length + orphanShapes.length} objects</small></div><div class="pf-layer-unit-body"></div>`;
         const body = exceptions.querySelector(".pf-layer-unit-body");
         orphanLines.forEach((line, index) => {
-          const label = `Extra connector · ${line.dataset.unitCode}`;
           const item = document.createElement("div"); item.className = "pf-layer-row";
-          item.innerHTML = `<span class="pf-layer-warning">!</span><button type="button" class="pf-layer-name" data-exception-line="${index}">${label}</button><button type="button" class="pf-layer-remove" data-exception-remove-line="${index}">×</button>`; body.appendChild(item);
+          item.innerHTML = `<span class="pf-layer-warning">!</span><button type="button" class="pf-layer-name" data-exception-line="${index}"></button><button type="button" class="pf-layer-remove" data-exception-remove-line="${index}">×</button>`;
+          item.querySelector("[data-exception-line]").textContent = `Extra connector · ${line.dataset.unitCode}`;
+          body.appendChild(item);
         });
         list.appendChild(exceptions);
       }
