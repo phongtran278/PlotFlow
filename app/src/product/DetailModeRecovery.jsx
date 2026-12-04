@@ -1,3 +1,4 @@
+import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./DetailModeRecovery.css";
 
@@ -72,12 +73,23 @@ export default function DetailModeRecovery() {
       document.querySelector(".edit-layout-button.active")?.click();
     }
 
+    function updateLayoutCopy() {
+      if (layoutNote) {
+        layoutNote.querySelector("strong").textContent = uiText("MASTER LAYOUT · HẠN CHẾ SỬA");
+        layoutNote.querySelector("span").textContent = uiText("Layout này đã chốt. Chỉ vào đây khi thật sự bất khả kháng; ưu tiên chỉnh nội dung ở Preview.");
+      }
+      if (saveExitButton) saveExitButton.textContent = uiText("Save & Exit");
+    }
+
+    const unsubscribeLanguage = subscribeLanguage(updateLayoutCopy);
+
     function installLayoutChrome(layout) {
       const layers = layout.querySelector(".layers-panel");
       if (layers && !layoutNote?.isConnected) {
         layoutNote = document.createElement("div");
         layoutNote.className = "pf-layout-protected-note";
-        layoutNote.innerHTML = "<strong>MASTER LAYOUT · HẠN CHẾ SỬA</strong><span>Layout này đã chốt. Chỉ vào đây khi thật sự bất khả kháng; ưu tiên chỉnh nội dung ở Preview.</span>";
+        layoutNote.append(document.createElement("strong"), document.createElement("span"));
+        updateLayoutCopy();
         const heading = layers.querySelector(".studio-panel-heading");
         heading?.insertAdjacentElement("afterend", layoutNote);
       }
@@ -87,7 +99,7 @@ export default function DetailModeRecovery() {
         saveExitButton = document.createElement("button");
         saveExitButton.type = "button";
         saveExitButton.className = "pf-layout-save-exit";
-        saveExitButton.textContent = "Save & Exit";
+        updateLayoutCopy();
         saveExitButton.addEventListener("click", saveAndExitLayout);
         history.appendChild(saveExitButton);
       }
@@ -174,6 +186,7 @@ export default function DetailModeRecovery() {
     sync();
 
     return () => {
+      unsubscribeLanguage();
       observer.disconnect();
       if (syncRaf !== null) cancelAnimationFrame(syncRaf);
       window.removeEventListener("keydown", onKeyDown, true);

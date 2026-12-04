@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { readUnitProfiles } from "../core/sales/unitProfiles.js";
 import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
@@ -86,9 +87,9 @@ function HubProjectCard({ project, index, onOpen }) {
     <button type="button" className="pf-hub-project-card" onClick={() => onOpen(project)}>
       <div className={`pf-hub-project-media tone-${project.tone}`}><div className="pf-hub-project-grid" aria-hidden="true" /></div>
       <div className="pf-hub-project-body">
-        <div className="pf-hub-project-meta"><span>{String(index + 1).padStart(2, "0")}</span><em>{project.status}</em></div>
+        <div className="pf-hub-project-meta"><span>{String(index + 1).padStart(2, "0")}</span><em>{uiText(project.status)}</em></div>
         <strong>{project.name}</strong>
-        <div className="pf-hub-project-foot"><small>{project.developer} · {project.location}</small><b>Open →</b></div>
+        <div className="pf-hub-project-foot"><small>{project.developer} · {project.location}</small><b>{uiText("Open →")}</b></div>
       </div>
     </button>
   );
@@ -278,7 +279,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
       {!legacyWorkspace && screen === "project" && mode === "detail" && (
         <main className="pf-overview" data-project-detail-unconfigured="true">
           <header className="pf-overview-intro"><div className="pf-overview-intro-copy"><h1>{project.name}</h1></div></header>
-          <div className="pf-overview-coming"><strong>Detail chưa được cấu hình</strong><span>Dự án này cần bộ dữ liệu, sơ đồ và mẫu thiết kế riêng.</span></div>
+          <div className="pf-overview-coming"><strong>{uiText("Detail chưa được cấu hình")}</strong><span>{uiText("Dự án này cần bộ dữ liệu, sơ đồ và mẫu thiết kế riêng.")}</span></div>
         </main>
       )}
 
@@ -286,16 +287,16 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         <main className="pf-project-hub">
           <section className="pf-hub-intro">
             <div>
-              <span>PROJECT WORKSPACE</span>
-              <h1>All projects.<br /><em>One visual system.</em></h1>
-              <p>Move from project data and masterplan to Overview and Detail without losing context — while keeping every workspace inside the same design language.</p>
+              <span>{uiText("PROJECT WORKSPACE")}</span>
+              <h1>{uiText("All projects.")}<br /><em>{uiText("One visual system.")}</em></h1>
+              <p>{uiText("Move from project data and masterplan to Overview and Detail without losing context — while keeping every workspace inside the same design language.")}</p>
             </div>
-            <div className="pf-hub-stat"><strong>{PROJECTS.length}</strong><span>projects in workspace</span><small>Project Home → Overview → Detail</small></div>
+            <div className="pf-hub-stat"><strong>{PROJECTS.length}</strong><span>projects in workspace</span><small>{uiText("Project Home → Overview → Detail")}</small></div>
           </section>
           <section className="pf-hub-library">
-            <div className="pf-hub-section-head"><div><span>PROJECT LIBRARY</span><h2>Your projects</h2></div><small>{filteredProjects.length} shown</small></div>
+            <div className="pf-hub-section-head"><div><span>{uiText("PROJECT LIBRARY")}</span><h2>Your projects</h2></div><small>{filteredProjects.length} shown</small></div>
             <div className="pf-hub-tools">
-              <label className="pf-hub-search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search projects" /></label>
+              <label className="pf-hub-search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={uiText("Search projects")} /></label>
               <div className="pf-hub-filters">{developers.map((name) => <button key={name} type="button" className={developer === name ? "active" : ""} onClick={() => setDeveloper(name)}>{name}</button>)}</div>
             </div>
             <div className="pf-hub-project-grid">{filteredProjects.map((item, index) => <HubProjectCard key={item.id} project={item} index={index} onOpen={openProject} />)}</div>

@@ -21,6 +21,7 @@ try{
  }
  browser=await chromium.launch({headless:true});
  const context=await browser.newContext({serviceWorkers:'block'});
+ await context.addCookies([{ name: "plotflow_language", value: "vi", url: base }]);
  const requests=[];let failTile=false;
  await context.routeWebSocket('**/*',ws=>ws.close());
  await context.route('**/*',async route=>{

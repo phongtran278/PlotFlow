@@ -1,23 +1,24 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useRef, useState } from "react";
 import "./UnitPresence.css";
 
 const STAGING_ORIGIN = "https://plotflow-ui-staging.phongtran7076.workers.dev";
 const CHECK_INTERVAL = 4000;
 const labels = {
-  view: "Đang xem",
-  layout: "Đang sửa bố cục",
-  lot: "Đang chỉnh bản đồ lô",
-  house: "Đang chọn mẫu nhà",
-  amenity: "Đang chọn tiện ích",
-  logo: "Đang chọn logo",
+  get view() { return uiText("Đang xem"); },
+  get layout() { return uiText("Đang sửa bố cục"); },
+  get lot() { return uiText("Đang chỉnh bản đồ lô"); },
+  get house() { return uiText("Đang chọn mẫu nhà"); },
+  get amenity() { return uiText("Đang chọn tiện ích"); },
+  get logo() { return uiText("Đang chọn logo"); },
 };
 const activityDetails = {
-  amenity1: "Đang chọn ảnh Tiện ích 01",
-  amenity2: "Đang chọn ảnh Tiện ích 02",
-  "lot-pin": "Đang chỉnh ghim trên bản đồ",
-  "lot-draw": "Đang vẽ vùng tô lô",
-  "lot-shape": "Đang chỉnh vùng tô lô",
-  "lot-pan": "Đang di chuyển bản đồ",
+  get amenity1() { return uiText("Đang chọn ảnh Tiện ích 01"); },
+  get amenity2() { return uiText("Đang chọn ảnh Tiện ích 02"); },
+  get "lot-pin"() { return uiText("Đang chỉnh ghim trên bản đồ"); },
+  get "lot-draw"() { return uiText("Đang vẽ vùng tô lô"); },
+  get "lot-shape"() { return uiText("Đang chỉnh vùng tô lô"); },
+  get "lot-pan"() { return uiText("Đang di chuyển bản đồ"); },
 };
 
 export function getPresenceLabel(activity, detail) {
@@ -167,7 +168,7 @@ export default function UnitPresence({ participants, activity, detail }) {
     };
   }, [open, participants?.length]);
   if (!participants) return null;
-  if (!participants.length) return <small className="unit-presence-alone">Chỉ mình bạn</small>;
+  if (!participants.length) return <small className="unit-presence-alone">{uiText("Chỉ mình bạn")}</small>;
 
   const othersEditingHere = activity !== "view" && participants.some(person =>
     person.activity === activity && (activity !== "amenity" || !detail || !person.detail || person.detail === detail),
@@ -176,13 +177,13 @@ export default function UnitPresence({ participants, activity, detail }) {
   return (
     <div className="unit-presence">
       <button ref={buttonRef} type="button" className="unit-presence-trigger"
-        popoverTarget={popoverId} aria-expanded={open} aria-label={`${participants.length} người khác đang ở căn này${othersEditingHere ? ", có người đang chỉnh cùng mục" : ""}`}>
+        popoverTarget={popoverId} aria-expanded={open} aria-label={uiText("{{1}} người khác đang ở căn này{{2}}", participants.length, othersEditingHere ? ", có người đang chỉnh cùng mục" : "")}>
         {participants.slice(0, 3).map(person => <PresenceAvatar key={person.id} participant={person} />)}
         {participants.length > 3 && <b aria-hidden="true">+{participants.length - 3}</b>}
-        {othersEditingHere ? <small className="unit-presence-conflict">Đang chỉnh cùng mục</small>
+        {othersEditingHere ? <small className="unit-presence-conflict">{uiText("Đang chỉnh cùng mục")}</small>
           : active && <small className="unit-presence-activity">{active.displayName} · {getPresenceLabel(active.activity, active.detail)}</small>}
       </button>
-      <ul ref={listRef} id={popoverId} popover="auto" aria-label="Người đang ở căn này" className="unit-presence-list"
+      <ul ref={listRef} id={popoverId} popover="auto" aria-label={uiText("Người đang ở căn này")} className="unit-presence-list"
         onToggle={event => setOpen(event.currentTarget.matches(":popover-open"))}>
         {participants.map(person => (
           <li key={person.id}>

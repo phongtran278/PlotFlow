@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import "./HeroOrbitDiagram.css";
 
 const FEATURES = [
@@ -18,7 +19,7 @@ export default function HeroOrbitDiagram() {
       </div>
 
       <div className="pf-human-core pf-liquid-glass">
-        <strong>Designer decides.</strong>
+        <strong>{uiText("Designer decides.")}</strong>
         <p>PlotFlow handles the repetition.</p>
       </div>
 

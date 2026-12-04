@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import CollaboratorCursors from "./CollaboratorCursors.jsx";
 
@@ -87,7 +88,7 @@ export default function AssetPicker({
         {collaboration && <CollaboratorCursors {...collaboration} surfaceRef={panelRef} />}
         <div className="asset-picker-header">
           <div>
-            <span>ASSET LIBRARY</span>
+            <span>{uiText("ASSET LIBRARY")}</span>
             <h3>{title}</h3>
             {subtitle && <p>{subtitle}</p>}
           </div>
@@ -125,9 +126,9 @@ export default function AssetPicker({
               className={`asset-picker-card none-card ${!value ? "selected" : ""}`}
               onClick={() => onSelect?.(null)}
             >
-              <div className="asset-picker-none">None</div>
-              <strong>Không dùng</strong>
-              <small>Hide asset</small>
+              <div className="asset-picker-none">{uiText("None")}</div>
+              <strong>{uiText("Không dùng")}</strong>
+              <small>{uiText("Hide asset")}</small>
             </button>
           )}
 
@@ -151,7 +152,7 @@ export default function AssetPicker({
 
         <div className="asset-picker-footer">
           <span>{filtered.length} assets</span>
-          <button type="button" onClick={onClose}>Done</button>
+          <button type="button" onClick={onClose}>{uiText("Done")}</button>
         </div>
       </aside>
     </div>

@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getPresenceLabel, PresenceAvatar } from "./UnitPresence.jsx";
@@ -190,7 +191,7 @@ export default function CollaboratorCursors({ connection, surface, surfaceRef, p
           <div className="pf-cursor-text">
             <strong>{person?.displayName || name}</strong>
             <small>{label}</small>
-            {cursor.paused && <small className="pf-cursor-last-position">Vị trí cuối</small>}
+            {cursor.paused && <small className="pf-cursor-last-position">{uiText("Vị trí cuối")}</small>}
           </div>
         </div>
       </div>;

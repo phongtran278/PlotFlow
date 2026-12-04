@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./ProjectSettings.css";
@@ -56,9 +57,9 @@ function downloadProject(projectName) {
 }
 
 function validateProjectFile(payload) {
-  if (!payload || payload.format !== "plotflow-project") throw new Error("Đây không phải file PlotFlow Project.");
-  if (Number(payload.schemaVersion) !== PROJECT_FILE_VERSION) throw new Error("Phiên bản project này chưa được hỗ trợ.");
-  if (!payload.storage || typeof payload.storage !== "object" || Array.isArray(payload.storage)) throw new Error("File project không có dữ liệu hợp lệ.");
+  if (!payload || payload.format !== "plotflow-project") throw new Error(uiText("Đây không phải file PlotFlow Project."));
+  if (Number(payload.schemaVersion) !== PROJECT_FILE_VERSION) throw new Error(uiText("Phiên bản project này chưa được hỗ trợ."));
+  if (!payload.storage || typeof payload.storage !== "object" || Array.isArray(payload.storage)) throw new Error(uiText("File project không có dữ liệu hợp lệ."));
   return payload;
 }
 
@@ -108,10 +109,10 @@ export default function ProjectSettings() {
       const nextName = String(payload.projectName || file.name.replace(/\.plotflow$/i, "") || "PlotFlow Project");
       localStorage.setItem("plotflow-project-name-v1", nextName);
       setProjectName(nextName);
-      setMessage("Đã nhập project. Đang tải lại…");
+      setMessage(uiText("Đã nhập project. Đang tải lại…"));
       window.setTimeout(() => window.location.reload(), 450);
     } catch (error) {
-      setMessage(error.message || "Không thể nhập file project.");
+      setMessage(error.message || uiText("Không thể nhập file project."));
     }
   }
 
@@ -121,38 +122,38 @@ export default function ProjectSettings() {
     <div className="project-settings-backdrop" onMouseDown={() => setOpen(false)}>
       <div className="project-settings-panel" role="dialog" aria-modal="true" aria-label="PlotFlow settings" onMouseDown={(event) => event.stopPropagation()}>
         <div className="project-settings-head">
-          <div><small>SETTINGS</small><strong>Project & Workspace</strong></div>
-          <button type="button" onClick={() => setOpen(false)} aria-label="Close"><Icon name="close" size={16} /></button>
+          <div><small>{uiText("SETTINGS")}</small><strong>{uiText("Project & Workspace")}</strong></div>
+          <button type="button" onClick={() => setOpen(false)} aria-label={uiText("Close")}><Icon name="close" size={16} /></button>
         </div>
 
         <div className="project-settings-scroll">
           <label className="project-settings-name">
-            <span>Project name</span>
+            <span>{uiText("Project name")}</span>
             <input value={projectName} onChange={(event) => setProjectName(event.target.value)} onBlur={(event) => commitName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
           </label>
 
           <section className="project-settings-section">
-            <div className="project-settings-section-title"><span>PROJECT DATA</span><small>Backup & move your setup</small></div>
-            <p className="project-settings-helper">Export creates a backup of your PlotFlow edits and settings. Import restores that backup on this browser. To move or “migrate” work to another computer, export here first, then import the file on the other device.</p>
-            <button type="button" className="project-settings-row" onClick={() => { downloadProject(projectName); setMessage("Đã xuất file project."); }}>
-              <span className="project-settings-symbol"><Icon name="download" /></span><span><strong>Export Project</strong><small>Save a portable .plotflow backup</small></span><Icon name="chevron" size={14} />
+            <div className="project-settings-section-title"><span>{uiText("PROJECT DATA")}</span><small>{uiText("Backup & move your setup")}</small></div>
+            <p className="project-settings-helper">{uiText("Export creates a backup of your PlotFlow edits and settings. Import restores that backup on this browser. To move or “migrate” work to another computer, export here first, then import the file on the other device.")}</p>
+            <button type="button" className="project-settings-row" onClick={() => { downloadProject(projectName); setMessage(uiText("Đã xuất file project.")); }}>
+              <span className="project-settings-symbol"><Icon name="download" /></span><span><strong>{uiText("Export Project")}</strong><small>{uiText("Save a portable .plotflow backup")}</small></span><Icon name="chevron" size={14} />
             </button>
             <button type="button" className="project-settings-row" onClick={() => inputRef.current?.click()}>
-              <span className="project-settings-symbol"><Icon name="upload" /></span><span><strong>Import Project</strong><small>Restore a .plotflow backup in this browser</small></span><Icon name="chevron" size={14} />
+              <span className="project-settings-symbol"><Icon name="upload" /></span><span><strong>{uiText("Import Project")}</strong><small>{uiText("Restore a .plotflow backup in this browser")}</small></span><Icon name="chevron" size={14} />
             </button>
             <input ref={inputRef} type="file" accept=".plotflow,application/json" hidden onChange={importProject} />
           </section>
 
           <section className="project-settings-section">
-            <div className="project-settings-section-title"><span>STORAGE</span><small>Where work is saved</small></div>
-            <div className="project-settings-row is-static"><span className="project-settings-symbol"><Icon name="device" /></span><span><strong>Local Device</strong><small>Saved in this browser</small></span><em>Current</em></div>
-            <div className="project-settings-row is-static is-preview"><span className="project-settings-symbol"><Icon name="cloud" /></span><span><strong>Shared Project</strong><small>One setup, the whole team uses it</small></span><em>Coming Soon</em></div>
+            <div className="project-settings-section-title"><span>{uiText("STORAGE")}</span><small>Where work is saved</small></div>
+            <div className="project-settings-row is-static"><span className="project-settings-symbol"><Icon name="device" /></span><span><strong>Local Device</strong><small>Saved in this browser</small></span><em>{uiText("Current")}</em></div>
+            <div className="project-settings-row is-static is-preview"><span className="project-settings-symbol"><Icon name="cloud" /></span><span><strong>Shared Project</strong><small>{uiText("One setup, the whole team uses it")}</small></span><em>{uiText("Coming Soon")}</em></div>
           </section>
 
           <section className="project-settings-section project-settings-future">
-            <div className="project-settings-section-title"><span>TEAM WORKFLOW</span><small>Coming Soon</small></div>
-            <div className="project-settings-row is-static is-preview"><span className="project-settings-symbol"><Icon name="team" /></span><span><strong>Viewer · Editor Access</strong><small>Control who can edit or only use approved work</small></span><em>Preview</em></div>
-            <div className="project-settings-row is-static is-preview"><span className="project-settings-symbol"><Icon name="history" /></span><span><strong>Version History</strong><small>Return to an earlier project state</small></span><em>Preview</em></div>
+            <div className="project-settings-section-title"><span>TEAM WORKFLOW</span><small>{uiText("Coming Soon")}</small></div>
+            <div className="project-settings-row is-static is-preview"><span className="project-settings-symbol"><Icon name="team" /></span><span><strong>Viewer · Editor Access</strong><small>{uiText("Control who can edit or only use approved work")}</small></span><em>{uiText("Preview")}</em></div>
+            <div className="project-settings-row is-static is-preview"><span className="project-settings-symbol"><Icon name="history" /></span><span><strong>Version History</strong><small>{uiText("Return to an earlier project state")}</small></span><em>{uiText("Preview")}</em></div>
           </section>
 
           {message && <div className="project-settings-message">{message}</div>}
@@ -166,7 +167,7 @@ export default function ProjectSettings() {
     {createPortal(
       <div className="project-settings-anchor">
         <button type="button" className={`project-settings-trigger ${open ? "is-open" : ""}`} onClick={() => { setOpen((value) => !value); setMessage(""); }}>
-          <Icon name="settings" size={16} /><span>Project settings</span>
+          <Icon name="settings" size={16} /><span>{uiText("Project settings")}</span>
         </button>
       </div>,
       target

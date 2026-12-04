@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -254,7 +255,7 @@ export default function CampaignBadgeStrip({
     .map((item) => ({ ...item, asset: BADGES.find((badge) => badge.id === item.id) }))
     .filter((item) => item.asset), [ordered]);
   const selectedGold = ordered.find((item) => GOLD_IDS.includes(item.id) && item.enabled)?.id || "";
-  const summary = active.length ? active.map((item) => item.asset.shortName || item.asset.name).join(" · ") : "Không áp dụng";
+  const summary = active.length ? active.map((item) => item.asset.shortName || item.asset.name).join(" · ") : uiText("Không áp dụng");
 
   function move(id, direction) {
     const activeItems = active.map((item) => item.id);
@@ -355,8 +356,8 @@ export default function CampaignBadgeStrip({
   const controls = !isEditing && quickControlsTarget ? createPortal(
     <section className="campaign-control-card">
       <div className="campaign-control-heading">
-        <div><span>CAMPAIGN · {unitCode || "—"}</span><strong>{summary}</strong></div>
-        <label className="campaign-gap-field"><span>Gap</span><input type="number" min="0" max="120" value={config.gap} onChange={(event) => commit({ ...config, gap: Math.max(0, Number(event.target.value) || 0) })} /><b>px</b></label>
+        <div><span>{uiText("CAMPAIGN ·") + " "}{unitCode || "—"}</span><strong>{summary}</strong></div>
+        <label className="campaign-gap-field"><span>{uiText("Gap")}</span><input type="number" min="0" max="120" value={config.gap} onChange={(event) => commit({ ...config, gap: Math.max(0, Number(event.target.value) || 0) })} /><b>px</b></label>
       </div>
 
       <div className="campaign-toggle-grid">
@@ -368,20 +369,20 @@ export default function CampaignBadgeStrip({
       </div>
 
       <label className="campaign-gold-field">
-        <span>TẶNG VÀNG</span>
+        <span>{uiText("TẶNG VÀNG")}</span>
         <select value={selectedGold} onChange={(event) => setGoldChoice(event.target.value)}>
-          <option value="">Không áp dụng</option>
+          <option value="">{uiText("Không áp dụng")}</option>
           {BADGES.filter((badge) => GOLD_IDS.includes(badge.id)).map((badge) => <option key={badge.id} value={badge.id}>{badge.shortName}</option>)}
         </select>
       </label>
 
       {active.length > 0 && <div className="campaign-active-list">
-        <div className="campaign-active-caption"><span>ĐANG HIỂN THỊ</span><small>Order · Scale</small></div>
+        <div className="campaign-active-caption"><span>{uiText("VISIBLE")}</span><small>{uiText("Order · Scale")}</small></div>
         {active.map((item) => {
           const pct = Math.round(item.scale * 100);
           const draft = Object.prototype.hasOwnProperty.call(scaleDrafts, item.id) ? scaleDrafts[item.id] : String(pct);
           return <div className="campaign-active-row" key={item.id}>
-            <strong>{item.asset.name}{failed[item.id] ? " · lỗi ảnh" : ""}</strong>
+            <strong>{item.asset.name}{failed[item.id] ? (" " + uiText("· lỗi ảnh")) : ""}</strong>
             <div className="campaign-order-buttons"><button type="button" onClick={() => move(item.id, -1)}>←</button><button type="button" onClick={() => move(item.id, 1)}>→</button></div>
             <input className="campaign-scale-slider" type="range" min="40" max="220" step="1" value={pct} onChange={(event) => setScale(item.id, event.target.value)} />
             <label className="campaign-scale-number"><input type="text" inputMode="numeric" value={draft} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setScaleDrafts((prev) => ({ ...prev, [item.id]: event.target.value.replace(/[^0-9]/g, "") }))} onBlur={() => setScale(item.id, draft || pct)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} /><span>%</span></label>
@@ -390,8 +391,8 @@ export default function CampaignBadgeStrip({
       </div>}
 
       <div className="campaign-pin-tools">
-        <button type="button" className={quickPinMode ? "active" : ""} onClick={onToggleQuickPin} disabled={!pinVisible}>{quickPinMode ? "✓ Xong đặt 3D Pin" : "✥ Đặt 3D Pin trực tiếp"}</button>
-        <small>{pinVisible ? "Kéo pin ngay trên poster; zoom preview để đặt chính xác." : "Bật Show 3D Pin trước để đặt vị trí."}</small>
+        <button type="button" className={quickPinMode ? "active" : ""} onClick={onToggleQuickPin} disabled={!pinVisible}>{quickPinMode ? uiText("✓ Xong đặt 3D Pin") : uiText("✥ Đặt 3D Pin trực tiếp")}</button>
+        <small>{pinVisible ? uiText("Kéo pin ngay trên poster; zoom preview để đặt chính xác.") : uiText("Bật Show 3D Pin trước để đặt vị trí.")}</small>
       </div>
     </section>,
     quickControlsTarget

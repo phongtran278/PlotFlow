@@ -1,0 +1,72 @@
+.pf-language-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #d9dedb;
+  border-radius: 9px;
+  background: #fff;
+  color: #4b5652;
+  font: 600 11px/1.2 system-ui, "Segoe UI", sans-serif;
+}
+
+.pf-language-switch button {
+  min-width: 30px;
+  min-height: 27px;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pf-language-switch button[aria-pressed="true"] {
+  background: #def1e9;
+  color: #075a48;
+}
+
+.pf-language-switch button:focus-visible {
+  outline: 2px solid #0f7a64;
+  outline-offset: 2px;
+}
+
+.pf-global-nav-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+html[lang="vi"] body,
+html[lang="vi"] .pf-global-nav,
+html[lang="vi"] .pf-shell-nav,
+html[lang="vi"] .pf-language-switch {
+  font-family: system-ui, "Segoe UI", sans-serif;
+  letter-spacing: normal;
+}
+
+.unified-floorplan-topbar > .unified-topbar-actions {
+  display: flex;
+  flex-flow: row wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 480px) {
+  .pf-global-nav-actions .pf-global-nav-cta {
+    padding-inline: 8px;
+  }
+
+  .pf-shell-nav-right .pf-shell-nav-context {
+    display: none;
+  }
+}
+
+html[lang="vi"] .pf-home-hero-title > span {
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}

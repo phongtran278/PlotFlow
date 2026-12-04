@@ -85,6 +85,7 @@ try {
   await awaitPreview();
   browser = await chromium.launch({ headless: true, args: ["--enable-precise-memory-info"] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+  await context.addCookies([{ name: "plotflow_language", value: "vi", url: base }]);
   // Never allow a browser request to a remote service, including a stale baked URL.
   await context.route("**/*", route => {
     const url = new URL(route.request().url());

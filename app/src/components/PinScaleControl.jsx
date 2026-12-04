@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import "./PinScaleControl.css";
@@ -123,9 +124,9 @@ export default function PinScaleControl() {
   if (!target) return null;
 
   return createPortal(
-    <section className="pin-scale-control" aria-label="3D Pin controls">
+    <section className="pin-scale-control" aria-label={uiText("3D Pin controls")}>
       <div className="pin-scale-head">
-        <div><span>3D PIN</span><strong>Mặc định ON</strong></div>
+        <div><span>{uiText("3D PIN")}</span><strong>{uiText("Mặc định ON")}</strong></div>
         <button type="button" onClick={arrangePin}>✥ Position</button>
       </div>
 
@@ -142,9 +143,9 @@ export default function PinScaleControl() {
       </div>
 
       <button type="button" className="pin-apply-all" onClick={applyAll}>
-        {applied ? "✓ Đã áp dụng" : `Áp dụng kích thước cho ${unitCount ? `cả ${unitCount} căn` : "mọi căn"}`}
+        {applied ? uiText("✓ Đã áp dụng") : uiText("Áp dụng kích thước cho {{1}}", unitCount ? `cả ${unitCount} căn` : "mọi căn")}
       </button>
-      <p>Áp dụng hàng loạt chỉ đổi kích thước. Vị trí ghim lưu riêng từng căn.</p>
+      <p>{uiText("Áp dụng hàng loạt chỉ đổi kích thước. Vị trí ghim lưu riêng từng căn.")}</p>
     </section>,
     target
   );
