@@ -72,11 +72,29 @@ function parseUnitMap(value) {
   return null;
 }
 
-export function reconcileProjectStorage(base, local, cloud, { live = false } = {}) {
+function mergeDesignFields(base = {}, local, cloud, preferSavedAmenities) {
+  if (!local || !cloud) return null;
+  const merged = Object.create(null);
+  let archiveDraft = false;
+  for (const field of new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(cloud)])) {
+    const before = JSON.stringify(base[field]);
+    const ours = JSON.stringify(local[field]);
+    const theirs = JSON.stringify(cloud[field]);
+    const overlaps = ours !== before && theirs !== before && ours !== theirs;
+    if (overlaps && (!preferSavedAmenities || (field !== "amenity1Id" && field !== "amenity2Id"))) return null;
+    archiveDraft ||= overlaps;
+    const value = !overlaps && ours !== before ? local[field] : cloud[field];
+    if (value !== undefined) merged[field] = value;
+  }
+  return { merged, archiveDraft };
+}
+
+export function reconcileProjectStorage(base, local, cloud, { live = false, designFields = false, preferSavedAmenities = false } = {}) {
   const storage = Object.create(null);
   const conflicts = [];
   let localUnitEdit = false;
   let needsReview = false;
+  let archiveDraft = false;
   const keys = new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(cloud)]);
 
   for (const key of keys) {
@@ -123,6 +141,14 @@ export function reconcileProjectStorage(base, local, cloud, { live = false } = {
       const changed = initialVersion !== localVersion;
       localUnitEdit ||= changed;
       if (changed && initialVersion !== cloudVersion && localVersion !== cloudVersion) {
+        if (designFields && sectionKeys[0] === "plotflow-design-assignments-r1") {
+          const combined = mergeDesignFields(at(before, code)[0], left[0], right[0], preferSavedAmenities);
+          if (combined) {
+            merged[0][code] = combined.merged;
+            archiveDraft ||= combined.archiveDraft;
+            continue;
+          }
+        }
         conflicts.push({ unitCode: code, section: label });
         continue;
       }
@@ -136,7 +162,7 @@ export function reconcileProjectStorage(base, local, cloud, { live = false } = {
       }
     });
   }
-  return { storage: needsReview || conflicts.length ? null : storage, conflicts, localUnitEdit };
+  return { storage: needsReview || conflicts.length ? null : storage, conflicts, localUnitEdit, archiveDraft };
 }
 
 export function collectVspUnitChanges(base, local, revisions) {

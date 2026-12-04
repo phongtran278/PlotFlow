@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import "./CloudSaveStatus.css";
-import { getCloudConflictReview, resetLocalCloudConflict } from "./CloudProjectState.js";
+import { getCloudConflictReview, resetLocalCloudConflict, readCloudRecoveryDrafts, useLatestCloudVersion } from "./CloudProjectState.js";
 
 const messages = {
   saved: { label: "Đã lưu", title: "Đã lưu lên máy chủ", detail: "Máy chủ đã xác nhận lưu phiên bản mới." },
@@ -28,6 +28,11 @@ const messages = {
     label: "Chưa tải được bản cloud",
     title: "Không tải được dữ liệu từ máy chủ",
     detail: "Chế độ lưu cloud đang tạm dừng. Đừng xem thay đổi tại đây là đã đồng bộ.",
+  },
+  recovery_archived: {
+    label: "Đã đồng bộ",
+    title: "Đang dùng bản cloud",
+    detail: "Bản nháp trước đó được giữ trên trình duyệt này và có thể tải xuống.",
   },
   manual_migration_required: {
     label: "Cần đối chiếu bản lưu",
@@ -83,6 +88,7 @@ export default function CloudSaveStatus({ compact = false }) {
   const [state, setState] = useState(null);
   const [review, setReview] = useState(null);
   const [backupMessage, setBackupMessage] = useState("");
+  const [switching, setSwitching] = useState(false);
   const backedUpLocal = useRef(null);
   const status = state?.status;
   const diagnostic = status === "load_error" ? loadDiagnostics[state?.diagnostic] :
@@ -153,13 +159,43 @@ export default function CloudSaveStatus({ compact = false }) {
       setBackupMessage("Không thể kiểm tra dữ liệu cục bộ. Giữ nguyên file sao lưu.");
     }
   }
+  async function switchToCloud() {
+    setSwitching(true);
+    try {
+      if (await useLatestCloudVersion()) {
+        setReview(null);
+        setBackupMessage("");
+      } else {
+        setBackupMessage("Chưa chuyển được sang bản cloud. Hãy giữ bản nháp và thử lại.");
+      }
+    } catch {
+      setBackupMessage("Chưa tải hoặc sao lưu được bản nháp. Giữ nguyên dữ liệu và thử lại.");
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  function downloadRecoveryDrafts() {
+    const drafts = readCloudRecoveryDrafts();
+    if (!drafts.length) return;
+    const blob = new Blob([JSON.stringify({ version: 1, projectId: "vinhomes-saigon-park", drafts }, null, 2)],
+      { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "plotflow-ban-nhap-da-giu.json";
+    try { a.click(); } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000); }
+  }
+
   const message = messages[status];
   if (!message) return null;
-  const informational = status === "saved" || status === "recovering";
+  const informational = ["saved", "recovering", "recovery_archived"].includes(status);
+  const hasRecoveryDrafts = readCloudRecoveryDrafts().length > 0;
+  const canSwitchInPlace = window.location.hostname === "plotflow-ui-staging.phongtran7076.workers.dev";
   const details = <div role={compact ? undefined : informational ? "status" : "alert"} style={{
     ...(!compact && { position: "fixed", bottom: 20, right: 20, zIndex: 2147483000 }),
     maxWidth: 430, padding: "16px 18px", background: "#ffffff",
-    border: status === "saved" ? "2px solid #16803d" : "2px solid #ad3838", borderRadius: 12, color: "#272727",
+    border: informational ? "2px solid #16803d" : "2px solid #ad3838", borderRadius: 12, color: "#272727",
     boxShadow: "0 12px 34px rgba(0,0,0,.20)", fontFamily: "system-ui, sans-serif",
   }}>
     <strong style={{ display: "block", marginBottom: 8, fontSize: 16 }}>{message.title}</strong>
@@ -183,11 +219,17 @@ export default function CloudSaveStatus({ compact = false }) {
       <div className="cloud-conflict-buttons">
         {!review && <button type="button" onClick={showConflictReview}>Xem mục khác nhau</button>}
         <button type="button" onClick={downloadConflictBackup}>Tải bản sao lưu</button>
+        {canSwitchInPlace && <button type="button" disabled={switching} onClick={switchToCloud}>
+          {switching ? "Đang chuyển…" : "Dùng bản cloud và giữ bản nháp"}
+        </button>}
       </div>
       {backupMessage && <p role="status">{backupMessage}</p>}
-      {backedUpLocal.current && <button className="cloud-conflict-replace" type="button" onClick={resetLocal}>
+      {!canSwitchInPlace && backedUpLocal.current && <button className="cloud-conflict-replace" type="button" onClick={resetLocal}>
         Dùng bản đã lưu trên hệ thống
       </button>}
+    </div>}
+    {hasRecoveryDrafts && <div className="cloud-conflict-actions">
+      <button type="button" onClick={downloadRecoveryDrafts}>Tải bản nháp đã giữ</button>
     </div>}
   </div>;
   if (!compact) return details;
@@ -197,7 +239,7 @@ export default function CloudSaveStatus({ compact = false }) {
       <span className="cloud-save-announcement" role={informational ? "status" : "alert"}>{message.title}</span>
       <button
         type="button"
-        className={status === "saved" ? "is-saved" : ""}
+        className={informational ? "is-saved" : ""}
         aria-haspopup="dialog"
         aria-label={message.title}
         title={message.title}

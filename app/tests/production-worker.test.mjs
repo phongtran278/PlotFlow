@@ -43,3 +43,19 @@ test('a production state request reaches the binding with its original authentic
   assert.equal(response.headers.get('x-plotflow-state-etag'), '"v2"');
   assert.equal((await worker.fetch(new Request(origin + '/v1/other'), env)).status, 404);
 });
+
+test('production forwards collaboration only for valid VSP unit paths', async () => {
+  const root = origin + '/v1/projects/vinhomes-saigon-park/units/TL6-23/';
+  const forwarded = [];
+  const env = { STATE_API: { fetch: request => {
+    forwarded.push(request);
+    return new Response(null, { status: 204 });
+  } } };
+  const presence = new Request(root + 'presence', { method: 'POST' });
+  const cursor = new Request(root + 'cursor', { headers: { Upgrade: 'websocket' } });
+  assert.equal((await worker.fetch(presence, env)).status, 204);
+  assert.equal((await worker.fetch(cursor, env)).status, 204);
+  assert.equal((await worker.fetch(new Request(root.replace('TL6-23', 'tl6-23') + 'presence'), env)).status, 404);
+  assert.equal((await worker.fetch(new Request(root.replace('vinhomes-saigon-park', 'other') + 'cursor'), env)).status, 404);
+  assert.deepEqual(forwarded, [presence, cursor]);
+});

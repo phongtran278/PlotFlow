@@ -98,16 +98,6 @@ body.pf-product-detail .workspace-controls .workspace-map-toggle { display: inli
   }
 }
 
-/* Keep the zoom controls and actions in flow when the header gets crowded. */
-body.pf-product-detail .component-stage:not(.layout-studio-mode):not(.finetune-mode) .stage-header {
-  position: relative!important;
-  top: auto!important;
-}
-body.pf-product-detail .component-stage:not(.layout-studio-mode):not(.finetune-mode) .stage-actions,
-body.pf-product-detail .workspace-controls {
-  flex-wrap: wrap;
-}
-
 /* Preview toolbar groups actions without a second card inside the header. */
 body.pf-product-detail .stage-header .stage-actions {
   justify-content: flex-start;

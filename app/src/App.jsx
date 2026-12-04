@@ -5,6 +5,8 @@ import { createRoot } from "react-dom/client";
 import "./App.css";
 import PosterCanvas from "./components/PosterCanvas";
 import { formatPriceBillions } from "./components/UnitInfoCard";
+import CollaboratorCursors, { useCollaboratorCursors } from "./components/CollaboratorCursors.jsx";
+import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components/UnitPresence.jsx";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
 import DetailUnitSelection from "./components/DetailUnitSelection.jsx";
 import AssetPicker from "./components/AssetPicker";
@@ -22,13 +24,14 @@ import {
 import { brandFont, buildBrandFontCss } from "./data/brandConfig";
 import { getMemoryProfile } from "./runtime/memoryProfile";
 import { useProjectContext } from "./project/ProjectContext.jsx";
-import { canEditUnitProfiles } from "./project/CloudProjectState.js";
+import { canEditUnitProfiles, watchCloudProjectState } from "./project/CloudProjectState.js";
 import { readUnitProfiles, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
 import { normalizeProjectSalesRow } from "./core/sales/overviewRow.js";
 import {
   activeSalesDataset, disconnectSalesSheet, isSalesSourceInitialized,
   overviewSalesUnits, readSalesSource, SALES_EVENT, writeSalesSource,
 } from "./core/sales/projectSalesSource.js";
+import { decodeFloorplanPreview, overlayForFloorplanPreview } from "./floorplan/floorplanPreview.js";
 import { needsLegacyHighlightReview } from "./floorplan/legacyHighlightReview.js";
 import { automaticLotOverlay, detectAutomaticLotOverlay } from "./floorplan/automaticLotOverlay.js";
 import { parseCSV, getGoogleSheetCSVUrl } from "./core/sales/unitImport.js";
@@ -194,6 +197,7 @@ async function renderUnitToPngBlob(unit, floorplanImages, assignment, lotOverlay
         lotOverlay={lotOverlay}
         isEditing={false}
         previewZoom={1}
+        exportMode
       />
     );
     await waitTwoFrames();
@@ -273,6 +277,24 @@ function extractFilenameFromDisposition(value = "") {
   try { return decodeURIComponent(raw).replace(/\.csv$/i, "").trim(); } catch { return raw.replace(/\.csv$/i, "").trim(); }
 }
 
+function loadManuallyLocated() {
+  return Object.fromEntries(
+    Object.entries(loadLocalJson("plotflow-manual-floorplans-v1", {}))
+      .filter(([, item]) => item?.dataUrl?.startsWith("data:image/"))
+      .map(([code]) => [code, true])
+  );
+}
+
+function readDetailWorkspace(projectId) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(`plotflow-detail-workspace:${projectId}`));
+    const codes = Array.isArray(saved?.codes) ? saved.codes.filter(code => typeof code === "string") : [];
+    return { codes, selected: codes.includes(saved?.selected) ? saved.selected : "" };
+  } catch {
+    return { codes: [], selected: "" };
+  }
+}
+
 function App() {
   const { projectId, storage } = useProjectContext();
   const [salesSource, setSalesSource] = useState(() => readSalesSource(projectId));
@@ -284,9 +306,10 @@ function App() {
   const [reviewedProfileCode, setReviewedProfileCode] = useState(null);
   const sheetUnits = useMemo(() => sourceUnits.map(unit => withUnitProfile(unit, unitProfiles)), [sourceUnits, unitProfiles]);
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
-  const [selectedUnitCode, setSelectedUnitCode] = useState("");
+  const [restoredWorkspace] = useState(() => readDetailWorkspace(projectId));
+  const [selectedUnitCode, setSelectedUnitCode] = useState(restoredWorkspace.selected);
   const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);
-  const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set());
+  const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set(restoredWorkspace.codes));
   const [draftUnitCodes, setDraftUnitCodes] = useState(null);
   const [exportUnitCodes, setExportUnitCodes] = useState(() => new Set());
   const selectableUnits = useMemo(() => {
@@ -320,6 +343,9 @@ function App() {
   const [lotOverlays, setLotOverlays] = useState(() => loadLocalJson("plotflow-lot-overlays-r1-v9", {}));
   const [assetPickerType, setAssetPickerType] = useState(null);
   const componentCanvasRef = useRef(null);
+  const collaborationSurfaceRef = useRef(null);
+  const collaborationWorkspaceRef = useRef(null);
+  const collaborationCursorRef = useRef(null);
   const sheetInputRef = useRef(null);
   const autoConnectSheetRef = useRef(false);
 
@@ -328,6 +354,7 @@ function App() {
   const previewCacheRef = useRef(new Map());
   const previewInFlightRef = useRef(new Map());
   const previewGenerationRef = useRef(0);
+  const previewRequestByCodeRef = useRef(new Map());
   const [locatorFileName, setLocatorFileName] = useState("");
   const [locatorSourceMode, setLocatorSourceMode] = useState("link");
   const [locatorUrl, setLocatorUrl] = useState("");
@@ -337,28 +364,29 @@ function App() {
   const [locatorProgress, setLocatorProgress] = useState({ current: 0, total: 0, codes: 0 });
   const [floorplanIndex, setFloorplanIndex] = useState({});
   const [locatorResults, setLocatorResults] = useState({});
-  const [floorplanImages, setFloorplanImages] = useState({});
+  const [floorplanPreviews, setFloorplanPreviews] = useState({});
+  const floorplanImages = useMemo(() => Object.fromEntries(
+    Object.entries(floorplanPreviews).map(([code, preview]) => [code, preview.dataUrl]),
+  ), [floorplanPreviews]);
   const [overrides, setOverrides] = useState(loadOverrides);
+  const [manuallyLocated, setManuallyLocated] = useState(loadManuallyLocated);
   useEffect(() => {
     function applyReconciledUnitSettings() {
       setDesignAssignments(loadLocalJson("plotflow-design-assignments-r1", {}));
       setLotOverlays(loadLocalJson("plotflow-lot-overlays-r1-v9", {}));
       setOverrides(loadOverrides());
+      setManuallyLocated(loadManuallyLocated());
     }
     window.addEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
     return () => window.removeEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
   }, []);
-  const [manuallyLocated, setManuallyLocated] = useState(() => Object.fromEntries(
-    Object.entries(loadLocalJson("plotflow-manual-floorplans-v1", {}))
-      .filter(([, item]) => item?.dataUrl?.startsWith("data:image/"))
-      .map(([code]) => [code, true])
-  ));
   const [manualLocateRequest, setManualLocateRequest] = useState(null);
   const issuesDialogRef = useRef(null);
   const [boundaryFailures, setBoundaryFailures] = useState({});
   const [legacyHighlightReview, setLegacyHighlightReview] = useState(null);
   const [fineTuneCandidateIndex, setFineTuneCandidateIndex] = useState(0);
   const [fineTuneManual, setFineTuneManual] = useState(false);
+  const [floorplanPresence, setFloorplanPresence] = useState("");
   const fineTuneRequestRef = useRef(0);
   const [fineTuneUnitCode, setFineTuneUnitCode] = useState(null);
   const [fineTunePageRender, setFineTunePageRender] = useState(null);
@@ -369,6 +397,18 @@ function App() {
     [units, selectedUnitCode]
   );
   const selectedCode = normalizeUnitCode(selectedUnit?.unitCode);
+  useEffect(() => {
+    if (!selectedUnit) return;
+    try {
+      sessionStorage.setItem(`plotflow-detail-workspace:${projectId}`, JSON.stringify({
+        codes: [...workspaceUnitCodes], selected: selectedUnit.unitCode,
+      }));
+    } catch { /* Browser session storage can be unavailable. */ }
+  }, [projectId, workspaceUnitCodes, selectedUnit]);
+  const watchingCloud = !choosingWorkspace && Boolean(selectedCode);
+  useEffect(() => {
+    if (watchingCloud) return watchCloudProjectState(projectId);
+  }, [projectId, watchingCloud]);
   const profileSource = sourceUnits.find(unit => unit.unitCode === selectedUnit?.unitCode);
   const profileChanges = unitProfileChanges(profileSource, unitProfiles);
   const hasProfile = Object.hasOwn(unitProfiles, selectedCode);
@@ -402,9 +442,11 @@ function App() {
   function automaticOverlayForCrop(code) {
     if (lotOverlays[code]) return null;
     const cached = previewCacheRef.current.get(code);
-    return cached?.signature === floorplanPreviewSignature(code, locatorResults[code]) ? cached?.overlay : null;
+    return cached?.signature === floorplanPreviewSignature(code, locatorResults[code]) ? cached.automaticOverlay : null;
   }
-  const selectedLotOverlay = selectedCode ? lotOverlayForCrop(selectedCode) || automaticOverlayForCrop(selectedCode) : null;
+  const selectedLotOverlay = selectedCode ? overlayForFloorplanPreview(
+    floorplanPreviews[selectedCode], floorplanPreviewSignature(selectedCode, selectedLocator), lotOverlays[selectedCode],
+  ) : null;
   const profileOpen = Boolean(selectedCode && reviewedProfileCode === selectedCode);
   const profileReview = profileOpen ? unitProfileReview(profileSource, unitProfiles) : [];
   const posterText = profileOpen ? readQuickTextOverride(selectedUnit?.unitCode) : {};
@@ -669,16 +711,16 @@ function App() {
     return cropSignature(match, matchIndex, view);
   }
 
-  function commitFloorplanPreview(code, signature, dataUrl, overlay = null) {
+  function commitFloorplanPreview(code, signature, dataUrl, overlay, automaticOverlay = null) {
     const cache = previewCacheRef.current;
     cache.delete(code);
-    cache.set(code, { signature, dataUrl, overlay });
+    cache.set(code, { signature, dataUrl, overlay, automaticOverlay });
     while (cache.size > PREVIEW_CACHE_LIMIT) {
       const oldest = Array.from(cache.keys()).find((key) => key !== selectedCode) || cache.keys().next().value;
       if (!oldest) break;
       cache.delete(oldest);
     }
-    setFloorplanImages(Object.fromEntries(Array.from(cache.entries()).map(([key, value]) => [key, value.dataUrl])));
+    setFloorplanPreviews(Object.fromEntries(cache));
   }
 
   async function renderFloorplanPreview(code, results = locatorResults) {
@@ -686,6 +728,9 @@ function App() {
     const result = results[code];
     if (!result?.matches?.length) return null;
     const signature = floorplanPreviewSignature(code, result);
+    const generation = previewGenerationRef.current;
+    const inFlightKey = `${generation}:${code}:${signature}`;
+    previewRequestByCodeRef.current.set(code, inFlightKey);
     const cached = previewCacheRef.current.get(code);
     if (cached?.signature === signature) {
       previewCacheRef.current.delete(code);
@@ -693,8 +738,6 @@ function App() {
       return cached.dataUrl;
     }
 
-    const generation = previewGenerationRef.current;
-    const inFlightKey = `${generation}:${code}:${signature}`;
     if (previewInFlightRef.current.has(inFlightKey)) return previewInFlightRef.current.get(inFlightKey);
 
     const task = (async () => {
@@ -709,15 +752,19 @@ function App() {
         includeHighlight: false,
       });
       if (!preview?.dataUrl) return null; // superseded raster request
-      const isCurrent = () => generation === previewGenerationRef.current;
+      const isCurrent = () => generation === previewGenerationRef.current
+        && previewRequestByCodeRef.current.get(code) === inFlightKey;
+      if (!isCurrent()) return null;
+      await decodeFloorplanPreview(preview.dataUrl);
+      if (!isCurrent()) return null;
+
       const auto = !lotOverlays[code] && result.status === "ready" && preview.crop;
-      if (isCurrent()) {
-        const pinOverlay = auto ? automaticLotOverlay(pageRender, preview.crop) : null;
-        commitFloorplanPreview(code, signature, preview.dataUrl, pinOverlay);
-      }
-      if (auto && isCurrent()) {
+      const pinOverlay = auto ? automaticLotOverlay(pageRender, preview.crop) : null;
+      const saved = lotOverlayForCrop(code);
+      commitFloorplanPreview(code, signature, preview.dataUrl, saved || pinOverlay, pinOverlay);
+      if (auto) {
         const overlay = await detectAutomaticLotOverlay(pageRender, preview, isCurrent);
-        if (isCurrent() && overlay?.shape) commitFloorplanPreview(code, signature, preview.dataUrl, overlay);
+        if (isCurrent() && overlay?.shape) commitFloorplanPreview(code, signature, preview.dataUrl, overlay, overlay);
       }
       return preview.dataUrl;
     })().finally(() => previewInFlightRef.current.delete(inFlightKey));
@@ -732,7 +779,8 @@ function App() {
     previewGenerationRef.current += 1;
     previewCacheRef.current.clear();
     previewInFlightRef.current.clear();
-    setFloorplanImages({});
+    previewRequestByCodeRef.current.clear();
+    setFloorplanPreviews({});
     setLocatorResults(nextResults);
   }, [units, floorplanIndex]);
 
@@ -783,7 +831,8 @@ function App() {
       previewGenerationRef.current += 1;
       previewCacheRef.current.clear();
       previewInFlightRef.current.clear();
-      setFloorplanImages({});
+      previewRequestByCodeRef.current.clear();
+      setFloorplanPreviews({});
       setLocatorResults({});
       setFloorplanIndex({});
 
@@ -857,6 +906,7 @@ function App() {
   function closeFineTune() {
     fineTuneRequestRef.current += 1;
     setFineTuneUnitCode(null);
+    setFloorplanPresence("");
     setFineTunePageRender(null);
     setFineTuneLoading(false);
   }
@@ -901,6 +951,8 @@ function App() {
     });
     if (request !== fineTuneRequestRef.current) return;
     if (!hq?.dataUrl) throw new Error("Khung bản đồ đã đổi. Hãy chờ tải ảnh rồi lưu lại.");
+    await decodeFloorplanPreview(hq.dataUrl);
+    if (request !== fineTuneRequestRef.current) return;
     const signature = cropSignature(match, fineTuneCandidateIndex, view);
     const nextOverrides = { ...loadOverrides(), [code]: { selectedMatchIndex: fineTuneCandidateIndex, view } };
     const nextLots = { ...loadLocalJson("plotflow-lot-overlays-r1-v9", {}), [code]: { ...overlay, cropSignature: signature, stale: false } };
@@ -909,7 +961,7 @@ function App() {
     setLotOverlays(nextLots);
     localStorage.setItem("plotflow-floorplan-overrides-v6", JSON.stringify(nextOverrides));
     localStorage.setItem("plotflow-lot-overlays-r1-v9", JSON.stringify(nextLots));
-    commitFloorplanPreview(code, signature, hq.dataUrl);
+    commitFloorplanPreview(code, signature, hq.dataUrl, nextLots[code]);
     closeFineTune();
   }
 
@@ -959,7 +1011,12 @@ function App() {
     const code = normalizeUnitCode(unit?.unitCode);
     const saved = lotOverlayForCrop(code);
     const cached = automaticOverlayForCrop(code);
-    const fallback = { images: floorplanImages, overlay: saved || cached };
+    const fallback = {
+      images: floorplanImages,
+      overlay: overlayForFloorplanPreview(
+        floorplanPreviews[code], floorplanPreviewSignature(code, locatorResults[code]), lotOverlays[code],
+      ),
+    };
     if (!pdfDocRef.current) return fallback;
     const result = locatorResults[code];
     if (!result?.matches?.length) return fallback;
@@ -1080,6 +1137,18 @@ function App() {
     finally { setIsExporting(false); }
   }
 
+  const presenceActivity = getPresenceActivity({
+    floorplan: fineTuneUnitCode, layout: isLayoutEditing, asset: assetPickerType,
+  });
+  const collaborationUnit = choosingWorkspace ? "" : fineTuneUnitCode || selectedCode;
+  const cursorSurface = fineTuneUnitCode ? "lot" : isLayoutEditing ? "layout" : "detail";
+  const presenceDetail = presenceActivity === "amenity" ? assetPickerType
+    : presenceActivity === "lot" ? floorplanPresence : "";
+  const participants = useUnitPresence(projectId, collaborationUnit, presenceActivity, collaborationCursorRef, presenceDetail);
+  const cursorConnection = useCollaboratorCursors(projectId, collaborationUnit, collaborationCursorRef);
+  const assetCollaboration = { connection: cursorConnection, surface: assetPickerType, participants };
+  const unitPresence = <UnitPresence participants={participants} activity={presenceActivity} detail={presenceDetail} />;
+
   const fineTuneUnit = fineTuneUnitCode ? units.find((unit) => normalizeUnitCode(unit.unitCode) === fineTuneUnitCode) : null;
   const fineTuneLocator = locatorResults[fineTuneUnitCode];
   const fineTuneResult = fineTuneLocator ? { ...fineTuneLocator, selectedMatchIndex: fineTuneCandidateIndex } : null;
@@ -1093,7 +1162,9 @@ function App() {
       : sourceClass === "loading" ? "Đang tải" : "Chưa có nguồn dữ liệu";
 
   return (
-    <div className="plotflow-shell">
+    <div className="plotflow-shell" ref={collaborationWorkspaceRef}>
+      <CollaboratorCursors connection={cursorConnection} surface="workspace" surfaceRef={collaborationWorkspaceRef}
+        localSurfaces={[assetPickerType || cursorSurface]} participants={participants} />
       <dialog ref={issuesDialogRef} className="unit-review-dialog" aria-label="Vấn đề bản đồ">
           <section className="unit-review-modal">
             <header className="unit-review-modal-head">
@@ -1242,7 +1313,8 @@ function App() {
         </div>
       </aside>
 
-      <main className={`component-stage ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""}`}>
+      <main ref={collaborationSurfaceRef} data-collaboration-surface className={`component-stage pf-cursor-surface ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""}`}>
+        <CollaboratorCursors connection={cursorConnection} surface={cursorSurface} surfaceRef={collaborationSurfaceRef} hidden={Boolean(assetPickerType)} participants={participants} />
         {choosingWorkspace ? (
           <section className="detail-workspace-setup" aria-labelledby="detail-workspace-setup-title">
             <h2 id="detail-workspace-setup-title">{selectableUnits.length ? "Chọn căn làm việc" : "Kết nối giỏ hàng"}</h2>
@@ -1278,6 +1350,8 @@ function App() {
                 ...previous, [fineTuneUnitCode]: accepted ? null : fineTuneCandidateIndex,
               }))}
               startManual={fineTuneManual}
+              onPresenceDetail={setFloorplanPresence}
+              presence={unitPresence}
             />
           )
         ) : (
@@ -1286,6 +1360,7 @@ function App() {
               <div><span>{isLayoutEditing ? "LAYOUT CALIBRATION" : "COMPONENT PREVIEW"}</span><h2>{isLayoutEditing ? "Edit Layout" : "PlotFlow Preview"}</h2></div>
               <div className="stage-actions">
                 <strong>{selectedUnit?.unitCode || "NO DATA"}</strong>
+                {unitPresence}
                 {selectedUnit && !isLayoutEditing && <ArtworkProfile projectId={projectId} unit={selectedUnit.unitCode} canvasRef={componentCanvasRef} />}
                 {!isLayoutEditing && (
                   <div className="preview-zoom-controls">
@@ -1381,9 +1456,9 @@ function App() {
       </main>
 
 
-      <AssetPicker open={assetPickerType === "house"} title="Choose House Model" subtitle="Chọn bằng thumbnail; Sheet vẫn có thể preset bằng tên mẫu nhà." catalog={houseCatalog} value={selectedAssignment.houseId} onSelect={(id) => { patchSelectedAssignment({ houseId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
-      <AssetPicker open={assetPickerType === "amenity1" || assetPickerType === "amenity2"} title={assetPickerType === "amenity1" ? "Choose Amenity 01" : "Choose Amenity 02"} subtitle="Featured amenities only." catalog={amenityCatalog} value={assetPickerType === "amenity1" ? selectedAssignment.amenity1Id : selectedAssignment.amenity2Id} onSelect={(id) => { patchSelectedAssignment(assetPickerType === "amenity1" ? { amenity1Id: id } : { amenity2Id: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
-      <AssetPicker open={assetPickerType === "logo"} title="Choose Project Logo" subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "house"} title="Choose House Model" subtitle="Chọn bằng thumbnail; Sheet vẫn có thể preset bằng tên mẫu nhà." catalog={houseCatalog} value={selectedAssignment.houseId} onSelect={(id) => { patchSelectedAssignment({ houseId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "amenity1" || assetPickerType === "amenity2"} title={assetPickerType === "amenity1" ? "Choose Amenity 01" : "Choose Amenity 02"} subtitle="Featured amenities only." catalog={amenityCatalog} value={assetPickerType === "amenity1" ? selectedAssignment.amenity1Id : selectedAssignment.amenity2Id} onSelect={(id) => { patchSelectedAssignment(assetPickerType === "amenity1" ? { amenity1Id: id } : { amenity2Id: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title="Choose Project Logo" subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
     </div>
   );
 }
