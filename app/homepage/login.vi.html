@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f4f1" />
+    <meta name="robots" content="noindex" />
+    <title>Đăng nhập · PlotFlow</title>
+    <style>
+      :root {
+        color: #15171a;
+        background: #f5f4f1;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+
+      body {
+        display: grid;
+        min-height: 100vh;
+        min-height: 100svh;
+        margin: 0;
+        place-items: center;
+      }
+
+      main {
+        box-sizing: border-box;
+        width: min(36rem, calc(100% - 2rem));
+        padding: clamp(1.5rem, 6vw, 3rem);
+        border: 1px solid #e5e4df;
+        border-radius: 1.5rem;
+        background: #fff;
+        text-align: center;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2rem, 6vw, 3.25rem);
+        font-weight: 650;
+        letter-spacing: -.055em;
+        line-height: 1.1;
+      }
+
+      .brand {
+        margin: 0 0 1.5rem;
+        color: #0f7a64;
+        font-weight: 700;
+      }
+
+      p {
+        margin: 1rem 0 1.75rem;
+        color: #5e6469;
+        font-size: .9375rem;
+        line-height: 1.55;
+      }
+
+      a {
+        display: grid;
+        box-sizing: border-box;
+        min-height: 3rem;
+        padding: .75rem 1rem;
+        place-items: center;
+        border-radius: .75rem;
+        background: #15171a;
+        color: #fff;
+        font-size: .9375rem;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .eyebrow { color: #0f7a64; font-size: .72rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+      .accent { color: #0f7a64; }
+      .manifesto { margin: 1.5rem 0; padding: 1rem 0; border-block: 1px solid #e5e4df; color: #30343a; font-size: .95rem; line-height: 1.6; }
+      .footnote { margin: .9rem 0 0; font-size: .75rem; }
+      .languages { display: flex; justify-content: flex-end; gap: 4px; margin-bottom: 1rem; }
+      .languages a { display: inline-flex; min-height: 28px; padding: 4px 8px; border-radius: 6px; background: #f5f4f1; color: #41494b; }
+      .languages a[aria-current="true"] { background: #def1e9; color: #075a48; }
+      :lang(vi) h1 { letter-spacing: -.025em; line-height: 1.18; }
+      a:hover { background: #30343a; }
+      a:focus-visible { outline: 3px solid #0f7a64; outline-offset: 4px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav class="languages" aria-label="Ngôn ngữ">
+        <a href="/?lang=en" lang="en" aria-label="English">EN</a>
+        <a href="/?lang=vi" lang="vi" aria-label="Tiếng Việt" aria-current="true">VI</a>
+      </nav>
+      <p class="brand">PlotFlow</p>
+      <p class="eyebrow">Bớt thao tác. Thêm sáng tạo.</p>
+      <h1>Đời quá ngắn<br><span class="accent">để chấm căn<br>chậm và sai.</span></h1>
+      <p>Từ giỏ hàng đến sản phẩm thiết kế. Tất cả trong một workspace.</p>
+      <a href="https://white-flower-20f9.cloudflareaccess.com/cdn-cgi/access/login/plotflow.phongtran.tech?kid=efbb9635b383824c6c92ad9bc7dbcd591ef8557c15507c355aa06050e55f22b3&amp;redirect_url=%2Fprojects">Đăng nhập bằng Google</a>
+      <div class="manifesto"><strong>Thiết lập một lần. Sáng tạo dài lâu.</strong><br>Bớt thao tác lặp lại. Thêm thời gian cho những ý tưởng hay.</div>
+      <p class="footnote">Dành cho người làm sáng tạo.</p>
+    </main>
+  </body>
+</html>

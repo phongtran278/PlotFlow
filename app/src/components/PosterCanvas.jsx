@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import PosterCanvasBase from "./PosterCanvasBase.jsx";
@@ -62,7 +63,7 @@ function normalizeSidebarPriceText() {
 
 function missingHousePlaceholder(key = "HOUSE ASSET") {
   const safe = String(key || "HOUSE ASSET").replace(/[<>&]/g, "");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="578" viewBox="0 0 1080 578"><rect width="1080" height="578" fill="#f3f5f5"/><rect x="32" y="32" width="1016" height="514" rx="24" fill="none" stroke="#c5cdcb" stroke-width="3" stroke-dasharray="12 10"/><text x="540" y="265" text-anchor="middle" font-family="Arial,sans-serif" font-size="28" font-weight="700" fill="#67716f">CHƯA CÓ MẪU NHÀ</text><text x="540" y="315" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" fill="#2d3634">${safe}</text><text x="540" y="360" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" fill="#8b9492">Kết nối dữ liệu hoặc chọn mẫu nhà khi cần</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="578" viewBox="0 0 1080 578"><rect width="1080" height="578" fill="#f3f5f5"/><rect x="32" y="32" width="1016" height="514" rx="24" fill="none" stroke="#c5cdcb" stroke-width="3" stroke-dasharray="12 10"/><text x="540" y="265" text-anchor="middle" font-family="Arial,sans-serif" font-size="28" font-weight="700" fill="#67716f">${uiText("CHƯA CÓ MẪU NHÀ")}</text><text x="540" y="315" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" fill="#2d3634">${safe}</text><text x="540" y="360" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" fill="#8b9492">${uiText("Connect data or choose a house model")}</text></svg>`;
   return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
 }
 
@@ -159,7 +160,7 @@ export default function PosterCanvas({
   const houseResolution = placeholderMode ? { asset: null, suggestedHouseModel: "", expectedAssetKey: "" } : resolveArchitectureHouseAsset(resolvedUnit, houseCatalog);
   const resolvedHouse = manualHouse || sheetHouse || houseResolution.asset || null;
   const missingKey = placeholderMode
-    ? "Mẫu nhà sẽ hiển thị sau khi có dữ liệu"
+    ? uiText("Mẫu nhà sẽ hiển thị sau khi có dữ liệu")
     : (resolvedHouse ? "" : (houseResolution.suggestedHouseModel || houseResolution.expectedAssetKey || ""));
   const baseAssets = {
     ...assets,
@@ -207,7 +208,7 @@ export default function PosterCanvas({
   const manualControl = !placeholderMode && !isEditing && quickControlsTarget && floorplanStatus === "not_found"
     ? createPortal(
         <div className="manual-locator-quick-card">
-          <div><span>FLOORPLAN</span><strong>Auto Locate chưa tìm thấy</strong></div>
+          <div><span>{uiText("FLOORPLAN")}</span><strong>{uiText("Auto Locate chưa tìm thấy")}</strong></div>
           <button type="button" onClick={() => setManualLocatorOpen(true)}>✎ Manual Locate</button>
         </div>,
         quickControlsTarget
@@ -216,13 +217,13 @@ export default function PosterCanvas({
 
   if (placeholderMode) {
     return (
-      <section className="pf-detail-empty-state" aria-label="Chưa có dữ liệu căn">
+      <section className="pf-detail-empty-state" aria-label={uiText("Chưa có dữ liệu căn")}>
         <div className="pf-detail-empty-orbit" aria-hidden="true"><i /><i /><i /><b /></div>
         <div className="pf-detail-empty-copy">
-          <h3>Chưa có dữ liệu căn</h3>
-          <p>Kết nối Google Sheet để xem danh sách căn theo nhóm bàn giao và chọn căn cần xuất.</p>
+          <h3>{uiText("Chưa có dữ liệu căn")}</h3>
+          <p>{uiText("Kết nối Google Sheet để xem danh sách căn theo nhóm bàn giao và chọn căn cần xuất.")}</p>
           <div className="pf-detail-empty-actions">
-            <button type="button" className="primary" onClick={focusSheetInput}>Đi tới ô Google Sheet <span aria-hidden="true">→</span></button>
+            <button type="button" className="primary" onClick={focusSheetInput}>{uiText("Đi tới ô Google Sheet") + " "}<span aria-hidden="true">→</span></button>
           </div>
         </div>
       </section>

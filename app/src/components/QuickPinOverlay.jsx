@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 
 const TEMPLATE_LAYOUT_KEY = "plotflow-layout-round1-v9";
@@ -157,9 +158,9 @@ export default function QuickPinOverlay({ artboard, src, active, unitCode }) {
         userSelect: "none",
         pointerEvents: active ? "auto" : "none",
       }}
-      title={active ? "Kéo để đặt 3D Pin" : undefined}
+      title={active ? uiText("Kéo để đặt 3D Pin") : undefined}
     >
-      <img src={src} alt="3D pin" draggable="false" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block", pointerEvents: "none" }} />
+      <img src={src} alt={uiText("3D pin")} draggable="false" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block", pointerEvents: "none" }} />
       {active && (
         <>
           <div style={{
@@ -175,11 +176,11 @@ export default function QuickPinOverlay({ artboard, src, active, unitCode }) {
             fontSize: 12,
             fontWeight: 700,
             pointerEvents: "none",
-          }}>Drag pin · scale % có thể chỉnh ở Design Assignment</div>
+          }}>{uiText("Drag pin · scale % có thể chỉnh ở Design Assignment")}</div>
           <button
             type="button"
-            aria-label="Resize 3D pin"
-            title="Kéo để phóng to / thu nhỏ"
+            aria-label={uiText("Resize 3D pin")}
+            title={uiText("Kéo để phóng to / thu nhỏ")}
             onMouseDown={(event) => begin("resize", event)}
             style={{
               position: "absolute",

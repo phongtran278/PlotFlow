@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
+import { setLanguage, t as uiText } from "../src/i18n/language.js";
 
 const hook = readFileSync(new URL("../src/components/UnitPresence.jsx", import.meta.url), "utf8")
   .split("const avatarColors")[0].replace(/^import .*\n/gm, "").replaceAll("export function", "function");
@@ -66,9 +67,12 @@ test("presence keeps the stationary cursor and avatar through heartbeats and kee
 });
 
 test("known controls have distinct labels with an activity fallback", () => {
-  const getLabel = vm.runInNewContext(hook + "\ngetPresenceLabel;");
+  const getLabel = vm.runInNewContext(hook + "\ngetPresenceLabel;", { uiText });
+  assert.equal(getLabel("lot", "lot-pin"), "Moving the map pin");
+  setLanguage("vi");
   assert.notEqual(getLabel("amenity", "amenity1"), getLabel("amenity", "amenity2"));
   assert.equal(getLabel("lot", "lot-pin"), "Đang chỉnh ghim trên bản đồ");
   assert.equal(getLabel("lot", "lot-draw"), "Đang vẽ vùng tô lô");
   assert.equal(getLabel("lot", "unknown"), "Đang chỉnh bản đồ lô");
+  setLanguage("en");
 });

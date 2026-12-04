@@ -1,3 +1,4 @@
+import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect, useRef } from "react";
 import { releasePreparedFallbackPdf } from "../floorplan/pdfLocator";
 import "./AutoFloorplanSource.css";
@@ -144,10 +145,10 @@ export default function AutoFloorplanSource() {
             <strong></strong>
             <span></span>
           </div>
-          <div class="plotflow-locator-simple__selected"><span>Selected lot</span><strong>—</strong></div>
+          <div class="plotflow-locator-simple__selected"><span></span><strong>—</strong></div>
           <div class="plotflow-locator-simple__actions">
-            <button type="button" class="plotflow-locator-simple__edit">Mở bản đồ lô</button>
-            <button type="button" class="plotflow-locator-simple__review">Vấn đề bản đồ</button>
+            <button type="button" class="plotflow-locator-simple__edit"></button>
+            <button type="button" class="plotflow-locator-simple__review"></button>
           </div>`;
         card.querySelector(".unit-list-header")?.after(panel);
 
@@ -176,35 +177,36 @@ export default function AutoFloorplanSource() {
       const edit = panel.querySelector(".plotflow-locator-simple__edit");
       const review = panel.querySelector(".plotflow-locator-simple__review");
 
+      setText(panel.querySelector(".plotflow-locator-simple__selected span"), uiText("Selected lot"));
       setText(panel.querySelector(".plotflow-locator-simple__selected strong"), selected || "—");
 
       if (!counts.total) {
-        setText(statusStrong, "Waiting for unit data");
-        setText(statusText, "Connect Google Sheets or import Excel first.");
+        setText(statusStrong, uiText("Waiting for unit data"));
+        setText(statusText, uiText("Connect Google Sheets or import Excel first."));
       } else if (state === "indexing") {
-        setText(statusStrong, `Matching ${counts.total} lots…`);
-        setText(statusText, "Using the prepared masterplan in the background.");
+        setText(statusStrong, uiText("Matching {{1}} lots…", counts.total));
+        setText(statusText, uiText("Using the prepared masterplan in the background."));
       } else if (state === "ready") {
-        setText(statusStrong, `${found} / ${counts.total} lots found`);
+        setText(statusStrong, uiText("{{1}} / {{2}} lots found", found, counts.total));
         const notes = [];
-        if (counts.notFound) notes.push(`${counts.notFound} not found`);
-        if (counts.review) notes.push(`${counts.review} need review`);
-        setText(statusText, notes.length ? notes.join(" · ") : "All lots are connected and ready.");
+        if (counts.notFound) notes.push(uiText("{{1}} not found", counts.notFound));
+        if (counts.review) notes.push(uiText("{{1}} need review", counts.review));
+        setText(statusText, notes.length ? notes.join(" · ") : uiText("All lots are connected and ready."));
       } else if (state === "error") {
-        setText(statusStrong, "Masterplan needs attention");
-        setText(statusText, "The prepared locator could not be loaded.");
+        setText(statusStrong, uiText("Masterplan needs attention"));
+        setText(statusText, uiText("The prepared locator could not be loaded."));
       } else {
-        setText(statusStrong, `Preparing ${counts.total} lots…`);
-        setText(statusText, "PlotFlow will match the masterplan automatically.");
+        setText(statusStrong, uiText("Preparing {{1}} lots…", counts.total));
+        setText(statusText, uiText("PlotFlow will match the masterplan automatically."));
       }
 
       const editable = state === "ready" && (badgeState === "ready" || badgeState === "review");
       setBooleanProperty(edit, "disabled", !editable);
-      setText(edit, editable && selected ? `Mở bản đồ · ${selected}` : "Mở bản đồ lô");
+      setText(edit, editable && selected ? uiText("Mở bản đồ · {{1}}", selected) : uiText("Mở bản đồ lô"));
 
       const issueCount = Number(findReviewButton()?.dataset.issueCount || 0);
       setBooleanProperty(review, "hidden", state !== "ready" || issueCount === 0);
-      setText(review, issueCount ? `Vấn đề bản đồ · ${issueCount}` : "Vấn đề bản đồ");
+      setText(review, issueCount ? uiText("Vấn đề bản đồ · {{1}}", issueCount) : uiText("Vấn đề bản đồ"));
     }
 
     function handOffIfReady() {
@@ -262,6 +264,7 @@ export default function AutoFloorplanSource() {
     }
 
     reconcile();
+    const unsubscribeLanguage = subscribeLanguage(schedule);
     observer = new MutationObserver((records) => {
       let editorRemoved = false;
       records.forEach((record) => {
@@ -286,6 +289,7 @@ export default function AutoFloorplanSource() {
     });
 
     return () => {
+      unsubscribeLanguage();
       observer?.disconnect();
       if (raf != null) cancelAnimationFrame(raf);
       removeBridge();

@@ -1,3 +1,4 @@
+import { t as uiText } from "./i18n/language.js";
 import ArtworkProfile from "./project/ArtworkProfile.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -205,7 +206,7 @@ async function renderUnitToPngBlob(unit, floorplanImages, assignment, lotOverlay
     if (document.fonts?.ready) await document.fonts.ready;
     await waitTwoFrames();
     const posterNode = exportHost.querySelector(".poster-canvas");
-    if (!posterNode) throw new Error(`Không tìm thấy PosterCanvas của ${unit.unitCode}.`);
+    if (!posterNode) throw new Error(uiText("Không tìm thấy PosterCanvas của {{1}}.", unit.unitCode));
     const scale = Math.max(1, Math.min(5, Number(exportScale) || 1));
     const blob = await toBlob(posterNode, {
       width: 1080,
@@ -217,7 +218,7 @@ async function renderUnitToPngBlob(unit, floorplanImages, assignment, lotOverlay
       backgroundColor: "#087665",
       style: { transform: "none", margin: "0", boxShadow: "none" },
     });
-    if (!blob) throw new Error(`Không tạo được PNG cho ${unit.unitCode}.`);
+    if (!blob) throw new Error(uiText("Không tạo được PNG cho {{1}}.", unit.unitCode));
     return blob;
   } finally {
     root.unmount();
@@ -226,11 +227,11 @@ async function renderUnitToPngBlob(unit, floorplanImages, assignment, lotOverlay
 }
 
 function statusLabel(status, overridden) {
-  if (overridden) return { icon: "✎", text: "Đã định vị", className: "ready" };
-  if (status === "ready") return { icon: "✓", text: "Đã định vị", className: "ready" };
-  if (status === "review") return { icon: "△", text: "Cần kiểm tra", className: "review" };
-  if (status === "not_found") return { icon: "✕", text: "Chưa tìm thấy", className: "not-found" };
-  return { icon: "·", text: "Chưa dò", className: "unindexed" };
+  if (overridden) return { icon: "✎", text: uiText("Đã định vị"), className: "ready" };
+  if (status === "ready") return { icon: "✓", text: uiText("Đã định vị"), className: "ready" };
+  if (status === "review") return { icon: "△", text: uiText("Cần kiểm tra"), className: "review" };
+  if (status === "not_found") return { icon: "✕", text: uiText("Chưa tìm thấy"), className: "not-found" };
+  return { icon: "·", text: uiText("Chưa dò"), className: "unindexed" };
 }
 
 function loadOverrides() {
@@ -360,7 +361,7 @@ function App() {
   const [locatorUrl, setLocatorUrl] = useState("");
   const [connectedLocatorUrl, setConnectedLocatorUrl] = useState("");
   const [locatorState, setLocatorState] = useState("idle");
-  const [locatorMessage, setLocatorMessage] = useState("Chưa kết nối masterplan. Chỉ index PDF khi bạn chủ động chọn.");
+  const [locatorMessage, setLocatorMessage] = useState(uiText("Chưa kết nối masterplan. Chỉ index PDF khi bạn chủ động chọn."));
   const [locatorProgress, setLocatorProgress] = useState({ current: 0, total: 0, codes: 0 });
   const [floorplanIndex, setFloorplanIndex] = useState({});
   const [locatorResults, setLocatorResults] = useState({});
@@ -419,9 +420,9 @@ function App() {
     try {
       const next = saveUnitProfile(projectId, profileSource, profileChanges);
       setUnitProfiles(next || readUnitProfiles(projectId));
-      setProfileError(next ? "" : "Hồ sơ vừa thay đổi. Hãy xem lại thông số trước khi lưu.");
+      setProfileError(next ? "" : uiText("Hồ sơ vừa thay đổi. Hãy xem lại thông số trước khi lưu."));
     } catch {
-      setProfileError("Không lưu được hồ sơ trên trình duyệt. Vui lòng thử lại.");
+      setProfileError(uiText("Không lưu được hồ sơ trên trình duyệt. Vui lòng thử lại."));
     }
   }
   const selectedLocator = selectedCode ? locatorResults[selectedCode] || null : null;
@@ -453,14 +454,14 @@ function App() {
   const profileAssignment = designAssignments[selectedCode];
   const savedProfilePin = selectedCode ? readSavedUnitPin(selectedUnit.unitCode) : null;
   const profileAssets = [
-    ["Ảnh nhà", houseCatalog, profileAssignment?.houseId],
-    ["Ảnh tiện ích 1", amenityCatalog, profileAssignment?.amenity1Id],
-    ["Ảnh tiện ích 2", amenityCatalog, profileAssignment?.amenity2Id],
+    [uiText("Ảnh nhà"), houseCatalog, profileAssignment?.houseId],
+    [uiText("Ảnh tiện ích 1"), amenityCatalog, profileAssignment?.amenity1Id],
+    [uiText("Ảnh tiện ích 2"), amenityCatalog, profileAssignment?.amenity2Id],
   ].flatMap(([label, catalog, id]) => id ? [{ label, name: catalog.find((item) => item.id === id)?.name }] : []);
   const hasSavedDesign = profileAssets.length > 0 || savedProfilePin || lotOverlays[selectedCode];
-  const profileStatus = ambiguousProfile ? "Trùng mã trong bảng"
-    : hasProfile ? "Đang dùng hồ sơ đã lưu"
-    : hasSavedDesign ? "Có thiết lập đã lưu · Hồ sơ chưa chốt" : "Hồ sơ căn chưa chốt";
+  const profileStatus = ambiguousProfile ? uiText("Trùng mã trong bảng")
+    : hasProfile ? uiText("Đang dùng hồ sơ đã lưu")
+    : hasSavedDesign ? uiText("Có thiết lập đã lưu · Hồ sơ chưa chốt") : uiText("Hồ sơ căn chưa chốt");
   const previewUnit = selectedUnit || EMPTY_PREVIEW_UNIT;
 
   useEffect(() => {
@@ -603,7 +604,7 @@ function App() {
   function renameSheetHistory(url) {
     const current = readProjectSheetHistory(storage);
     const item = current.find((entry) => entry.url === url);
-    const nextName = window.prompt("Tên hiển thị của Google Sheet", item?.name || fallbackSheetName(url));
+    const nextName = window.prompt(uiText("Tên hiển thị của Google Sheet"), item?.name || fallbackSheetName(url));
     if (!nextName?.trim()) return;
     const next = current.map((entry) => entry.url === url ? { ...entry, name: nextName.trim() } : entry);
     setSheetHistory(next);
@@ -619,9 +620,9 @@ function App() {
 
   async function fetchSheetData(sourceUrl) {
     const response = await fetch(getGoogleSheetCSVUrl(sourceUrl), { cache: "no-store" });
-    if (!response.ok) throw new Error(`Không tải được Google Sheet (${response.status}).`);
+    if (!response.ok) throw new Error(uiText("Không tải được Google Sheet ({{1}}).", response.status));
     const importedUnits = await parseCSV(await response.text(), normalizeProjectSalesRow);
-    if (!importedUnits.length) throw new Error("Không tìm thấy căn hợp lệ trong Google Sheet.");
+    if (!importedUnits.length) throw new Error(uiText("Không tìm thấy căn hợp lệ trong Google Sheet."));
     const disposition = response.headers?.get?.("content-disposition") || "";
     const displayName = extractFilenameFromDisposition(disposition) || fallbackSheetName(sourceUrl);
     return { units: importedUnits, displayName };
@@ -640,7 +641,7 @@ function App() {
     autoConnectSheetRef.current = true;
     try {
       setConnectionState("loading");
-      setMessage(refresh ? "Đang làm mới Google Sheet…" : "Đang kết nối Google Sheet…");
+      setMessage(refresh ? uiText("Đang làm mới Google Sheet…") : uiText("Đang kết nối Google Sheet…"));
       const { units: importedUnits, displayName } = await fetchSheetData(targetUrl);
       const saved = commitSalesSource({
         ...salesSource,
@@ -659,10 +660,10 @@ function App() {
       }
       if (!refresh) setSheetUrl(targetUrl);
       setConnectionState("idle");
-      setMessage(saved ? "" : "Chỉ dùng dữ liệu trong phiên này vì không lưu được trên trình duyệt.");
+      setMessage(saved ? "" : uiText("Chỉ dùng dữ liệu trong phiên này vì không lưu được trên trình duyệt."));
     } catch (error) {
       setConnectionState("error");
-      setMessage(error.message || "Không tải được Google Sheet.");
+      setMessage(error.message || uiText("Không tải được Google Sheet."));
     } finally {
       sourceBusyRef.current = false;
     }
@@ -674,7 +675,7 @@ function App() {
     setSheetUrl("");
     resetWorkspaceSelection();
     setConnectionState("idle");
-    setMessage(saved ? "Đã ngắt Google Sheet." : "Đã ngắt trong phiên này. Trình duyệt không lưu được thay đổi.");
+    setMessage(saved ? uiText("Đã ngắt Google Sheet.") : uiText("Đã ngắt trong phiên này. Trình duyệt không lưu được thay đổi."));
   }
 
   async function getPageBase(match) {
@@ -811,7 +812,7 @@ function App() {
       })
       .catch((error) => {
         console.error(error);
-        if (!cancelled) setLocatorMessage("Đã index nhưng có lỗi khi render crop preview.");
+        if (!cancelled) setLocatorMessage(uiText("Đã index nhưng có lỗi khi render crop preview."));
       });
 
     return () => {
@@ -826,7 +827,7 @@ function App() {
       setLocatorState("indexing");
       setBoundaryFailures({});
       setLocatorFileName(sourceLabel);
-      setLocatorMessage(sourceType === "link" ? "Đang kết nối PDF từ link..." : sourceType === "local" ? "Đang mở masterplan mặc định..." : "Đang đọc text vector trong PDF...");
+      setLocatorMessage(sourceType === "link" ? uiText("Đang kết nối PDF từ link...") : sourceType === "local" ? uiText("Đang mở masterplan mặc định...") : uiText("Đang đọc text vector trong PDF..."));
       pageCacheRef.current.clear();
       previewGenerationRef.current += 1;
       previewCacheRef.current.clear();
@@ -839,7 +840,7 @@ function App() {
       const pdfDoc = await openVectorPdf(source);
       pdfDocRef.current = pdfDoc;
       setLocatorProgress({ current: 0, total: pdfDoc.numPages, codes: 0 });
-      setLocatorMessage(`PDF connected · ${pdfDoc.numPages} pages · đang index text...`);
+      setLocatorMessage(uiText("PDF connected · {{1}} pages · đang index text...", pdfDoc.numPages));
 
       const index = await buildFloorplanIndex(pdfDoc, (progress) => {
         setLocatorProgress({ current: progress.pageNumber, total: progress.totalPages, codes: progress.codes });
@@ -856,9 +857,9 @@ function App() {
       setLocatorState("error");
       const rawMessage = String(error?.message || "");
       const linkHint = sourceType === "link"
-        ? " Link có thể bị giới hạn quyền truy cập/CORS. Hãy thử link public/direct PDF hoặc Upload PDF."
+        ? (" " + uiText("Link có thể bị giới hạn quyền truy cập/CORS. Hãy thử link public/direct PDF hoặc Upload PDF."))
         : "";
-      setLocatorMessage(`${rawMessage || "Không đọc được PDF vector."}${linkHint}`);
+      setLocatorMessage(`${rawMessage || uiText("Không đọc được PDF vector.")}${linkHint}`);
       return false;
     }
   }
@@ -891,7 +892,7 @@ function App() {
       }
     } catch (error) {
       setLocatorState("error");
-      setLocatorMessage(error.message || "Link PDF không hợp lệ.");
+      setLocatorMessage(error.message || uiText("Link PDF không hợp lệ."));
     }
   }
 
@@ -926,7 +927,7 @@ function App() {
       if (request === fineTuneRequestRef.current) setFineTunePageRender(pageRender);
     } catch (error) {
       if (request === fineTuneRequestRef.current) {
-        setLocatorMessage(error.message || "Không mở được bản đồ lô đất.");
+        setLocatorMessage(error.message || uiText("Không mở được bản đồ lô đất."));
         closeFineTune();
       }
     } finally {
@@ -950,7 +951,7 @@ function App() {
       outputWidth: 1084, aspect: FLOORPLAN_FRAME_ASPECT, includeHighlight: false,
     });
     if (request !== fineTuneRequestRef.current) return;
-    if (!hq?.dataUrl) throw new Error("Khung bản đồ đã đổi. Hãy chờ tải ảnh rồi lưu lại.");
+    if (!hq?.dataUrl) throw new Error(uiText("Khung bản đồ đã đổi. Hãy chờ tải ảnh rồi lưu lại."));
     await decodeFloorplanPreview(hq.dataUrl);
     if (request !== fineTuneRequestRef.current) return;
     const signature = cropSignature(match, fineTuneCandidateIndex, view);
@@ -998,7 +999,7 @@ function App() {
           const view = { ...DEFAULT_FLOORPLAN_VIEW, ...(override?.view || {}) };
           if (needsLegacyHighlightReview(overlay, native, historical, view)) codes.add(code);
         } catch (error) {
-          console.warn("Không thể kiểm tra tọa độ highlight cũ:", code, error);
+          console.warn(uiText("Không thể kiểm tra tọa độ highlight cũ:"), code, error);
         }
       }
       if (!cancelled) setLegacyHighlightReview({ codes, locatorResults, lotOverlays, overrides });
@@ -1050,18 +1051,18 @@ function App() {
     const result = locatorResults[code];
     if (!result) return [];
     if (result.status === "not_found") {
-      return manuallyLocated[code] ? [] : [{ code, unitCode: unit.unitCode, text: "Bản đồ · Không tìm thấy mã lô", action: "Mở bản đồ và chọn vị trí thủ công", kind: "missing" }];
+      return manuallyLocated[code] ? [] : [{ code, unitCode: unit.unitCode, text: uiText("Bản đồ · Không tìm thấy mã lô"), action: uiText("Mở bản đồ và chọn vị trí thủ công"), kind: "missing" }];
     }
     const items = [];
     if (result.status === "review" && !overrides[code]) {
-      items.push({ code, unitCode: unit.unitCode, text: `Bản đồ · Có ${result.positionGroups.length} vị trí khác nhau có cùng mã`, action: "Mở bản đồ và xác nhận vị trí", kind: "candidate" });
+      items.push({ code, unitCode: unit.unitCode, text: uiText("Bản đồ · Có {{1}} vị trí khác nhau có cùng mã", result.positionGroups.length), action: uiText("Mở bản đồ và xác nhận vị trí"), kind: "candidate" });
     }
     if (legacyReviewCodes?.has(code) && !manuallyLocated[code]) {
-      items.push({ code, unitCode: unit.unitCode, text: "Highlight · Mã lô nằm ngoài vùng tô cũ", action: "Mở bản đồ để kiểm tra và dò lại viền", kind: "legacy-highlight" });
+      items.push({ code, unitCode: unit.unitCode, text: uiText("Highlight · Mã lô nằm ngoài vùng tô cũ"), action: uiText("Mở bản đồ để kiểm tra và dò lại viền"), kind: "legacy-highlight" });
     }
     const index = overrides[code]?.selectedMatchIndex ?? result.selectedMatchIndex;
     if (boundaryFailures[code] === index && !lotOverlayForCrop(code)?.shape?.points?.length) {
-      items.push({ code, unitCode: unit.unitCode, text: "Highlight · Chưa xác định được viền lô", action: "Mở Highlight thủ công", kind: "boundary" });
+      items.push({ code, unitCode: unit.unitCode, text: uiText("Highlight · Chưa xác định được viền lô"), action: uiText("Mở Highlight thủ công"), kind: "boundary" });
     }
     return items;
   });
@@ -1116,7 +1117,7 @@ function App() {
       const zip = total > 1 ? new (await import("jszip")).default() : null;
       for (const [index, unit] of targets.entries()) {
         setExportProgress({ current: index + 1, total });
-        setExportMessage(`Đang xuất ${index + 1}/${total} · ${unit.unitCode}`);
+        setExportMessage(uiText("Đang xuất {{1}}/{{2}} · {{3}}", index + 1, total, unit.unitCode));
         const assignment = resolveDesignAssignment(unit, designAssignments);
         const { images, overlay } = await floorplanForExport(unit, exportScale);
         const filename = `${unit.unitCode}.png`;
@@ -1124,16 +1125,16 @@ function App() {
         if (zip) zip.file(filename, blob);
         else {
           downloadBlob(blob, filename);
-          setExportMessage(`Đã xuất ${filename}`);
+          setExportMessage(uiText("Đã xuất {{1}}", filename));
         }
       }
       if (zip) {
-        setExportMessage("Đang đóng gói ZIP…");
+        setExportMessage(uiText("Đang đóng gói ZIP…"));
         const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
         downloadBlob(blob, `PlotFlow_Export_${total}_Units.zip`);
-        setExportMessage(`Đã xuất ${total} PNG`);
+        setExportMessage(uiText("Đã xuất {{1}} PNG", total));
       }
-    } catch (error) { setExportMessage(error.message || "Xuất PNG thất bại."); }
+    } catch (error) { setExportMessage(error.message || uiText("Xuất PNG thất bại.")); }
     finally { setIsExporting(false); }
   }
 
@@ -1157,19 +1158,19 @@ function App() {
   const fineTuneInitialView = (editingSavedCandidate && fineTuneOverride?.view) || DEFAULT_FLOORPLAN_VIEW;
   const sourceClass = connectionState !== "idle" ? connectionState
     : salesSource.active === "sheet" ? "connected" : salesSource.active || "idle";
-  const connectionLabel = sourceClass === "error" ? (activeDataset ? "Đang xem dữ liệu đã lưu" : "Không tải được dữ liệu")
+  const connectionLabel = sourceClass === "error" ? (activeDataset ? uiText("Đang xem dữ liệu đã lưu") : uiText("Không tải được dữ liệu"))
     : sourceClass === "connected" ? "Google Sheet" : sourceClass === "excel" ? "Excel"
-      : sourceClass === "loading" ? "Đang tải" : "Chưa có nguồn dữ liệu";
+      : sourceClass === "loading" ? uiText("Đang tải") : uiText("Chưa có nguồn dữ liệu");
 
   return (
     <div className="plotflow-shell" ref={collaborationWorkspaceRef}>
       <CollaboratorCursors connection={cursorConnection} surface="workspace" surfaceRef={collaborationWorkspaceRef}
         localSurfaces={[assetPickerType || cursorSurface]} participants={participants} />
-      <dialog ref={issuesDialogRef} className="unit-review-dialog" aria-label="Vấn đề bản đồ">
+      <dialog ref={issuesDialogRef} className="unit-review-dialog" aria-label={uiText("Vấn đề bản đồ")}>
           <section className="unit-review-modal">
             <header className="unit-review-modal-head">
-              <h3>{issues.length} vấn đề cần kiểm tra</h3>
-              <button type="button" autoFocus onClick={() => issuesDialogRef.current?.close()} aria-label="Đóng vấn đề bản đồ">×</button>
+              <h3>{issues.length}{" " + uiText("vấn đề cần kiểm tra")}</h3>
+              <button type="button" autoFocus onClick={() => issuesDialogRef.current?.close()} aria-label={uiText("Đóng vấn đề bản đồ")}>×</button>
             </header>
             <ul className="detail-issue-list">
               {issues.map(issue => (
@@ -1180,64 +1181,64 @@ function App() {
                   </button>
                 </li>
               ))}
-              {!issues.length && <li>Không có vấn đề bản đồ cần kiểm tra.</li>}
+              {!issues.length && <li>{uiText("Không có vấn đề bản đồ cần kiểm tra.")}</li>}
             </ul>
           </section>
       </dialog>
       <aside className="unit-sidebar">
-        <div><h1>PlotFlow</h1><p>Đời lắm Phong Trần · Plot smarter.</p></div>
+        <div><h1>PlotFlow</h1><p>{uiText("Đời lắm Phong Trần · Plot smarter.")}</p></div>
 
         <div className="sheet-connect">
           <form className="sheet-connect-form" onSubmit={(event) => {
             event.preventDefault();
             void connectGoogleSheet(sheetUrl, { refresh: sheetUrl.trim() === connectedSheetUrl });
           }}>
-            <label htmlFor="detail-sheet-url">Link Google Sheet</label>
+            <label htmlFor="detail-sheet-url">{uiText("Link Google Sheet")}</label>
             <div className="sheet-connect-row">
               <input id="detail-sheet-url" ref={sheetInputRef} type="url" value={sheetUrl}
                 onChange={(event) => setSheetUrl(event.target.value)} placeholder="Dán link Google Sheet"
                 disabled={sourceClass === "loading" || isExporting} required />
-              <button type="submit" disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting}>Kết nối</button>
+              <button type="submit" disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting}>{uiText("Kết nối")}</button>
             </div>
           </form>
           {connectedSheetUrl && (
             <div className="sheet-connect-actions">
-              <button type="button" className="refresh-button" onClick={() => connectGoogleSheet(connectedSheetUrl, { refresh: true })} disabled={sourceClass === "loading" || isExporting}>Cập nhật từ Sheet</button>
-              <button type="button" className="refresh-button" onClick={disconnectGoogleSheet} disabled={sourceClass === "loading" || isExporting}>Ngắt kết nối</button>
+              <button type="button" className="refresh-button" onClick={() => connectGoogleSheet(connectedSheetUrl, { refresh: true })} disabled={sourceClass === "loading" || isExporting}>{uiText("Cập nhật từ Sheet")}</button>
+              <button type="button" className="refresh-button" onClick={disconnectGoogleSheet} disabled={sourceClass === "loading" || isExporting}>{uiText("Ngắt kết nối")}</button>
             </div>
           )}
           {sheetHistory.length > 0 && (
             <details className="sheet-history">
-              <summary>Sheet gần đây · {sheetHistory.length}</summary>
+              <summary>{uiText("Sheet gần đây ·") + " "}{sheetHistory.length}</summary>
               {sheetHistory.slice(0, 10).map((item) => (
                 <div className={`sheet-history-row ${connectedSheetUrl === item.url ? "active" : ""}`} key={item.url}>
                   <button type="button" className="sheet-history-open" title={item.url} onClick={() => connectGoogleSheet(item.url)} disabled={sourceBusyRef.current || isExporting}>
                     <strong>{item.name || fallbackSheetName(item.url)}</strong>
-                    <small>{extractSheetId(item.url).slice(-8) || "Link đã lưu"}</small>
+                    <small>{extractSheetId(item.url).slice(-8) || uiText("Link đã lưu")}</small>
                   </button>
-                  <button type="button" className="sheet-history-icon" title="Đổi tên" onClick={() => renameSheetHistory(item.url)}>✎</button>
-                  <button type="button" className="sheet-history-icon danger" title="Xóa khỏi danh sách gần đây" onMouseDown={(e) => e.preventDefault()} onClick={() => removeSheetHistory(item.url)}>×</button>
+                  <button type="button" className="sheet-history-icon" title={uiText("Đổi tên")} onClick={() => renameSheetHistory(item.url)}>✎</button>
+                  <button type="button" className="sheet-history-icon danger" title={uiText("Xóa khỏi danh sách gần đây")} onMouseDown={(e) => e.preventDefault()} onClick={() => removeSheetHistory(item.url)}>×</button>
                 </div>
               ))}
             </details>
           )}
           <div className={`connection-status ${sourceClass}`} role="status">
             <div className="status-line"><span className="status-dot" /><strong>{connectionLabel}</strong></div>
-            {activeDataset && <p>{activeDataset.label} · {selectableUnits.length} căn</p>}
+            {activeDataset && <p>{activeDataset.label} · {selectableUnits.length}{" " + uiText("căn")}</p>}
             {!activeDataset && <p>{message || NO_SALES_SOURCE_MESSAGE}</p>}
             {message && activeDataset && <small>{message}</small>}
-            {activeDataset?.updatedAt && <small>Lần tải thành công: {formatTime(new Date(activeDataset.updatedAt))}</small>}
+            {activeDataset?.updatedAt && <small>{uiText("Lần tải thành công:") + " "}{formatTime(new Date(activeDataset.updatedAt))}</small>}
           </div>
         </div>
 
         {!choosingWorkspace && <>
         <div className="export-panel">
           <div className="detail-workspace-summary">
-            <strong>{units.length}/{selectableUnits.length} căn đang mở</strong>
+            <strong>{units.length}/{selectableUnits.length}{" " + uiText("căn đang mở")}</strong>
             <button type="button" onClick={() => setDraftUnitCodes(new Set(units.map((unit) => unit.unitCode)))}
-              disabled={isExporting || sourceClass === "loading" || isLayoutEditing || Boolean(fineTuneUnitCode)}>Đổi căn làm việc</button>
+              disabled={isExporting || sourceClass === "loading" || isLayoutEditing || Boolean(fineTuneUnitCode)}>{uiText("Đổi căn làm việc")}</button>
           </div>
-          <div className="unit-list-header"><span>CHỌN CĂN VÀ XUẤT ẢNH</span><strong>{1080 * exportScale}×{1920 * exportScale}</strong></div>
+          <div className="unit-list-header"><span>{uiText("CHỌN CĂN VÀ XUẤT ẢNH")}</span><strong>{1080 * exportScale}×{1920 * exportScale}</strong></div>
           <DetailUnitSelection units={units} currentCode={selectedUnit?.unitCode}
             selectedCodes={selectedExportCodes} onSelectionChange={(codes, checked) => updateSelection(setExportUnitCodes, codes, checked)}
             onOpen={(code) => { setSelectedUnitCode(code); closeFineTune(); }}
@@ -1245,16 +1246,16 @@ function App() {
           <div className="export-scale-picker">
             {[1,2,3,4,5].map((scale) => <button key={scale} type="button" className={exportScale === scale ? "active" : ""} onClick={() => setExportScale(scale)}>{scale}×</button>)}
           </div>
-          <small className="export-scale-note">3× là preset cân bằng. 5× dùng cho zoom sâu / gửi dạng file.</small>
-          <button type="button" className="export-current-button" onClick={() => exportDetailPngs(selectedUnit ? [selectedUnit] : [])} disabled={!selectedUnit || isExporting || sourceClass === "loading"}>Xuất PNG · {selectedUnit?.unitCode || "căn đang xem"}</button>
+          <small className="export-scale-note">{uiText("3× là preset cân bằng. 5× dùng cho zoom sâu / gửi dạng file.")}</small>
+          <button type="button" className="export-current-button" onClick={() => exportDetailPngs(selectedUnit ? [selectedUnit] : [])} disabled={!selectedUnit || isExporting || sourceClass === "loading"}>{uiText("Xuất PNG ·") + " "}{selectedUnit?.unitCode || uiText("căn đang xem")}</button>
           <button type="button" className="export-all-button" onClick={() => exportDetailPngs(exportUnits)} disabled={!exportUnits.length || isExporting || sourceClass === "loading"}>
-            {exportUnits.length > 1 ? `Xuất ZIP · ${exportUnits.length} căn` : exportUnits.length === 1 ? `Xuất PNG · ${exportUnits[0].unitCode} đã chọn` : "Xuất căn đã chọn"}</button>
+            {exportUnits.length > 1 ? uiText("Xuất ZIP · {{1}} căn", exportUnits.length) : exportUnits.length === 1 ? uiText("Xuất PNG · {{1}} đã chọn", exportUnits[0].unitCode) : uiText("Xuất căn đã chọn")}</button>
           {exportMessage && <div className="export-status"><span>{exportMessage}</span>{isExporting && exportProgress.total > 0 && <div className="export-progress-track"><div className="export-progress-bar" style={{ width: `${(exportProgress.current / exportProgress.total) * 100}%` }} /></div>}</div>}
         </div>
 
         </>}
         <div className="locator-card" hidden={choosingWorkspace}>
-          <div className="unit-list-header"><span>FLOORPLAN LOCATOR</span><strong>ON DEMAND</strong></div>
+          <div className="unit-list-header"><span>{uiText("FLOORPLAN LOCATOR")}</span><strong>ON DEMAND</strong></div>
           <button type="button" className="review-issues-button" onClick={connectBundledMasterplan} disabled={!units.length || locatorState === "indexing"}>{locatorState === "indexing" ? "Indexing..." : "Use Bundled Masterplan"}</button>
 
           <div className="pdf-source-tabs">
@@ -1264,9 +1265,9 @@ function App() {
 
           {locatorSourceMode === "link" ? (
             <div className="pdf-link-connect">
-              <input type="url" value={locatorUrl} onChange={(e) => setLocatorUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") connectMasterPdfLink(); }} placeholder="Paste direct/public PDF link..." disabled={locatorState === "indexing"} />
+              <input type="url" value={locatorUrl} onChange={(e) => setLocatorUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") connectMasterPdfLink(); }} placeholder={uiText("Paste direct/public PDF link...")} disabled={locatorState === "indexing"} />
               <button type="button" onClick={connectMasterPdfLink} disabled={!locatorUrl.trim() || locatorState === "indexing"}>{locatorState === "indexing" ? "Indexing..." : connectedLocatorUrl && connectedLocatorUrl !== DEFAULT_MASTER_PDF_URL ? "Reconnect & Index" : "Connect & Index"}</button>
-              <small>Không tự tải PDF khi mở app để giữ startup nhẹ.</small>
+              <small>{uiText("Không tự tải PDF khi mở app để giữ startup nhẹ.")}</small>
             </div>
           ) : (
             <label className={`master-pdf-button ${locatorState === "indexing" ? "disabled" : ""}`}>
@@ -1289,12 +1290,12 @@ function App() {
 
           {locatorState === "ready" && (
             <div className="locator-summary">
-              <div><strong>{locatorSummary.ready}</strong><span>Ready</span></div>
-              <div><strong>{locatorSummary.review}</strong><span>Review</span></div>
-              <div><strong>{locatorSummary.notFound}</strong><span>Not Found</span></div>
+              <div><strong>{locatorSummary.ready}</strong><span>{uiText("Ready")}</span></div>
+              <div><strong>{locatorSummary.review}</strong><span>{uiText("Review")}</span></div>
+              <div><strong>{locatorSummary.notFound}</strong><span>{uiText("Not Found")}</span></div>
             </div>
           )}
-          <button type="button" className="review-issues-button" data-issue-count={issues.length} aria-haspopup="dialog" onClick={() => issuesDialogRef.current?.showModal()} disabled={!issues.length || isExporting}>Vấn đề bản đồ</button>
+          <button type="button" className="review-issues-button" data-issue-count={issues.length} aria-haspopup="dialog" onClick={() => issuesDialogRef.current?.showModal()} disabled={!issues.length || isExporting}>{uiText("Vấn đề bản đồ")}</button>
         </div>
 
         <div className="unit-list-header"><span>UNITS</span><strong>{units.length}</strong></div>
@@ -1306,7 +1307,7 @@ function App() {
             return (
               <button key={unit.unitCode} className={`unit-select ${selectedUnit?.unitCode === unit.unitCode ? "active" : ""}`} onClick={() => { setSelectedUnitCode(unit.unitCode); closeFineTune(); }} disabled={isExporting}>
                 <span className="unit-main"><strong>{unit.unitCode}</strong><em className={`floorplan-badge ${badge.className}`}>{badge.icon} {badge.text}</em></span>
-                <span>{unit.priceEarly ? `${formatPriceBillions(unit.priceEarly)} tỷ` : "—"}</span>
+                <span>{unit.priceEarly ? uiText("{{1}} tỷ", formatPriceBillions(unit.priceEarly)) : "—"}</span>
               </button>
             );
           })}
@@ -1317,27 +1318,27 @@ function App() {
         <CollaboratorCursors connection={cursorConnection} surface={cursorSurface} surfaceRef={collaborationSurfaceRef} hidden={Boolean(assetPickerType)} participants={participants} />
         {choosingWorkspace ? (
           <section className="detail-workspace-setup" aria-labelledby="detail-workspace-setup-title">
-            <h2 id="detail-workspace-setup-title">{selectableUnits.length ? "Chọn căn làm việc" : "Kết nối giỏ hàng"}</h2>
+            <h2 id="detail-workspace-setup-title">{selectableUnits.length ? uiText("Chọn căn làm việc") : uiText("Kết nối giỏ hàng")}</h2>
             {selectableUnits.length ? (
               <>
-                <p>Đã đọc {selectableUnits.length} căn. Chọn các căn cần mở trong Detail.</p>
+                <p>{uiText("Đã đọc") + " "}{selectableUnits.length}{" " + uiText("căn. Chọn các căn cần mở trong Detail.")}</p>
                 <DetailUnitSelection units={selectableUnits} selectedCodes={draftCodes}
                   onSelectionChange={(codes, checked) => updateSelection(setDraftUnitCodes, codes, checked)}
                   disabled={sourceClass === "loading"} />
                 <div className="detail-workspace-setup-actions">
                   <button type="button" className="export-current-button" onClick={openWorkspace}
                     disabled={!draftCodes.size || sourceClass === "loading"}>
-                    {draftCodes.size ? `Mở ${draftCodes.size} căn` : "Mở căn đã chọn"}
+                    {draftCodes.size ? uiText("Mở {{1}} căn", draftCodes.size) : uiText("Mở căn đã chọn")}
                   </button>
-                  {!!units.length && <button type="button" onClick={() => setDraftUnitCodes(null)}>Hủy</button>}
+                  {!!units.length && <button type="button" onClick={() => setDraftUnitCodes(null)}>{uiText("Hủy")}</button>}
                 </div>
               </>
             ) : (
-              <p>Dán link vào ô Google Sheet để tải danh sách căn.</p>
+              <p>{uiText("Dán link vào ô Google Sheet để tải danh sách căn.")}</p>
             )}
           </section>
         ) : fineTuneUnitCode ? (
-          fineTuneLoading ? <div className="finetune-loading">Rendering PDF page…</div> : (
+          fineTuneLoading ? <div className="finetune-loading">{uiText("Rendering PDF page…")}</div> : (
             <FloorplanFineTune
               key={`${fineTuneUnitCode}-${fineTuneCandidateIndex}`}
               unit={fineTuneUnit} locatorResult={fineTuneResult} pageRender={fineTunePageRender}
@@ -1364,15 +1365,15 @@ function App() {
                 {selectedUnit && !isLayoutEditing && <ArtworkProfile projectId={projectId} unit={selectedUnit.unitCode} canvasRef={componentCanvasRef} />}
                 {!isLayoutEditing && (
                   <div className="preview-zoom-controls">
-                    <button type="button" onClick={fitPreview}>Fit</button>
+                    <button type="button" onClick={fitPreview}>{uiText("Fit")}</button>
                     <button type="button" onClick={() => setDetailPreviewZoom((z) => z - 0.05)}>−</button>
                     <strong ref={previewZoomLabelRef}>38%</strong>
                     <button type="button" onClick={() => setDetailPreviewZoom((z) => z + 0.05)}>+</button>
                     <button type="button" onClick={() => setDetailPreviewZoom(1)}>100%</button>
                   </div>
                 )}
-                {selectedLocator?.matches?.length > 0 && !isLayoutEditing && <button className="edit-floorplan-top lot-button" onClick={() => openFineTune()}>Mở bản đồ lô</button>}
-                <button type="button" className={isLayoutEditing ? "edit-layout-button active" : "edit-layout-button"} onClick={() => setIsLayoutEditing((current) => !current)} disabled={isExporting}>{isLayoutEditing ? "✓ Done" : "⌘ Sửa bố cục"}</button>
+                {selectedLocator?.matches?.length > 0 && !isLayoutEditing && <button className="edit-floorplan-top lot-button" onClick={() => openFineTune()}>{uiText("Mở bản đồ lô")}</button>}
+                <button type="button" className={isLayoutEditing ? "edit-layout-button active" : "edit-layout-button"} onClick={() => setIsLayoutEditing((current) => !current)} disabled={isExporting}>{isLayoutEditing ? "✓ Done" : uiText("⌘ Sửa bố cục")}</button>
               </div>
             </header>
             <div
@@ -1400,54 +1401,54 @@ function App() {
 
               {selectedUnit && !isLayoutEditing && (
                 <aside className="design-assignment-dock">
-                  <div className="dock-heading"><span>DESIGN ASSIGNMENT</span><strong>{selectedUnit.unitCode}</strong></div>
+                  <div className="dock-heading"><span>{uiText("DESIGN ASSIGNMENT")}</span><strong>{selectedUnit.unitCode}</strong></div>
                   <p className="dock-profile-status">{profileStatus}</p>
                   <details className="dock-unit-profile" key={selectedCode} onToggle={(event) => {
                     setReviewedProfileCode(event.currentTarget.open ? selectedCode : null);
                   }}>
-                    <summary>Kiểm tra hồ sơ{!ambiguousProfile && hasProfile && profileChanges.length > 0
-                      ? " · Có thông số cần xác nhận" : ""}</summary>
-                    {ambiguousProfile ? <p>Kiểm tra các dòng trùng mã trước khi chốt hồ sơ.</p> : <>
+                    <summary>{uiText("Kiểm tra hồ sơ")}{!ambiguousProfile && hasProfile && profileChanges.length > 0
+                      ? (" " + uiText("· Có thông số cần xác nhận")) : ""}</summary>
+                    {ambiguousProfile ? <p>{uiText("Kiểm tra các dòng trùng mã trước khi chốt hồ sơ.")}</p> : <>
                       {profileChanges.length > 0 && <ul>
                         {profileChanges.map(({ key, label, inProfile, fromList }) => (
-                          <li key={key}><strong>{label}</strong>{inProfile ? <> · Hồ sơ {inProfile} · Bảng {fromList}</> : <> · Bảng {fromList}</>}</li>
+                          <li key={key}><strong>{label}</strong>{inProfile ? <>{" " + uiText("· Hồ sơ") + " "}{inProfile}{" " + uiText("· Bảng") + " "}{fromList}</> : <>{" " + uiText("· Bảng") + " "}{fromList}</>}</li>
                         ))}
                       </ul>}
                       {profileOpen && <>
-                        <ul aria-label="Nguồn thông số đang dùng">
+                        <ul aria-label={uiText("Nguồn thông số đang dùng")}>
                           {profileReview.map(({ key, label, value, saved }) => {
                             const edited = !saved && Object.hasOwn(posterText, key);
                             return <li key={key}><strong>{label}</strong> · {edited
-                              ? `${posterText[key] || "Để trống"} (chữ đã chỉnh trên poster)`
-                              : value ? `${value} (${saved ? "hồ sơ" : "bảng hiện tại"})` : "Chưa có trong hồ sơ hoặc bảng"}</li>;
+                              ? uiText("{{1}} (chữ đã chỉnh trên poster)", posterText[key] || "Để trống")
+                              : value ? `${value} (${saved ? uiText("hồ sơ") : uiText("bảng hiện tại")})` : uiText("Chưa có trong hồ sơ hoặc bảng")}</li>;
                           })}
                           {profileAssets.map(({ label, name }) => <li key={label}><strong>{label}</strong> · {name
-                            ? `${name} (ảnh đã chọn)` : "Ảnh đã chọn cần kiểm tra"}</li>)}
-                          <li><strong>Pin 3D</strong> · {savedProfilePin ? "Có vị trí hoặc kích thước riêng" : "Theo mặc định"}</li>
-                          <li><strong>Vùng tô lô</strong> · {lotOverlays[selectedCode]
-                            ? (selectedLotOverlay ? "Đang dùng vùng đã lưu" : "Có vùng đã lưu, hãy kiểm tra trên bản đồ")
-                            : "Chưa có vùng tô lưu riêng"}</li>
+                            ? uiText("{{1}} (ảnh đã chọn)", name) : uiText("Ảnh đã chọn cần kiểm tra")}</li>)}
+                          <li><strong>{uiText("Pin 3D")}</strong> · {savedProfilePin ? uiText("Có vị trí hoặc kích thước riêng") : uiText("Theo mặc định")}</li>
+                          <li><strong>{uiText("Vùng tô lô")}</strong> · {lotOverlays[selectedCode]
+                            ? (selectedLotOverlay ? uiText("Đang dùng vùng đã lưu") : uiText("Có vùng đã lưu, hãy kiểm tra trên bản đồ"))
+                            : uiText("Chưa có vùng tô lưu riêng")}</li>
                         </ul>
-                        <p>Đối chiếu pin và vùng tô trực tiếp trên poster.</p>
+                        <p>{uiText("Đối chiếu pin và vùng tô trực tiếp trên poster.")}</p>
                       </>}
                       {profileChanges.length > 0 && (profileWritable
-                        ? <button type="button" className="dock-layout-button" onClick={confirmUnitProfile}>{hasProfile ? "Cập nhật hồ sơ theo bảng" : "Chốt hồ sơ căn"}</button>
-                        : <p>Cần quyền chỉnh sửa và kết nối lưu cloud để chốt hồ sơ.</p>)}
+                        ? <button type="button" className="dock-layout-button" onClick={confirmUnitProfile}>{hasProfile ? uiText("Cập nhật hồ sơ theo bảng") : uiText("Chốt hồ sơ căn")}</button>
+                        : <p>{uiText("Cần quyền chỉnh sửa và kết nối lưu cloud để chốt hồ sơ.")}</p>)}
                     </>}
                     {profileError && <p role="alert">{profileError}</p>}
                   </details>
-                  <AssetChip label="House" asset={houseCatalog.find((item) => item.id === selectedAssignment.houseId)} onClick={() => setAssetPickerType("house")} emptyLabel="Choose house" />
-                  <AssetChip label="Amenity 01" asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity1Id)} onClick={() => setAssetPickerType("amenity1")} emptyLabel="Choose amenity" />
-                  <AssetChip label="Amenity 02" asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity2Id)} onClick={() => setAssetPickerType("amenity2")} emptyLabel="Choose amenity" />
-                  <AssetChip label="Logo" asset={logoCatalog.find((item) => item.id === selectedAssignment.logoId)} onClick={() => setAssetPickerType("logo")} emptyLabel="No logo" />
+                  <AssetChip label={uiText("House")} asset={houseCatalog.find((item) => item.id === selectedAssignment.houseId)} onClick={() => setAssetPickerType("house")} emptyLabel={uiText("Choose house")} />
+                  <AssetChip label={uiText("Amenity 01")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity1Id)} onClick={() => setAssetPickerType("amenity1")} emptyLabel={uiText("Choose amenity")} />
+                  <AssetChip label={uiText("Amenity 02")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity2Id)} onClick={() => setAssetPickerType("amenity2")} emptyLabel={uiText("Choose amenity")} />
+                  <AssetChip label="Logo" asset={logoCatalog.find((item) => item.id === selectedAssignment.logoId)} onClick={() => setAssetPickerType("logo")} emptyLabel={uiText("No logo")} />
                   <div className="dock-badges">
-                    <span>BADGES</span>
-                    <button type="button" className={selectedAssignment.badges.includes("BADGE_HOT_DEAL") ? "active" : ""} onClick={() => toggleBadge("BADGE_HOT_DEAL")}>Hot Deal</button>
-                    <button type="button" className={selectedAssignment.badges.includes("BADGE_VE_O_SOM") ? "active" : ""} onClick={() => toggleBadge("BADGE_VE_O_SOM")}>Về ở sớm</button>
+                    <span>{uiText("BADGES")}</span>
+                    <button type="button" className={selectedAssignment.badges.includes("BADGE_HOT_DEAL") ? "active" : ""} onClick={() => toggleBadge("BADGE_HOT_DEAL")}>{uiText("Hot Deal")}</button>
+                    <button type="button" className={selectedAssignment.badges.includes("BADGE_VE_O_SOM") ? "active" : ""} onClick={() => toggleBadge("BADGE_VE_O_SOM")}>{uiText("Về ở sớm")}</button>
                   </div>
                   <label className="pin-toggle"><input type="checkbox" checked={selectedAssignment.pin3DVisible} onChange={(e) => patchSelectedAssignment({ pin3DVisible: e.target.checked })} /><span>Show 3D Pin</span></label>
                   <button type="button" className="dock-layout-button" onClick={() => setIsLayoutEditing(true)}>⌘ Position in Edit Layout</button>
-                  {selectedLotOverlay?.stale && <div className="dock-warning">△ Floorplan view đã đổi · highlight cần review lại.</div>}
+                  {selectedLotOverlay?.stale && <div className="dock-warning">{uiText("△ Floorplan view đã đổi · highlight cần review lại.")}</div>}
                 </aside>
               )}
             </div>
@@ -1456,9 +1457,9 @@ function App() {
       </main>
 
 
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "house"} title="Choose House Model" subtitle="Chọn bằng thumbnail; Sheet vẫn có thể preset bằng tên mẫu nhà." catalog={houseCatalog} value={selectedAssignment.houseId} onSelect={(id) => { patchSelectedAssignment({ houseId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "house"} title={uiText("Choose House Model")} subtitle="Chọn bằng thumbnail; Sheet vẫn có thể preset bằng tên mẫu nhà." catalog={houseCatalog} value={selectedAssignment.houseId} onSelect={(id) => { patchSelectedAssignment({ houseId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
       <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "amenity1" || assetPickerType === "amenity2"} title={assetPickerType === "amenity1" ? "Choose Amenity 01" : "Choose Amenity 02"} subtitle="Featured amenities only." catalog={amenityCatalog} value={assetPickerType === "amenity1" ? selectedAssignment.amenity1Id : selectedAssignment.amenity2Id} onSelect={(id) => { patchSelectedAssignment(assetPickerType === "amenity1" ? { amenity1Id: id } : { amenity2Id: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title="Choose Project Logo" subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title={uiText("Choose Project Logo")} subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
     </div>
   );
 }

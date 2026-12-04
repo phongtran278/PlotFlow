@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useState } from "react";
 import "./ProjectSectionNav.css";
 
@@ -48,7 +49,7 @@ export default function ProjectSectionNav({ items }) {
 
   return (
     <>
-      <nav className="pf-project-section-nav" aria-label="Project page sections">
+      <nav className="pf-project-section-nav" aria-label={uiText("Project page sections")}>
         <div className="pf-project-section-nav-inner">
           <div className="pf-project-section-nav-links">
             {visibleItems.map((item) => (
@@ -69,9 +70,8 @@ export default function ProjectSectionNav({ items }) {
             onClick={goToTop}
             tabIndex={showTop ? 0 : -1}
             aria-hidden={!showTop}
-            aria-label="Back to top"
-          >
-            Top <span>↑</span>
+            aria-label={uiText("Back to top")}
+          >{uiText("Top") + " "}<span>↑</span>
           </button>
         </div>
       </nav>

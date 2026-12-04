@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useState } from "react";
 import { readPriceStyle } from "./priceDesignSettings.js";
 
@@ -93,16 +94,16 @@ export function displayUnitType(unit) {
   const source = `${unit?.type || ""} ${unit?.sourceFeature || ""}`.trim();
   if (!source) return "—";
   const normalized = normalizeText(source);
-  const base = canonicalUnitType(unit?.type);
+  const base = uiText(canonicalUnitType(unit?.type));
   if (/^(?:LIEN KE|LK)(?:\b|$)/.test(normalized)) {
-    if (/\b(?:CAN )?GOC\b/.test(normalized)) return "LK CĂN GÓC";
-    if (/\bSAT KE\b/.test(normalized)) return "LK SÁT KỀ";
-    if (/\bXE ?KHE\b/.test(normalized)) return "LK XẺ KHE";
+    if (/\b(?:CAN )?GOC\b/.test(normalized)) return uiText("LK CĂN GÓC");
+    if (/\bSAT KE\b/.test(normalized)) return uiText("LK SÁT KỀ");
+    if (/\bXE ?KHE\b/.test(normalized)) return uiText("LK XẺ KHE");
   }
 
   if (normalized.includes("SHOPHOUSE")) return `${base} - SHOPHOUSE`;
-  if (normalized.includes("CAN GOC") || normalized.includes("GOC")) return `${base} - CĂN GÓC`;
-  if (normalized.includes("XE KHE") || normalized.includes("XEKHE")) return `${base} - XẺ KHE`;
+  if (normalized.includes("CAN GOC") || normalized.includes("GOC")) return uiText("{{1}} - CĂN GÓC", base);
+  if (normalized.includes("XE KHE") || normalized.includes("XEKHE")) return uiText("{{1}} - XẺ KHE", base);
   return base;
 }
 
@@ -120,12 +121,12 @@ export default function UnitInfoCard({ unit = {} }) {
     };
   }, [unit?.unitCode]);
   const specs = [
-    { label: "LOẠI HÌNH", value: displayUnitType(unit) },
-    { label: "SỐ TẦNG", value: show(unit.floors) },
+    { label: uiText("LOẠI HÌNH"), value: displayUnitType(unit) },
+    { label: uiText("SỐ TẦNG"), value: show(unit.floors) },
     { label: "TCBG", value: show(unit.handover) },
-    { label: "DT ĐẤT", value: show(unit.landArea, "M²") },
+    { label: uiText("DT ĐẤT"), value: show(unit.landArea, "M²") },
     { label: "DTXD", value: show(unit.constructionArea, "M²") },
-    { label: "LỘ GIỚI", value: show(unit.roadWidth, "M") },
+    { label: uiText("LỘ GIỚI"), value: show(unit.roadWidth, "M") },
   ];
 
   return (
@@ -159,7 +160,7 @@ export default function UnitInfoCard({ unit = {} }) {
     }}>
       <div className="unit-code-box"><strong>{sourceText(unit.unitCode)}</strong></div>
 
-      <div className="unit-spec-tabs" aria-label="Thông số căn">
+      <div className="unit-spec-tabs" aria-label={uiText("Thông số căn")}>
         {specs.map(({ label, value }) => (
           <div className="spec-tab-row" key={label}>
             <span className="spec-tab-label">{label}:</span>
@@ -169,14 +170,14 @@ export default function UnitInfoCard({ unit = {} }) {
       </div>
 
       <div className="price-grid">
-        <PriceBox label="GIÁ CHƯA VAT VÀ KPBT" value={unit.priceOriginal} />
-        <PriceBox label="GIÁ TT CHUẨN" value={unit.priceStandard} />
-        <PriceBox label="GIÁ TT SỚM" value={unit.priceEarly} />
+        <PriceBox label={uiText("GIÁ CHƯA VAT VÀ KPBT")} value={unit.priceOriginal} />
+        <PriceBox label={uiText("GIÁ TT CHUẨN")} value={unit.priceStandard} />
+        <PriceBox label={uiText("GIÁ TT SỚM")} value={unit.priceEarly} />
         <PriceBox label="GIÁ HTLS 70% - 18TH" value={unit.price18} />
         <PriceBox label="GIÁ HTLS 70% - 24TH" value={unit.price24} />
       </div>
 
-      <div className="unit-note">*Lưu ý: Giá chưa bao gồm VAT &amp; KBPT - đã trừ chiết khấu</div>
+      <div className="unit-note">{uiText("*Lưu ý: Giá chưa bao gồm VAT & KBPT - đã trừ chiết khấu")}</div>
     </section>
   );
 }
@@ -188,7 +189,7 @@ function PriceBox({ label, value }) {
       <span className="price-label">{label}</span>
       <div className="price-value">
         <strong>{text}</strong>
-        {text !== "—" && <span>tỷ</span>}
+        {text !== "—" && <span>{uiText("tỷ")}</span>}
       </div>
     </div>
   );

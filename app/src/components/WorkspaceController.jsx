@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./WorkspaceController.css";
@@ -409,14 +410,14 @@ export default function WorkspaceController() {
 
   return <>
     {createPortal(
-      <div className="workspace-controls" aria-label="Công cụ xem poster">
+      <div className="workspace-controls" aria-label={uiText("Công cụ xem poster")}>
         <div className="workspace-tool-toggle">
           <button type="button" className={tool === "select" ? "active" : ""} onClick={() => setTool("select")} title="Select tool">↖</button>
-          <button type="button" className={tool === "hand" ? "active" : ""} onClick={() => setTool((current) => current === "hand" ? "select" : "hand")} aria-label="Kéo poster" aria-pressed={tool === "hand"} title="Kéo poster · Giữ Space để kéo tạm">✋</button>
+          <button type="button" className={tool === "hand" ? "active" : ""} onClick={() => setTool((current) => current === "hand" ? "select" : "hand")} aria-label="Kéo poster" aria-pressed={tool === "hand"} title={uiText("Kéo poster · Giữ Space để kéo tạm")}>✋</button>
         </div>
-        <button type="button" className="workspace-fit" onClick={fitArtwork}>Vừa khung</button>
-        <button type="button" className="workspace-zoom-step" aria-label="Thu nhỏ poster" onClick={() => applyZoom(zoom - 10)}>−</button>
-        <label className="workspace-zoom-field" title="Nhập tỷ lệ thu phóng poster">
+        <button type="button" className="workspace-fit" onClick={fitArtwork}>{uiText("Vừa khung")}</button>
+        <button type="button" className="workspace-zoom-step" aria-label={uiText("Thu nhỏ poster")} onClick={() => applyZoom(zoom - 10)}>−</button>
+        <label className="workspace-zoom-field" title={uiText("Nhập tỷ lệ thu phóng poster")}>
           <input aria-label="Thu phóng poster (%)" type="number" min={MIN_ZOOM} max={MAX_ZOOM} value={zoom} onChange={(event) => applyZoom(event.target.value)} />
           <span>%</span>
         </label>
@@ -424,25 +425,21 @@ export default function WorkspaceController() {
         <button type="button" className="workspace-100" onClick={() => applyZoom(100)}>100%</button>
         <button ref={navigatorButtonRef} type="button" className={`workspace-map-toggle ${navigatorOpen ? "active" : ""}`}
           onClick={() => setNavigatorOpen((value) => !value)} aria-expanded={navigatorOpen}
-          aria-controls={navigatorOpen ? navigatorId : undefined} title="Xem vị trí hiện tại trên toàn poster">
-          Sơ đồ poster
-        </button>
-        <button type="button" className={`workspace-panel-toggle ${panelCollapsed ? "active" : ""}`} onClick={() => setPanelCollapsed((value) => !value)} aria-expanded={!panelCollapsed} aria-label={panelCollapsed ? "Mở công cụ thiết kế" : "Ẩn công cụ thiết kế"}>
-          Thiết kế
-        </button>
+          aria-controls={navigatorOpen ? navigatorId : undefined} title={uiText("Xem vị trí hiện tại trên toàn poster")}>{uiText("Sơ đồ poster") + " "}</button>
+        <button type="button" className={`workspace-panel-toggle ${panelCollapsed ? "active" : ""}`} onClick={() => setPanelCollapsed((value) => !value)} aria-expanded={!panelCollapsed} aria-label={panelCollapsed ? uiText("Mở công cụ thiết kế") : uiText("Ẩn công cụ thiết kế")}>{uiText("Thiết kế") + " "}</button>
       </div>,
       target
     )}
     {navigatorOpen && createPortal(
-        <section ref={navigatorPopoverRef} id={navigatorId} className="workspace-navigator-popover" aria-label="Điều hướng poster">
-          <div className="workspace-navigator-head"><span>Sơ đồ poster</span><strong>{zoom}%</strong></div>
+        <section ref={navigatorPopoverRef} id={navigatorId} className="workspace-navigator-popover" aria-label={uiText("Điều hướng poster")}>
+          <div className="workspace-navigator-head"><span>{uiText("Sơ đồ poster")}</span><strong>{zoom}%</strong></div>
           <div
             className="workspace-navigator-map"
             onPointerDown={navigatorPointerDown}
             onPointerMove={navigatorPointerMove}
             onPointerUp={navigatorPointerEnd}
             onPointerCancel={navigatorPointerEnd}
-            title="Bấm hoặc kéo để di chuyển tới vị trí khác"
+            title={uiText("Bấm hoặc kéo để di chuyển tới vị trí khác")}
           >
             <div className="workspace-navigator-artwork">
               <div
@@ -456,7 +453,7 @@ export default function WorkspaceController() {
               />
             </div>
           </div>
-          <small>Bấm hoặc kéo trên sơ đồ để di chuyển trong poster.</small>
+          <small>{uiText("Bấm hoặc kéo trên sơ đồ để di chuyển trong poster.")}</small>
         </section>,
         document.body
     )}

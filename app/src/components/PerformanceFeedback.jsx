@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./PerformanceFeedback.css";
@@ -121,23 +122,23 @@ export default function PerformanceFeedback() {
   }, []);
 
   const readyLabel = measuring
-    ? "Đang đo…"
+    ? uiText("Đang đo…")
     : seconds == null
-      ? "Sẵn sàng"
+      ? uiText("Sẵn sàng")
       : `${seconds.toFixed(1)}s`;
   const runLabel = runType === "sheet" ? "Sheet" : "App";
 
   const feedbackText = useMemo(() => {
-    const load = seconds == null ? "chưa đo" : `${seconds.toFixed(1)}s`;
+    const load = seconds == null ? uiText("chưa đo") : `${seconds.toFixed(1)}s`;
     return [
       "PlotFlow performance feedback",
-      "Phép đo: Connect / Refresh Sheet",
-      `Kết quả: ${resultState === "error" ? "Lỗi" : resultState === "success" ? "Thành công" : "Chưa chạy"}`,
-      `Thời gian: ${load}`,
-      `Số căn: ${unitCount || "—"}`,
-      `Trình duyệt: ${browserLabel()}`,
-      `Hệ điều hành: ${platformLabel()}`,
-      `Thời điểm: ${new Date().toLocaleString("vi-VN")}`,
+      uiText("Phép đo: Connect / Refresh Sheet"),
+      uiText("Kết quả: {{1}}", resultState === "error" ? "Lỗi" : resultState === "success" ? "Thành công" : "Chưa chạy"),
+      uiText("Thời gian: {{1}}", load),
+      uiText("Số căn: {{1}}", unitCount || "—"),
+      uiText("Trình duyệt: {{1}}", browserLabel()),
+      uiText("Hệ điều hành: {{1}}", platformLabel()),
+      uiText("Thời điểm: {{1}}", new Date().toLocaleString("vi-VN")),
     ].join("\n");
   }, [seconds, unitCount, resultState]);
 
@@ -166,27 +167,27 @@ export default function PerformanceFeedback() {
         type="button"
         className="performance-feedback-summary"
         onClick={() => setExpanded((value) => !value)}
-        title="Mỗi lần Connect/Refresh Sheet sẽ tự bắt đầu một lượt đo mới"
+        title={uiText("Mỗi lần Connect/Refresh Sheet sẽ tự bắt đầu một lượt đo mới")}
       >
         <span className={`performance-feedback-dot ${measuring ? "loading" : resultState === "error" ? "error" : "ready"}`} />
         <strong>{runLabel} {readyLabel}</strong>
-        <small>{unitCount ? `${unitCount} căn` : "chưa có dữ liệu"}</small>
+        <small>{unitCount ? uiText("{{1}} căn", unitCount) : uiText("chưa có dữ liệu")}</small>
       </button>
 
       {expanded && (
         <div className="performance-feedback-panel">
           <div>
-            <span>CONNECT / REFRESH SHEET</span>
+            <span>{uiText("CONNECT / REFRESH SHEET")}</span>
             <strong>{readyLabel}</strong>
-            <p>Timer chỉ chạy khi kết nối dữ liệu và luôn dừng khi Sheet thành công hoặc báo lỗi.</p>
+            <p>{uiText("Timer chỉ chạy khi kết nối dữ liệu và luôn dừng khi Sheet thành công hoặc báo lỗi.")}</p>
           </div>
           <div className="performance-feedback-meta">
-            <span>{unitCount || "—"} căn</span>
+            <span>{unitCount || "—"}{" " + uiText("căn")}</span>
             <span>{browserLabel()}</span>
             <span>{platformLabel()}</span>
           </div>
           <button type="button" onClick={copyFeedback} disabled={measuring || seconds == null}>
-            {copied ? "✓ Đã copy" : "Copy feedback"}
+            {copied ? uiText("✓ Đã copy") : "Copy feedback"}
           </button>
         </div>
       )}

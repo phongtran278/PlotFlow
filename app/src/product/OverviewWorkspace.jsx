@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import "./OverviewWorkspace.css";
 import "./OverviewHandoverTabs.css";
@@ -32,7 +33,7 @@ export default function OverviewWorkspace({
           <h1>{project.name}</h1>
           {salesSource && sellUnits.length > 0 && (
             <small className="pf-overview-source" role="status">
-              {salesStatus === "error" && "Đang dùng bản đã lưu · "}
+              {salesStatus === "error" && (uiText("Đang dùng bản đã lưu ·") + " ")}
               {salesSource === "sheet" ? "Google Sheet" : "Excel"}
             </small>
           )}
@@ -40,7 +41,7 @@ export default function OverviewWorkspace({
 
         {overviewConfigured && (
           <div className="pf-overview-header-tools">
-            <nav className="pf-overview-handover-tabs" aria-label="Tiêu chuẩn bàn giao">
+            <nav className="pf-overview-handover-tabs" aria-label={uiText("Tiêu chuẩn bàn giao")}>
               {overviewGroups.map((group) => {
                 const active = group === overviewGroup;
                 return (
@@ -51,27 +52,27 @@ export default function OverviewWorkspace({
                     aria-pressed={active}
                     onClick={() => onOverviewGroup(group)}
                   >
-                    <span>{group}</span>
-                    <small>{countForGroup(group)} căn</small>
+                    <span>{uiText(group)}</span>
+                    <small>{countForGroup(group)}{" " + uiText("căn")}</small>
                   </button>
                 );
               })}
             </nav>
-            <div className="pf-overview-header-actions" aria-label="Overview view controls" />
+            <div className="pf-overview-header-actions" aria-label={uiText("Overview view controls")} />
           </div>
         )}
       </header>
 
       <div className={`pf-overview-editor-shell ${overviewConfigured ? "" : "is-wireframe"}`}>
         {overviewConfigured && (
-          <aside className="pf-overview-control-rail" aria-label="Overview editor controls">
+          <aside className="pf-overview-control-rail" aria-label={uiText("Overview editor controls")}>
             <div className="pf-overview-control-row pf-overview-control-row-primary" data-overview-control-row="primary">
               <div className="pf-overview-primary-tools" data-overview-primary-tools />
             </div>
             <div className="pf-overview-control-row pf-overview-control-row-canvas" data-overview-control-row="canvas">
               <div className="pf-overview-canvas-tools" data-overview-canvas-tools />
             </div>
-            <div className="pf-overview-side" aria-label="Overview layers" />
+            <div className="pf-overview-side" aria-label={uiText("Overview layers")} />
           </aside>
         )}
 
@@ -85,23 +86,23 @@ export default function OverviewWorkspace({
               data-overview-raster-source={overviewConfigured ? "prepared-masterplan-page-1" : ""}
             >
               {!overviewConfigured && (
-                <div className="pf-overview-wireframe" aria-label="Overview chưa được cấu hình cho dự án này">
+                <div className="pf-overview-wireframe" aria-label={uiText("Overview chưa được cấu hình cho dự án này")}>
                   <div className="pf-overview-wireframe-plan" aria-hidden="true">
                     <span className="pf-overview-wireframe-x" />
-                    <b>MASTERPLAN / SITE PLAN</b>
+                    <b>{uiText("MASTERPLAN / SITE PLAN")}</b>
                   </div>
                   <div className="pf-overview-wireframe-caption">
-                    <strong>Overview structure</strong>
-                    <span>Project-specific masterplan, groups, units and interactions will be configured here.</span>
+                    <strong>{uiText("Overview structure")}</strong>
+                    <span>{uiText("Project-specific masterplan, groups, units and interactions will be configured here.")}</span>
                   </div>
                 </div>
               )}
 
               {overviewConfigured && sellUnits.length > 0 && visibleSellUnits.length === 0 && (
-                <div className="pf-overview-coming"><strong>{overviewGroup}</strong><span>Nhóm này chưa có căn. Hãy chọn nhóm khác hoặc kiểm tra nguồn dữ liệu.</span></div>
+                <div className="pf-overview-coming"><strong>{uiText(overviewGroup)}</strong><span>{uiText("Nhóm này chưa có căn. Hãy chọn nhóm khác hoặc kiểm tra nguồn dữ liệu.")}</span></div>
               )}
               {overviewConfigured && sellUnits.length === 0 && (
-                <div className="pf-overview-coming"><strong>{salesStatus === "loading" ? "Đang tải danh sách căn…" : "Chưa có danh sách căn"}</strong>{salesStatus !== "loading" && <span>Kết nối Google Sheet hoặc nhập Excel để xem các căn.</span>}{salesStatus !== "loading" && onManageSource && <button type="button" onClick={onManageSource}>Quản lý nguồn dữ liệu</button>}</div>
+                <div className="pf-overview-coming"><strong>{salesStatus === "loading" ? uiText("Đang tải danh sách căn…") : uiText("Chưa có danh sách căn")}</strong>{salesStatus !== "loading" && <span>{uiText("Kết nối Google Sheet hoặc nhập Excel để xem các căn.")}</span>}{salesStatus !== "loading" && onManageSource && <button type="button" onClick={onManageSource}>{uiText("Quản lý nguồn dữ liệu")}</button>}</div>
               )}
             </div>
           </section>

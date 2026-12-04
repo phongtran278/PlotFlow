@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewLayoutPresetRuntime.css";
 
@@ -134,7 +135,7 @@ export default function OverviewLayoutPresetRuntime() {
         handle.dataset.column = side;
         handle.style.left = `${ui.columns[side] * 100}%`;
         handle.innerHTML = `<i></i><span>${side === "left" ? "L" : "R"}</span>`;
-        handle.title = `Kéo cột ${side === "left" ? "trái" : "phải"} vào / ra`;
+        handle.title = uiText("Kéo cột {{1}} vào / ra", side === "left" ? "trái" : "phải");
         handle.addEventListener("pointerdown", (event) => {
           if (event.button !== 0) return;
           event.preventDefault();
@@ -171,7 +172,7 @@ export default function OverviewLayoutPresetRuntime() {
         chip.innerHTML = `<strong>${code}</strong><span><i></i><i></i><i></i></span>`;
         chip.style.left = `${point.x * 100}%`;
         chip.style.top = `${point.y * 100}%`;
-        chip.title = `${code} · kéo tự do để đổi vị trí card`;
+        chip.title = uiText("{{1}} · kéo tự do để đổi vị trí card", code);
         chip.addEventListener("pointerdown", (event) => {
           if (event.button !== 0) return;
           event.preventDefault();
