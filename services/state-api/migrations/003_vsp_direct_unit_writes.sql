@@ -3,8 +3,8 @@ SET LOCAL lock_timeout = '5s';
 
 DO $$
 BEGIN
-  IF current_database() <> 'plotflow_staging' THEN
-    RAISE EXCEPTION 'VSP direct unit writes are staging-only';
+  IF current_database() <> 'plotflow_staging_isolated' THEN
+    RAISE EXCEPTION 'VSP direct unit writes require plotflow_staging_isolated';
   END IF;
 END;
 $$;
@@ -137,8 +137,13 @@ $$;
 REVOKE EXECUTE ON FUNCTION plotflow.set_vsp_direct_unit_mode(boolean) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION plotflow.vsp_composed_state(jsonb) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION plotflow.guard_vsp_snapshot_writer() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION plotflow.vsp_composed_state(jsonb) TO plotflow_staging_app;
-GRANT SELECT ON plotflow.vsp_unit_storage_mode TO plotflow_staging_app;
-GRANT INSERT, UPDATE, DELETE ON plotflow.vsp_unit_state TO plotflow_staging_app;
+REVOKE CONNECT ON DATABASE plotflow_staging_isolated FROM PUBLIC, plotflow_staging_app;
+GRANT CONNECT ON DATABASE plotflow_staging_isolated TO plotflow_vsp_isolated_app;
+GRANT USAGE ON SCHEMA plotflow TO plotflow_vsp_isolated_app;
+GRANT SELECT ON plotflow.project_state, plotflow.vsp_unit_state TO plotflow_vsp_isolated_app;
+GRANT UPDATE (payload, revision) ON plotflow.project_state TO plotflow_vsp_isolated_app;
+GRANT EXECUTE ON FUNCTION plotflow.vsp_composed_state(jsonb) TO plotflow_vsp_isolated_app;
+GRANT SELECT ON plotflow.vsp_unit_storage_mode TO plotflow_vsp_isolated_app;
+GRANT INSERT, UPDATE, DELETE ON plotflow.vsp_unit_state TO plotflow_vsp_isolated_app;
 
 COMMIT;

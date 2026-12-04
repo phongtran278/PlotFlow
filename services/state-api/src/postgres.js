@@ -35,7 +35,8 @@ function asETag(revision) {
 
 async function usesDirectVspUnits(client) {
   const { rows: [schema] } = await client.query(
-    "SELECT to_regclass('plotflow.vsp_unit_storage_mode') IS NOT NULL AS ready",
+    `SELECT current_database() = 'plotflow_staging_isolated'
+       AND to_regclass('plotflow.vsp_unit_storage_mode') IS NOT NULL AS ready`,
   );
   if (!schema.ready) return false;
   const { rows: [mode] } = await client.query(

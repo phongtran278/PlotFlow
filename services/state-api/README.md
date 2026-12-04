@@ -60,11 +60,13 @@ PostgreSQL state to Blob so saved changes survive the switch.
 ### Pilot ghi trực tiếp theo mã căn
 
 Migration `003_vsp_direct_unit_writes.sql` chuẩn bị chế độ ghi trực tiếp trên
-`plotflow_staging` sau khi đã áp dụng
+`plotflow_staging_isolated` sau khi đã áp dụng
 [`002_vsp_unit_state.sql`](https://github.com/phongtran278/PlotFlow/blob/f0bad1a5b18d071a98499b70b36b1f8b0170630e/services/state-api/migrations/002_vsp_unit_state.sql).
-Chế độ mới mặc định tắt. Dùng Worker và nguồn dữ liệu riêng cho staging trước
-khi bật. Chốt backup và đối chiếu bảng căn với snapshot qua endpoint diagnostics
-hiện có ở chế độ cũ.
+Chế độ mới mặc định tắt. Migration từ chối database dùng chung `plotflow_staging`.
+Tạo trước role riêng `plotflow_vsp_isolated_app` và cấu hình Hyperdrive cho Worker
+staging riêng bằng tài khoản đó. Migration gỡ quyền CONNECT mặc định cho PUBLIC
+và cho role của hệ thống cũ trên database mới. Chốt backup và đối chiếu bảng
+căn với snapshot qua endpoint diagnostics hiện có ở chế độ cũ.
 
 Quản trị viên chạy các câu lệnh sau trên database staging. Lệnh bật từ chối nếu
 snapshot và bảng căn lệch. Lệnh tắt dựng lại snapshot từ các hàng căn hiện tại
