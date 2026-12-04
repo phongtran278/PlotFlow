@@ -17,7 +17,7 @@
   "services": [
     {
       "binding": "STATE_API",
-      "service": "plotflow-state-api-staging"
+      "service": "plotflow-state-api-staging-isolated"
     }
   ]
 }
