@@ -85,7 +85,6 @@ try {
   await awaitPreview();
   browser = await chromium.launch({ headless: true, args: ["--enable-precise-memory-info"] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
-  await context.addCookies([{ name: "plotflow_language", value: "vi", url: base }]);
   // Never allow a browser request to a remote service, including a stale baked URL.
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
@@ -95,6 +94,12 @@ try {
   const page = await context.newPage();
   const session = await context.newCDPSession(page);
   await session.send("Performance.enable");
+  await checkRoute(page, "/");
+  const english = page.getByRole("button", { name: "English", exact: true });
+  if (await english.getAttribute("aria-pressed") !== "true") throw Error("PlotFlow must default to English");
+  await page.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
+  await page.reload();
+  if (await page.locator("html").getAttribute("lang") !== "vi") throw Error("PlotFlow must remember Vietnamese after reload");
   for (const route of routes) await checkRoute(page, route);
   await snapshot(page, session, "after-route-smoke");
   await checkRoute(page, "/projects/vinhomes-saigon-park/overview");
@@ -197,17 +202,17 @@ try {
   }
   await checkRoute(page,"/projects/vinhomes-green-paradise/detail");
   await verifyForeign("detail");
-  await page.getByRole("button",{name:"Overview",exact:true}).click();
+  await page.getByRole("button",{name:"Tổng quan",exact:true}).click();
   await verifyForeign("overview");
-  await page.getByRole("button",{name:"All Projects"}).click();
+  await page.getByRole("button",{name:"Tất cả dự án"}).click();
   await page.locator('[data-active-project=""][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
   await page.locator(".pf-hub-project-card").filter({hasText:"Vinhomes Saigon Park"}).click();
   await page.locator('[data-active-project="vinhomes-saigon-park"][data-legacy-workspace="active"]').waitFor({state:"visible"});
-  await page.getByRole("button",{name:"Detail",exact:true}).click();
+  await page.getByRole("button",{name:"Chi tiết",exact:true}).click();
   await page.locator(".pf-product-workspace.is-visible").waitFor({state:"visible"});
   // Detail intentionally hides All Projects; navigate via the visible Project Home tab.
   // A real pointer must reach the nav; never force click or bypass an overlay.
-  const projectHome = page.getByRole("button",{name:"Project Home",exact:true});
+  const projectHome = page.getByRole("button",{name:"Trang dự án",exact:true});
   await projectHome.click({trial:true,timeout:10000});
   const navigationHit = await projectHome.evaluate(button=>{
     const rect=button.getBoundingClientRect();
@@ -218,10 +223,10 @@ try {
   if(!navigationHit.reachable)throw Error("Detail toolbar intercepts project navigation");
   await projectHome.click();
   await page.waitForURL(base+"/projects/vinhomes-saigon-park");
-  await page.getByRole("button",{name:"All Projects",exact:true}).click();
+  await page.getByRole("button",{name:"Tất cả dự án",exact:true}).click();
   await page.locator('[data-active-project=""][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
   await page.locator(".pf-hub-project-card").filter({hasText:"Vinhomes Green Paradise"}).click();
-  await page.getByRole("button",{name:"Detail",exact:true}).click();
+  await page.getByRole("button",{name:"Chi tiết",exact:true}).click();
   await verifyForeign("detail");
   // A mocked CSV retains every row, including units the user doesn't want to export.
   const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit#gid=41";
@@ -255,7 +260,7 @@ try {
     if (new URL(request.url()).pathname.startsWith("/masterplan/")) masterplanRequests.push(request.url());
   });
   await detail.goto(base + "/projects/vinhomes-saigon-park/detail");
-  const sheetInput = detail.getByRole("textbox", { name: "Link Google Sheet" });
+  const sheetInput = detail.getByRole("textbox", { name: "Liên kết Google Sheets" });
   await sheetInput.fill(sheet);
   await sheetInput.press("Enter");
   const setup = detail.getByRole("region", { name: "Danh sách căn trong Sheet" });
@@ -355,7 +360,7 @@ try {
   await detail.getByRole("button", { name: "Mở 5 căn", exact: true }).click();
   if (await workspaceRows.count() !== 5) throw Error("Opening all Sheet rows must be explicit");
   results.sheetSelection = { viewport: "1100×720", rows: 5, initialWorkspaceRows: 0, firstWorkspaceRows: 1, groupRows: 2, png: png.suggestedFilename(), zip: Object.keys(zip.files) };
-  await detail.getByRole("button", { name: "Overview", exact: true }).click();
+  await detail.getByRole("button", { name: "Tổng quan", exact: true }).click();
   const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
   await handoverTabs.getByRole("button", { name: "Hoàn thiện 1 căn", exact: true }).click();
   const auditUnit = detail.locator(".pf-overview-layer-panel .pf-layer-unit").filter({ hasText: "TQ1-03" });
