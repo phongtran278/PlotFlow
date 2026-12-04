@@ -6,10 +6,10 @@ import "./WorkspaceRecords.css";
 
 export default function ArtworkVersions({ projectId, code, capture, exporting }) {
   if (!canUseWorkspaceRecords(projectId) || !/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(code)) return null;
-  return <VersionDialog key={code} code={code} capture={capture} exporting={exporting} />;
+  return <VersionDialog key={code} projectId={projectId} code={code} capture={capture} exporting={exporting} />;
 }
 
-function VersionDialog({ code, capture, exporting }) {
+function VersionDialog({ projectId, code, capture, exporting }) {
   const dialog = useRef(null);
   const titleId = useId();
   const [name, setName] = useState("");
@@ -31,7 +31,7 @@ function VersionDialog({ code, capture, exporting }) {
       const data = await readWorkspaceRecord(route + (nextPage ? `?cursor=${encodeURIComponent(nextPage)}` : ""));
       setVersions(previous => nextPage ? [...previous, ...data.versions] : data.versions);
       setCursor(data.cursor);
-    } catch (error) { setMessage(error.message); }
+    } catch (error) { setMessage(error?.message || t("Xuất PNG thất bại.")); }
     finally { setBusy(false); }
   }
 
@@ -56,7 +56,7 @@ function VersionDialog({ code, capture, exporting }) {
       await load();
       setMessage(t("Artwork version saved."));
     } catch (error) {
-      setMessage(error.message);
+      setMessage(error?.message || t("Xuất PNG thất bại."));
     } finally { setBusy(false); }
   }
 
