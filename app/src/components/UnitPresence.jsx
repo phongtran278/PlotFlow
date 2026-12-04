@@ -75,7 +75,8 @@ export function useUnitPresence(projectId, unitCode, activity, cursorRef, detail
       const sentActivity = activityRef.current;
       const timeout = setTimeout(() => controller.abort(), 6500);
       try {
-        const cursor = document.hidden ? null : cursorRef?.current ?? null;
+        const pointer = cursorRef?.current;
+        const cursor = pointer && document.hidden ? { ...pointer, paused: true } : pointer ?? null;
         const response = await fetch(path, {
           method: "POST",
           headers: {

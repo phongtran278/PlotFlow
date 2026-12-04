@@ -8,9 +8,10 @@ const hook = readFileSync(new URL("../src/components/CollaboratorCursors.jsx", i
   .replace(/^import .*\n/gm, "")
   .replace("export function", "function");
 
-test("the room republishes a stationary cursor without replaying clicks and clears it when hidden", () => {
+test("the room republishes a stationary cursor without replaying clicks and parks it until the artwork closes", () => {
   const listeners = new Map();
   const scheduled = new Map();
+  const windowListeners = new Map();
   const connections = [];
   const sent = [];
   const cursorRef = { current: null };
@@ -51,6 +52,8 @@ test("the room republishes a stationary cursor without replaying clicks and clea
       setInterval: (callback, ms) => { scheduled.set(ms, callback); return ms; },
       clearInterval: ms => scheduled.delete(ms),
       clearTimeout() {},
+      addEventListener: (name, callback) => windowListeners.set(name, callback),
+      removeEventListener: name => windowListeners.delete(name),
     },
   };
 
@@ -66,10 +69,15 @@ test("the room republishes a stationary cursor without replaying clicks and clea
   document.visibilityState = "hidden";
   listeners.get("visibilitychange")();
   heartbeat();
-  assert.equal(cursorRef.current, null);
-  assert.deepEqual(sent, [pointer, pointer, pointer, null]);
+  const parked = { ...pointer, paused: true };
+  assert.deepEqual(JSON.parse(JSON.stringify(cursorRef.current)), parked);
+  assert.deepEqual(sent, [pointer, pointer, pointer, parked]);
 
+  windowListeners.get("pagehide")();
+  assert.equal(cursorRef.current, null);
+  assert.equal(sent.at(-1), null);
   context.cleanup();
   assert.equal(scheduled.size, 0);
   assert.equal(listeners.size, 0);
+  assert.equal(windowListeners.size, 0);
 });

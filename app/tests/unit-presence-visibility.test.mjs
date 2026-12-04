@@ -6,7 +6,7 @@ import vm from "node:vm";
 const hook = readFileSync(new URL("../src/components/UnitPresence.jsx", import.meta.url), "utf8")
   .split("const avatarColors")[0].replace(/^import .*\n/gm, "").replaceAll("export function", "function");
 
-test("presence keeps the stationary cursor and avatar through heartbeats and clears the cursor in a hidden tab", async () => {
+test("presence keeps the stationary cursor and avatar through heartbeats and keeps its last position in a hidden tab", async () => {
   const calls = [];
   const scheduled = new Map();
   const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -56,7 +56,7 @@ test("presence keeps the stationary cursor and avatar through heartbeats and cle
   heartbeat();
   await flush();
   assert.deepEqual(calls.map(call => call.method), ["POST", "POST", "POST", "POST"]);
-  assert.equal(calls[3].headers["X-PlotFlow-Cursor"], "null");
+  assert.deepEqual(JSON.parse(calls[3].headers["X-PlotFlow-Cursor"]), { ...cursor, paused: true });
   assert.equal(calls[0].headers["X-PlotFlow-Visit"], calls[1].headers["X-PlotFlow-Visit"]);
   assert.equal(calls[0].headers["X-PlotFlow-Activity"], "amenity");
   assert.equal(calls[0].headers["X-PlotFlow-Activity-Detail"], "amenity2");

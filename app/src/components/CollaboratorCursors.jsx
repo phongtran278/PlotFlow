@@ -11,6 +11,19 @@ const sendInterval = 80;
 const activitiesBySurface = { workspace: "view", detail: "view", amenity1: "amenity", amenity2: "amenity" };
 const validCoordinates = coordinates => coordinates.every(n => Number.isFinite(n) && n >= 0 && n <= 1);
 
+function publishPointer(socket, cursor) {
+  if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount <= 4096) {
+    socket.send(JSON.stringify(cursor));
+  }
+}
+
+function parkPointer(cursorRef, socket) {
+  const cursor = cursorRef.current;
+  if (!cursor || cursor.paused) return;
+  cursorRef.current = { ...cursor, paused: true };
+  publishPointer(socket, cursorRef.current);
+}
+
 export function useCollaboratorCursors(projectId, unitCode, cursorRef) {
   const [peers, setPeers] = useState({});
   const socketRef = useRef(null);
@@ -25,20 +38,17 @@ export function useCollaboratorCursors(projectId, unitCode, cursorRef) {
     let retry;
     let stopped = false;
 
-    function publishPointer(cursor) {
-      if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount <= 4096) {
-        socket.send(JSON.stringify(cursor));
-      }
-    }
-
     function heartbeat() {
-      if (document.visibilityState === "visible" && cursorRef.current) publishPointer(cursorRef.current);
+      if (document.visibilityState === "visible" && cursorRef.current) publishPointer(socket, cursorRef.current);
     }
 
     function visibilityChanged() {
-      if (document.visibilityState !== "hidden") return;
+      if (document.visibilityState === "hidden") parkPointer(cursorRef, socket);
+    }
+
+    function leaveArtwork() {
       cursorRef.current = null;
-      publishPointer(null);
+      publishPointer(socket, null);
     }
 
     function connect() {
@@ -86,15 +96,17 @@ export function useCollaboratorCursors(projectId, unitCode, cursorRef) {
 
     const heartbeatTimer = window.setInterval(heartbeat, heartbeatInterval);
     document.addEventListener("visibilitychange", visibilityChanged);
+    window.addEventListener("pagehide", leaveArtwork);
     connect();
     return () => {
       stopped = true;
-      cursorRef.current = null;
+      leaveArtwork();
       socketRef.current = null;
       window.clearTimeout(retry);
       window.clearInterval(expire);
       window.clearInterval(heartbeatTimer);
       document.removeEventListener("visibilitychange", visibilityChanged);
+      window.removeEventListener("pagehide", leaveArtwork);
       socket?.close();
     };
   }, [path, cursorRef]);
@@ -126,10 +138,7 @@ export default function CollaboratorCursors({ connection, surface, surfaceRef, p
       lastSent = now;
       const cursor = { surface, x, y, viewportX, viewportY };
       cursorRef.current = cursor;
-      const socket = socketRef.current;
-      if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount <= 4096) {
-        socket.send(JSON.stringify(pressed ? { ...cursor, pressed: true } : cursor));
-      }
+      publishPointer(socketRef.current, pressed ? { ...cursor, pressed: true } : cursor);
     }
 
     const move = event => sendPointer(event);
@@ -137,10 +146,7 @@ export default function CollaboratorCursors({ connection, surface, surfaceRef, p
       if (event.button === 0) sendPointer(event, true);
     };
     function leave() {
-      if (cursorRef.current?.surface !== surface) return;
-      cursorRef.current = null;
-      const socket = socketRef.current;
-      if (socket?.readyState === WebSocket.OPEN) socket.send("null");
+      if (cursorRef.current?.surface === surface) parkPointer(cursorRef, socketRef.current);
     }
 
     area.addEventListener("pointermove", move, { passive: true });
@@ -170,14 +176,12 @@ export default function CollaboratorCursors({ connection, surface, surfaceRef, p
       const x = viewport ? cursor.viewportX : cursor.x;
       const y = viewport ? cursor.viewportY : cursor.y;
       const activity = activitiesBySurface[peerSurface] || peerSurface;
-      const detail = person?.activity === activity ? person.detail : null;
       const color = (Number.parseInt(id[0], 16) || 0) % 4;
-      const label = !viewport && person?.activity === "view" && !detail
-        ? getPresenceLabel("view")
-        : getPresenceLabel(activity, detail || peerSurface);
+      const label = getPresenceLabel(person?.activity ?? activity, person ? person.detail : peerSurface);
+      const parked = cursor.paused ? " pf-live-cursor-paused" : "";
       const labelPosition = x > 0.65 ? " pf-cursor-label-left" : "";
       const verticalLabelPosition = y > 0.83 ? " pf-cursor-label-above" : "";
-      return <div key={id} className={`pf-live-cursor pf-live-cursor--${color}`}
+      return <div key={id} className={`pf-live-cursor pf-live-cursor--${color}${parked}`}
         style={{ left: `${x * 100}%`, top: `${y * 100}%` }}>
         <i />
         {pressAt != null && <em key={pressAt} className="pf-cursor-press" />}
@@ -186,6 +190,7 @@ export default function CollaboratorCursors({ connection, surface, surfaceRef, p
           <div className="pf-cursor-text">
             <strong>{person?.displayName || name}</strong>
             <small>{label}</small>
+            {cursor.paused && <small className="pf-cursor-last-position">Vị trí cuối</small>}
           </div>
         </div>
       </div>;

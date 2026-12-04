@@ -33,6 +33,14 @@
   clip-path: polygon(0 0, 100% 66%, 56% 66%, 39% 100%);
 }
 
+.pf-live-cursor-paused i {
+  opacity: .48;
+}
+
+.pf-cursor-text .pf-cursor-last-position {
+  color: #bfc9d9;
+}
+
 .pf-cursor-label {
   position: absolute;
   top: 14px;
