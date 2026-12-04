@@ -1,0 +1,108 @@
+.cloud-save-indicator { flex: 0 0 auto; }
+
+.cloud-save-indicator > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid #d8a29c;
+  border-radius: 8px;
+  background: #fff6f5;
+  color: #8b3229;
+  font: 650 11px/1.3 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.cloud-save-indicator > button.is-saved {
+  border-color: #aad2be;
+  background: #edf6f1;
+  color: #146145;
+}
+
+.cloud-save-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+
+.cloud-save-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.cloud-save-dialog::backdrop { background: rgb(25 31 38 / 30%); }
+
+.cloud-save-dialog .cloud-save-close {
+  display: block;
+  margin: 8px 8px 8px auto;
+  min-width: 30px;
+  min-height: 30px;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .cloud-save-indicator-label { display: none; }
+}
+
+.cloud-conflict-actions {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.cloud-conflict-actions h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.cloud-conflict-items {
+  max-height: 168px;
+  overflow-y: auto;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid #e6e8eb;
+}
+
+.cloud-conflict-items li {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 4px;
+}
+
+.cloud-conflict-items li + li { border-top: 1px solid #e6e8eb; }
+.cloud-conflict-items span { color: #525c66; }
+
+.cloud-conflict-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cloud-conflict-actions button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid #74818a;
+  border-radius: 7px;
+  background: #fff;
+  color: #252c35;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cloud-conflict-actions .cloud-conflict-replace {
+  border-color: #ad3838;
+  color: #943030;
+}

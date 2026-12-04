@@ -1,0 +1,362 @@
+#!/usr/bin/env node
+// Non-destructive browser smoke + memory baseline. Never point at a live Azure URL.
+import { spawn } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const app = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const base = "http://127.0.0.1:4187";
+const routes = ["/", "/pricing", "/projects", "/projects/vinhomes-saigon-park",
+  "/projects/vinhomes-saigon-park/overview", "/projects/vinhomes-saigon-park/detail"];
+const outputDir = resolve(app, "browser-check-output");
+const sampleCount = 3;
+const results = { createdAt: new Date().toISOString(), mode: "local-mock-data", routes: [], memory: [],
+  notes: ["Local preview only. No production credentials or remote state are used.",
+    "Browser heap measurements are diagnostic trends, not proof of a leak or a safe memory limit."] };
+const viteCli = resolve(app, "node_modules/vite/bin/vite.js");
+let server;
+let browser;
+let stderr = "";
+
+function checkSafety() {
+  for (const key of ["VITE_PROJECT_STATE_URL", "VITE_STATE_API_BASE_URL", "AZURE_STORAGE_CONNECTION_STRING"]) {
+    if (process.env[key]) throw new Error(`Refusing browser test because ${key} is set. Run without cloud credentials.`);
+  }
+  if (process.env.PLOTFLOW_BROWSER_BASE_URL) throw new Error("External browser base URLs are prohibited.");
+}
+async function awaitPreview() {
+  for (let i = 0; i < 70; i++) {
+    if (server.exitCode !== null) throw new Error(`Vite preview exited: ${stderr.slice(-500)}`);
+    try {
+      const response = await fetch(base, { signal: AbortSignal.timeout(1200) });
+      if (response.ok) return;
+    } catch { /* waiting for local server */ }
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  throw new Error(`Vite preview timeout: ${stderr.slice(-500)}`);
+}
+async function snapshot(page, session, label) {
+  // CDP provides the same counters on Chromium; they are intentionally not hard thresholds.
+  const metrics = await session.send("Performance.getMetrics");
+  const values = Object.fromEntries(metrics.metrics.map(m => [m.name, m.value]));
+  const dom = await page.evaluate(() => ({
+    nodes: document.getElementsByTagName("*").length,
+    images: document.images.length,
+    canvases: document.querySelectorAll("canvas").length,
+    tiles: document.querySelectorAll(".pf-overview-raster-tile").length,
+  }));
+  results.memory.push({
+    label, route: new URL(page.url()).pathname,
+    heapUsedMb: Number(((values.JSHeapUsedSize || 0) / 1048576).toFixed(1)),
+    heapTotalMb: Number(((values.JSHeapTotalSize || 0) / 1048576).toFixed(1)), ...dom,
+  });
+}
+async function checkRoute(page, route) {
+  const exceptions = [];
+  const capture = error => exceptions.push(String(error.message || error).slice(0, 300));
+  page.on("pageerror", capture);
+  try {
+    const response = await page.goto(base + route, { waitUntil: "domcontentloaded", timeout: 45000 });
+    if (response?.status() !== 200) throw new Error(`HTTP ${response?.status()} for ${route}`);
+    await page.locator("#root").waitFor({ state: "attached", timeout: 15000 });
+    await page.waitForFunction(() => (document.querySelector("#root")?.textContent || "").trim().length > 20,
+      null, { timeout: 20000 });
+    await page.waitForTimeout(600);
+    const text = (await page.locator("#root").innerText()).trim();
+    if (exceptions.length) throw new Error(`Uncaught browser errors: ${exceptions.join(" | ")}`);
+    const record = { route, ok: true, title: await page.title(), renderedTextLength: text.length };
+    results.routes.push(record);
+    return record;
+  } catch (error) {
+    results.routes.push({ route, ok: false, error: String(error.message || error).slice(0, 650) });
+    throw error;
+  } finally {
+    page.off("pageerror", capture);
+  }
+}
+checkSafety();
+try {
+  const { chromium } = await import(process.env.PLOTFLOW_PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLOTFLOW_PLAYWRIGHT_MODULE).href : "playwright");
+  server = spawn(process.execPath, [viteCli, "preview", "--host", "127.0.0.1", "--port", "4187", "--strictPort"],
+    { cwd: app, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env,
+      VITE_PROJECT_STATE_URL: "", VITE_STATE_API_BASE_URL: "" } });
+  server.stderr.on("data", data => { stderr += String(data).slice(-500); });
+  await awaitPreview();
+  browser = await chromium.launch({ headless: true, args: ["--enable-precise-memory-info"] });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+  // Never allow a browser request to a remote service, including a stale baked URL.
+  await context.route("**/*", route => {
+    const url = new URL(route.request().url());
+    return url.origin === base && ["GET","HEAD"].includes(route.request().method()) ? route.continue() : route.abort();
+  });
+  await context.routeWebSocket("**/*", ws => ws.close());
+  const page = await context.newPage();
+  const session = await context.newCDPSession(page);
+  await session.send("Performance.enable");
+  for (const route of routes) await checkRoute(page, route);
+  await snapshot(page, session, "after-route-smoke");
+  await checkRoute(page, "/projects/vinhomes-saigon-park/overview");
+  const rasterStage=page.locator('[data-overview-render-mode="raster"]').first();
+  await rasterStage.waitFor({state:"visible",timeout:20000});
+  await page.waitForFunction(()=>{const s=window.__plotflowOverviewRuntime;return s?.activeTiles>0&&s.pendingTiles===0;},null,{timeout:20000});
+  const autoShapeTool = page.getByRole("button", { name: "Auto Shape", exact: true });
+  await autoShapeTool.waitFor({ state:"visible", timeout:15000 });
+  if (await autoShapeTool.count() !== 1) throw Error("Duplicate Auto Shape toolbar controls");
+  if (!(await autoShapeTool.evaluate(el => el.previousElementSibling?.classList.contains("pf-pen-tool-button") && !el.closest(".pf-unit-navigator")))) throw Error("Auto Shape must be beside manual Highlight");
+  if (await page.locator('.pf-unit-navigator [data-nav="auto-shape"]').count()) throw Error("Obsolete Focus Auto Shape control");
+  results.autoShapeToolbar = "visible beside manual Highlight";
+  // Test the actual DOM image and backing, not merely the geometry helper.
+  const headerGroups = [
+    { group: "Giãn xây", asset: "GIAN_XAY" },
+    { group: "Xây thô", asset: "XAY_THO" },
+    { group: "Hoàn thiện", asset: "HOAN_THIEN" },
+  ];
+  results.headerOverlay = [];
+  async function verifyHeader(expected, camera) {
+    await page.waitForFunction(({ expected, camera }) => {
+      const stage = document.querySelector('.pf-masterplan-stage[data-overview-render-mode="raster"]');
+      const layer = stage?.querySelector(':scope > .pf-overview-masterplan-header');
+      const img = layer?.querySelector('img');
+      const backing = layer?.querySelector('.pf-overview-masterplan-header-backing');
+      if (!stage || !layer || !img || !backing || !img.complete
+        || stage.dataset.overviewProjectId !== "vinhomes-saigon-park"
+        || stage.dataset.overviewGroup !== expected.group
+        || !img.getAttribute("src")?.includes("VSP_HEADER_" + expected.asset + "_")
+        || img.naturalWidth !== 16544 || img.naturalHeight !== 1838) return false;
+      const fit = Number(stage.dataset.pfPdfWidth) / 42000;
+      const x = camera.tx + Number(stage.dataset.pfPdfX) * camera.scale;
+      const y = camera.ty + Number(stage.dataset.pfPdfY) * camera.scale;
+      const width = 42000 * fit * camera.scale;
+      const near = (actual, target) => Math.abs(actual - target) < 1;
+      const style = getComputedStyle(img);
+      const bs = getComputedStyle(backing);
+      const ls = getComputedStyle(layer);
+      return fit > 0 && near(parseFloat(style.left), x) && near(parseFloat(style.top), y)
+        && near(parseFloat(style.width), width)
+        && near(parseFloat(style.height), width * 1838 / 16544)
+        && near(parseFloat(bs.left), x) && near(parseFloat(bs.top), y)
+        && near(parseFloat(bs.width), width) && near(parseFloat(bs.height), 4420 * fit * camera.scale)
+        && bs.backgroundColor === "rgb(255, 255, 255)"
+        && ls.zIndex === "2" && ls.pointerEvents === "none";
+    }, { expected, camera }, { timeout: 15000 });
+    if (await page.locator(".pf-overview-masterplan-header").count() !== 1) throw Error("Duplicate header overlay");
+    results.headerOverlay.push({ group: expected.group, camera, originalDimensions: true, aligned: true });
+  }
+  const fitCamera = { scale: 1, tx: 0, ty: 0 };
+  async function selectHeader(expected) {
+    await page.locator(".pf-overview-handover-tabs button").filter({ hasText: expected.group }).click();
+    await verifyHeader(expected, fitCamera);
+  }
+  for (const expected of headerGroups) await selectHeader(expected);
+  await selectHeader(headerGroups[0]);
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await verifyHeader(headerGroups[0], fitCamera);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await verifyHeader(headerGroups[0], fitCamera);
+  results.raster=[];
+  for(const camera of [{scale:1,tx:0,ty:0},{scale:4,tx:-250,ty:-100},{scale:4,tx:-450,ty:-250},{scale:1,tx:0,ty:0}]){
+    await page.evaluate(c=>window.dispatchEvent(new CustomEvent("pf-overview-camera",{detail:{...c,dragging:false}})),camera);
+    await page.waitForTimeout(350);
+    await page.waitForFunction(()=>{const s=window.__plotflowOverviewRuntime;return s?.activeTiles>0&&s.pendingTiles===0;},null,{timeout:20000});
+    await verifyHeader(headerGroups[0], camera);
+    const s=await page.evaluate(()=>({...window.__plotflowOverviewRuntime}));
+    results.raster.push({camera,level:s.currentLevel,activeTiles:s.activeTiles,tileCeiling:s.tileCeiling,failedTiles:s.failedTiles,multiLevelOverlap:s.multiLevelOverlap});
+    if(s.failedTiles||s.multiLevelOverlap||s.activeTiles>s.tileCeiling)throw Error("Raster runtime failed settled bounds or tile load checks");
+    await snapshot(page,session,"raster-camera-"+results.raster.length);
+  }
+  // A diagnostic loop over non-mutating views; does not click Save, connect Sheets or export.
+  for (let cycle = 1; cycle <= sampleCount; cycle++) {
+    for (const route of ["/projects/vinhomes-saigon-park/overview", "/projects/vinhomes-saigon-park/detail"]) {
+      await checkRoute(page, route);
+    }
+    await snapshot(page, session, `navigation-cycle-${cycle}`);
+  }
+  // Test real browser routes with synthetic legacy state; never use an actual backup.
+  const synthetic = {
+    "plotflow-design-assignments-r1": JSON.stringify({"QA-ONLY":{houseId:"QA-HOUSE",badges:[]}}),
+    "phongflow-overview-anchor-layout-v2": JSON.stringify({"QA-ONLY":{x:1,y:2}}),
+    "plotflow-overview-sell-units-v1": JSON.stringify([{code:"QA-ONLY",handover:"Giãn xây"}])
+  };
+  await page.evaluate(values => {
+    for (const [key,value] of Object.entries(values)) localStorage.setItem(key,value);
+    localStorage.removeItem("plotflow-house-catalog-generated-only-v1");
+    localStorage.removeItem("phongflow-overview-v2-anchor-migrated-1");
+  }, synthetic);
+  results.projectIsolation=[];
+  async function verifyForeign(mode) {
+    await page.locator('[data-active-project="vinhomes-green-paradise"][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
+    if(await page.locator(".pf-product-workspace > *").count())throw Error("Legacy editor mounted in another project");
+    if(mode==="overview")await page.locator('[data-overview-render-mode="wireframe"]').waitFor({state:"visible"});
+    if(await page.locator(".pf-overview-masterplan-header").count())throw Error("VSP header leaked into another project");
+    if(mode==="detail")await page.locator('[data-project-detail-unconfigured="true"]').waitFor({state:"visible"});
+    const saved=await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)])),Object.keys(synthetic));
+    if(JSON.stringify(saved)!==JSON.stringify(synthetic))throw Error("Foreign project changed legacy data");
+    results.projectIsolation.push({mode,legacyMounted:false,legacyValuesUnchanged:true});
+  }
+  await checkRoute(page,"/projects/vinhomes-green-paradise/detail");
+  await verifyForeign("detail");
+  await page.getByRole("button",{name:"Overview",exact:true}).click();
+  await verifyForeign("overview");
+  await page.getByRole("button",{name:"All Projects"}).click();
+  await page.locator('[data-active-project=""][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
+  await page.locator(".pf-hub-project-card").filter({hasText:"Vinhomes Saigon Park"}).click();
+  await page.locator('[data-active-project="vinhomes-saigon-park"][data-legacy-workspace="active"]').waitFor({state:"visible"});
+  await page.getByRole("button",{name:"Detail",exact:true}).click();
+  await page.locator(".pf-product-workspace.is-visible").waitFor({state:"visible"});
+  // Detail intentionally hides All Projects; navigate via the visible Project Home tab.
+  // A real pointer must reach the nav; never force click or bypass an overlay.
+  const projectHome = page.getByRole("button",{name:"Project Home",exact:true});
+  await projectHome.click({trial:true,timeout:10000});
+  const navigationHit = await projectHome.evaluate(button=>{
+    const rect=button.getBoundingClientRect();
+    const target=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+    return {reachable:target===button||button.contains(target),navZ:getComputedStyle(button.closest(".pf-shell-nav")).zIndex,stageZ:document.querySelector(".stage-header")?getComputedStyle(document.querySelector(".stage-header")).zIndex:null};
+  });
+  results.detailNavigationHit=navigationHit;
+  if(!navigationHit.reachable)throw Error("Detail toolbar intercepts project navigation");
+  await projectHome.click();
+  await page.waitForURL(base+"/projects/vinhomes-saigon-park");
+  await page.getByRole("button",{name:"All Projects",exact:true}).click();
+  await page.locator('[data-active-project=""][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
+  await page.locator(".pf-hub-project-card").filter({hasText:"Vinhomes Green Paradise"}).click();
+  await page.getByRole("button",{name:"Detail",exact:true}).click();
+  await verifyForeign("detail");
+  // A mocked CSV retains every row, including units the user doesn't want to export.
+  const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit#gid=41";
+  const fixtureCsv = [
+    "unitCode,handover,landArea,constructionArea",
+    "TQ1-01,Thô,50,140",
+    "TQ1-02,Xây thô,60,150",
+    "TQ1-03,Hoàn thiện,70,160",
+    "TQ1-04,Gian xay,80,170",
+    "TQ1-05,,90,180",
+  ].join("\n");
+  await context.route("https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/export?**", route => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "*" },
+    contentType: "text/csv; charset=utf-8",
+    body: fixtureCsv,
+  }));
+  const detail = await context.newPage();
+  await detail.setViewportSize({ width: 1100, height: 720 });
+  const masterplanRequests = [];
+  detail.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/masterplan/")) masterplanRequests.push(request.url());
+  });
+  await detail.goto(base + "/projects/vinhomes-saigon-park/detail");
+  const sheetInput = detail.getByRole("textbox", { name: "Link Google Sheet" });
+  await sheetInput.fill(sheet);
+  await sheetInput.press("Enter");
+  const setup = detail.getByRole("region", { name: "Danh sách căn trong Sheet" });
+  const group = setup.getByRole("combobox", { name: "Nhóm bàn giao" });
+  await group.waitFor();
+  const groups = await group.locator("option").allTextContents();
+  if (groups.join("|") !== "Tất cả · 5 căn|Xây thô · 2 căn|Hoàn thiện · 1 căn|Giãn xây · 1 căn|Chưa rõ bàn giao · 1 căn") {
+    throw Error("Unexpected handover counts: " + groups.join("|"));
+  }
+  const search = setup.getByRole("searchbox", { name: "Tìm mã căn" });
+  const workspaceRows = detail.locator(".unit-selector .unit-select");
+  const poster = detail.locator(".component-stage .poster-canvas");
+  if (await workspaceRows.count() || await poster.count() || masterplanRequests.length) {
+    throw Error("Only read Sheet rows before opening a workspace");
+  }
+  if (await detail.getByRole("button", { name: "Mở căn đã chọn", exact: true }).isEnabled()) {
+    throw Error("Workspace requires an explicit selection");
+  }
+  await group.selectOption("Xây thô");
+  if (await setup.getByRole("checkbox").count() !== 2) throw Error("Handover filter did not limit the unit list");
+  await search.fill("tq1 01");
+  if (await setup.getByRole("checkbox").count() !== 1) throw Error("Lot search should ignore case and separators");
+  await setup.getByRole("button", { name: "Chọn kết quả", exact: true }).click();
+  if (await workspaceRows.count() || await poster.count() || masterplanRequests.length) {
+    throw Error("Checking candidates must not load a workspace before confirmation");
+  }
+  await detail.getByRole("button", { name: "Mở 1 căn", exact: true }).click();
+  await poster.waitFor({ state: "attached" });
+  if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
+    throw Error("Only the confirmed lot may appear in the workspace");
+  }
+  await detail.getByRole("button", { name: "Overview", exact: true }).click();
+  const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
+  for (const [name, count] of [["Hoàn thiện", 1], ["Giãn xây", 1], ["Xây thô", 2]]) {
+    await handoverTabs.getByRole("button", { name: `${name} ${count} căn`, exact: true }).waitFor({ state: "visible" });
+  }
+  await detail.getByRole("button", { name: "Detail", exact: true }).click();
+  if (await workspaceRows.count() !== 1) throw Error("Overview must not modify the opened Detail units");
+  const navigatorButton = detail.getByRole("button", { name: "Sơ đồ poster", exact: true });
+  const navigator = detail.getByRole("region", { name: "Điều hướng poster" });
+  const zoomField = detail.getByRole("spinbutton", { name: "Thu phóng poster (%)" });
+  await zoomField.fill("180");
+  for (const width of [1100, 960]) {
+    await detail.setViewportSize({ width, height: 720 });
+    await navigatorButton.click();
+    const map = navigator.locator(".workspace-navigator-map");
+    await map.click({ position: { x: 5, y: 5 } });
+    const scroll = detail.locator(".studio-canvas-scroll");
+    const beforePan = await scroll.evaluate(element => element.scrollTop);
+    const mapBox = await map.boundingBox();
+    await map.click({ position: { x: mapBox.width - 5, y: mapBox.height - 5 } });
+    await detail.waitForFunction(previous =>
+      document.querySelector(".studio-canvas-scroll").scrollTop > previous, beforePan);
+    await detail.keyboard.press("Escape");
+    await navigator.waitFor({ state: "hidden" });
+    if (await navigatorButton.getAttribute("aria-expanded") !== "false" ||
+        !await navigatorButton.evaluate(element => document.activeElement === element)) {
+      throw Error("Escape must close the poster navigator and return focus to its button");
+    }
+  }
+  await detail.setViewportSize({ width: 1100, height: 720 });
+  await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
+  await detail.getByRole("button", { name: "Đổi căn làm việc" }).click();
+  await group.selectOption("Xây thô");
+  await setup.getByRole("button", { name: "Chọn cả nhóm" }).click();
+  await detail.getByRole("button", { name: "Mở 2 căn", exact: true }).click();
+  if (await workspaceRows.count() !== 2) throw Error("Workspace should contain the selected handover group only");
+  const picker = detail.getByRole("region", { name: "Chọn căn để xem và xuất" });
+  const noSelection = detail.getByRole("button", { name: "Xuất căn đã chọn", exact: true });
+  if (await noSelection.isEnabled()) throw Error("An empty selection must not export the workspace");
+  const open = picker.getByRole("button", { name: "Mở căn TQ1-02" });
+  await open.click();
+  if (await open.getAttribute("aria-current") !== "true") throw Error("Unit must open from the filtered list");
+  await picker.getByRole("checkbox", { name: "TQ1-01" }).check();
+  await detail.locator(".export-scale-picker button").first().click();
+  const pngDownload = detail.waitForEvent("download", { timeout: 25000 });
+  await detail.getByRole("button", { name: "Xuất PNG · TQ1-01 đã chọn" }).click();
+  const png = await pngDownload;
+  if (png.suggestedFilename() !== "TQ1-01.png") throw Error("Exported the displayed unit instead of the selected unit");
+  const { readFile } = await import("node:fs/promises");
+  const pngSignature = "89504e470d0a1a0a";
+  if ((await readFile(await png.path())).subarray(0, 8).toString("hex") !== pngSignature) throw Error("Expected a PNG");
+  await picker.getByRole("button", { name: "Chọn toàn bộ" }).click();
+  const zipDownload = detail.waitForEvent("download", { timeout: 25000 });
+  await detail.getByRole("button", { name: "Xuất ZIP · 2 căn" }).click();
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(await readFile(await (await zipDownload).path()));
+  if (Object.keys(zip.files).sort().join("|") !== "TQ1-01.png|TQ1-02.png") {
+    throw Error("ZIP must contain exactly the selected group");
+  }
+  await detail.getByRole("button", { name: "Cập nhật từ Sheet" }).click();
+  await detail.getByRole("button", { name: "Xuất ZIP · 2 căn" }).click({ trial: true });
+  if (await workspaceRows.count() !== 2) throw Error("Refreshing the Sheet must preserve workspace scope");
+  await picker.getByRole("button", { name: "Bỏ mọi lựa chọn" }).click();
+  if (await noSelection.isEnabled()) throw Error("Clear selection must clear the export scope");
+  await detail.getByRole("button", { name: "Đổi căn làm việc" }).click();
+  await setup.getByRole("button", { name: "Chọn toàn bộ" }).click();
+  await detail.getByRole("button", { name: "Mở 5 căn", exact: true }).click();
+  if (await workspaceRows.count() !== 5) throw Error("Opening all Sheet rows must be explicit");
+  results.sheetSelection = { viewport: "1100×720", rows: 5, initialWorkspaceRows: 0, firstWorkspaceRows: 1, groupRows: 2, png: png.suggestedFilename(), zip: Object.keys(zip.files) };
+  await detail.close();
+  console.log("Masterplan header QA passed: "+results.headerOverlay.length+" live DOM alignment checks");
+  console.log("Project isolation QA passed: "+results.projectIsolation.length+" foreign-view checks");
+  await context.close();
+  console.log(`Browser smoke passed: ${results.routes.length} route visits; ${results.memory.length} memory samples`);
+} catch (error) {
+  results.error = String(error.stack || error).slice(0, 2000);
+  console.error(results.error);
+  process.exitCode = 1;
+} finally {
+  await mkdir(outputDir, { recursive: true });
+  await writeFile(resolve(outputDir, "browser-smoke-memory.json"), JSON.stringify(results, null, 2));
+  await browser?.close().catch(() => {});
+  if (server) { server.kill("SIGTERM"); }
+}

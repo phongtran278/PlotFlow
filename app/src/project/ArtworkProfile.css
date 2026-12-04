@@ -1,0 +1,11 @@
+.pf-artwork-profile { flex: 0 0 auto; }
+.pf-artwork-profile button { font: inherit; cursor: pointer; color: #202526; border: 1px solid #d5dcd9; border-radius: 8px; padding: 6px 9px; background: #fff; }
+.pf-artwork-profile button:disabled { opacity: .55; cursor: default; }
+.pf-artwork-profile dialog { position: fixed; inset: 0; margin: auto; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto; border: 0; border-radius: 14px; padding: 18px; background: #fff; color: #202526; font: 14px/1.45 system-ui, sans-serif; }
+.pf-artwork-profile dialog::backdrop { background: #17212155; }
+.pf-artwork-profile dialog header, .pf-artwork-profile footer, .pf-profile-person { display: flex; align-items: center; gap: 8px; }
+.pf-artwork-profile dialog header { justify-content: space-between; }
+.pf-artwork-profile dialog h2 { margin: 0; font-size: 17px; }
+.pf-artwork-profile dialog h3 { margin-bottom: 4px; font-size: 14px; }
+.pf-artwork-profile dialog ul { padding-left: 20px; }
+.pf-profile-person span { display: grid; place-items: center; border-radius: 50%; background: #eaf5ee; color: #194b36; width: 32px; height: 32px; }

@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import PosterCanvas from "./PosterCanvas";
+import { detectNativeLotShape } from "../floorplan/detectNativeLotShape.js";
+import { AUTO_LOT_PIN_SCALE, automaticLotPin } from "../floorplan/automaticLotOverlay.js";
 import { detectLotShape } from "../floorplan/autoLotShape";
+import { getMemoryProfile } from "../runtime/memoryProfile";
 import {
   calculateCropRect,
   FLOORPLAN_FRAME_ASPECT,
   FLOORPLAN_ZOOM_MAX,
   FLOORPLAN_ZOOM_MIN,
+  releasePreparedDetailRaster,
 } from "../floorplan/pdfLocator";
 import "./UnifiedFloorplanEditor.css";
 import "./UnifiedFloorplanEditorV2.css";
 
 export const DEFAULT_FLOORPLAN_VIEW = {
-  zoom: 100,
+  zoom: 1000,
   offsetX: 0,
   offsetY: 0,
 };
@@ -26,6 +30,9 @@ const DEFAULT_STYLE = {
 
 const PIN_SCALE_MIN = 0.25;
 const PIN_SCALE_MAX = 6;
+const CAMERA_SETTLE_MS = 260;
+const HQ_RENDER_DELAY_MS = 120;
+const LOW_MEMORY_EDITOR = getMemoryProfile().lowMemory;
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -72,11 +79,15 @@ function pagePointToCrop(point, crop) {
   };
 }
 
-function overlayToPageSpace(overlay, crop, fallbackAnchor) {
+function overlayToPageSpace(overlay, crop, fallbackAnchor, autoPin) {
   const base = overlay ? clone(overlay) : emptyOverlay(fallbackAnchor);
   base.style = { ...DEFAULT_STYLE, ...(base.style || {}) };
   base.shape = base.shape || { type: "polygon", source: "locator", points: [] };
   base.pin = { ...emptyOverlay(fallbackAnchor).pin, ...(base.pin || {}) };
+  if (!overlay && autoPin) {
+    base.pin.visible = true;
+    base.pin.scale = AUTO_LOT_PIN_SCALE;
+  }
   base.stale = false;
 
   if (!crop) return base;
@@ -123,10 +134,16 @@ export default function UnifiedFloorplanEditorV2({
   onSave,
   onCandidateChange,
   onRenderVectorPreview,
+  onBoundaryResult,
+  onPreviewAuto,
+  previewingAuto = false,
+  startManual = false,
 }) {
   const stageRef = useRef(null);
   const renderSequence = useRef(0);
+  const detectionSequence = useRef(0);
   const autoRanRef = useRef(false);
+  const cameraIdleTimerRef = useRef(null);
 
   const initialViewValue = useMemo(
     () => ({ ...DEFAULT_FLOORPLAN_VIEW, ...(initialView || {}) }),
@@ -145,8 +162,8 @@ export default function UnifiedFloorplanEditorV2({
   }, [pageRender, initialCrop]);
 
   const [view, setView] = useState(initialViewValue);
-  const [pageOverlay, setPageOverlay] = useState(() => overlayToPageSpace(initialOverlay, initialCrop, initialAnchor));
-  const [tool, setTool] = useState("select");
+  const [pageOverlay, setPageOverlay] = useState(() => overlayToPageSpace(initialOverlay, initialCrop, initialAnchor, !startManual));
+  const [tool, setTool] = useState(startManual ? "pen" : "select");
   const [selectedObject, setSelectedObject] = useState(() => {
     if (initialOverlay?.shape?.points?.length) return "shape";
     if (initialOverlay?.pin?.visible) return "pin";
@@ -158,7 +175,9 @@ export default function UnifiedFloorplanEditorV2({
   const [pathDraft, setPathDraft] = useState([]);
   const [spaceDown, setSpaceDown] = useState(false);
   const [liveCrop, setLiveCrop] = useState(null);
+  const [cameraSettled, setCameraSettled] = useState(true);
   const [renderState, setRenderState] = useState("idle");
+  const [saveState, setSaveState] = useState({ pending: false, error: "" });
   const [detectState, setDetectState] = useState({ state: "idle", message: "" });
 
   const crop = useMemo(() => {
@@ -181,11 +200,17 @@ export default function UnifiedFloorplanEditorV2({
 
   useEffect(() => {
     document.body.classList.add("plotflow-floorplan-editing");
-    return () => document.body.classList.remove("plotflow-floorplan-editing");
+    return () => {
+      document.body.classList.remove("plotflow-floorplan-editing");
+      renderSequence.current += 1;
+      detectionSequence.current += 1;
+      if (cameraIdleTimerRef.current) window.clearTimeout(cameraIdleTimerRef.current);
+      releasePreparedDetailRaster();
+    };
   }, []);
 
   useEffect(() => {
-    if (!pageRender || !onRenderVectorPreview || drag?.type === "pan") return undefined;
+    if (!pageRender || !onRenderVectorPreview || !cameraSettled) return undefined;
     const sequence = ++renderSequence.current;
     const timer = window.setTimeout(async () => {
       try {
@@ -199,12 +224,12 @@ export default function UnifiedFloorplanEditorV2({
         console.error(error);
         setRenderState("error");
       }
-    }, 110);
+    }, HQ_RENDER_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [pageRender, view.zoom, view.offsetX, view.offsetY, drag?.type, onRenderVectorPreview]);
+  }, [pageRender, view.zoom, view.offsetX, view.offsetY, cameraSettled, onRenderVectorPreview]);
 
   useEffect(() => {
-    if (!liveCrop?.dataUrl || initialOverlay?.shape?.points?.length || autoRanRef.current) return;
+    if (startManual || !liveCrop?.dataUrl || initialOverlay?.shape?.points?.length || autoRanRef.current) return;
     autoRanRef.current = true;
     runAutoDetect();
   }, [liveCrop?.dataUrl]);
@@ -268,6 +293,19 @@ export default function UnifiedFloorplanEditorV2({
   }, [pathDraft, rectStart, selectedObject, crop, pageOverlay]);
 
   function patchView(patch) {
+    renderSequence.current += 1;
+    detectionSequence.current += 1;
+    setDetectState(current => current.state === "scanning" ? { state: "idle", message: "" } : current);
+    setRenderState("preview");
+    setLiveCrop(null);
+    releasePreparedDetailRaster();
+    setCameraSettled(false);
+    if (cameraIdleTimerRef.current) window.clearTimeout(cameraIdleTimerRef.current);
+    cameraIdleTimerRef.current = window.setTimeout(() => {
+      cameraIdleTimerRef.current = null;
+      setCameraSettled(true);
+    }, CAMERA_SETTLE_MS);
+
     setView((current) => {
       const next = { ...current, ...patch };
       next.zoom = clamp(next.zoom, FLOORPLAN_ZOOM_MIN, FLOORPLAN_ZOOM_MAX) || 100;
@@ -325,14 +363,24 @@ export default function UnifiedFloorplanEditorV2({
   async function runAutoDetect() {
     const src = liveCrop?.dataUrl;
     if (!src || !crop || detectState.state === "scanning") return;
+    const sequence = ++detectionSequence.current;
+    const isCurrent = () => sequence === detectionSequence.current;
     setDetectState({ state: "scanning", message: "Đang dò shape quanh mã lô…" });
     try {
-      const result = await detectLotShape(src, autoAnchor);
+      const detection = pageRender.nativeTextCoordinates
+        ? await detectNativeLotShape(pageRender, isCurrent)
+        : { result: await detectLotShape(src, autoAnchor), crop };
+      if (!detection || !isCurrent()) return;
+      const { result, crop: detectionCrop } = detection;
+      onBoundaryResult?.(result.accepted);
       if (result.accepted) {
-        const pagePoints = (result.shape?.points || []).map((point) => cropPointToPage(point, crop));
+        const pagePoints = result.shape.points.map((point) => cropPointToPage(point, detectionCrop));
+        const pin = automaticLotPin(pagePoints.map(point => pagePointToCrop(point, crop)), autoAnchor);
+        const centeredPin = { ...pin, ...cropPointToPage(pin, crop) };
         setPageOverlay((current) => ({
           ...current,
           shape: { ...result.shape, points: pagePoints },
+          pin: !startManual && !initialOverlay && current.status === "locator" && current.pin.visible ? centeredPin : current.pin,
           style: { ...DEFAULT_STYLE, ...(current.style || {}) },
           status: "auto-detected",
           autoConfidence: result.confidence,
@@ -343,9 +391,10 @@ export default function UnifiedFloorplanEditorV2({
         setTool("select");
         setDetectState({ state: "detected", message: formatDetection(result) });
       } else {
-        setDetectState({ state: "fallback", message: `${formatDetection(result)} Dùng Rectangle/Pen nếu cần.` });
+        setDetectState({ state: "fallback", message: `${formatDetection(result)} Dùng Pen / Path để nối các đỉnh rồi nhấn Enter.` });
       }
     } catch (error) {
+      if (!isCurrent()) return;
       setDetectState({ state: "fallback", message: error.message || "Auto Shape thất bại." });
     }
   }
@@ -532,9 +581,18 @@ export default function UnifiedFloorplanEditorV2({
     setSelectedObject(null);
   }
 
-  function saveAndDone() {
-    if (!crop) return;
-    onSave?.(view, { ...overlayToCropSpace(pageOverlay, crop), stale: false });
+  const preparingAuto = previewingAuto && !autoRanRef.current;
+  const canSave = Boolean(liveCrop) && !saveState.pending && !preparingAuto && detectState.state !== "scanning";
+
+  async function saveAndDone() {
+    if (!crop || !canSave) return;
+    setSaveState({ pending: true, error: "" });
+    try {
+      await onSave?.(view, { ...overlayToCropSpace(pageOverlay, crop), stale: false });
+      setSaveState({ pending: false, error: "" });
+    } catch (error) {
+      setSaveState({ pending: false, error: error.message || "Không lưu được bản đồ." });
+    }
   }
 
   if (!locatorResult || !pageRender || !crop) {
@@ -553,31 +611,60 @@ export default function UnifiedFloorplanEditorV2({
   const style = { ...DEFAULT_STYLE, ...(overlay.style || {}) };
   const previewAssets = {
     ...(posterAssets || {}),
-    floorplanImage: liveCrop?.dataUrl || posterAssets?.floorplanImage || null,
-  };
-  const fastImageStyle = {
-    width: `${(pageRender.width / crop.w) * 100}%`,
-    height: `${(pageRender.height / crop.h) * 100}%`,
-    left: `${(-crop.x / crop.w) * 100}%`,
-    top: `${(-crop.y / crop.h) * 100}%`,
+    floorplanImage: liveCrop?.dataUrl || pageRender.dataUrl || posterAssets?.floorplanImage || null,
   };
 
   return (
-    <div className="unified-floorplan unified-floorplan-v2">
+    <div className={`unified-floorplan unified-floorplan-v2 ${LOW_MEMORY_EDITOR ? "memory-editor" : ""}`}>
       <header className="unified-floorplan-topbar">
-        <button type="button" className="unified-back" onClick={onCancel}>← Back</button>
+        <button type="button" className="unified-back" onClick={onCancel}>← Hủy và quay lại</button>
         <div>
-          <span>EDIT FLOORPLAN</span>
+          <span>Bản đồ lô</span>
           <strong>{unit?.unitCode}</strong>
-          <small>One canvas · View · Highlight · 2D Pin</small>
         </div>
-        <button type="button" className="unified-save" onClick={saveAndDone}>Save & Done</button>
+        <button type="button" className="unified-save" onClick={saveAndDone} disabled={!canSave}>{saveState.pending ? "Đang lưu…" : "Save & Done"}</button>
       </header>
+      <div className="unified-auto-toolbar" role="group" aria-label="Tự động bản đồ lô">
+        <button type="button" className="unified-auto" onClick={onPreviewAuto} disabled={saveState.pending}>
+          Đưa căn này về Auto
+        </button>
+        <button type="button" className="unified-secondary" onClick={runAutoDetect} disabled={!liveCrop?.dataUrl || detectState.state === "scanning" || saveState.pending}>
+          {detectState.state === "scanning" ? "Đang dò viền…" : "Dò lại viền lô"}
+        </button>
+        <div className="unified-auto-status" role="status">
+          {previewingAuto && <span>Đang xem trước bản Auto</span>}
+          {detectState.message && <span className={`unified-detect-status ${detectState.state}`}>{detectState.message}</span>}
+        </div>
+        {saveState.error && <p role="alert">{saveState.error}</p>}
+      </div>
 
       <div className="unified-floorplan-workspace">
         <aside className="unified-tools">
           <div className="unified-section">
-            <span className="unified-label">TOOLS</span>
+            <span className="unified-label">Góc nhìn</span>
+            <div className="unified-zoom-row">
+              <button type="button" onClick={() => patchView({ zoom: view.zoom - 25 })}>−</button>
+              <label><input type="number" min={FLOORPLAN_ZOOM_MIN} max={FLOORPLAN_ZOOM_MAX} step="25" value={Math.round(view.zoom)} onChange={(event) => patchView({ zoom: event.target.value })} /><span>%</span></label>
+              <button type="button" onClick={() => patchView({ zoom: view.zoom + 25 })}>+</button>
+            </div>
+            <input className="unified-range" type="range" min={FLOORPLAN_ZOOM_MIN} max={FLOORPLAN_ZOOM_MAX} step="10" value={view.zoom} onChange={(event) => patchView({ zoom: event.target.value })} />
+            <div className="unified-presets">
+              {[100, 250, 500, 1000, 1500, 2000].map((zoom) => (
+                <button type="button" key={zoom} className={Math.round(view.zoom) === zoom ? "active" : ""} onClick={() => patchView({ zoom })}>{zoom}%</button>
+              ))}
+            </div>
+            <details className="unified-position-options">
+              <summary>Tọa độ X/Y</summary>
+              <div className="unified-position">
+              <label><span>X</span><input type="number" value={Math.round(view.offsetX)} onChange={(event) => patchView({ offsetX: event.target.value })} /></label>
+              <label><span>Y</span><input type="number" value={Math.round(view.offsetY)} onChange={(event) => patchView({ offsetY: event.target.value })} /></label>
+              </div>
+            </details>
+            <button type="button" className="unified-reset-view" onClick={() => patchView(DEFAULT_FLOORPLAN_VIEW)}>Đặt lại góc nhìn</button>
+          </div>
+
+          <div className="unified-section">
+            <span className="unified-label">Công cụ vẽ</span>
             <div className="unified-tool-grid unified-tool-grid-v2">
               {[
                 ["select", "↖", "Select", "V"],
@@ -605,11 +692,10 @@ export default function UnifiedFloorplanEditorV2({
                 Finish Path · {pathDraft.length} points
               </button>
             )}
-            <p className="unified-mini-help">Space + drag để pan tạm thời. Arrow để nudge 1px, Shift + Arrow = 10px.</p>
           </div>
 
           <div className="unified-section">
-            <span className="unified-label">OBJECTS</span>
+            <span className="unified-label">Viền và ghim</span>
             <div className="unified-object-list">
               <button
                 type="button"
@@ -633,7 +719,7 @@ export default function UnifiedFloorplanEditorV2({
           </div>
 
           <div className="unified-section unified-inspector-section">
-            <span className="unified-label">INSPECTOR</span>
+            <span className="unified-label">Thuộc tính đang chọn</span>
             {!selectedObject && <div className="unified-empty-inspector">Chọn Highlight hoặc 2D Pin trên canvas để chỉnh thuộc tính.</div>}
 
             {selectedObject === "shape" && hasShape && (
@@ -687,43 +773,20 @@ export default function UnifiedFloorplanEditorV2({
             )}
           </div>
 
-          <div className="unified-section">
-            <span className="unified-label">AUTO SHAPE</span>
-            <button type="button" className="unified-auto" onClick={runAutoDetect} disabled={!liveCrop?.dataUrl || detectState.state === "scanning"}>
-              {detectState.state === "scanning" ? "… Detecting Shape" : "✨ Auto Detect Shape"}
-            </button>
-            <p className={`unified-detect-status ${detectState.state}`}>{detectState.message || "Tự dò rectangle hoặc polygon quanh mã lô."}</p>
-          </div>
-
-          <div className="unified-section">
-            <span className="unified-label">VIEW</span>
-            <div className="unified-zoom-row">
-              <button type="button" onClick={() => patchView({ zoom: view.zoom - 25 })}>−</button>
-              <label><input type="number" min={FLOORPLAN_ZOOM_MIN} max={FLOORPLAN_ZOOM_MAX} step="25" value={Math.round(view.zoom)} onChange={(event) => patchView({ zoom: event.target.value })} /><span>%</span></label>
-              <button type="button" onClick={() => patchView({ zoom: view.zoom + 25 })}>+</button>
-            </div>
-            <input className="unified-range" type="range" min={FLOORPLAN_ZOOM_MIN} max={FLOORPLAN_ZOOM_MAX} step="10" value={view.zoom} onChange={(event) => patchView({ zoom: event.target.value })} />
-            <div className="unified-presets">
-              {[100, 250, 500, 1000, 1500, 2000].map((zoom) => (
-                <button type="button" key={zoom} className={Math.round(view.zoom) === zoom ? "active" : ""} onClick={() => patchView({ zoom })}>{zoom}%</button>
-              ))}
-            </div>
-            <div className="unified-position">
-              <label><span>X</span><input type="number" value={Math.round(view.offsetX)} onChange={(event) => patchView({ offsetX: event.target.value })} /></label>
-              <label><span>Y</span><input type="number" value={Math.round(view.offsetY)} onChange={(event) => patchView({ offsetY: event.target.value })} /></label>
-            </div>
-            <button type="button" className="unified-reset-view" onClick={() => setView(DEFAULT_FLOORPLAN_VIEW)}>Reset View</button>
-          </div>
-
-          {locatorResult.matches.length > 1 && (
+          {(locatorResult.positionGroups?.length ?? locatorResult.matches.length) > 1 && (
             <div className="unified-section">
-              <span className="unified-label">PDF CANDIDATE</span>
+              <span className="unified-label">Vị trí tìm được</span>
               <div className="unified-candidates">
-                {locatorResult.matches.map((match, index) => (
-                  <button type="button" key={`${match.pageNumber}-${index}`} className={locatorResult.selectedMatchIndex === index ? "active" : ""} onClick={() => onCandidateChange?.(index)}>
-                    #{index + 1} · P{match.pageNumber}
-                  </button>
-                ))}
+                {(locatorResult.positionGroups ?? locatorResult.matches.map((_, index) => [index])).map((group, position) => {
+                  const active = group.includes(locatorResult.selectedMatchIndex);
+                  const index = active ? locatorResult.selectedMatchIndex : group[0];
+                  const match = locatorResult.matches[index];
+                  return (
+                    <button type="button" key={group[0]} className={active ? "active" : ""} onClick={() => onCandidateChange?.(index)}>
+                      #{position + 1} · P{match.pageNumber}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -732,7 +795,7 @@ export default function UnifiedFloorplanEditorV2({
         <main className="unified-canvas-column">
           <div className="unified-canvas-head">
             <div><span>MASTERPLAN CROP</span><strong>Select objects directly · drag to move · Space to pan</strong></div>
-            <em className={renderState}>{renderState === "rendering" ? "Rendering vector…" : renderState === "ready" ? "Vector HQ" : "Fast preview"}</em>
+            <em className={renderState}>{renderState === "rendering" ? "Loading raster tiles…" : renderState === "ready" ? "Raster detail" : "Viewport preview"}</em>
           </div>
 
           <div
@@ -743,8 +806,7 @@ export default function UnifiedFloorplanEditorV2({
             onMouseUp={endStage}
             onMouseLeave={endStage}
           >
-            <img src={pageRender.dataUrl} alt={`PDF page ${pageRender.pageNumber}`} className="unified-fast-image" style={fastImageStyle} draggable="false" />
-            {liveCrop?.dataUrl && <img src={liveCrop.dataUrl} alt={`Vector crop ${unit?.unitCode}`} className="unified-hq-image" draggable="false" />}
+            {cameraSettled && liveCrop?.dataUrl && <img src={liveCrop.dataUrl} alt={`Raster crop ${unit?.unitCode}`} className="unified-hq-image" draggable="false" />}
 
             <svg className="unified-overlay-svg unified-overlay-svg-v2" viewBox="0 0 100 100" preserveAspectRatio="none">
               {hasShape && (
@@ -798,26 +860,27 @@ export default function UnifiedFloorplanEditorV2({
           </div>
         </main>
 
-        <aside className="unified-live-panel unified-live-panel-v2">
-          <div className="unified-live-head">
-            <span>LIVE POSTER</span>
-            <strong>Đúng layout thật · cập nhật cùng composition</strong>
-          </div>
-          <div className="unified-poster-frame">
-            <PosterCanvas
-              unit={unit}
-              assets={previewAssets}
-              isEditing={false}
-              lotOverlay={{ ...overlay, stale: false }}
-              preferLotOverlay
-              previewZoom={1}
-            />
-          </div>
-          <div className="unified-live-note">
-            <strong>{hasShape ? "Highlight synced" : "Locator only"}</strong>
-            <span>Poster này dùng đúng crop, highlight và pin đang chỉnh — không scale hai lần.</span>
-          </div>
-        </aside>
+        {!LOW_MEMORY_EDITOR && (
+          <aside className="unified-live-panel unified-live-panel-v2">
+            <div className="unified-live-head">
+              <span>LIVE POSTER</span>
+              <strong>Đúng layout thật · cập nhật cùng composition</strong>
+            </div>
+            <div className="unified-poster-frame">
+              <PosterCanvas
+                unit={unit}
+                assets={previewAssets}
+                isEditing={false}
+                lotOverlay={{ ...overlay, stale: false }}
+                previewZoom={1}
+              />
+            </div>
+            <div className="unified-live-note">
+              <strong>{hasShape ? "Highlight synced" : "Locator only"}</strong>
+              <span>Poster này dùng đúng crop, highlight và pin đang chỉnh — không scale hai lần.</span>
+            </div>
+          </aside>
+        )}
       </div>
     </div>
   );

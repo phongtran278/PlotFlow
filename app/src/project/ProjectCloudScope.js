@@ -1,0 +1,136 @@
+export const LEGACY_PROJECT_ID = "vinhomes-saigon-park";
+const EXACT_SHARED_KEYS = new Set([
+  "plotflow-design-assignments-r1",
+  "plotflow-lot-overlays-r1-v9",
+  "plotflow-floorplan-overrides-v6",
+  "plotflow-manual-floorplans-v1",
+  "plotflow-unit-pin-layouts-v1",
+  "plotflow-campaign-badges-by-unit-v2",
+  "plotflow-quick-text-overrides-v1",
+  "plotflow-policy-images-r2",
+  "plotflow-layout-round1-v9",
+  "plotflow-grid-round1-v9",
+  "plotflow-overview-precision-arrange-v3",
+  "plotflow-overview-group-style-v1",
+  "plotflow-sheet-history-r1",
+  "phongflow-overview-card-layout-v2",
+  "phongflow-overview-anchor-layout-v2",
+  "phongflow-overview-pen-shapes-v1",
+  "phongflow-overview-pen-style-v4",
+]);
+
+export function canUseLegacyProjectStorage(projectId) {
+  return projectId === LEGACY_PROJECT_ID;
+}
+
+export function isProjectCloudKey(projectId, key) {
+  if (typeof projectId !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(projectId) || typeof key !== "string" || !key) return false;
+  return key.startsWith(`plotflow:${projectId}:`) || (canUseLegacyProjectStorage(projectId) && EXACT_SHARED_KEYS.has(key));
+}
+
+export function validateCloudSnapshot(value, projectId) {
+  if (!value || typeof value !== "object" || Array.isArray(value)
+      || value.version !== 1 || value.projectId !== projectId
+      || !value.storage || typeof value.storage !== "object" || Array.isArray(value.storage)
+      || !Object.values(value.storage).every(v => typeof v === "string")) {
+    throw new Error("Cloud snapshot schema or project mismatch");
+  }
+  return value;
+}
+
+// Unknown keys are preserved from the remote snapshot, but never imported into
+// local storage by a different project. The caller supplies only scoped keys.
+export function mergeProjectCloudStorage(projectId, remote, local) {
+  return {
+    ...Object.fromEntries(Object.entries(remote).filter(([key]) => !isProjectCloudKey(projectId,key))),
+    ...Object.fromEntries(Object.entries(local).filter(([key,value]) => isProjectCloudKey(projectId,key) && typeof value === "string")),
+  };
+}
+
+// A saved crop and its highlight describe the same map view. Reconcile them
+// together so a highlight can never be paired with someone else's crop.
+const UNIT_SECTIONS = [
+  { label: "Ảnh mẫu và thiết lập thiết kế", keys: ["plotflow-design-assignments-r1"] },
+  { label: "Vị trí và kích thước ghim", keys: ["plotflow-unit-pin-layouts-v1"] },
+  { label: "Khung bản đồ và vùng tô lô", keys: ["plotflow-floorplan-overrides-v6", "plotflow-lot-overlays-r1-v9"] },
+];
+const UNIT_KEYS = new Set(UNIT_SECTIONS.flatMap(({ keys }) => keys));
+const validUnitCode = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
+
+function parseUnitMap(value) {
+  if (value === undefined) return {};
+  try {
+    const data = JSON.parse(value);
+    if (data && typeof data === "object" && !Array.isArray(data) &&
+        Object.entries(data).every(([code, entry]) => validUnitCode.test(code) &&
+          entry && typeof entry === "object" && !Array.isArray(entry))) return data;
+  } catch { /* Keep opaque or invalid legacy data on the existing conflict path. */ }
+  return null;
+}
+
+export function reconcileProjectStorage(base, local, cloud, { live = false } = {}) {
+  const storage = Object.create(null);
+  const conflicts = [];
+  let localUnitEdit = false;
+  let needsReview = false;
+  const keys = new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(cloud)]);
+
+  for (const key of keys) {
+    if (UNIT_KEYS.has(key)) continue;
+    const changed = local[key] !== base[key];
+    if (cloud[key] !== base[key] && (live || changed && cloud[key] !== local[key])) {
+      needsReview = true;
+    }
+    const value = changed ? local[key] : cloud[key];
+    if (value !== undefined) storage[key] = value;
+  }
+
+  for (const { label, keys: sectionKeys } of UNIT_SECTIONS) {
+    const localChanged = sectionKeys.some(key => local[key] !== base[key]);
+    const cloudChanged = sectionKeys.some(key => cloud[key] !== base[key]);
+    if (!localChanged || !cloudChanged || sectionKeys.every(key => local[key] === cloud[key])) {
+      const selected = localChanged ? local : cloud;
+      for (const key of sectionKeys) if (selected[key] !== undefined) storage[key] = selected[key];
+      if (localChanged) {
+        localUnitEdit ||= sectionKeys.some(key => {
+          const before = parseUnitMap(base[key]);
+          const after = parseUnitMap(local[key]);
+          return before && after && new Set([...Object.keys(before), ...Object.keys(after)]).size > 0;
+        });
+      }
+      continue;
+    }
+
+    const maps = [base, local, cloud].map(snapshot => sectionKeys.map(key => parseUnitMap(snapshot[key])));
+    if (maps.some(group => group.includes(null))) {
+      needsReview = true;
+      continue;
+    }
+    const [before, pending, latest] = maps;
+    const codes = new Set(maps.flat().flatMap(map => Object.keys(map)));
+    const merged = sectionKeys.map(() => Object.create(null));
+    const at = (group, code) => group.map(map => map[code]);
+    for (const code of codes) {
+      const left = at(pending, code);
+      const right = at(latest, code);
+      const initialVersion = JSON.stringify(at(before, code));
+      const localVersion = JSON.stringify(left);
+      const cloudVersion = JSON.stringify(right);
+      const changed = initialVersion !== localVersion;
+      localUnitEdit ||= changed;
+      if (changed && initialVersion !== cloudVersion && localVersion !== cloudVersion) {
+        conflicts.push({ unitCode: code, section: label });
+        continue;
+      }
+      (changed ? left : right).forEach((value, index) => {
+        if (value !== undefined) merged[index][code] = value;
+      });
+    }
+    sectionKeys.forEach((key, index) => {
+      if (local[key] !== undefined || cloud[key] !== undefined || Object.keys(merged[index]).length) {
+        storage[key] = JSON.stringify(merged[index]);
+      }
+    });
+  }
+  return { storage: needsReview || conflicts.length ? null : storage, conflicts, localUnitEdit };
+}

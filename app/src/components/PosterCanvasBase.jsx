@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import UnitInfoCard from "./UnitInfoCard";
+import UnitInfoCard, { canonicalUnitType, composeArchitectureLabel } from "./UnitInfoCard";
 
 const BASE = {
   house: { x: 0, y: 0, w: 1080, h: 578 },
 
-  // ROUND 1 PATCH 05 — balanced two-column row.
-  // Floorplan and Unit Info now have equal visual area by default.
   floorplan: { x: 24, y: 590, w: 506, h: 390 },
-  info: { x: 550, y: 590, w: 506, h: 390 },
+  info: { x: 568, y: 593, w: 486, h: 388 },
 
   amenity1: { x: 26, y: 1437, w: 515, h: 293 },
   amenity2: { x: 553, y: 1437, w: 501, h: 293 },
@@ -37,9 +35,7 @@ export default function PosterCanvas({
   unit,
   assets,
   isEditing = false,
-  floorplanStatus = null,
   onEditFloorplan = null,
-  onEditLot = null,
   onChooseAsset = null,
   lotOverlay = null,
   previewZoom = 1,
@@ -66,10 +62,33 @@ export default function PosterCanvas({
   const [history, setHistory] = useState([BASE]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const [resizeState, setResizeState] = useState(null);
+  const [readyHouseImage, setReadyHouseImage] = useState(null);
   const canUndo = historyIndex > 0;
   const canRedo = historyIndex < history.length - 1;
 
-  function pushHistory(nextLayout) {
+  useEffect(() => {
+    const nextSrc = assets?.houseImage || null;
+    setReadyHouseImage(null);
+    if (!nextSrc) return undefined;
+
+    let alive = true;
+    const image = new Image();
+    image.onload = () => {
+      if (alive) setReadyHouseImage(nextSrc);
+    };
+    image.onerror = () => {
+      if (alive) setReadyHouseImage(null);
+    };
+    image.src = nextSrc;
+
+    return () => {
+      alive = false;
+      image.onload = null;
+      image.onerror = null;
+    };
+  }, [assets?.houseImage, unit?.unitCode]);
+
+    function pushHistory(nextLayout) {
     setHistory((prev) => {
       const next = [...prev.slice(0, historyIndex + 1), nextLayout].slice(-80);
       setHistoryIndex(next.length - 1);
@@ -122,16 +141,8 @@ export default function PosterCanvas({
     return () => window.removeEventListener("keydown", keydown);
   }, [history, historyIndex]);
 
-  const rawArchitectureLabel = String(unit.architectureLabel || "").trim();
-  const unitType = String(unit.type || "").trim();
-  const normalizedType = unitType.toLocaleUpperCase("vi-VN");
-  const normalizedLabel = rawArchitectureLabel.toLocaleUpperCase("vi-VN");
-
-  const architectureLabel = rawArchitectureLabel
-    ? (normalizedLabel.includes(normalizedType) || !unitType
-        ? rawArchitectureLabel
-        : `${unitType} - ${rawArchitectureLabel}`)
-    : unitType;
+  const unitType = canonicalUnitType(unit.type || "");
+  const architectureLabel = composeArchitectureLabel(unit.type || "", unit.architectureLabel || "");
 
   function selectSlot(key, e) {
     if (!isEditing) return;
@@ -566,7 +577,9 @@ export default function PosterCanvas({
         <div className="studio-canvas-scroll">
           <div
             className="poster-viewport studio-poster-viewport"
-            style={isEditing ? { "--studio-zoom": zoom / 100 } : { "--studio-zoom": previewZoom }}
+            style={isEditing
+              ? { "--studio-zoom": zoom / 100 }
+              : { "--studio-zoom": `var(--detail-preview-zoom, ${previewZoom})` }}
           >
             <div ref={canvasRef} className={`poster-canvas ${isEditing ? "layout-editing" : ""}`}>
               <img className="poster-template" src="/assets/template/template.png" alt="PlotFlow Template" />
@@ -631,10 +644,14 @@ export default function PosterCanvas({
                 onMouseDown={(e) => beginDrag("house", e)}
                 onClick={(e) => selectSlot("house", e)}
               >
-                {assets.houseImage && <img className="house-image-fade" src={assets.houseImage} alt="House model" />}
+                {readyHouseImage
+                  ? <img key={readyHouseImage} className="house-image-fade house-image-ready" src={readyHouseImage} alt="House model" />
+                  : assets.houseImage
+                    ? <div className="poster-house-loading" aria-live="polite">Đang tải mẫu nhà…</div>
+                    : null}
                 <div className="poster-architecture-label">{architectureLabel}</div>
                 {!isEditing && onChooseAsset && (
-                  <button type="button" className="poster-change-asset" onClick={(e) => { e.stopPropagation(); onChooseAsset("house"); }}>Change House</button>
+                  <button type="button" className="poster-change-asset" onClick={(e) => { e.stopPropagation(); onChooseAsset("house"); }}>Đổi ảnh nhà</button>
                 )}
                 {isEditing && <><SlotTag text="HOUSE" /><ResizeHandle onMouseDown={(e) => beginResize("house", e)} /></>}
               </div>
@@ -670,17 +687,13 @@ export default function PosterCanvas({
                     }}
                   />
                 )}
-                {!isEditing && onEditLot && (
-                  <button type="button" className="floorplan-lot-edit" onClick={(e) => { e.stopPropagation(); onEditLot(); }}>✦ Highlight Lot</button>
-                )}
                 {!isEditing && onEditFloorplan && (
                   <button
                     type="button"
                     className="floorplan-edit-view"
                     onClick={(e) => { e.stopPropagation(); onEditFloorplan(); }}
                   >
-                    <span>{floorplanStatus === "review" ? "△ Review" : floorplanStatus === "not_found" ? "✕ Not Found" : "⌖ Floorplan"}</span>
-                    <strong>Edit View</strong>
+                    <strong>Mở bản đồ lô</strong>
                   </button>
                 )}
                 {isEditing && <><SlotTag text="FLOORPLAN" /><ResizeHandle onMouseDown={(e) => beginResize("floorplan", e)} /></>}
