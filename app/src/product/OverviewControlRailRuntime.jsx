@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewControlRailRuntime.css";
 
@@ -108,7 +109,7 @@ export default function OverviewControlRailRuntime() {
       const lines = Array.from(stage.querySelectorAll(".pf-live-callout-lines line,.pf-callout-lines line")).filter((line) => validCodes.has(line.dataset.unitCode || ""));
       let owners = {}; try { owners = JSON.parse(localStorage.getItem(HIGHLIGHT_OWNER_KEY) || "{}") || {}; } catch { owners = {}; }
       const shapes = Array.from(stage.querySelectorAll(".pf-pen-shape,[data-pen-shape-id]")).filter((shape) => validCodes.has(owners[shape.dataset.penShapeId || ""] || ""));
-      const head = panel.querySelector(".pf-layer-panel-head"); const title = head?.querySelector("strong"); if (title) title.textContent = "Object audit";
+      const head = panel.querySelector(".pf-layer-panel-head"); const title = head?.querySelector("strong"); if (title && title.textContent !== uiText("Object audit")) title.textContent = uiText("Object audit");
       let audit = panel.querySelector(":scope > .pf-object-audit-counts"); if (!audit) { audit = document.createElement("div"); audit.className = "pf-object-audit-counts"; head?.insertAdjacentElement("afterend", audit); }
       const chip = (label, value, mismatch) => `<span class="pf-object-audit-chip${mismatch ? " is-mismatch" : ""}"><b>${label}</b><strong>${value}</strong>${mismatch ? '<i title="Count differs from cards">!</i>' : ""}</span>`;
       audit.innerHTML = chip("Cards", cardList.length, false) + chip("Connectors", lines.length, lines.length !== cardList.length) + chip("Highlights", shapes.length, shapes.length !== cardList.length);
@@ -117,10 +118,32 @@ export default function OverviewControlRailRuntime() {
       if (!header || !toolbar) return;
       let bar = header.querySelector(":scope > .pf-overview-header-commandbar"); if (!bar) { bar = document.createElement("div"); bar.className = "pf-overview-header-commandbar"; header.appendChild(bar); }
       let guides = header.querySelector(":scope > .pf-overview-header-guides") || bar.querySelector(":scope > .pf-overview-header-guides");
-      if (!guides) { guides = document.createElement("details"); guides.className = "pf-overview-header-guides"; guides.innerHTML = '<summary>Guides<span aria-hidden="true">⌄</span></summary><div></div>'; }
+      if (!guides) {
+        guides = document.createElement("details");
+        guides.className = "pf-overview-header-guides";
+        guides.innerHTML = '<summary><b></b><span aria-hidden="true">⌄</span></summary><div></div>';
+        guides.addEventListener("toggle", () => {
+          if (guides.open) guides.style.setProperty("--pf-guide-menu-top", `${Math.ceil(guides.getBoundingClientRect().bottom + 7)}px`);
+        });
+        guides.addEventListener("keydown", (event) => {
+          if (event.key !== "Escape" || !guides.open) return;
+          event.stopPropagation();
+          guides.open = false;
+          guides.querySelector("summary").focus();
+        });
+      }
+      const guideLabel = guides.querySelector("summary b");
+      if (guideLabel.textContent !== uiText("Guides")) guideLabel.textContent = uiText("Guides");
+      if (guides.open) guides.style.setProperty("--pf-guide-menu-top", `${Math.ceil(guides.getBoundingClientRect().bottom + 7)}px`);
       moveTo(guideControl, guides.querySelector(":scope > div"));
+      for (const [selector, label] of [["toggle", "Guides"], ["snap", "Snap"], ["reset", "Reset"]]) {
+        const button = guideControl?.querySelector(`[data-guide-${selector}]`);
+        if (button && button.textContent !== uiText(label)) button.textContent = uiText(label);
+      }
       let view = bar.querySelector(":scope > .pf-overview-header-view");
       if (!view) { view = document.createElement("div"); view.className = "pf-overview-header-view"; view.innerHTML = '<button type="button" data-header-view="out" aria-label="Zoom out">−</button><output>100%</output><button type="button" data-header-view="in" aria-label="Zoom in">+</button><button type="button" data-header-view="fit">Fit</button>'; view.addEventListener("click", (event) => { const action = event.target.closest?.("[data-header-view]")?.dataset?.headerView; if (action) toolbar.querySelector(`[data-action="${action}"]`)?.click(); }); }
+      const fit = view.querySelector('[data-header-view="fit"]');
+      if (fit.textContent !== uiText("Fit")) fit.textContent = uiText("Fit");
       const sourceOutput = toolbar.querySelector(".pf-editor-view-tools output"); const output = view.querySelector("output"); if (sourceOutput && output) output.textContent = sourceOutput.textContent || "100%";
       const tools = toolbar.querySelector(".pf-editor-tools") || header.querySelector(".pf-editor-tools");
       const arrange = ensureAutoArrangeProxy(bar);

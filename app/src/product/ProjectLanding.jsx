@@ -1,5 +1,6 @@
 import { t as uiText } from "../i18n/language.js";
 import "./ProjectLanding.css";
+import { canMountLegacyWorkspace } from "../project/ProjectWorkspacePolicy.js";
 import ProjectSectionNav from "./ProjectSectionNav.jsx";
 
 const FACTS = [
@@ -15,6 +16,21 @@ function SectionLabel({ children }) {
 
 export default function ProjectLanding({ project, onOverview, onDetail }) {
   const landing = project.landing;
+  const workspaceReady = canMountLegacyWorkspace(project, "project");
+  if (!workspaceReady) {
+    return (
+      <main className="pf-project-landing" data-tone={project.tone}>
+        <section className="pf-project-landing-hero">
+          <div className="pf-project-landing-hero-copy">
+            <SectionLabel>{uiText("Sample project")}</SectionLabel>
+            <h1>{project.name}</h1>
+            <p>{project.developer} · {project.location}</p>
+            <p className="pf-project-landing-positioning">{uiText("This project’s workspace is still being set up.")}</p>
+          </div>
+        </section>
+      </main>
+    );
+  }
   const sectionNav = [
     { id: "project-introduction", label: "Introduction" },
     { id: "project-location", label: "Location", visible: Boolean(landing.location) },
@@ -22,7 +38,6 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
     { id: "project-products", label: "Products", visible: Boolean(landing.products?.length) },
     { id: "project-lifestyle", label: "Lifestyle", visible: Boolean(landing.lifestyle?.length) },
     { id: "project-resources", label: "Resources", visible: Boolean(landing.resources?.length) },
-    { id: "project-contact", label: "Contact" },
   ];
 
   return (
@@ -142,39 +157,22 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
           <div className="pf-project-landing-section-head compact">
             <SectionLabel>{uiText("SALES RESOURCES")}</SectionLabel>
             <h2>{uiText("Everything a serious buyer asks for.")}</h2>
-            <p>This block is a resource center: each row represents a document or sales asset. Public files can open directly; sensitive or frequently updated files can later be lead-gated or permission-controlled.</p>
+            <p>{uiText("These documents are listed for reference. Downloads are not available here yet.")}</p>
           </div>
           <div className="pf-project-landing-resource-list">
             {landing.resources.map((item, index) => (
-              <button type="button" key={`${uiText(item.name)}-${index}`}>
+              <article key={`${uiText(item.name)}-${index}`}>
                 <span>0{index + 1}</span>
                 <span className="pf-project-landing-resource-copy">
                   <strong>{uiText(item.name)}</strong>
                   <small>{uiText(item.description)}</small>
                 </span>
-                <em>{uiText(item.status)}</em>
-                <b>→</b>
-              </button>
+                <em>{uiText("Unavailable")}</em>
+              </article>
             ))}
           </div>
         </section>
       )}
-
-      <section id="project-contact" data-project-section className="pf-project-landing-conversion pf-project-landing-section">
-        <div className="pf-project-landing-conversion-copy">
-          <SectionLabel>CONVERSION</SectionLabel>
-          <h2>Ready for the<br /><em>next conversation?</em></h2>
-          <p>This is the primary lead-capture moment. Keep the form short, explain what the visitor receives, and make the next step feel concrete.</p>
-        </div>
-        <form className="pf-project-landing-form" onSubmit={(event) => event.preventDefault()}>
-          <label><span>{uiText("Name")}</span><input placeholder="Your name" /></label>
-          <label><span>{uiText("Phone")}</span><input placeholder={uiText("Phone number")} /></label>
-          <label><span>{uiText("Email · optional")}</span><input placeholder={uiText("Email address")} /></label>
-          <label><span>Interest</span><select defaultValue=""><option value="" disabled>Select an interest</option><option>{uiText("Price list")}</option><option>{uiText("Floorplan")}</option><option>{uiText("Sales consultation")}</option><option>{uiText("Project information")}</option></select></label>
-          <button type="submit">{uiText("Request project pack") + " "}<span>→</span></button>
-          <small>Wireframe only — no lead submission is connected yet.</small>
-        </form>
-      </section>
 
       <section className="pf-project-landing-faq pf-project-landing-section">
         <div className="pf-project-landing-section-head compact">

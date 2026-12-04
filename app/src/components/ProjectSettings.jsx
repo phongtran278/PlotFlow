@@ -77,6 +77,7 @@ export default function ProjectSettings() {
   const [projectName, setProjectName] = useState(() => localStorage.getItem("plotflow-project-name-v1") || "PlotFlow Project");
   const [message, setMessage] = useState("");
   const inputRef = useRef(null);
+  const panelRef = useRef(null);
 
   useEffect(() => {
     const syncTarget = () => setTarget(document.querySelector(".unit-sidebar"));
@@ -88,9 +89,28 @@ export default function ProjectSettings() {
 
   useEffect(() => {
     if (!open) return undefined;
-    const onKeyDown = (event) => { if (event.key === "Escape") setOpen(false); };
+    const previousFocus = document.activeElement;
+    const panel = panelRef.current;
+    panel.querySelector("button")?.focus();
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const controls = [...panel.querySelectorAll("input:not([hidden]), button:not(:disabled)")];
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (!panel.contains(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      previousFocus?.focus();
+    };
   }, [open]);
 
   function commitName(value) {
@@ -120,7 +140,7 @@ export default function ProjectSettings() {
 
   const modal = open ? createPortal(
     <div className="project-settings-backdrop" onMouseDown={() => setOpen(false)}>
-      <div className="project-settings-panel" role="dialog" aria-modal="true" aria-label="PlotFlow settings" onMouseDown={(event) => event.stopPropagation()}>
+      <div ref={panelRef} className="project-settings-panel" role="dialog" aria-modal="true" aria-label={uiText("Project settings")} onMouseDown={(event) => event.stopPropagation()}>
         <div className="project-settings-head">
           <div><small>{uiText("SETTINGS")}</small><strong>{uiText("Project & Workspace")}</strong></div>
           <button type="button" onClick={() => setOpen(false)} aria-label={uiText("Close")}><Icon name="close" size={16} /></button>
@@ -145,15 +165,8 @@ export default function ProjectSettings() {
           </section>
 
           <section className="project-settings-section">
-            <div className="project-settings-section-title"><span>{uiText("STORAGE")}</span><small>Where work is saved</small></div>
-            <div className="project-settings-row is-static"><span className="project-settings-symbol"><Icon name="device" /></span><span><strong>Local Device</strong><small>Saved in this browser</small></span><em>{uiText("Current")}</em></div>
-            <div className="project-settings-row is-static is-preview"><span className="project-settings-symbol"><Icon name="cloud" /></span><span><strong>Shared Project</strong><small>{uiText("One setup, the whole team uses it")}</small></span><em>{uiText("Coming Soon")}</em></div>
-          </section>
-
-          <section className="project-settings-section project-settings-future">
-            <div className="project-settings-section-title"><span>TEAM WORKFLOW</span><small>{uiText("Coming Soon")}</small></div>
-            <div className="project-settings-row is-static is-preview"><span className="project-settings-symbol"><Icon name="team" /></span><span><strong>Viewer · Editor Access</strong><small>{uiText("Control who can edit or only use approved work")}</small></span><em>{uiText("Preview")}</em></div>
-            <div className="project-settings-row is-static is-preview"><span className="project-settings-symbol"><Icon name="history" /></span><span><strong>Version History</strong><small>{uiText("Return to an earlier project state")}</small></span><em>{uiText("Preview")}</em></div>
+            <div className="project-settings-section-title"><span>{uiText("STORAGE")}</span><small>{uiText("Where work is saved")}</small></div>
+            <p>{uiText("Backups are files saved on your device. Check the workspace save status to see whether changes have synced.")}</p>
           </section>
 
           {message && <div className="project-settings-message">{message}</div>}

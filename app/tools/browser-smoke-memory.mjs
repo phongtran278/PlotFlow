@@ -122,6 +122,23 @@ try {
   if (!(await autoShapeTool.evaluate(el => el.previousElementSibling?.classList.contains("pf-pen-tool-button") && !el.closest(".pf-unit-navigator")))) throw Error("Auto Shape must be beside manual Highlight");
   if (await page.locator('.pf-unit-navigator [data-nav="auto-shape"]').count()) throw Error("Obsolete Focus Auto Shape control");
   results.autoShapeToolbar = "visible beside manual Highlight";
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    const guides = page.locator(".pf-overview-header-guides > summary");
+    await guides.click();
+    const toggle = page.locator(".pf-overview-header-guides [data-guide-toggle]");
+    await toggle.click({ trial: true });
+    const fullyVisible = await toggle.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= document.documentElement.clientWidth;
+    });
+    if (!fullyVisible) throw Error(`Guide toggle is clipped at ${width}px`);
+    await toggle.press("Escape");
+    if (!await guides.evaluate(element => document.activeElement === element && !element.parentElement.open)) {
+      throw Error("Escape must close the Guides menu and return focus");
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   // Test the actual DOM image and backing, not merely the geometry helper.
   const headerGroups = [
     { group: "Giãn xây", asset: "GIAN_XAY" },
@@ -335,6 +352,24 @@ try {
   }
   await detail.setViewportSize({ width: 1100, height: 720 });
   await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
+  for (const width of [390, 768]) {
+    await detail.setViewportSize({ width, height: 844 });
+    await detail.getByRole("button", { name: /Sửa bố cục/ }).click();
+    const layerToggle = detail.getByRole("button", { name: "Các lớp", exact: true });
+    await layerToggle.click();
+    const firstLayer = detail.locator(".layers-panel .layer-row").first();
+    await firstLayer.click();
+    if (!await firstLayer.evaluate(element => element.classList.contains("active"))) {
+      throw Error(`Layer selection is unavailable at ${width}px`);
+    }
+    await detail.keyboard.press("Escape");
+    if (await layerToggle.getAttribute("aria-expanded") !== "false" ||
+        !await layerToggle.evaluate(element => element === document.activeElement)) {
+      throw Error("Escape must close Layers and restore focus");
+    }
+    await detail.getByRole("button", { name: /Hủy · Không lưu/ }).click();
+  }
+  await detail.setViewportSize({ width: 1100, height: 720 });
   await detail.getByRole("button", { name: "Đổi căn làm việc" }).click();
   await group.selectOption("Xây thô");
   await setup.getByRole("button", { name: "Chọn cả nhóm" }).click();

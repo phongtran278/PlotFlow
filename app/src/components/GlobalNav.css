@@ -14,3 +14,49 @@
 @media(max-width:760px){.pf-global-nav{height:62px;padding:0 18px;grid-template-columns:1fr auto}.pf-global-nav-links{display:none}.pf-global-nav-cta{height:34px}}
 @media(prefers-reduced-motion:reduce){.pf-global-nav-links i{animation:none}.pf-global-nav-cta{transition:none}}
 @media(prefers-reduced-transparency:reduce){.pf-global-nav{backdrop-filter:none;-webkit-backdrop-filter:none;background:#f8f8f5}}
+
+.pf-global-nav-menu { display: none; }
+
+@media (max-width: 760px) {
+  .pf-global-nav-menu {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    min-height: 34px;
+    border: 1px solid var(--pf-line);
+    border-radius: 9px;
+    color: var(--pf-ink);
+    background: var(--pf-surface-raised);
+    cursor: pointer;
+  }
+
+  .pf-global-nav-links[data-expanded="true"] {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 12px;
+    display: grid;
+    gap: 4px;
+    min-width: 155px;
+    padding: 8px;
+    border: 1px solid var(--pf-line);
+    border-radius: 12px;
+    background: var(--pf-surface-raised);
+    box-shadow: var(--pf-shadow-popover);
+  }
+
+  .pf-global-nav-links button {
+    min-height: 36px;
+    padding: 4px 10px;
+    text-align: left;
+    font-size: 13px;
+  }
+
+  .pf-global-nav-links button.active::after { display: none; }
+}
+
+@media (max-width: 360px) {
+  .pf-global-nav { padding-inline: 10px; }
+  .pf-global-nav-actions { gap: 4px; }
+  .pf-global-nav-cta { padding-inline: 8px; }
+  .pf-global-nav-cta span { display: none; }
+}

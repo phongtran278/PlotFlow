@@ -21,3 +21,6 @@
 .pf-pricing-sparkles{position:absolute;inset:70px 0 auto;z-index:1;height:620px;overflow:hidden;pointer-events:none}.pf-pricing-sparkles::before{content:"";position:absolute;left:50%;top:15%;width:min(900px,72vw);height:420px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.75),rgba(255,255,255,0) 66%);filter:blur(8px);opacity:.62}
 .pf-pricing-sparkles i{position:absolute;color:rgba(90,74,128,.28);font-style:normal;line-height:1;animation:pfPremiumTwinkle 4.8s ease-in-out infinite}.pf-pricing-sparkles .s1{left:9%;top:18%;font-size:18px;animation-delay:-1.1s}.pf-pricing-sparkles .s2{left:30%;top:7%;font-size:11px;animation-delay:-3.2s}.pf-pricing-sparkles .s3{right:14%;top:21%;font-size:15px;animation-delay:-2.2s}.pf-pricing-sparkles .s4{right:30%;top:8%;font-size:10px;animation-delay:-.4s}.pf-pricing-sparkles .s5{right:5%;top:43%;font-size:9px;animation-delay:-3.9s}
 @keyframes pfPremiumTwinkle{0%,100%{opacity:.25;transform:translateY(0) scale(.9) rotate(0deg)}50%{opacity:.85;transform:translateY(-8px) scale(1.12) rotate(10deg)}}
+
+#premium-roadmap { scroll-margin-top: 84px; }
+.pf-plan-roadmap-link { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; color: var(--pf-brand-accent); font-weight: 650; }

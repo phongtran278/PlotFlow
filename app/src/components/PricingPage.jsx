@@ -25,7 +25,6 @@ const PLANS = [
     get price() { return uiText("Coming soon"); },
     cadence: "premium roadmap preview",
     get description() { return uiText("Dành cho designer hoặc team sales cần một project sống: dữ liệu thay đổi nhưng setup thiết kế không phải làm lại."); },
-    cta: "Preview Pro",
     tone: "pro",
     featured: true,
     features: [
@@ -44,7 +43,6 @@ const PLANS = [
     get price() { return uiText("Coming soon"); },
     cadence: "collaboration roadmap",
     get description() { return uiText("Khi PlotFlow trở thành workspace dùng chung cho marketing, design và sales thay vì một công cụ cá nhân."); },
-    cta: "Preview Team",
     tone: "team",
     features: [
       ["Everything in Pro", "Bao gồm toàn bộ tính năng Pro", "available"],
@@ -90,7 +88,7 @@ export default function PricingPage({ onBack, onOpenWorkspace }) {
 
         <section className="pf-pricing-plans" aria-label="PlotFlow plan preview">
           {PLANS.map((plan) => (
-            <article key={plan.name} className={`pf-plan-card ${plan.featured ? "is-featured" : ""}`}>
+            <article key={plan.name} id={`plan-${plan.name.toLowerCase()}`} className={`pf-plan-card ${plan.featured ? "is-featured" : ""}`}>
               <div className="pf-plan-head">
                 <span>{plan.eyebrow}</span>
                 <h2>{plan.name}</h2>
@@ -103,16 +101,18 @@ export default function PricingPage({ onBack, onOpenWorkspace }) {
                   <div key={label} className="pf-plan-feature">
                     <i aria-hidden="true">{state === "available" ? "✓" : "○"}</i>
                     <span><b>{label}</b><small>{vi}</small></span>
-                    <em className={state}>{state === "available" ? uiText("Available · Đã có") : uiText("Soon · Sắp có")}</em>
+                    <em className={state}>{state === "available" ? uiText("Current capability") : uiText("Soon · Sắp có")}</em>
                   </div>
                 ))}
               </div>
-              <button type="button" onClick={onOpenWorkspace}>{plan.cta}</button>
+              {plan.tone === "free"
+                ? <button type="button" onClick={onOpenWorkspace}>{uiText(plan.cta)}</button>
+                : <a className="pf-plan-roadmap-link" href="#premium-roadmap">{uiText("See roadmap")}</a>}
             </article>
           ))}
         </section>
 
-        <section className="pf-premium-roadmap">
+        <section id="premium-roadmap" className="pf-premium-roadmap">
           <div className="pf-premium-roadmap-head">
             <span>{uiText("PREMIUM FEATURE BOARD")}</span>
             <h2>Turn “coming soon” into <em>available.</em></h2>

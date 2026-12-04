@@ -130,7 +130,7 @@ export default function DetailModeRecovery() {
       if (lot) {
         removeLayoutChrome();
         const cancel = findButton(lot, /^(cancel|back|close)$/i);
-        installBack("Cancel · Don’t save", () => cancel?.click(), "pf-detail-lot-mode");
+        installBack(uiText("Cancel · Don’t save"), () => cancel?.click(), "pf-detail-lot-mode");
         return;
       }
 
@@ -138,13 +138,13 @@ export default function DetailModeRecovery() {
       if (fine) {
         removeLayoutChrome();
         const cancel = findButton(fine, /cancel|back|close/i);
-        installBack("Cancel · Don’t save", () => cancel?.click(), "pf-detail-finetune-mode");
+        installBack(uiText("Cancel · Don’t save"), () => cancel?.click(), "pf-detail-finetune-mode");
         return;
       }
 
       const layout = document.querySelector(".component-stage.layout-studio-mode");
       if (layout) {
-        installBack("Cancel · Don’t save", cancelLayout, "pf-detail-layout-mode");
+        installBack(uiText("Cancel · Don’t save"), cancelLayout, "pf-detail-layout-mode");
         installLayoutChrome(layout);
         return;
       }

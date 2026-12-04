@@ -28,8 +28,10 @@ function readProductRoute() {
   if (parts[0] === "projects") {
     const projectId = projectRouteId(parts[1]);
     const project = PROJECTS.find((item) => item.id === projectId) || PROJECTS[0];
-    const mode = VALID_MODES.has(parts[2]) ? parts[2] : "landing";
-    const screen = projectId && PROJECTS.some((item) => item.id === projectId) ? "project" : "home";
+    const mode = parts[2] || "landing";
+    const validProject = projectId && PROJECTS.some((item) => item.id === projectId);
+    const screen = parts.length === 1 ? "home"
+      : validProject && VALID_MODES.has(mode) && parts.length <= 3 ? "project" : "missing";
     return { screen, project, mode, legacy: false };
   }
 
@@ -87,9 +89,9 @@ function HubProjectCard({ project, index, onOpen }) {
     <button type="button" className="pf-hub-project-card" onClick={() => onOpen(project)}>
       <div className={`pf-hub-project-media tone-${project.tone}`}><div className="pf-hub-project-grid" aria-hidden="true" /></div>
       <div className="pf-hub-project-body">
-        <div className="pf-hub-project-meta"><span>{String(index + 1).padStart(2, "0")}</span><em>{uiText(project.status)}</em></div>
+        <div className="pf-hub-project-meta"><span>{String(index + 1).padStart(2, "0")}</span><em>{uiText(canMountLegacyWorkspace(project, "project") ? "Workspace ready" : "Sample project")}</em></div>
         <strong>{project.name}</strong>
-        <div className="pf-hub-project-foot"><small>{project.developer} · {project.location}</small><b>{uiText("Open →")}</b></div>
+        <div className="pf-hub-project-foot"><small>{project.developer} · {project.location}</small><b>{uiText(canMountLegacyWorkspace(project, "project") ? "Open →" : "View sample →")}</b></div>
       </div>
     </button>
   );
@@ -283,6 +285,18 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         </main>
       )}
 
+      {!exclusiveEditor && screen === "missing" && (
+        <main className="pf-project-hub">
+          <section className="pf-hub-intro">
+            <div>
+              <h1>{uiText("Project page not found")}</h1>
+              <p>{uiText("Check the address or open a project from the catalog.")}</p>
+              <button type="button" onClick={openProjects}>{uiText("All Projects")}</button>
+            </div>
+          </section>
+        </main>
+      )}
+
       {!exclusiveEditor && screen === "home" && (
         <main className="pf-project-hub">
           <section className="pf-hub-intro">
@@ -291,14 +305,15 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
               <h1>{uiText("All projects.")}<br /><em>{uiText("One visual system.")}</em></h1>
               <p>{uiText("Move from project data and masterplan to Overview and Detail without losing context — while keeping every workspace inside the same design language.")}</p>
             </div>
-            <div className="pf-hub-stat"><strong>{PROJECTS.length}</strong><span>projects in workspace</span><small>{uiText("Project Home → Overview → Detail")}</small></div>
+            <div className="pf-hub-stat"><strong>{PROJECTS.length}</strong><span>{uiText("Projects in catalog")}</span><small>{uiText("Project Home → Overview → Detail")}</small></div>
           </section>
           <section className="pf-hub-library">
-            <div className="pf-hub-section-head"><div><span>{uiText("PROJECT LIBRARY")}</span><h2>Your projects</h2></div><small>{filteredProjects.length} shown</small></div>
+            <div className="pf-hub-section-head"><div><span>{uiText("PROJECT LIBRARY")}</span><h2>{uiText("Your projects")}</h2></div><small>{uiText("{{1}} shown", filteredProjects.length)}</small></div>
             <div className="pf-hub-tools">
               <label className="pf-hub-search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={uiText("Search projects")} /></label>
               <div className="pf-hub-filters">{developers.map((name) => <button key={name} type="button" className={developer === name ? "active" : ""} onClick={() => setDeveloper(name)}>{name}</button>)}</div>
             </div>
+            {!filteredProjects.length && <p role="status">{uiText("No projects match these filters.")}</p>}
             <div className="pf-hub-project-grid">{filteredProjects.map((item, index) => <HubProjectCard key={item.id} project={item} index={index} onOpen={openProject} />)}</div>
           </section>
         </main>

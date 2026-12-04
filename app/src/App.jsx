@@ -620,10 +620,25 @@ function App() {
   }
 
   async function fetchSheetData(sourceUrl) {
-    const response = await fetch(getGoogleSheetCSVUrl(sourceUrl), { cache: "no-store" });
+    let csvUrl;
+    try {
+      csvUrl = getGoogleSheetCSVUrl(sourceUrl);
+    } catch {
+      throw new Error(uiText("Invalid Google Sheets link. Copy the link from the Sheet you want to use."));
+    }
+    let response;
+    try {
+      response = await fetch(csvUrl, { cache: "no-store" });
+    } catch {
+      throw new Error(uiText("Check your connection and the Google Sheet viewing permissions, then try again."));
+    }
+    if (response.status === 401 || response.status === 403 || (response.ok && response.headers.get("content-type")?.includes("text/html"))) {
+      throw new Error(uiText("PlotFlow cannot read this Sheet. Check that the link grants viewing access or use a different Sheet."));
+    }
+    if (response.status === 404) throw new Error(uiText("Sheet not found. Copy the link from the correct Google Sheets tab."));
     if (!response.ok) throw new Error(uiText("Không tải được Google Sheet ({{1}}).", response.status));
     const importedUnits = await parseCSV(await response.text(), normalizeProjectSalesRow);
-    if (!importedUnits.length) throw new Error(uiText("Không tìm thấy căn hợp lệ trong Google Sheet."));
+    if (!importedUnits.length) throw new Error(uiText("No units found. Check that the selected Sheet tab has data and a unit code column."));
     const disposition = response.headers?.get?.("content-disposition") || "";
     const displayName = extractFilenameFromDisposition(disposition) || fallbackSheetName(sourceUrl);
     return { units: importedUnits, displayName };

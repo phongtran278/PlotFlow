@@ -1,5 +1,5 @@
 import { t as uiText } from "../i18n/language.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import UnitInfoCard, { canonicalUnitType, composeArchitectureLabel } from "./UnitInfoCard";
 
 const BASE = {
@@ -43,6 +43,10 @@ export default function PosterCanvas({
   exportMode = false,
 }) {
   const [layout, setLayout] = useState(BASE);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const layersId = useId();
+  const layerPanelRef = useRef(null);
+  const layerToggleRef = useRef(null);
   const [selected, setSelected] = useState(["amenity1", "amenity2"]);
   const [gap, setGap] = useState(12);
   const [zoom, setZoom] = useState(58);
@@ -522,10 +526,37 @@ export default function PosterCanvas({
   return (
     <div className={`layout-studio ${isEditing ? "is-editing" : ""}`}>
       {isEditing && (
-        <aside className="layers-panel">
+        <button
+          ref={layerToggleRef}
+          type="button"
+          className="pf-layout-layers-toggle"
+          aria-controls={layersId}
+          aria-expanded={layersOpen}
+          onClick={() => {
+            setLayersOpen(!layersOpen);
+            if (!layersOpen) requestAnimationFrame(() => layerPanelRef.current?.querySelector("button")?.focus());
+          }}
+        >
+          {uiText("Layers")}
+        </button>
+      )}
+      {isEditing && (
+        <aside
+          id={layersId}
+          ref={layerPanelRef}
+          className="layers-panel"
+          aria-label={uiText("Layers")}
+          data-expanded={layersOpen}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || !layersOpen || !layerToggleRef.current?.getClientRects().length) return;
+            event.stopPropagation();
+            setLayersOpen(false);
+            layerToggleRef.current.focus();
+          }}
+        >
           <div className="studio-panel-heading">
             <span>{uiText("LAYERS")}</span>
-            <strong>Template</strong>
+            <strong>{uiText("Template")}</strong>
           </div>
 
           <div className="layer-list">
@@ -538,7 +569,7 @@ export default function PosterCanvas({
               >
                 <span className="layer-icon">◇</span>
                 <span>{LABELS[key]}</span>
-                <small>{selected.includes(key) ? "Selected" : ""}</small>
+                <small>{selected.includes(key) ? uiText("Đã chọn") : ""}</small>
               </button>
             ))}
           </div>
