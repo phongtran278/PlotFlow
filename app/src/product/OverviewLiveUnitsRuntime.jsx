@@ -1,8 +1,7 @@
-import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { readUnitProfiles } from "../core/sales/unitProfiles.js";
 import { useEffect } from "react";
-import { displayUnitType, formatPriceBillions } from "../components/UnitInfoCard.jsx";
+import { displayUnitType, formatUnitPrice } from "../components/UnitInfoCard.jsx";
 import "./OverviewLiveUnitsRuntime.css";
 
 import { overviewSalesUnits, readSalesSource, SALES_EVENT } from "../core/sales/projectSalesSource.js";
@@ -41,11 +40,6 @@ function formatArea(value) {
   return `${raw} M²`;
 }
 
-function formatPrice(value) {
-  const text = formatPriceBillions(value);
-  return text === "—" ? text : uiText("{{1}} tỷ", text);
-}
-
 function signature(units, group) { return JSON.stringify({ group, units }); }
 function makeNode(tag, className = "") { const node = document.createElement(tag); if (className) node.className = className; return node; }
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
@@ -67,24 +61,6 @@ export default function OverviewLiveUnitsRuntime() {
     let integrityTimer = 0;
     let lastSignature = "";
     let disposed = false;
-    const cardUnits = new WeakMap();
-
-    function localizeCard(card) {
-      const unit = cardUnits.get(card);
-      if (!unit) return;
-      card.querySelectorAll("[data-sales-copy]").forEach((node) => {
-        node.textContent = uiText(node.dataset.salesCopy) + (node.tagName === "SPAN" ? ":" : "");
-      });
-      card.querySelector(".pf-sales-callout-hit").setAttribute("aria-label", uiText("Select {{1}}", unit.code));
-      card.querySelector("[data-sales-type]").textContent = uiText(displayUnitType(unit));
-      card.querySelector("[data-sales-handover]").textContent = uiText(canonicalHandoverGroup(unit.handover || "—"));
-      card.querySelector("[data-sales-price-before]").textContent = formatPrice(unit.priceBeforeVat);
-      card.querySelector("[data-sales-price-all]").textContent = formatPrice(unit.priceAllIn);
-    }
-
-    const unsubscribeLanguage = subscribeLanguage(() => {
-      layer?.querySelectorAll(".pf-live-sales-callout").forEach(localizeCard);
-    });
 
     function currentGroup() {
       return canonicalHandoverGroup(stage?.dataset?.overviewGroup || document.querySelector(".pf-overview-groups button.active")?.textContent?.trim() || "");
@@ -279,6 +255,7 @@ export default function OverviewLiveUnitsRuntime() {
         nextLayer.appendChild(anchor);
 
         const card = makeNode("article", `pf-sales-callout pf-live-sales-callout pf-sell-reference-card side-${side}`);
+        card.lang = "vi";
         const saved = savedLayout[unit.code];
         card.dataset.unitCode = unit.code;
         card.dataset.handover = canonicalHandoverGroup(unit.handover || "");
@@ -298,17 +275,20 @@ export default function OverviewLiveUnitsRuntime() {
           <button type="button" class="pf-sales-callout-hit"></button>
           <div class="pf-sell-card-code">${escapeHtml(unit.code)}</div>
           <div class="pf-sell-card-specs">
-            <span data-sales-copy="LAND AREA"></span><b>${escapeHtml(formatArea(unit.land))}</b>
-            <span data-sales-copy="FLOOR AREA"></span><b>${escapeHtml(formatArea(unit.floor))}</b>
-            <span data-sales-copy="LOẠI HÌNH"></span><b data-sales-type></b>
-            <span data-sales-copy="HANDOVER"></span><b data-sales-handover></b>
+            <span>DIỆN TÍCH ĐẤT:</span><b>${escapeHtml(formatArea(unit.land))}</b>
+            <span>DIỆN TÍCH SÀN:</span><b>${escapeHtml(formatArea(unit.floor))}</b>
+            <span>LOẠI HÌNH:</span><b data-sales-type></b>
+            <span>TCBG:</span><b data-sales-handover></b>
           </div>
           <div class="pf-sell-card-pricebox">
-            <small data-sales-copy="PRICE EXCL. VAT"></small><strong data-sales-price-before></strong>
-            <small data-sales-copy="ALL-IN PRICE"></small><strong data-sales-price-all></strong>
+            <small>GIÁ CHƯA VAT</small><strong data-sales-price-before></strong>
+            <small>GIÁ ALL-IN</small><strong data-sales-price-all></strong>
           </div>`;
-        cardUnits.set(card, unit);
-        localizeCard(card);
+        card.querySelector(".pf-sales-callout-hit").setAttribute("aria-label", `Chọn ${unit.code}`);
+        card.querySelector("[data-sales-type]").textContent = displayUnitType(unit);
+        card.querySelector("[data-sales-handover]").textContent = canonicalHandoverGroup(unit.handover || "—");
+        card.querySelector("[data-sales-price-before]").textContent = formatUnitPrice(unit.priceBeforeVat);
+        card.querySelector("[data-sales-price-all]").textContent = formatUnitPrice(unit.priceAllIn);
         nextLayer.appendChild(card);
       });
 
@@ -394,7 +374,6 @@ export default function OverviewLiveUnitsRuntime() {
 
     return () => {
       disposed = true;
-      unsubscribeLanguage();
       observer?.disconnect();
       window.removeEventListener(SALES_EVENT, onSell);
       window.removeEventListener("pf-overview-group-changed", onGroup);

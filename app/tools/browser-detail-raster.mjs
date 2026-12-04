@@ -7,7 +7,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 const app=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const base='http://127.0.0.1:4188';
 const report={mode:'isolated-source-module-with-real-built-page-tiles',cases:[]};
-const sourceFiles=new Set(['floorplan/pdfLocatorRuntimeStrict.js','floorplan/floorplanGeometry.js','floorplan/pdfLocatorFacade.js','floorplan/unitCodeCompat.js','runtime/memoryProfile.js']);
+const sourceFiles=new Set(['floorplan/pdfLocatorRuntimeStrict.js','floorplan/floorplanGeometry.js','floorplan/pdfLocatorFacade.js','floorplan/unitCodeCompat.js','runtime/memoryProfile.js','i18n/language.js','i18n/messages.js']);
 for(const key of ['VITE_PROJECT_STATE_URL','VITE_STATE_API_BASE_URL','AZURE_STORAGE_CONNECTION_STRING'])if(process.env[key])throw Error('Cloud environment is forbidden');
 let server,browser;
 try{
