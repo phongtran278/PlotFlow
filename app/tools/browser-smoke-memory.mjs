@@ -97,9 +97,19 @@ try {
   await checkRoute(page, "/");
   const english = page.getByRole("button", { name: "English", exact: true });
   if (await english.getAttribute("aria-pressed") !== "true") throw Error("PlotFlow must default to English");
+  const headline = page.locator(".pf-home-hero-title > *");
+  const headlineLayout = () => headline.evaluateAll(elements => elements.map(element => {
+    const style = getComputedStyle(element);
+    return [element.tagName, element.className, style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight, style.letterSpacing];
+  }));
+  const englishHeadlineLayout = await headlineLayout();
   await page.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
   await page.reload();
   if (await page.locator("html").getAttribute("lang") !== "vi") throw Error("PlotFlow must remember Vietnamese after reload");
+  if (JSON.stringify(await headlineLayout()) !== JSON.stringify(englishHeadlineLayout) ||
+      (await headline.allTextContents()).join(" ") !== "Bỏ bớt thao tác lặp lại. Tập trung thiết kế.") {
+    throw Error("Vietnamese headline must preserve the English typographic hierarchy");
+  }
   for (const route of routes) await checkRoute(page, route);
   await snapshot(page, session, "after-route-smoke");
   await checkRoute(page, "/projects/vinhomes-saigon-park/overview");
@@ -232,10 +242,10 @@ try {
   const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit#gid=41";
   const literalUnitCode = 'TQ1-03 &amp; "Góc"';
   const fixtureCsv = [
-    "unitCode,handover,landArea,constructionArea,houseModel",
-    "TQ1-01,Thô,50,140,HOUSE_CH53_LK",
+    "unitCode,handover,landArea,constructionArea,houseModel,priceOriginal,priceBeforeVat,priceAllIn",
+    "TQ1-01,Thô,50,140,HOUSE_CH53_LK,4123456789",
     "TQ1-02,Xây thô,60,150",
-    `"${literalUnitCode.replaceAll('"', '""')}",Hoàn thiện,70,160`,
+    `"${literalUnitCode.replaceAll('"', '""')}",Hoàn thiện,70,160,,,5123456789,6123456789`,
     "TQ1-04,Gian xay,80,170",
     "TQ1-05,,90,180",
   ].join("\n");
@@ -292,6 +302,15 @@ try {
   if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
     throw Error("Only the confirmed lot may appear in the workspace");
   }
+  const detailArtwork = poster.locator(".unit-info-card");
+  const vietnameseDetailArtwork = await detailArtwork.innerText();
+  await detail.getByRole("button", { name: "English", exact: true }).click();
+  if (!/4\.123\s*tỷ/.test(vietnameseDetailArtwork) ||
+      !vietnameseDetailArtwork.includes("LOẠI HÌNH") ||
+      await detailArtwork.innerText() !== vietnameseDetailArtwork) {
+    throw Error("Detail artwork must keep Vietnamese labels and tỷ in both languages");
+  }
+  await detail.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
   const navigatorButton = detail.getByRole("button", { name: "Sơ đồ poster", exact: true });
   const navigator = detail.getByRole("region", { name: "Điều hướng poster" });
   const zoomField = detail.getByRole("spinbutton", { name: "Thu phóng poster (%)" });
@@ -370,6 +389,14 @@ try {
       !(await auditToggle.getAttribute("title"))?.endsWith(literalUnitCode) ||
       await auditUnit.locator("[data-unit-badge]").getAttribute("data-unit-badge") !== literalUnitCode) {
     throw Error("Overview must keep a Sheet unit code literal in audit text and attributes");
+  }
+  const overviewArtwork = detail.locator(".pf-live-overview-callouts:not(.pf-callouts-leaving) .pf-live-sales-callout").filter({ hasText: "TQ1-03" });
+  const vietnameseOverviewArtwork = await overviewArtwork.innerText();
+  await detail.getByRole("button", { name: "English", exact: true }).click();
+  if (!vietnameseOverviewArtwork.includes("5.123 tỷ") ||
+      !vietnameseOverviewArtwork.includes("DIỆN TÍCH ĐẤT") ||
+      await overviewArtwork.innerText() !== vietnameseOverviewArtwork) {
+    throw Error("Overview artwork must keep Vietnamese labels and tỷ in both languages");
   }
   await detail.close();
   console.log("Masterplan header QA passed: "+results.headerOverlay.length+" live DOM alignment checks");

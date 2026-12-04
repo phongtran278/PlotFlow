@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 
 import "./App.css";
 import PosterCanvas from "./components/PosterCanvas";
-import { formatPriceBillions } from "./components/UnitInfoCard";
+import { formatUnitPrice } from "./components/UnitInfoCard";
 import CollaboratorCursors, { useCollaboratorCursors } from "./components/CollaboratorCursors.jsx";
 import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components/UnitPresence.jsx";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
@@ -1307,7 +1307,7 @@ function App() {
             return (
               <button key={unit.unitCode} className={`unit-select ${selectedUnit?.unitCode === unit.unitCode ? "active" : ""}`} onClick={() => { setSelectedUnitCode(unit.unitCode); closeFineTune(); }} disabled={isExporting}>
                 <span className="unit-main"><strong>{unit.unitCode}</strong><em className={`floorplan-badge ${badge.className}`}>{badge.icon} {badge.text}</em></span>
-                <span>{unit.priceEarly ? uiText("{{1}} tỷ", formatPriceBillions(unit.priceEarly)) : "—"}</span>
+                <span>{formatUnitPrice(unit.priceEarly)}</span>
               </button>
             );
           })}

@@ -1,4 +1,3 @@
-import { t as uiText } from "../i18n/language.js";
 import { useEffect, useState } from "react";
 import { readPriceStyle } from "./priceDesignSettings.js";
 
@@ -45,6 +44,11 @@ export function formatPriceBillions(value) {
   const integer = match[1].replace(/^0+(?=\d)/, "") || "0";
   const fraction = String(match[2] || "").padEnd(3, "0").slice(0, 3);
   return `${integer}.${fraction}`;
+}
+
+export function formatUnitPrice(value) {
+  const price = formatPriceBillions(value);
+  return price === "—" ? price : `${price} tỷ`;
 }
 
 function normalizeText(value = "") {
@@ -94,11 +98,11 @@ function displayUnitType(unit) {
   const source = `${unit?.type || ""} ${unit?.sourceFeature || ""}`.trim();
   if (!source) return "—";
   const normalized = normalizeText(source);
-  const base = uiText(canonicalUnitType(unit?.type));
+  const base = canonicalUnitType(unit?.type);
 
   if (normalized.includes("SHOPHOUSE")) return `${base} - SHOPHOUSE`;
-  if (normalized.includes("CAN GOC") || normalized.includes("GOC")) return uiText("{{1}} - CĂN GÓC", base);
-  if (normalized.includes("XE KHE") || normalized.includes("XEKHE")) return uiText("{{1}} - XẺ KHE", base);
+  if (normalized.includes("CAN GOC") || normalized.includes("GOC")) return `${base} - CĂN GÓC`;
+  if (normalized.includes("XE KHE") || normalized.includes("XEKHE")) return `${base} - XẺ KHE`;
   return base;
 }
 
@@ -116,16 +120,16 @@ export default function UnitInfoCard({ unit = {} }) {
     };
   }, [unit?.unitCode]);
   const specs = [
-    { label: uiText("LOẠI HÌNH"), value: displayUnitType(unit) },
-    { label: uiText("SỐ TẦNG"), value: show(unit.floors) },
+    { label: "LOẠI HÌNH", value: displayUnitType(unit) },
+    { label: "SỐ TẦNG", value: show(unit.floors) },
     { label: "TCBG", value: show(unit.handover) },
-    { label: uiText("DT ĐẤT"), value: show(unit.landArea, "M²") },
+    { label: "DT ĐẤT", value: show(unit.landArea, "M²") },
     { label: "DTXD", value: show(unit.constructionArea, "M²") },
-    { label: uiText("LỘ GIỚI"), value: show(unit.roadWidth, "M") },
+    { label: "LỘ GIỚI", value: show(unit.roadWidth, "M") },
   ];
 
   return (
-    <section className="unit-info-card" style={{
+    <section className="unit-info-card" lang="vi" style={{
       "--pf-price-bg": priceStyle.background,
       "--pf-price-label-color": priceStyle.labelColor,
       "--pf-price-value-color": priceStyle.valueColor,
@@ -155,7 +159,7 @@ export default function UnitInfoCard({ unit = {} }) {
     }}>
       <div className="unit-code-box"><strong>{sourceText(unit.unitCode)}</strong></div>
 
-      <div className="unit-spec-tabs" aria-label={uiText("Thông số căn")}>
+      <div className="unit-spec-tabs" aria-label="Thông số căn">
         {specs.map(({ label, value }) => (
           <div className="spec-tab-row" key={label}>
             <span className="spec-tab-label">{label}:</span>
@@ -165,14 +169,14 @@ export default function UnitInfoCard({ unit = {} }) {
       </div>
 
       <div className="price-grid">
-        <PriceBox label={uiText("GIÁ CHƯA VAT VÀ KPBT")} value={unit.priceOriginal} />
-        <PriceBox label={uiText("GIÁ TT CHUẨN")} value={unit.priceStandard} />
-        <PriceBox label={uiText("GIÁ TT SỚM")} value={unit.priceEarly} />
+        <PriceBox label="GIÁ CHƯA VAT VÀ KPBT" value={unit.priceOriginal} />
+        <PriceBox label="GIÁ TT CHUẨN" value={unit.priceStandard} />
+        <PriceBox label="GIÁ TT SỚM" value={unit.priceEarly} />
         <PriceBox label="GIÁ HTLS 70% - 18TH" value={unit.price18} />
         <PriceBox label="GIÁ HTLS 70% - 24TH" value={unit.price24} />
       </div>
 
-      <div className="unit-note">{uiText("*Lưu ý: Giá chưa bao gồm VAT & KBPT - đã trừ chiết khấu")}</div>
+      <div className="unit-note">*Lưu ý: Giá chưa bao gồm VAT & KBPT - đã trừ chiết khấu</div>
     </section>
   );
 }
@@ -184,7 +188,7 @@ function PriceBox({ label, value }) {
       <span className="price-label">{label}</span>
       <div className="price-value">
         <strong>{text}</strong>
-        {text !== "—" && <span>{uiText("tỷ")}</span>}
+        {text !== "—" && <span>tỷ</span>}
       </div>
     </div>
   );
