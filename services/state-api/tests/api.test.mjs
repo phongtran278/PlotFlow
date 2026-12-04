@@ -375,3 +375,28 @@ test('production artwork uses its exact project ACL and denies writes by a viewe
   assert.equal((await app('other@example.org')(new Request(target), settings)).status, 403);
   assert.equal((await app('viewer@example.org')(new Request(target), { ...settings, PRODUCTION_PROJECT_ACL_JSON: '' })).status, 403);
 });
+
+test('Access uses each PlotFlow hostname audience without falling back for production', async () => {
+  const settings = {
+    ACCESS_AUD: 'legacy-api-aud',
+    STAGING_UI_ACCESS_AUD: 'staging-ui-aud',
+    PRODUCTION_UI_ACCESS_AUD: 'production-ui-aud',
+  };
+  const observed = [];
+  const app = createApp({ authenticate: (request, env) => {
+    observed.push(env.ACCESS_AUD);
+    return null;
+  } });
+  for (const hostname of [
+    'plotflow.phongtran.tech',
+    'plotflow-ui-staging.phongtran7076.workers.dev',
+    'plotflow-state-api-staging.phongtran7076.workers.dev',
+  ]) {
+    const response = await app(new Request(`https://${hostname}/v1/projects/vinhomes-saigon-park/state`), settings);
+    assert.equal(response.status, 401);
+  }
+  await app(new Request('https://plotflow.phongtran.tech/v1/projects/vinhomes-saigon-park/state'), {
+    ...settings, PRODUCTION_UI_ACCESS_AUD: undefined,
+  });
+  assert.deepEqual(observed, ['production-ui-aud', 'staging-ui-aud', 'legacy-api-aud', undefined]);
+});

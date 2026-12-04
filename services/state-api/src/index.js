@@ -140,9 +140,12 @@ export function createApp({
       return reply({ error: 'origin_not_allowed' }, 403);
     }
     let identity;
-    const authEnv = url.origin === STAGING_UI_ORIGIN && env.STAGING_UI_ACCESS_AUD
-      ? { ...env, ACCESS_AUD: env.STAGING_UI_ACCESS_AUD }
-      : env;
+    let authEnv = env;
+    if (url.origin === PRODUCTION_UI_ORIGIN) {
+      authEnv = { ...env, ACCESS_AUD: env.PRODUCTION_UI_ACCESS_AUD };
+    } else if (url.origin === STAGING_UI_ORIGIN && env.STAGING_UI_ACCESS_AUD) {
+      authEnv = { ...env, ACCESS_AUD: env.STAGING_UI_ACCESS_AUD };
+    }
     try { identity = await authenticate(request, authEnv); }
     catch (error) { return reply({ error: error instanceof AccessConfigError ? 'access_config_invalid' : 'authentication_unavailable' }, 503); }
     if (!identity) return reply({ error: 'unauthorized' }, 401);

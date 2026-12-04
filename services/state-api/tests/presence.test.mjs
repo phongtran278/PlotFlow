@@ -15,6 +15,7 @@ function fixture() {
   const env = {
     ACCESS_AUD: 'api-audience',
     STAGING_UI_ACCESS_AUD: 'ui-audience',
+    PRODUCTION_UI_ACCESS_AUD: 'production-audience',
     ALLOWED_ORIGINS: STAGING_UI_ORIGIN,
     PRODUCTION_PROJECT_ACL_JSON: JSON.stringify({ [project]: { [sessions.designer.email]: 'editor' } }),
     PROJECT_ACL_JSON: JSON.stringify({ [project]: {
@@ -31,7 +32,7 @@ function fixture() {
   };
   const handle = createApp({
     authenticate: (request, settings) => {
-      assert.equal(settings.ACCESS_AUD, new URL(request.url).origin === production ? 'api-audience' : 'ui-audience');
+      assert.equal(settings.ACCESS_AUD, new URL(request.url).origin === production ? 'production-audience' : 'ui-audience');
       return sessions[request.headers.get('test-user')];
     },
   });
