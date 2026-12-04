@@ -9,7 +9,7 @@ const admin = 'admin@example.com';
 const editor = 'editor@example.com';
 const viewer = 'viewer@example.com';
 
-function fixture() {
+function fixture(approvals = {}) {
   const objects = new Map();
   const namespace = {
     idFromName: key => key,
@@ -27,6 +27,7 @@ function fixture() {
             return new Map([...rows].sort(([a], [b]) => a.localeCompare(b)).filter(([key]) =>
               key.startsWith(prefix) && (!startAfter || key > startAfter)).slice(0, limit));
           },
+          async delete(key) { return rows.delete(key); },
           transaction: callback => callback(store),
         };
         objects.set(key, new WorkspaceRecords({ storage: store }));
@@ -45,6 +46,9 @@ function fixture() {
       return email ? { email, id: email } : null;
     },
     read: async () => ({ status: 200, etag: '"example"', state: { version: 1, projectId: project, storage: {} } }),
+    readPostgres: async () => ({ status: 200, state: { storage: {
+      'plotflow-artwork-workflow-v1': JSON.stringify({ units: approvals }),
+    } } }),
   });
   return (path, email, { method = 'GET', body, requestOrigin = origin, host = origin, headers = {} } = {}) => app(
     new Request(`${host}/v1/projects/${project}/${path}`, {
@@ -111,4 +115,41 @@ test('named PNG versions are immutable, retry-safe and specific to a lot', async
   const image = await request(route + '/' + id, viewer);
   assert.equal(image.headers.get('content-type'), 'image/png');
   assert.deepEqual(new Uint8Array(await image.arrayBuffer()), bytes);
+});
+
+
+test('Sales can only retrieve the published approved PNG and loses access when the price changes', async () => {
+  const revision = 'a'.repeat(64);
+  const prices = ['4.123', '5.123', '—', '—', '—'];
+  const approvals = {};
+  const request = fixture(approvals);
+  assert.equal((await request('members', admin, { method: 'POST', body: { email: viewer, role: 'sales' } })).status, 200);
+  assert.equal((await request('state', viewer)).status, 403);
+  assert.equal((await request('units/TL6-23/versions', viewer)).status, 403);
+  const id = crypto.randomUUID();
+  const release = { action: 'publish', id, code: 'TL6-23', currentRevision: revision };
+  const publish = body => request('sales', editor, { method: 'POST', body });
+  assert.equal((await request('sales', viewer, { method: 'POST', body: release })).status, 403);
+  const bytes = new Uint8Array(33);
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
+  const png = new DataView(bytes.buffer);
+  png.setUint32(8, 13); png.setUint32(12, 0x49484452);
+  png.setUint32(16, 1080); png.setUint32(20, 1920);
+  const save = await request('units/TL6-23/versions', editor, {
+    method: 'POST', body: bytes, headers: { 'Content-Type': 'image/png', 'X-PlotFlow-Version': id,
+      'X-PlotFlow-Version-Name': 'Customer', 'X-PlotFlow-Artwork-Revision': revision },
+  });
+  assert.equal(save.status, 201);
+  assert.equal((await publish(release)).status, 409);
+  approvals['TL6-23'] = { approved: { revision, prices } };
+  assert.equal((await publish({ ...release, currentRevision: 'b'.repeat(64) })).status, 409);
+  assert.equal((await request('sales/TL6-23/' + id, viewer)).status, 404);
+  assert.equal((await publish(release)).status, 200);
+  assert.equal((await (await request('sales', viewer)).json()).items.length, 1);
+  assert.deepEqual(new Uint8Array(await (await request('sales/TL6-23/' + id, viewer)).arrayBuffer()), bytes);
+  assert.equal((await publish({ action: 'check-prices', entries: [{ code: 'TL6-23', id, prices }] })).status, 200);
+  assert.equal((await request('sales/TL6-23/' + id, viewer)).status, 200);
+  assert.equal((await publish({ action: 'check-prices', entries: [{ code: 'TL6-23', id, prices: ['4.124', ...prices.slice(1)] }] })).status, 200);
+  assert.equal((await request('sales/TL6-23/' + id, viewer)).status, 404);
+  assert.equal((await request('units/TL6-23/versions/' + id, editor)).status, 200);
 });

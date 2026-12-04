@@ -1,3 +1,5 @@
+import SalesLibrary from "./project/SalesLibrary.jsx";
+import { canUseWorkspaceRecords, readWorkspaceRecord, workspaceProjectId } from "./project/WorkspaceRecords.js";
 import { useLanguage } from "./i18n/LanguageSwitch.jsx";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -209,16 +211,22 @@ function PlotFlowExperience() {
   return <ProductShell onExitWorkspace={exitWorkspace} exclusiveEditor={floorplanEditing}><PreviewInteractionsRuntime disabled={floorplanEditing || lotHighlightEditing}/><App/>{!floorplanEditing && <WorkspaceAuxiliaryRuntimes/>}</ProductShell>;
 }
 
-function RootExperience() {
+function RootExperience({ salesOnly }) {
   useLanguage();
+  if (salesOnly) return <SalesLibrary />;
   const params = new URLSearchParams(window.location.search);
   if (params.get("design-system") === "1") return <PlotFlowDesignSystem/>;
   return <PlotFlowExperience/>;
 }
 
 async function startPlotFlow() {
-  await bootstrapCloudProjectState();
-  createRoot(document.getElementById("root")).render(<RootExperience/>);
+  let salesOnly = false;
+  if (canUseWorkspaceRecords(workspaceProjectId)) {
+    const profile = await readWorkspaceRecord("profile").catch(() => null);
+    salesOnly = location.pathname === "/sales" || !profile || profile.role === "sales";
+  }
+  if (!salesOnly) await bootstrapCloudProjectState();
+  createRoot(document.getElementById("root")).render(<RootExperience salesOnly={salesOnly} />);
 }
 
 void startPlotFlow();

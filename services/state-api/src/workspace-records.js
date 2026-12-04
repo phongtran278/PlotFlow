@@ -1,7 +1,8 @@
-const roles = new Set(['viewer', 'editor', 'admin', 'revoked']);
+const roles = new Set(['viewer', 'editor', 'admin', 'sales', 'revoked']);
 const avatars = new Set(['initials', 'sphere', 'rings', 'tiles']);
 const languages = new Set(['en', 'vi']);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const artworkRevision = /^[0-9a-f]{64}$/;
 const unitCode = /^[A-Z0-9][A-Z0-9-]{0,39}$/;
 const cursorPattern = /^listing:\d{13}:[0-9a-f-]{36}$/;
 const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -14,7 +15,7 @@ const fail = (status, error) => json({ error }, status);
 const plainText = (value, max) => typeof value === 'string' && value.trim() &&
   value.trim().length <= max && !/[\p{Cc}\p{Cf}]/u.test(value.trim()) ? value.trim() : '';
 
-export const WORKSPACE_RECORD_ROUTE = /^\/v1\/projects\/(vinhomes-saigon-park)\/(profile|members|units\/([A-Z0-9][A-Z0-9-]{0,39})\/versions(?:\/([0-9a-f-]{36}))?)$/;
+export const WORKSPACE_RECORD_ROUTE = /^\/v1\/projects\/(vinhomes-saigon-park)\/(profile|members|units\/([A-Z0-9][A-Z0-9-]{0,39})\/versions(?:\/([0-9a-f-]{36}))?|sales(?:\/([A-Z0-9][A-Z0-9-]{0,39})\/([a-f0-9-]{36}))?)$/;
 
 function configuredMembers(env, projectId) {
   return Object.fromEntries(Object.entries(JSON.parse(env.PROJECT_ACL_JSON || '{}')[projectId] || {})
@@ -45,7 +46,7 @@ export async function workspaceAccess(env, projectId, identity, baseRole) {
   };
 }
 
-export async function handleWorkspaceRecord(request, env, projectId, record, identity, access) {
+export async function handleWorkspaceRecord(request, env, projectId, record, identity, access, readApprovals) {
   if (!access.stub) return fail(503, 'records_unavailable');
   const isWrite = request.method !== 'GET';
   const origin = new URL(request.url).origin;
@@ -77,6 +78,11 @@ export async function handleWorkspaceRecord(request, env, projectId, record, ide
     });
   }
 
+  if (record[2] === 'sales' || record[5]) {
+    return handleSales(request, env, projectId, record, access, readApprovals);
+  }
+  if (access.role === 'sales') return fail(403, 'forbidden');
+
   const code = record[3];
   const versionId = record[4];
   if (!unitCode.test(code) || (versionId && !uuid.test(versionId))) return fail(404, 'not_found');
@@ -92,6 +98,8 @@ export async function handleWorkspaceRecord(request, env, projectId, record, ide
   if (request.method !== 'POST' || versionId) return fail(405, 'method_not_allowed');
   if (access.role === 'viewer') return fail(403, 'forbidden');
   const id = request.headers.get('X-PlotFlow-Version');
+  const revision = request.headers.get('X-PlotFlow-Artwork-Revision');
+  if (revision && !artworkRevision.test(revision)) return fail(400, 'invalid_version');
   let name;
   try { name = plainText(decodeURIComponent(request.headers.get('X-PlotFlow-Version-Name') || ''), 80); }
   catch { return fail(400, 'invalid_version'); }
@@ -107,8 +115,65 @@ export async function handleWorkspaceRecord(request, env, projectId, record, ide
       || header.getUint32(16) !== 1080 || header.getUint32(20) !== 1920) return fail(400, 'invalid_image');
   return stub.fetch('https://records.internal/versions', {
     method: 'POST', body: bytes,
-    headers: { 'X-Id': id, 'X-Name': encodeURIComponent(name), 'X-Author': encodeURIComponent(access.name), 'X-Owner': identity.email },
+    headers: { 'X-Id': id, 'X-Name': encodeURIComponent(name), 'X-Author': encodeURIComponent(access.name), 'X-Owner': identity.email, ...(revision && { 'X-Revision': revision }) },
   });
+}
+
+const normalizePrice = value => value.replace(/\s*tỷ$/i, '').trim();
+
+function eligible(entry, approvals) {
+  const record = approvals[entry.code];
+  return record?.approved?.revision === entry.revision && !record.pending && !record.returned;
+}
+
+async function handleSales(request, env, projectId, record, access, readApprovals) {
+  const code = record[5];
+  const id = record[6];
+  if (request.method === 'GET') {
+    if (id && !uuid.test(id)) return fail(404, 'not_found');
+    const url = new URL('https://records.internal/sales');
+    if (code) url.searchParams.set('code', code);
+    const stored = await access.stub.fetch(url.toString());
+    if (!stored.ok) return stored;
+    const approvals = await readApprovals();
+    const { items } = await stored.json();
+    const published = items.filter(entry => eligible(entry, approvals));
+    if (!code) {
+      return json({ items: published.map(({ revision, ...entry }) => entry) });
+    }
+    if (!published.some(entry => entry.id === id)) return fail(404, 'not_found');
+    return recordsStub(env, 'versions:' + projectId + '/' + code).fetch('https://records.internal/image/' + id);
+  }
+  if (request.method !== 'POST' || code) return fail(405, 'method_not_allowed');
+  if (!['admin', 'editor'].includes(access.role)) return fail(403, 'forbidden');
+  const bytes = await readBounded(request, 128 * 1024);
+  if (!bytes) return fail(413, 'too_large');
+  let input;
+  try { input = JSON.parse(new TextDecoder().decode(bytes)); }
+  catch { return fail(400, 'invalid_release'); }
+  if (input?.action === 'check-prices') {
+    if (!Array.isArray(input.entries) || input.entries.length > 600 ||
+        input.entries.some(entry => !unitCode.test(entry?.code) || !uuid.test(entry?.id) ||
+          (entry.prices !== null && (!Array.isArray(entry.prices) || entry.prices.length !== 5 ||
+            entry.prices.some(price => typeof price !== 'string' || !/^(?:—|\d{1,15}\.\d{3})$/.test(price)))))) {
+      return fail(400, 'invalid_prices');
+    }
+    return access.stub.fetch('https://records.internal/sales/prices', { method: 'POST', body: JSON.stringify(input.entries) });
+  }
+  if (!unitCode.test(input?.code) || !uuid.test(input?.id)) return fail(400, 'invalid_release');
+  if (input.action === 'unpublish') {
+    return access.stub.fetch('https://records.internal/sales/remove', { method: 'POST', body: JSON.stringify(input) });
+  }
+  if (input.action !== 'publish') return fail(400, 'invalid_release');
+  const version = await recordsStub(env, 'versions:' + projectId + '/' + input.code)
+    .fetch('https://records.internal/meta/' + input.id);
+  if (!version.ok) return fail(404, 'not_found');
+  const saved = await version.json();
+  const entry = { ...saved, code: input.code };
+  const approvals = await readApprovals();
+  if (!artworkRevision.test(entry.revision) || entry.revision !== input.currentRevision || !eligible(entry, approvals)) return fail(409, 'approval_required');
+  entry.prices = approvals[entry.code].approved.prices.map(normalizePrice);
+  return access.stub.fetch('https://records.internal/sales', { method: 'POST', body: JSON.stringify(entry) });
 }
 
 async function readSmallJson(request) {
@@ -178,6 +243,36 @@ export class WorkspaceRecords {
         })) });
       });
     }
+    if (path === '/sales' && request.method === 'GET') {
+      const code = url.searchParams.get('code');
+      const items = code
+        ? [await this.storage.get('published:' + code)].filter(Boolean)
+        : [...(await this.storage.list({ prefix: 'published:' })).values()];
+      return json({ items });
+    }
+    if (path === '/sales' && request.method === 'POST') {
+      const entry = await request.json();
+      await this.storage.put('published:' + entry.code, entry);
+      return json({ published: true });
+    }
+    if (path === '/sales/remove' || path === '/sales/prices') {
+      const payload = await request.json();
+      const changes = path.endsWith('/remove') ? [{ code: payload.code, id: payload.id, prices: null }] : payload;
+      const keys = changes.map(entry => 'published:' + entry.code);
+      await this.storage.transaction(async transaction => {
+        for (const [index, entry] of changes.entries()) {
+          const saved = await transaction.get(keys[index]);
+          if (saved?.id === entry.id && JSON.stringify(saved.prices) !== JSON.stringify(entry.prices)) {
+            await transaction.delete(keys[index]);
+          }
+        }
+      });
+      return json({ saved: true });
+    }
+    if (path.startsWith('/meta/')) {
+      const saved = await this.storage.get('meta:' + path.slice('/meta/'.length));
+      return saved ? json({ ...saved.version, revision: saved.revision }) : fail(404, 'not_found');
+    }
     if (path === '/versions' && request.method === 'GET') {
       const cursor = url.searchParams.get('cursor');
       const records = await this.storage.list({ prefix: 'listing:', ...(cursor && { startAfter: cursor }), limit: pageSize + 1 });
@@ -191,7 +286,7 @@ export class WorkspaceRecords {
       const version = { id, name: decodeURIComponent(request.headers.get('X-Name')),
         author: decodeURIComponent(request.headers.get('X-Author')), createdAt: new Date().toISOString() };
       const order = String(9_999_999_999_999 - Date.parse(version.createdAt)).padStart(13, '0');
-      const entries = { ['meta:' + id]: { version, owner, chunks: Math.ceil(bytes.length / chunkBytes) },
+      const entries = { ['meta:' + id]: { version, owner, revision: request.headers.get('X-Revision'), chunks: Math.ceil(bytes.length / chunkBytes) },
         ['listing:' + order + ':' + id]: version };
       for (let offset = 0, index = 0; offset < bytes.length; offset += chunkBytes, index++) {
         entries['image:' + id + ':' + index] = bytes.slice(offset, offset + chunkBytes);

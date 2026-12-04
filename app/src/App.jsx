@@ -1,12 +1,13 @@
+import { checkPublishedPrices } from "./project/WorkspaceRecords.js";
 import ArtworkVersions from "./project/ArtworkVersions.jsx";
 import { t as uiText } from "./i18n/language.js";
-import ArtworkProfile from "./project/ArtworkProfile.jsx";
+import ArtworkProfile, { artworkSnapshot } from "./project/ArtworkProfile.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import "./App.css";
 import PosterCanvas from "./components/PosterCanvas";
-import { formatUnitPrice } from "./components/UnitInfoCard";
+import { formatPriceBillions, formatUnitPrice } from "./components/UnitInfoCard";
 import CollaboratorCursors, { useCollaboratorCursors } from "./components/CollaboratorCursors.jsx";
 import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components/UnitPresence.jsx";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
@@ -659,6 +660,16 @@ function App() {
       setConnectionState("loading");
       setMessage(refresh ? uiText("Đang làm mới Google Sheet…") : uiText("Đang kết nối Google Sheet…"));
       const { units: importedUnits, displayName } = await fetchSheetData(targetUrl);
+      let releaseCheckFailed = false;
+      if (canEditUnitProfiles()) {
+        const byCode = new Map(importedUnits.map(row => {
+          const unit = row.detail || row;
+          const prices = [unit.priceOriginal, unit.priceStandard, unit.priceEarly, unit.price18, unit.price24].map(formatPriceBillions);
+          return [normalizeUnitCode(unit.unitCode), prices];
+        }));
+        try { await checkPublishedPrices(projectId, byCode); }
+        catch { releaseCheckFailed = true; }
+      }
       const saved = commitSalesSource({
         ...salesSource,
         active: "sheet",
@@ -676,7 +687,8 @@ function App() {
       }
       if (!refresh) setSheetUrl(targetUrl);
       setConnectionState("idle");
-      setMessage(saved ? "" : uiText("Chỉ dùng dữ liệu trong phiên này vì không lưu được trên trình duyệt."));
+      setMessage(releaseCheckFailed ? uiText("Sheet refreshed. Unable to verify prices for Sales artwork.") :
+        saved ? "" : uiText("Chỉ dùng dữ liệu trong phiên này vì không lưu được trên trình duyệt."));
     } catch (error) {
       setConnectionState("error");
       setMessage(error.message || uiText("Không tải được Google Sheet."));
@@ -1129,6 +1141,8 @@ function App() {
     return renderUnitToPngBlob(unit, images, assignment, overlay, 1);
   }
 
+  const readArtworkVersion = () => artworkSnapshot(componentCanvasRef.current?.querySelector(".poster-canvas"));
+
   async function exportDetailPngs(targets) {
     if (!targets.length || isExporting) return;
     const total = targets.length;
@@ -1386,7 +1400,7 @@ function App() {
                 {unitPresence}
                 {selectedUnit && !isLayoutEditing && <ArtworkProfile projectId={projectId} unit={selectedUnit.unitCode} canvasRef={componentCanvasRef} />}
                 {selectedUnit && !isLayoutEditing && <ArtworkVersions projectId={projectId} code={selectedCode}
-                  capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} />}
+                  readSnapshot={readArtworkVersion} capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} />}
                 {!isLayoutEditing && (
                   <div className="preview-zoom-controls">
                     <button type="button" onClick={fitPreview}>{uiText("Fit")}</button>

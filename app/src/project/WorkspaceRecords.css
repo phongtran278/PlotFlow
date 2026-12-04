@@ -101,3 +101,42 @@
 .pf-records-member, .pf-version-list li { flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid #e5ece8; }
 .pf-artwork-profile dialog .pf-version-list { list-style: none; padding: 0; }
 .pf-artwork-versions > button { white-space: nowrap; }
+
+.pf-share-artwork {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid #dce9e0;
+  border-radius: 12px;
+  background: #f4f9f6;
+}
+.pf-share-artwork textarea {
+  width: 100%;
+  padding: 8px;
+  resize: vertical;
+  font: inherit;
+  border: 1px solid #ccdad3;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+.pf-share-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.pf-share-note { font-size: 13px; color: #455e53; }
+.pf-sales-library { min-height: 100vh; color: #172b25; background: #f3f7f2; font: 15px/1.55 system-ui, sans-serif; }
+.pf-sales-library > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px clamp(16px, 5vw, 52px);
+  border-bottom: 1px solid #dae5dc;
+  background: #fff;
+}
+.pf-sales-library > header div:first-child { margin-right: auto; }
+.pf-sales-library > header small { display: block; color: #506258; }
+.pf-sales-library > main { max-width: 1150px; margin: auto; padding: 24px clamp(16px, 5vw, 52px) 42px; }
+.pf-sales-library > main input { max-width: 400px; padding: 8px; border: 1px solid #ccdad3; border-radius: 8px; }
+.pf-sales-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.pf-sales-grid article { padding: 14px; border: 1px solid #dae5dc; border-radius: 14px; background: #fff; }
+.pf-sales-grid h2 { margin: 0; }
+.pf-sales-grid button { padding: 7px 10px; border: 1px solid #d5e0db; border-radius: 8px; background: #fff; cursor: pointer; }
+.pf-sales-grid a { color: #166952; }
