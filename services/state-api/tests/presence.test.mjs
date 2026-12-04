@@ -4,6 +4,7 @@ import { createApp } from '../src/index.js';
 import { STAGING_UI_ORIGIN, UnitPresenceRoom, parseCursor } from '../src/presence.js';
 
 const project = 'vinhomes-saigon-park';
+const production = 'https://plotflow.phongtran.tech';
 const sessions = {
   designer: { id: 'one', email: 'phan.an@example.test' },
   viewer: { id: 'two', email: 'kim@example.test' },
@@ -15,6 +16,7 @@ function fixture() {
     ACCESS_AUD: 'api-audience',
     STAGING_UI_ACCESS_AUD: 'ui-audience',
     ALLOWED_ORIGINS: STAGING_UI_ORIGIN,
+    PRODUCTION_PROJECT_ACL_JSON: JSON.stringify({ [project]: { [sessions.designer.email]: 'editor' } }),
     PROJECT_ACL_JSON: JSON.stringify({ [project]: {
       [sessions.designer.email]: 'editor',
       [sessions.viewer.email]: 'viewer',
@@ -29,7 +31,7 @@ function fixture() {
   };
   const handle = createApp({
     authenticate: (request, settings) => {
-      assert.equal(settings.ACCESS_AUD, 'ui-audience');
+      assert.equal(settings.ACCESS_AUD, new URL(request.url).origin === production ? 'api-audience' : 'ui-audience');
       return sessions[request.headers.get('test-user')];
     },
   });
@@ -171,4 +173,18 @@ test('a cursor press is delivered immediately after motion and has its own rate 
   assert.deepEqual(frames.map(frame => frame.cursor), [cursor, { ...cursor, pressed: true }]);
   assert.equal(frames[1].name, 'editor');
   assert.equal(parseCursor(JSON.stringify({ ...cursor, pressed: 'true' })).pressed, undefined);
+});
+
+test('production presence uses its access audience and a separate room', async () => {
+  const { poll, rooms } = fixture();
+  const visit = crypto.randomUUID();
+  const options = { host: production, origin: production };
+  assert.equal((await poll('designer', visit)).status, 200);
+  assert.equal((await poll('designer', visit, options)).status, 200);
+  assert.equal((await poll('viewer', visit, options)).status, 403);
+  assert.equal((await poll('designer', visit, { ...options, origin: STAGING_UI_ORIGIN })).status, 404);
+  assert.deepEqual([...rooms.keys()], [
+    project + '/TL6-23',
+    'production/' + project + '/TL6-23',
+  ]);
 });

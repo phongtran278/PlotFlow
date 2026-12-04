@@ -347,3 +347,31 @@ test('additional VSP editors are scoped to staging and preserve existing members
   const updated = await handler(editor.email)(endpoint, scope);
   assert.equal(updated.status, 200);
 });
+
+test('production artwork uses its exact project ACL and denies writes by a viewer', async () => {
+  const origin = 'https://plotflow.phongtran.tech';
+  const project = 'vinhomes-saigon-park';
+  const target = origin + '/v1/projects/' + project + '/state?workflow=1';
+  const settings = {
+    ...env, POSTGRES_STATE_PROJECTS: project, HYPERDRIVE: {},
+    PRODUCTION_PROJECT_ACL_JSON: JSON.stringify({ [project]: {
+      'viewer@example.org': 'viewer', 'editor@example.org': 'editor',
+    } }),
+    PROJECT_ACL_JSON: JSON.stringify({ [project]: { 'viewer@example.org': 'editor', 'other@example.org': 'admin' } }),
+    STAGING_UI_ACCESS_AUD: 'staging',
+    VSP_STAGING_EDITOR_EMAILS: 'other@example.org,viewer@example.org',
+  };
+  function app(email) {
+    return handler(email, {
+      readPostgres: async () => ({ status: 200, etag: '"current"', state: { ...state, projectId: project } }),
+    });
+  }
+  const loaded = await app('viewer@example.org')(new Request(target), settings);
+  assert.equal(loaded.status, 200);
+  assert.equal((await loaded.json()).actor.role, 'viewer');
+  const action = new Request(target, { method: 'POST', headers: { Origin: origin } });
+  assert.equal((await app('viewer@example.org')(action, settings)).status, 403);
+  assert.equal((await app('editor@example.org')(action, settings)).status, 428);
+  assert.equal((await app('other@example.org')(new Request(target), settings)).status, 403);
+  assert.equal((await app('viewer@example.org')(new Request(target), { ...settings, PRODUCTION_PROJECT_ACL_JSON: '' })).status, 403);
+});

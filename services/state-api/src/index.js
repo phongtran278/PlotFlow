@@ -1,5 +1,7 @@
 import { PRESENCE_ROUTE, STAGING_UI_ORIGIN, updateUnitPresence } from './presence.js';
 export { UnitPresenceRoom } from './presence.js';
+
+const PRODUCTION_UI_ORIGIN = 'https://plotflow.phongtran.tech';
 import { verifyAccessJwt, projectRole, AccessConfigError } from './auth.js';
 import { readState as readBlobState, writeState as writeBlobState } from './azure.js';
 import { WORKFLOW_KEY, artworkActor, artworkBaseRevision, profileView, readWorkflow, updateArtwork } from './artwork-workflow.js';
@@ -110,14 +112,15 @@ export function createApp({
     if (env.PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS === '1' && path.startsWith('/v1/projects/')) {
       return reply({ error: 'preview_state_disabled' }, 503);
     }
+    const workspaceOrigin = url.origin === STAGING_UI_ORIGIN || url.origin === PRODUCTION_UI_ORIGIN;
     const presence = PRESENCE_ROUTE.exec(path);
-    if (presence && (url.origin !== STAGING_UI_ORIGIN
-      || (origin && origin !== STAGING_UI_ORIGIN)
+    if (presence && (!workspaceOrigin
+      || (origin && origin !== url.origin)
       || request.headers.get('Sec-Fetch-Site') === 'cross-site')) {
       return reply({ error: 'not_found' }, 404);
     }
     const cursor = presence?.[3] === 'cursor';
-    if (cursor && (origin !== STAGING_UI_ORIGIN || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')) {
+    if (cursor && (origin !== url.origin || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')) {
       return reply({ error: 'websocket_required' }, 400);
     }
     const match = presence || /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres(?:\/units)?)$/.exec(path);
@@ -126,14 +129,14 @@ export function createApp({
     if (isUnitCheck && match[1] !== VSP_PROJECT) return reply({ error: 'not_found' }, 404);
     const isPostgresCheck = isUnitCheck || (!presence && match[2] === 'diagnostics/postgres');
     const vsp = !presence && !isPostgresCheck && match[1] === VSP_PROJECT;
-    const workflow = vsp && url.origin === STAGING_UI_ORIGIN && url.searchParams.get('workflow') === '1';
+    const workflow = vsp && workspaceOrigin && url.searchParams.get('workflow') === '1';
     const methods = cursor ? ['GET'] : presence ? ['POST', 'DELETE'] : isUnitCheck ? ['GET']
       : isPostgresCheck || workflow ? ['GET', 'POST'] : ['GET', 'PUT', ...(match[1] === VSP_PROJECT && usesPostgres(env, VSP_PROJECT) ? ['PATCH'] : [])];
     if (!methods.includes(request.method)) {
       return reply({ error: 'method_not_allowed' }, 405, { allow: methods.join(', ') });
     }
     if (workflow && request.method === 'POST'
-        && (origin !== STAGING_UI_ORIGIN || request.headers.get('Sec-Fetch-Site') === 'cross-site')) {
+        && (origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site')) {
       return reply({ error: 'origin_not_allowed' }, 403);
     }
     let identity;
@@ -143,8 +146,12 @@ export function createApp({
     try { identity = await authenticate(request, authEnv); }
     catch (error) { return reply({ error: error instanceof AccessConfigError ? 'access_config_invalid' : 'authentication_unavailable' }, 503); }
     if (!identity) return reply({ error: 'unauthorized' }, 401);
+    const productionVsp = url.origin === PRODUCTION_UI_ORIGIN && match[1] === VSP_PROJECT;
+    const roleEnv = productionVsp
+      ? { PROJECT_ACL_JSON: env.PRODUCTION_PROJECT_ACL_JSON }
+      : env;
     let role;
-    try { role = projectRole(env, match[1], identity); }
+    try { role = projectRole(roleEnv, match[1], identity); }
     catch { return reply({ error: 'authorization_unavailable' }, 503); }
     if (!role || (role === 'viewer' && (request.method === 'PUT' || request.method === 'PATCH' || (workflow && request.method === 'POST') || isPostgresCheck))) {
       return reply({ error: 'forbidden' }, 403);

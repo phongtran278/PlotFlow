@@ -29,7 +29,8 @@ export async function updateUnitPresence(request, env, identity, role, projectId
   const id = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   const localName = identity.email.split('@')[0].replace(/[._+-]+/g, ' ').trim();
   const displayName = /\p{L}/u.test(localName) ? localName.slice(0, 36) : `Thành viên ${id.slice(0, 4).toUpperCase()}`;
-  const room = env.UNIT_PRESENCE.get(env.UNIT_PRESENCE.idFromName(`${projectId}/${unitCode}`));
+  const scope = new URL(request.url).origin === STAGING_UI_ORIGIN ? '' : 'production/';
+  const room = env.UNIT_PRESENCE.get(env.UNIT_PRESENCE.idFromName(`${scope}${projectId}/${unitCode}`));
   if (mode === 'cursor') {
     return room.fetch('https://presence.internal/cursor', {
       headers: {
