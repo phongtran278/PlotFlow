@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./WorkspaceController.css";
 
 const MIN_ZOOM = 20;
-const MAX_ZOOM = 250;
+const MAX_ZOOM = 180;
+const ARTWORK_WIDTH = 1080;
+const ARTWORK_HEIGHT = 1920;
 
 function editableTarget(target) {
   const tag = target?.tagName?.toLowerCase();
@@ -34,25 +36,37 @@ function syncPanGeometry(nextZoom) {
   const viewport = findViewport();
   if (!scroll || !viewport) return;
   const scale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(nextZoom) || 38)) / 100;
-  scroll.style.setProperty("--workspace-content-w", `${Math.round(1080 * scale + 96)}px`);
-  scroll.style.setProperty("--workspace-content-h", `${Math.round(1920 * scale + 120)}px`);
+  scroll.style.setProperty("--workspace-content-w", `${Math.round(ARTWORK_WIDTH * scale + 96)}px`);
+  scroll.style.setProperty("--workspace-content-h", `${Math.round(ARTWORK_HEIGHT * scale + 120)}px`);
   scroll.dataset.workspacePanSurface = "true";
   viewport.style.setProperty("--studio-zoom", String(scale));
   viewport.dataset.workspaceZoom = String(Math.round(scale * 100));
 }
 
+const NARROW_DETAIL = "(max-width: 1080px)";
+
 export default function WorkspaceController() {
   const [target, setTarget] = useState(null);
   const [zoom, setZoom] = useState(38);
   const [tool, setTool] = useState("select");
-  const [panelCollapsed, setPanelCollapsed] = useState(false);
+  const [panelCollapsed, setPanelCollapsed] = useState(() => window.matchMedia(NARROW_DETAIL).matches);
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const [navigator, setNavigator] = useState({ left: 0, top: 0, width: 1, height: 1 });
+  const navigatorId = useId();
+  const navigatorButtonRef = useRef(null);
+  const navigatorPopoverRef = useRef(null);
   const spaceHeldRef = useRef(false);
   const dragRef = useRef(null);
   const navigatorDragRef = useRef(false);
   const zoomRef = useRef(38);
   const navigatorOpenRef = useRef(false);
+
+  useEffect(() => {
+    const media = window.matchMedia(NARROW_DETAIL);
+    function update(event) { setPanelCollapsed(event.matches); }
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => { zoomRef.current = zoom; }, [zoom]);
   useEffect(() => { navigatorOpenRef.current = navigatorOpen; }, [navigatorOpen]);
@@ -89,17 +103,79 @@ export default function WorkspaceController() {
     return () => document.body.classList.remove("workspace-hand-tool");
   }, [tool]);
 
+  useLayoutEffect(() => {
+    if (!navigatorOpen) return undefined;
+    const button = navigatorButtonRef.current;
+    const popover = navigatorPopoverRef.current;
+    if (!target || !button || !popover) {
+      setNavigatorOpen(false);
+      return undefined;
+    }
+
+    function positionPopover() {
+      // The Detail stage clips overflow, so position the body portal against its trigger.
+      const { left, right, top, bottom } = button.getBoundingClientRect();
+      const { clientWidth, clientHeight } = document.documentElement;
+      if (right <= 0 || left >= clientWidth || bottom <= 0 || top >= clientHeight || !button.offsetWidth) {
+        setNavigatorOpen(false);
+        return;
+      }
+      const { offsetWidth, offsetHeight } = popover;
+      const gap = 8;
+      const preferredTop = bottom + gap + offsetHeight <= clientHeight - gap
+        ? bottom + gap
+        : top - gap - offsetHeight;
+      popover.style.left = `${Math.max(gap, Math.min(right - offsetWidth, clientWidth - offsetWidth - gap))}px`;
+      popover.style.top = `${Math.max(gap, preferredTop)}px`;
+    }
+
+    function dismissOutside(event) {
+      if (!button.contains(event.target) && !popover.contains(event.target)) setNavigatorOpen(false);
+    }
+
+    function dismissWithEscape(event) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setNavigatorOpen(false);
+      button.focus();
+    }
+
+    positionPopover();
+    const resizeObserver = new ResizeObserver(positionPopover);
+    resizeObserver.observe(target.closest(".stage-header") || target);
+    resizeObserver.observe(popover);
+    window.addEventListener("resize", positionPopover);
+    window.addEventListener("scroll", positionPopover, true);
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("keydown", dismissWithEscape);
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", positionPopover);
+      window.removeEventListener("scroll", positionPopover, true);
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("keydown", dismissWithEscape);
+      navigatorDragRef.current = false;
+    };
+  }, [navigatorOpen, target]);
+
   function refreshNavigator() {
     if (!navigatorOpenRef.current) return;
     const scroll = findScrollSurface();
     if (!scroll) return;
+
+    const scale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(zoomRef.current) || 38)) / 100;
+    const artworkWidth = ARTWORK_WIDTH * scale;
+    const artworkHeight = ARTWORK_HEIGHT * scale;
+    const viewportWidth = clamp01(scroll.clientWidth / Math.max(1, artworkWidth));
+    const viewportHeight = clamp01(scroll.clientHeight / Math.max(1, artworkHeight));
     const maxLeft = Math.max(1, scroll.scrollWidth - scroll.clientWidth);
     const maxTop = Math.max(1, scroll.scrollHeight - scroll.clientHeight);
+
     setNavigator({
       left: clamp01(scroll.scrollLeft / maxLeft),
       top: clamp01(scroll.scrollTop / maxTop),
-      width: clamp01(scroll.clientWidth / Math.max(1, scroll.scrollWidth)),
-      height: clamp01(scroll.clientHeight / Math.max(1, scroll.scrollHeight)),
+      width: viewportWidth,
+      height: viewportHeight,
     });
   }
 
@@ -129,6 +205,7 @@ export default function WorkspaceController() {
     const scroll = findScrollSurface();
     if (!viewport) {
       setZoom(next);
+      zoomRef.current = next;
       return;
     }
 
@@ -159,7 +236,7 @@ export default function WorkspaceController() {
     if (!canvas) return;
     const availableW = Math.max(260, (stage?.clientWidth || canvas.clientWidth) - 56);
     const availableH = Math.max(360, canvas.clientHeight - 72);
-    const fitted = Math.floor(Math.min(availableW / 1080, availableH / 1920) * 100);
+    const fitted = Math.floor(Math.min(availableW / ARTWORK_WIDTH, availableH / ARTWORK_HEIGHT) * 100);
     applyZoom(Math.max(MIN_ZOOM, Math.min(100, fitted)), false);
     const scroll = findScrollSurface();
     requestAnimationFrame(() => {
@@ -280,12 +357,24 @@ export default function WorkspaceController() {
       if (navigatorOpenRef.current) refreshNavigator();
     }
 
+    let wheelFrame = 0;
+    let wheelDirection = 0;
+
     function wheel(event) {
       if (!(event.metaKey || event.ctrlKey)) return;
       const activeScroll = findScrollSurface();
       if (!activeScroll || !activeScroll.contains(event.target)) return;
       event.preventDefault();
-      applyZoom(zoomRef.current + (event.deltaY < 0 ? 10 : -10));
+
+      wheelDirection = event.deltaY < 0 ? 1 : -1;
+      if (wheelFrame) return;
+
+      wheelFrame = requestAnimationFrame(() => {
+        wheelFrame = 0;
+        const direction = wheelDirection;
+        wheelDirection = 0;
+        applyZoom(zoomRef.current + direction * 10);
+      });
     }
 
     window.addEventListener("keydown", keydown);
@@ -303,58 +392,73 @@ export default function WorkspaceController() {
       window.removeEventListener("pointerup", pointerend);
       window.removeEventListener("pointercancel", pointerend);
       document.removeEventListener("wheel", wheel, true);
+      if (wheelFrame) cancelAnimationFrame(wheelFrame);
       document.body.classList.remove("workspace-space-hand", "workspace-grabbing");
     };
   }, [tool]);
 
   if (!target) return null;
 
-  return createPortal(
-    <div className="workspace-controls" aria-label="Artwork workspace controls">
-      <div className="workspace-tool-toggle">
-        <button type="button" className={tool === "select" ? "active" : ""} onClick={() => setTool("select")} title="Select tool">↖</button>
-        <button type="button" className={tool === "hand" ? "active" : ""} onClick={() => setTool("hand")} title="Hand tool · kéo toàn bộ artwork · giữ Space để dùng tạm">✋</button>
-      </div>
-      <button type="button" className="workspace-fit" onClick={fitArtwork}>Fit</button>
-      <button type="button" className="workspace-zoom-step" onClick={() => applyZoom(zoom - 10)}>−</button>
-      <label className="workspace-zoom-field" title="Nhập tỷ lệ zoom artwork">
-        <input type="number" min={MIN_ZOOM} max={MAX_ZOOM} value={zoom} onChange={(event) => applyZoom(event.target.value)} />
-        <span>%</span>
-      </label>
-      <button type="button" className="workspace-zoom-step" onClick={() => applyZoom(zoom + 10)}>+</button>
-      <button type="button" className="workspace-100" onClick={() => applyZoom(100)}>100%</button>
-      <button type="button" className={`workspace-map-toggle ${navigatorOpen ? "active" : ""}`} onClick={() => setNavigatorOpen((value) => !value)} title="Navigator · xem vị trí hiện tại trên toàn artwork">▣ Map</button>
-      <button type="button" className={`workspace-panel-toggle ${panelCollapsed ? "active" : ""}`} onClick={() => setPanelCollapsed((value) => !value)} title="Thu gọn Design Assignment">
-        {panelCollapsed ? "› Design" : "‹ Design"}
-      </button>
+  // Navigator size is now derived DIRECTLY from zoom at render time.
+  // This is intentionally independent of scrollHeight/clientHeight so it behaves
+  // identically on macOS, Windows, remote desktop and production hosting.
+  const navWidth = clamp01(90 / Math.max(1, zoom));
+  const navHeight = clamp01(48 / Math.max(1, zoom));
+  const navLeft = navigator.left * (1 - navWidth);
+  const navTop = navigator.top * (1 - navHeight);
 
-      {navigatorOpen && (
-        <div className="workspace-navigator-popover">
-          <div className="workspace-navigator-head"><span>NAVIGATOR</span><strong>{zoom}%</strong></div>
+  return <>
+    {createPortal(
+      <div className="workspace-controls" aria-label="Công cụ xem poster">
+        <div className="workspace-tool-toggle">
+          <button type="button" className={tool === "select" ? "active" : ""} onClick={() => setTool("select")} title="Select tool">↖</button>
+          <button type="button" className={tool === "hand" ? "active" : ""} onClick={() => setTool((current) => current === "hand" ? "select" : "hand")} aria-label="Kéo poster" aria-pressed={tool === "hand"} title="Kéo poster · Giữ Space để kéo tạm">✋</button>
+        </div>
+        <button type="button" className="workspace-fit" onClick={fitArtwork}>Vừa khung</button>
+        <button type="button" className="workspace-zoom-step" aria-label="Thu nhỏ poster" onClick={() => applyZoom(zoom - 10)}>−</button>
+        <label className="workspace-zoom-field" title="Nhập tỷ lệ thu phóng poster">
+          <input aria-label="Thu phóng poster (%)" type="number" min={MIN_ZOOM} max={MAX_ZOOM} value={zoom} onChange={(event) => applyZoom(event.target.value)} />
+          <span>%</span>
+        </label>
+        <button type="button" className="workspace-zoom-step" aria-label="Phóng to poster" onClick={() => applyZoom(zoom + 10)}>+</button>
+        <button type="button" className="workspace-100" onClick={() => applyZoom(100)}>100%</button>
+        <button ref={navigatorButtonRef} type="button" className={`workspace-map-toggle ${navigatorOpen ? "active" : ""}`}
+          onClick={() => setNavigatorOpen((value) => !value)} aria-expanded={navigatorOpen}
+          aria-controls={navigatorOpen ? navigatorId : undefined} title="Xem vị trí hiện tại trên toàn poster">
+          Sơ đồ poster
+        </button>
+        <button type="button" className={`workspace-panel-toggle ${panelCollapsed ? "active" : ""}`} onClick={() => setPanelCollapsed((value) => !value)} aria-expanded={!panelCollapsed} aria-label={panelCollapsed ? "Mở công cụ thiết kế" : "Ẩn công cụ thiết kế"}>
+          Thiết kế
+        </button>
+      </div>,
+      target
+    )}
+    {navigatorOpen && createPortal(
+        <section ref={navigatorPopoverRef} id={navigatorId} className="workspace-navigator-popover" aria-label="Điều hướng poster">
+          <div className="workspace-navigator-head"><span>Sơ đồ poster</span><strong>{zoom}%</strong></div>
           <div
             className="workspace-navigator-map"
             onPointerDown={navigatorPointerDown}
             onPointerMove={navigatorPointerMove}
             onPointerUp={navigatorPointerEnd}
             onPointerCancel={navigatorPointerEnd}
-            title="Click hoặc kéo để di chuyển tới vị trí khác"
+            title="Bấm hoặc kéo để di chuyển tới vị trí khác"
           >
             <div className="workspace-navigator-artwork">
               <div
                 className="workspace-navigator-viewport"
                 style={{
-                  left: `${navigator.left * (100 - navigator.width * 100)}%`,
-                  top: `${navigator.top * (100 - navigator.height * 100)}%`,
-                  width: `${navigator.width * 100}%`,
-                  height: `${navigator.height * 100}%`,
+                  left: `${navLeft * 100}%`,
+                  top: `${navTop * 100}%`,
+                  width: `${navWidth * 100}%`,
+                  height: `${navHeight * 100}%`,
                 }}
               />
             </div>
           </div>
-          <small>Kéo trên map để đi nhanh · Hand/Space để pan trực tiếp</small>
-        </div>
-      )}
-    </div>,
-    target
-  );
+          <small>Bấm hoặc kéo trên sơ đồ để di chuyển trong poster.</small>
+        </section>,
+        document.body
+    )}
+  </>;
 }

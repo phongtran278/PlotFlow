@@ -1,36 +1,14 @@
 import { createPortal } from "react-dom";
 import * as XLSX from "xlsx";
-import { findCatalogAsset, houseCatalog } from "../data/assetCatalog.js";
+import { houseCatalog } from "../data/assetCatalog.js";
 import { architectureExportRows, resolveArchitectureHouseAsset, resolveArchitectureMatch } from "../data/architectureAutoMatch.js";
 import "./ArchitectureAutoMatchCard.css";
-
-const DESIGN_ASSIGNMENT_KEY = "plotflow-design-assignments-r1";
 
 function percent(value) {
   return `${Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100)}%`;
 }
 
-function normalizeCode(value = "") {
-  return String(value)
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[Đđ]/g, "D")
-    .toUpperCase()
-    .replace(/\s+/g, "")
-    .trim();
-}
-
-function readManualHouse(unitCode) {
-  try {
-    const code = normalizeCode(unitCode);
-    const saved = JSON.parse(localStorage.getItem(DESIGN_ASSIGNMENT_KEY) || "{}");
-    return findCatalogAsset(houseCatalog, saved?.[code]?.houseId) || null;
-  } catch {
-    return null;
-  }
-}
-
-function downloadPilotWorkbook() {
+function downloadArchitectureWorkbook() {
   const rows = architectureExportRows(houseCatalog);
   const sheet = XLSX.utils.json_to_sheet(rows, {
     header: [
@@ -56,50 +34,56 @@ function downloadPilotWorkbook() {
   ];
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheet, "ARCHITECTURE_AUTO_MATCH");
-  XLSX.writeFile(workbook, "PlotFlow_Architecture_AutoMatch_14_units.xlsx");
+  XLSX.writeFile(workbook, "PlotFlow_Architecture_AutoMatch.xlsx");
 }
 
-export default function ArchitectureAutoMatchCard({ unit, target, isEditing = false }) {
+export default function ArchitectureAutoMatchCard({ unit, target, isEditing = false, manualHouse, sheetHouse, onResetHouse }) {
   if (!target || isEditing || !unit) return null;
   const match = resolveArchitectureMatch(unit);
   const house = resolveArchitectureHouseAsset(unit, houseCatalog);
-  const manualHouse = readManualHouse(unit.unitCode);
-  const effectiveHouse = manualHouse || house.asset;
+  const effectiveHouse = manualHouse || sheetHouse || house.asset;
   const isManual = match.source === "MANUAL";
-  const isAuto = match.source === "AUTO";
+  const isAuto = ["AUTO", "DATA_CODE", "DATA_INFERRED"].includes(match.source);
   const hasHouse = Boolean(effectiveHouse);
 
   return createPortal(
     <section className={`architecture-auto-card ${isManual ? "is-manual" : isAuto ? "is-auto" : "is-empty"}`}>
       <div className="architecture-auto-head">
         <div>
-          <span>ARCHITECTURE</span>
-          <strong>{match.architectureCode || "NO MATCH"}</strong>
+          <span>KIẾN TRÚC</span>
+          <strong>{match.architectureCode || "Chưa xác định"}</strong>
         </div>
-        <em>{manualHouse ? "HOUSE MANUAL" : isManual ? "MANUAL" : isAuto ? `AUTO ${percent(match.confidence)}` : "—"}</em>
+        <em>{isManual ? "Chọn tay" : isAuto ? `Tự nhận diện · ${percent(match.confidence)}` : "—"}</em>
       </div>
 
-      <div className="architecture-auto-label">{match.architectureLabel || "Chưa xác định kiến trúc"}</div>
+      <div className="architecture-auto-label">
+        {match.architectureLabel || "Chưa xác định kiến trúc"}
+      </div>
 
-      {match.source !== "NONE" && (
+      {(hasHouse || match.source !== "NONE") && (
         <div className={`architecture-house-status ${hasHouse ? "found" : "missing"}`}>
-          <span>{manualHouse ? "✓ MANUAL HOUSE" : hasHouse ? "✓ HOUSE ASSET" : "⚠ MISSING ASSET"}</span>
+          <span>{manualHouse ? "ẢNH CHỌN TAY" : sheetHouse ? "ẢNH TỪ DỮ LIỆU NHẬP" : hasHouse ? "ẢNH TỰ ĐỘNG" : "THIẾU ẢNH NHÀ"}</span>
           <strong>{hasHouse ? effectiveHouse.id : (house.suggestedHouseModel || house.expectedAssetKey || match.architectureCode)}</strong>
         </div>
       )}
 
-      <div className="architecture-auto-note">
-        {manualHouse
-          ? `Đang dùng ảnh bạn chọn thủ công: ${manualHouse.id}. Manual House ưu tiên hơn auto match.`
-          : hasHouse
-            ? `Đã map đúng ${effectiveHouse.id}.`
-            : match.source !== "NONE"
-              ? `Thiếu đúng asset ${house.suggestedHouseModel || house.expectedAssetKey}. Bổ sung file theo key này, PlotFlow sẽ tự nhận.`
-              : "Chưa có mapping cho mã căn này."}
-      </div>
+      {!hasHouse && (
+        <div className="architecture-auto-note">
+          {match.source !== "NONE"
+            ? "Chưa có ảnh khớp mã kiến trúc. Có thể chọn ảnh nhà cho căn này."
+            : match.unmatchedReason === "TYPE_MISMATCH"
+              ? "Loại hình trong bảng khác bản đồ kiến trúc. Kiểm tra lại loại hình hoặc bổ sung mã CH đã xác nhận."
+              : "Mã căn chưa có trong dữ liệu kiến trúc đã xác minh. Bổ sung mã CH hoặc tên kiến trúc từ nguồn đã xác nhận."}
+        </div>
+      )}
 
-      <button type="button" className="architecture-export-button" onClick={downloadPilotWorkbook}>
-        ↓ Export data đã auto fill
+      {manualHouse && onResetHouse && (
+        <button type="button" className="architecture-export-button" onClick={onResetHouse}>
+          Dùng lại mẫu tự động
+        </button>
+      )}
+      <button type="button" className="architecture-export-button" onClick={downloadArchitectureWorkbook}>
+        Xuất Excel đối chiếu kiến trúc
       </button>
     </section>,
     target

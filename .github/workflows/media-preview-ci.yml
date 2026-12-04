@@ -1,0 +1,65 @@
+name: PlotFlow isolated media QA
+on:
+  pull_request:
+    branches:
+      - integration/plotflow-safe-preview-20261125
+      - qa/media-preview-20261125
+    paths:
+      - 'app/**'
+      - '.github/workflows/media-preview-ci.yml'
+permissions:
+  contents: read
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Reproduce committed dependency installation
+        run: npm ci
+      - name: Dependency audit (report only, release gate separate)
+        run: |
+          set +e
+          npm audit --json > dependency-audit.json
+          full_status=$?
+          npm audit --omit=dev --json > dependency-audit-runtime.json
+          runtime_status=$?
+          set -e
+          echo "npm audit exits: full=$full_status runtime=$runtime_status"
+          node --input-type=module -e 'import fs from "node:fs"; for (const f of ["dependency-audit.json","dependency-audit-runtime.json"]) { const j=JSON.parse(fs.readFileSync(f)); if (!j.metadata?.vulnerabilities) throw Error("Audit unavailable: "+f); console.log(f, JSON.stringify(j.metadata.vulnerabilities)); for(const [name,v] of Object.entries(j.vulnerabilities||{})) console.log(JSON.stringify({name,severity:v.severity,direct:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,advisories:(v.via||[]).filter(x=>typeof x==="object").map(x=>({title:x.title,url:x.url,severity:x.severity,range:x.range}))})); }'
+      - run: npm run check:secrets
+      - run: npm test
+      - name: Test isolated image fixtures
+        run: node --test tools/tests/media-preview.test.mjs
+      - name: Build UI with default strict asset guard and no live State API or Azure credentials
+        env:
+          VITE_PROJECT_STATE_URL: ''
+          VITE_STATE_API_BASE_URL: ''
+        run: npm run build
+      - name: Verify build shell
+        run: npm run test:build
+      - name: Verify no images missing or omitted
+        run: |
+          node --input-type=module -e 'import fs from "node:fs";const a=JSON.parse(fs.readFileSync("asset-audit-report.json"));const o=JSON.parse(fs.readFileSync("dist/staging-omitted-assets.json"));const m=JSON.parse(fs.readFileSync("media-optimization-report.json"));if(!a.total||a.missingCount||a.oversizeCount||o.omitted.length||m.failed.length)throw Error("Incomplete media build");console.log(JSON.stringify({sourceImages:a.total,optimized:m.optimized,bytesBefore:m.bytesBefore,bytesAfter:m.bytesAfter,missing:a.missingCount,oversize:a.oversizeCount,omitted:o.omitted.length}));'
+      - name: Save QA reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-qa-locked
+          path: |
+            app/media-optimization-report.json
+            app/asset-audit-report.json
+            app/dependency-audit.json
+            app/dependency-audit-runtime.json
+          retention-days: 7

@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import UnifiedFloorplanEditor, { DEFAULT_FLOORPLAN_VIEW } from "./UnifiedFloorplanEditor.jsx";
+import { useCallback, useRef, useState } from "react";
+import UnifiedFloorplanEditor, { DEFAULT_FLOORPLAN_VIEW } from "./UnifiedFloorplanEditorV2.jsx";
 import "./UnifiedFloorplanEntry.css";
 import { assetLibrary } from "../data/assetLibrary";
 import {
@@ -15,9 +15,7 @@ import { normalizeUnitCode } from "../floorplan/pdfLocator";
 
 export { DEFAULT_FLOORPLAN_VIEW };
 
-const LOT_OVERLAY_KEY = "plotflow-lot-overlays-r1-v9";
 const DESIGN_ASSIGNMENT_KEY = "plotflow-design-assignments-r1";
-const FLOORPLAN_OVERRIDE_KEY = "plotflow-floorplan-overrides-v6";
 
 function loadJson(key, fallback = {}) {
   try {
@@ -36,8 +34,6 @@ function resolvePosterAssets(unit) {
   const code = normalizeUnitCode(unit.unitCode);
   const saved = loadJson(DESIGN_ASSIGNMENT_KEY, {})[code] || {};
 
-  // Source houseModel wins. If it is blank, use only an exact compatible auto
-  // architecture match. Never fall back to the first/random house in catalog.
   const explicitHouse = findCatalogAsset(houseCatalog, unit.houseModel);
   const autoHouse = resolveArchitectureHouseAsset(unit, houseCatalog).asset;
   const house = explicitHouse || autoHouse || null;
@@ -71,14 +67,6 @@ function resolvePosterAssets(unit) {
   };
 }
 
-function persistOverlay(code, overlay) {
-  if (!code || !overlay) return;
-  const all = loadJson(LOT_OVERLAY_KEY, {});
-  all[code] = { ...overlay, stale: false };
-  localStorage.setItem(LOT_OVERLAY_KEY, JSON.stringify(all));
-  window.dispatchEvent(new CustomEvent("plotflow-overlay-updated", { detail: { unitCode: code } }));
-}
-
 export default function FloorplanFineTune({
   unit,
   locatorResult,
@@ -88,42 +76,35 @@ export default function FloorplanFineTune({
   onSave,
   onCandidateChange,
   onRenderVectorPreview,
+  initialOverlay,
+  onBoundaryResult,
+  startManual,
 }) {
-  const code = normalizeUnitCode(unit?.unitCode);
-  const currentIndex = locatorResult?.selectedMatchIndex ?? 0;
-  const savedOverride = loadJson(FLOORPLAN_OVERRIDE_KEY, {})[code] || null;
-  const persistedOverlay = loadJson(LOT_OVERLAY_KEY, {})[code] || null;
-
-  const sameSavedSource = savedOverride
-    ? (savedOverride.selectedMatchIndex ?? 0) === currentIndex
-    : currentIndex === 0;
-
-  const initialOverlay = sameSavedSource && !persistedOverlay?.stale ? persistedOverlay : null;
-  const effectiveInitialView = sameSavedSource
-    ? ({ ...DEFAULT_FLOORPLAN_VIEW, ...(initialView || {}) })
-    : DEFAULT_FLOORPLAN_VIEW;
-
-  const posterAssets = useMemo(() => resolvePosterAssets(unit), [unit?.unitCode, unit?.houseModel, unit?.architectureLabel]);
-
-  async function saveComposition(view, overlay) {
-    persistOverlay(code, overlay);
-    await onSave?.(view);
-    persistOverlay(code, overlay);
-  }
+  const renderPreviewRef = useRef(onRenderVectorPreview);
+  renderPreviewRef.current = onRenderVectorPreview;
+  const stableRenderPreview = useCallback((view) => renderPreviewRef.current?.(view), []);
+  const posterAssets = resolvePosterAssets(unit);
+  const [autoDraftRevision, setAutoDraftRevision] = useState(0);
+  const previewingAuto = autoDraftRevision > 0;
 
   return (
     <UnifiedFloorplanEditor
+      key={autoDraftRevision}
       unit={unit}
       locatorResult={locatorResult}
       pageRender={pageRender}
-      initialView={effectiveInitialView}
-      initialOverlay={initialOverlay}
+      initialView={previewingAuto ? DEFAULT_FLOORPLAN_VIEW : initialView}
+      initialOverlay={previewingAuto ? null : initialOverlay}
+      previewingAuto={previewingAuto}
+      onPreviewAuto={() => setAutoDraftRevision(revision => revision + 1)}
       posterAssets={posterAssets}
       pinSrc={pinAssets.pin2D}
       onCancel={onCancel}
-      onSave={saveComposition}
+      onSave={onSave}
       onCandidateChange={onCandidateChange}
-      onRenderVectorPreview={onRenderVectorPreview}
+      onBoundaryResult={previewingAuto ? undefined : onBoundaryResult}
+      startManual={!previewingAuto && startManual}
+      onRenderVectorPreview={stableRenderPreview}
     />
   );
 }

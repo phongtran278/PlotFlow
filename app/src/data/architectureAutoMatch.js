@@ -1,11 +1,15 @@
+import masterplanArchitecture from "./masterplanArchitecture.generated.json" with { type: "json" };
+
 function normalizeUnitCode(value = "") {
   return String(value)
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[Đđ]/g, "D")
+    .replace(/[‐‑‒–—―−﹘﹣－]/g, "-")
     .toUpperCase()
-    .replace(/\s+/g, "")
-    .trim();
+    .trim()
+    .replace(/(?:\s|_|-)+(VOS|VEOSOM|VE_O_SOM)$/i, "")
+    .replace(/\s+/g, "");
 }
 
 function normalizeText(value = "") {
@@ -24,8 +28,24 @@ export const ARCHITECTURE_AUTO_MATCHES = [
   { unitCode: "AS76-08", architectureCode: "CH-53", architectureLabel: "LIỀN KỀ - TÂN CỔ ĐIỂN", confidence: 0.99 },
   { unitCode: "AS63-19", architectureCode: "CH-13", architectureLabel: "LIỀN KỀ - ĐÔNG ÂU", confidence: 0.99 },
   { unitCode: "AS86-45", architectureCode: "CH-13", architectureLabel: "LIỀN KỀ - ĐÔNG ÂU", confidence: 0.99 },
+  // Restored from the supplied 260611 architecture positioning masterplan.
+  // These units are located directly inside the corresponding legend colour zones.
+  { unitCode: "AS50-30", architectureCode: "CH-53", architectureLabel: "LIỀN KỀ - TÂN CỔ ĐIỂN", confidence: 0.96 },
+  { unitCode: "AS80-03", architectureCode: "CH-53", architectureLabel: "LIỀN KỀ - TÂN CỔ ĐIỂN", confidence: 0.96 },
+  { unitCode: "AS51-24", architectureCode: "CH-53", architectureLabel: "LIỀN KỀ - TÂN CỔ ĐIỂN", confidence: 0.96 },
+  { unitCode: "AS80-38", architectureCode: "CH-53", architectureLabel: "LIỀN KỀ - TÂN CỔ ĐIỂN", confidence: 0.96 },
+  { unitCode: "AS55-14", architectureCode: "CH-53", architectureLabel: "LIỀN KỀ - TÂN CỔ ĐIỂN", confidence: 0.96 },
+  { unitCode: "AS75-29", architectureCode: "CH-53", architectureLabel: "LIỀN KỀ - TÂN CỔ ĐIỂN", confidence: 0.96 },
+  { unitCode: "AS48A-54", architectureCode: "CH-53", architectureLabel: "LIỀN KỀ - TÂN CỔ ĐIỂN", confidence: 0.96 },
+  { unitCode: "AS70-17", architectureCode: "CH-08", architectureLabel: "LIỀN KỀ - CỔ ĐIỂN", confidence: 0.96 },
+  { unitCode: "AS70-19", architectureCode: "CH-08", architectureLabel: "LIỀN KỀ - CỔ ĐIỂN", confidence: 0.96 },
+  { unitCode: "AS70-28", architectureCode: "CH-08", architectureLabel: "LIỀN KỀ - CỔ ĐIỂN", confidence: 0.96 },
+  { unitCode: "AS69-18", architectureCode: "CH-08", architectureLabel: "LIỀN KỀ - CỔ ĐIỂN", confidence: 0.96 },
+  { unitCode: "AS62-18", architectureCode: "CH-13", architectureLabel: "LIỀN KỀ - ĐÔNG ÂU", confidence: 0.96 },
   { unitCode: "TL32-19", architectureCode: "CH-59", architectureLabel: "LIỀN KỀ - HIỆN ĐẠI NHIỆT ĐỚI", confidence: 0.99 },
   { unitCode: "TL12-05", architectureCode: "CH-15", architectureLabel: "LIỀN KỀ - HÀN QUỐC", confidence: 0.99 },
+  { unitCode: "TL12-51", architectureCode: "CH-15", architectureLabel: "LIỀN KỀ - HÀN QUỐC", confidence: 0.96 },
+  { unitCode: "TL15-125", architectureCode: "CH-29", architectureLabel: "LIỀN KỀ - NHẬT BẢN", confidence: 0.96 },
   { unitCode: "TL7-25", architectureCode: "CH-19", architectureLabel: "LIỀN KỀ - HỘI AN", confidence: 0.99 },
   { unitCode: "TL10-55", architectureCode: "CH-59", architectureLabel: "LIỀN KỀ - XẺ KHE - HIỆN ĐẠI NHIỆT ĐỚI", confidence: 0.99 },
   { unitCode: "TL3-33", architectureCode: "CH-75", architectureLabel: "LIỀN KỀ - HIỆN ĐẠI XANH", confidence: 0.99 },
@@ -48,10 +68,114 @@ function extractArchitectureCode(value = "") {
   return number ? `CH-${number}` : "";
 }
 
+const ARCHITECTURE_MODELS = [
+  { code: "CH-53", type: "SONG_LAP", label: "SONG LẬP - TÂN CỔ ĐIỂN" },
+  { code: "CH-53", type: "LK", label: "LIỀN KỀ - TÂN CỔ ĐIỂN" },
+  { code: "CH-08", type: "LK", label: "LIỀN KỀ - CỔ ĐIỂN" },
+  { code: "CH-08", type: "SONG_LAP", label: "SONG LẬP - CỔ ĐIỂN" },
+  { code: "CH-71", type: "SONG_LAP", label: "SONG LẬP - NHẬT BẢN ĐƯƠNG ĐẠI" },
+  { code: "CH-71", type: "LK", label: "LIỀN KỀ - NHẬT BẢN ĐƯƠNG ĐẠI" },
+  { code: "CH-59", type: "LK", label: "LIỀN KỀ - HIỆN ĐẠI NHIỆT ĐỚI" },
+  { code: "CH-59", type: "DON_LAP", label: "ĐƠN LẬP - HIỆN ĐẠI NHIỆT ĐỚI" },
+  { code: "CH-59", type: "SONG_LAP", label: "SONG LẬP - HIỆN ĐẠI NHIỆT ĐỚI" },
+  { code: "CH-52", type: "LK", label: "LIỀN KỀ - HIỆN ĐẠI XANH" },
+  { code: "CH-75", type: "LK", label: "LIỀN KỀ - HIỆN ĐẠI XANH" },
+  { code: "CH-75", type: "SONG_LAP", label: "SONG LẬP - HIỆN ĐẠI XANH" },
+  { code: "CH-29", type: "LK", label: "LIỀN KỀ - NHẬT BẢN" },
+  { code: "CH-15", type: "LK", label: "LIỀN KỀ - HÀN QUỐC" },
+  { code: "CH-19", type: "LK", label: "LIỀN KỀ - HỘI AN" },
+  { code: "CH-13", type: "LK", label: "LIỀN KỀ - ĐÔNG ÂU" },
+];
+
+function canonicalPropertyType(value = "") {
+  const key = normalizeText(value).replace(/_/g, "");
+  if (["K", "LK", "LIENKE"].includes(key) || key.includes("LIENKE")) return "LK";
+  if (["SL", "SONGLAP"].includes(key) || key.includes("SONGLAP")) return "SONG_LAP";
+  if (["DL", "DONLAP"].includes(key) || key.includes("DONLAP")) return "DON_LAP";
+  return "";
+}
+
+function architectureStyleKey(value = "") {
+  let key = normalizeText(value);
+  key = key
+    .replace(/(^|_)(K|LK|LIEN_KE|SONG_LAP|DON_LAP)(_|$)/g, "_")
+    .replace(/(^|_)(CAN_GOC|XE_KHE|SHOPHOUSE)(_|$)/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return key;
+}
+
+function inferArchitectureFromData(unit) {
+  const directCode = extractArchitectureCode(unit?.architectureCode)
+    || extractArchitectureCode(unit?.architectureLabel)
+    || extractArchitectureCode(unit?.houseModel);
+  if (directCode) {
+    const model = ARCHITECTURE_MODELS.find((item) => item.code === directCode && (!canonicalPropertyType(unit?.type) || item.type === canonicalPropertyType(unit?.type)))
+      || ARCHITECTURE_MODELS.find((item) => item.code === directCode);
+    return {
+      architectureCode: directCode,
+      architectureLabel: String(unit?.architectureLabel || model?.label || "").trim(),
+      confidence: 1,
+      source: "DATA_CODE",
+    };
+  }
+
+  const propertyType = canonicalPropertyType(unit?.type || unit?.sourceFeature || unit?.architectureLabel);
+  const styleSource = unit?.architectureLabel || unit?.houseModel || "";
+  const styleKey = architectureStyleKey(styleSource);
+  if (!styleKey) return null;
+
+  let candidates = ARCHITECTURE_MODELS.filter((item) => architectureStyleKey(item.label) === styleKey);
+  if (propertyType) candidates = candidates.filter((item) => item.type === propertyType);
+
+  const uniqueCodes = [...new Set(candidates.map((item) => item.code))];
+  if (uniqueCodes.length !== 1) return null;
+
+  const selected = candidates.find((item) => item.code === uniqueCodes[0]) || candidates[0];
+  return {
+    architectureCode: selected.code,
+    architectureLabel: String(unit?.architectureLabel || selected.label).trim(),
+    confidence: 0.94,
+    source: "DATA_INFERRED",
+  };
+}
+
+function mapArchitectureLegend(unitCode) {
+  const legendNumber = Object.hasOwn(masterplanArchitecture.byLot, unitCode)
+    ? masterplanArchitecture.byLot[unitCode]
+    : null;
+  return masterplanArchitecture.legend[legendNumber];
+}
+
+function mapArchitectureMatch(unitCode, type, legend) {
+  const propertyType = canonicalPropertyType(type);
+  if (!legend || (propertyType && propertyType !== legend.propertyType)) return null;
+  return {
+    unitCode,
+    architectureCode: legend.architectureCode,
+    architectureLabel: legend.architectureLabel,
+    confidence: 0.95,
+  };
+}
+
 export function resolveArchitectureMatch(unit) {
-  const autoMatch = ARCHITECTURE_BY_UNIT.get(normalizeUnitCode(unit?.unitCode));
+  const unitCode = normalizeUnitCode(unit?.unitCode);
+  const legend = mapArchitectureLegend(unitCode);
+  const autoMatch = ARCHITECTURE_BY_UNIT.get(unitCode) || mapArchitectureMatch(unitCode, unit?.type, legend);
   const storedLabel = String(unit?.architectureLabel || "").trim();
   const storedCode = String(unit?.architectureCode || "").trim();
+  const inferred = inferArchitectureFromData(unit);
+
+  if (inferred?.architectureCode) {
+    return {
+      unitCode: unit?.unitCode || "",
+      architectureCode: inferred.architectureCode,
+      architectureLabel: inferred.architectureLabel || storedLabel || autoMatch?.architectureLabel || "",
+      source: inferred.source,
+      confidence: inferred.confidence,
+      isOverride: false,
+    };
+  }
+
   const sameAsAuto = Boolean(
     autoMatch && storedLabel && normalizeText(storedLabel) === normalizeText(autoMatch.architectureLabel)
   );
@@ -93,6 +217,7 @@ export function resolveArchitectureMatch(unit) {
     architectureCode: "",
     architectureLabel: "",
     source: "NONE",
+    unmatchedReason: legend ? "TYPE_MISMATCH" : "LOT_NOT_IN_INDEX",
     confidence: 0,
     isOverride: false,
   };
@@ -214,17 +339,18 @@ export function withResolvedArchitecture(unit) {
 }
 
 export function architectureExportRows(houseCatalog = []) {
-  return ARCHITECTURE_AUTO_MATCHES.map((item) => {
-    const resolved = resolveArchitectureHouseAsset(item, houseCatalog);
+  const codes = new Set([...Object.keys(masterplanArchitecture.byLot), ...ARCHITECTURE_BY_UNIT.keys()]);
+  return [...codes].sort().map((unitCode) => {
+    const resolved = resolveArchitectureHouseAsset({ unitCode }, houseCatalog);
     return {
-      unitCode: item.unitCode,
-      architectureCode: item.architectureCode,
-      architectureLabel: item.architectureLabel,
+      unitCode,
+      architectureCode: resolved.architectureCode,
+      architectureLabel: resolved.architectureLabel,
       expectedAssetKey: resolved.expectedAssetKey,
       houseModel: resolved.asset?.id || "",
       houseAssetStatus: resolved.assetStatus,
-      architectureSource: "AUTO",
-      architectureConfidence: item.confidence,
+      architectureSource: resolved.source,
+      architectureConfidence: resolved.confidence,
     };
   });
 }

@@ -32,20 +32,20 @@ function clickUnit(code) {
 }
 
 function statusLabel(status) {
-  if (status === "all") return "All";
-  if (status === "ready") return "Ready";
-  if (status === "review") return "Review";
-  if (status === "not-found") return "Not Found";
-  return "Unindexed";
+  if (status === "all") return "Tất cả";
+  if (status === "ready") return "Đã định vị";
+  if (status === "review") return "Cần kiểm tra";
+  if (status === "not-found") return "Chưa tìm thấy";
+  return "Chưa dò";
 }
 
 export default function UnitReviewBar() {
   const [items, setItems] = useState([]);
-  const [allOpen, setAllOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(true);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const activeChipRef = useRef(null);
+  const allDialogRef = useRef(null);
 
   useEffect(() => {
     let observer;
@@ -86,11 +86,7 @@ export default function UnitReviewBar() {
 
   useEffect(() => {
     function keydown(event) {
-      if (event.key === "Escape" && allOpen) {
-        setAllOpen(false);
-        return;
-      }
-      if (allOpen || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (allDialogRef.current?.open || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target;
       const tag = target?.tagName?.toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;
@@ -108,7 +104,7 @@ export default function UnitReviewBar() {
 
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [allOpen, items, selectedIndex]);
+  }, [items, selectedIndex]);
 
   const summary = useMemo(() => items.reduce((acc, item) => {
     acc[item.status] = (acc[item.status] || 0) + 1;
@@ -125,7 +121,7 @@ export default function UnitReviewBar() {
   }, [filter, items, query]);
 
   function selectCode(code, closeAll = false) {
-    if (clickUnit(code) && closeAll) setAllOpen(false);
+    if (clickUnit(code) && closeAll) allDialogRef.current?.close();
   }
 
   function move(offset) {
@@ -140,17 +136,17 @@ export default function UnitReviewBar() {
       <section className={`unit-review-shell ${collapsed ? "collapsed" : "expanded"}`} aria-label="Unit review navigation">
         <div className="unit-review-topline">
           <button type="button" className="unit-review-step" onClick={() => move(-1)} disabled={selectedIndex <= 0 || selectedItem?.disabled}>
-            <span>←</span><strong>Prev</strong>
+            <span>←</span><strong>Trước</strong>
           </button>
 
           <div className="unit-review-current">
-            <span>REVIEWING</span>
+            <span>ĐANG XEM</span>
             <strong>{selectedItem?.code || "—"}</strong>
             <em>{selectedIndex + 1} / {items.length}</em>
           </div>
 
           <button type="button" className="unit-review-step next" onClick={() => move(1)} disabled={selectedIndex >= items.length - 1 || selectedItem?.disabled}>
-            <strong>Next</strong><span>→</span>
+            <strong>Sau</strong><span>→</span>
           </button>
 
           <div className="unit-review-mini-summary" aria-label="Review status summary">
@@ -159,12 +155,12 @@ export default function UnitReviewBar() {
             <span className="not-found">× {summary["not-found"]}</span>
           </div>
 
-          <button type="button" className="unit-review-all" onClick={() => setAllOpen(true)}>
-            <span>⌕</span><strong>All Units</strong><em>{items.length}</em>
+          <button type="button" className="unit-review-all" aria-haspopup="dialog" aria-label="Danh sách căn" onClick={() => allDialogRef.current?.showModal()}>
+            <span>⌕</span><strong>Danh sách căn</strong>
           </button>
 
-          <button type="button" className="unit-review-collapse" onClick={() => setCollapsed((value) => !value)} title={collapsed ? "Mở filmstrip review" : "Thu gọn review"}>
-            <span>{collapsed ? "⌃" : "⌄"}</span><strong>{collapsed ? "Review" : "Hide"}</strong>
+          <button type="button" className="unit-review-collapse" onClick={() => setCollapsed((value) => !value)} aria-expanded={!collapsed} aria-label={collapsed ? "Hiện dải mã căn" : "Ẩn dải mã căn"}>
+            <span>{collapsed ? "⌃" : "⌄"}</span><strong>{collapsed ? "Dải mã căn" : "Thu gọn"}</strong>
           </button>
         </div>
 
@@ -192,20 +188,19 @@ export default function UnitReviewBar() {
         )}
       </section>
 
-      {allOpen && (
-        <div className="unit-review-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAllOpen(false); }}>
-          <section className="unit-review-modal" role="dialog" aria-modal="true" aria-label="All units">
+      <dialog ref={allDialogRef} className="unit-review-dialog" aria-label="Danh sách căn">
+          <section className="unit-review-modal">
             <header className="unit-review-modal-head">
-              <div><span>UNIT REVIEW</span><h3>Tất cả căn</h3><p>Nhảy thẳng tới bất kỳ căn nào và nhìn trạng thái review trong một màn hình.</p></div>
-              <button type="button" onClick={() => setAllOpen(false)} aria-label="Close">×</button>
+              <h3>Danh sách căn</h3>
+              <button type="button" onClick={() => allDialogRef.current?.close()} aria-label="Đóng danh sách căn">×</button>
             </header>
 
             <div className="unit-review-toolbar">
-              <label><span>⌕</span><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm mã căn..." /></label>
-              <div className="unit-review-filters">
+              <label><span>⌕</span><input autoFocus aria-label="Tìm mã căn" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm mã căn..." /></label>
+              <div className="unit-review-filters" aria-label="Trạng thái khớp bản đồ">
                 {STATUS_ORDER.map((status) => {
                   const count = status === "all" ? items.length : summary[status] || 0;
-                  return <button type="button" key={status} className={filter === status ? "active" : ""} onClick={() => setFilter(status)}>{statusLabel(status)} <em>{count}</em></button>;
+                  return <button type="button" key={status} aria-pressed={filter === status} className={filter === status ? "active" : ""} onClick={() => setFilter(status)}>{statusLabel(status)} <em>{count}</em></button>;
                 })}
               </div>
             </div>
@@ -221,15 +216,8 @@ export default function UnitReviewBar() {
               {!visibleItems.length && <div className="unit-review-empty">Không có căn phù hợp bộ lọc.</div>}
             </div>
 
-            <footer className="unit-review-modal-foot">
-              <span><b>✓</b> Ready {summary.ready}</span>
-              <span><b>△</b> Review {summary.review}</span>
-              <span><b>×</b> Not Found {summary["not-found"]}</span>
-              <span><b>·</b> Unindexed {summary.unindexed}</span>
-            </footer>
           </section>
-        </div>
-      )}
+      </dialog>
     </>
   );
 }

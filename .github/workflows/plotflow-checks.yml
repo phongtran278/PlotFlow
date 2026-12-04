@@ -2,11 +2,11 @@ name: PlotFlow app checks
 
 on:
   pull_request:
+    branches:
+      - main
     paths:
       - 'app/**'
       - '.github/workflows/plotflow-checks.yml'
-      - 'PlotFlow_DEMO_READY_PATCH_03/**'
-      - 'PlotFlow_ROUND1_FINAL_RECOVERY_06/**'
   workflow_dispatch:
 
 permissions:
@@ -14,23 +14,20 @@ permissions:
 
 jobs:
   app-checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
-          lfs: false
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v5
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - name: Install dependencies
-        run: npm ci
-      - name: Build
-        run: npm run build
-      - name: Lint
-        run: npm run lint
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
