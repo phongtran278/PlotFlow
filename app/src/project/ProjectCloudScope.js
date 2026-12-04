@@ -47,12 +47,16 @@ export function mergeProjectCloudStorage(projectId, remote, local) {
   };
 }
 
-// A saved crop and its highlight describe the same map view. Reconcile them
-// together so a highlight can never be paired with someone else's crop.
+// Keep the map image, crop and highlight together for each Vinhomes Saigon Park unit.
 const UNIT_SECTIONS = [
   { label: "Ảnh mẫu và thiết lập thiết kế", keys: ["plotflow-design-assignments-r1"] },
   { label: "Vị trí và kích thước ghim", keys: ["plotflow-unit-pin-layouts-v1"] },
-  { label: "Khung bản đồ và vùng tô lô", keys: ["plotflow-floorplan-overrides-v6", "plotflow-lot-overlays-r1-v9"] },
+  {
+    label: "Khung bản đồ và vùng tô lô",
+    keys: ["plotflow-floorplan-overrides-v6", "plotflow-lot-overlays-r1-v9", "plotflow-manual-floorplans-v1"],
+  },
+  { label: "Nhãn khuyến mãi", keys: ["plotflow-campaign-badges-by-unit-v2"] },
+  { label: "Nội dung chỉnh tay", keys: ["plotflow-quick-text-overrides-v1"] },
 ];
 const UNIT_KEYS = new Set(UNIT_SECTIONS.flatMap(({ keys }) => keys));
 const validUnitCode = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
@@ -133,4 +137,43 @@ export function reconcileProjectStorage(base, local, cloud, { live = false } = {
     });
   }
   return { storage: needsReview || conflicts.length ? null : storage, conflicts, localUnitEdit };
+}
+
+export function collectVspUnitChanges(base, local, revisions) {
+  const keys = new Set([...Object.keys(base), ...Object.keys(local)]);
+  const before = new Map();
+  const after = new Map();
+  const codes = new Set();
+
+  for (const key of keys) {
+    if (!UNIT_KEYS.has(key)) {
+      if (base[key] !== local[key]) return null;
+      continue;
+    }
+    const previous = parseUnitMap(base[key]);
+    const current = parseUnitMap(local[key]);
+    if (!previous || !current) return null;
+    before.set(key, previous);
+    after.set(key, current);
+    if (base[key] !== local[key]) {
+      for (const code of [...Object.keys(previous), ...Object.keys(current)]) codes.add(code);
+    }
+  }
+
+  const changes = [];
+  for (const code of codes) {
+    const previous = {};
+    const data = {};
+    for (const key of after.keys()) {
+      if (Object.hasOwn(before.get(key), code)) previous[key] = before.get(key)[code];
+      if (Object.hasOwn(after.get(key), code)) data[key] = after.get(key)[code];
+    }
+    if (JSON.stringify(previous) === JSON.stringify(data)) continue;
+    const revision = revisions[code] ?? null;
+    // A populated confirmed unit must have a revision. Leave older snapshots
+    // on the project-level save path.
+    if (code.length > 128 || (Object.keys(previous).length && revision === null)) return null;
+    changes.push({ code, revision, data });
+  }
+  return changes.length > 100 ? null : changes;
 }

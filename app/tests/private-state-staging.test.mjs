@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage } from '../src/project/ProjectCloudScope.js';
+import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges } from '../src/project/ProjectCloudScope.js';
 
 const source = readFileSync(new URL('../src/project/CloudProjectState.js', import.meta.url), 'utf8');
 const ui = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
@@ -19,7 +19,7 @@ function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
     clear(){data.clear()}
   }
   const window={location:new URL(origin),localStorage:new Storage(),dispatchEvent(){},addEventListener(n,f){events[n]=f},clearTimeout(){},setTimeout(){return 1}};
-  const context={window,Storage,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{},URLSearchParams,AbortSignal,
+  const context={window,Storage,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,collectVspUnitChanges,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{},URLSearchParams,AbortSignal,
     fetch:async(url,opts)=>{calls.push({url,opts});if(server)return server(opts);assert.ok(responses.length,'unexpected network call');const next=responses.shift();if(next instanceof Error)throw next;return next}};
   const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:api,...env};
   const code=source.replace(/^import[^\n]*ProjectCloudScope\.js[^\n]*\n/m, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
@@ -363,4 +363,32 @@ test('unit deletion is preserved when another session edits a different unit', (
     { live: true },
   );
   assert.deepEqual(JSON.parse(result.storage[pinKey]), { [b]: { x: 3 } });
+});
+
+test('production patches a single versioned unit and reports a stale-unit conflict', async () => {
+  const origin = 'https://plotflow.phongtran.tech';
+  const revision = '310501ac-a996-445d-8009-69ae9b2e1390';
+  const current = {
+    ...state,
+    storage: { ...state.storage, [key]: JSON.stringify({ 'TL6-23': { pin: 1 } }) },
+    unitRevisions: { 'TL6-23': revision },
+  };
+  const h = harness({
+    origin,
+    env: { VITE_PLOTFLOW_PRIVATE_PRODUCTION: '1', VITE_STATE_API_BASE_URL: origin },
+    responses: [
+      new Response(JSON.stringify(current), {headers: {'x-plotflow-state-etag': '"pg-unit-confirmed"', 'x-plotflow-state-role': 'editor'}}),
+      new Response(JSON.stringify({error: 'unit_conflict', unitCodes: ['TL6-23']}), {status: 412}),
+    ],
+  });
+  await h.bootstrap();
+  h.window.localStorage.setItem(key, JSON.stringify({ 'TL6-23': { pin: 2 } }));
+  assert.equal(await h.flush(), false);
+  assert.equal(h.calls[1].opts.method, 'PATCH');
+  assert.deepEqual(JSON.parse(h.calls[1].opts.body), {
+    changes: [{code: 'TL6-23', revision, data: { [key]: { pin: 2 } }}],
+  });
+  assert.equal(h.window.__plotflowCloudStateStatus.conflicts[0].unitCode, 'TL6-23');
+  assert.equal(h.data.get(key), '{"TL6-23":{"pin":2}}');
+  assert.equal(h.calls.length, 2);
 });

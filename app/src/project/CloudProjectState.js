@@ -1,4 +1,4 @@
-import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage } from "./ProjectCloudScope.js";
+import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges } from "./ProjectCloudScope.js";
 
 const CLOUD_STATE_URL = import.meta.env.VITE_PROJECT_STATE_URL || "";
 const CLOUD_PROJECT_ID = import.meta.env.VITE_CLOUD_PROJECT_ID || "vinhomes-saigon-park";
@@ -58,6 +58,7 @@ let saveAgain = false;
 let suspendTracking = false;
 let installed = false;
 let remoteEtag = null;
+let unitRevisions = null;
 let cloudRole = null;
 let remoteStorage = {};
 let writeBlocked = false;
@@ -156,6 +157,7 @@ async function readCloudState() {
     if (!etag) throw cloudLoadFailure("missing_read_version");
     remoteEtag = etag;
     cloudRole = response.headers.get("x-plotflow-state-role");
+    unitRevisions = readDirectUnitRevisions(value.unitRevisions, etag);
   }
   remoteStorage = { ...value.storage };
   return value;
@@ -188,6 +190,66 @@ async function recoverUnitEdits(base) {
   return true;
 }
 
+function readDirectUnitRevisions(value, etag) {
+  return productionBuild && productionHost && CLOUD_PROJECT_ID === "vinhomes-saigon-park"
+    && etag?.startsWith('"pg-unit-') && value && typeof value === "object" && !Array.isArray(value)
+    ? value : null;
+}
+
+function pauseForCloudConflicts(conflicts) {
+  writeBlocked = true;
+  migrationReviewAvailable = true;
+  notifyState("manual_migration_required", "overlapping_edits", conflicts);
+}
+
+async function writeCloudUnits(changes, localAtSend) {
+  const response = await fetch(STATE_API_URL, {
+    method: "PATCH", credentials: "include",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ changes }),
+    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000),
+  });
+  if (response.status === 412) {
+    const { unitCodes } = await response.json();
+    const codes = Array.isArray(unitCodes) ? unitCodes : changes.map(change => change.code);
+    pauseForCloudConflicts(codes.map(unitCode => ({ unitCode, section: "Dữ liệu đã lưu của căn" })));
+    return false;
+  }
+  if (!response.ok) throw new Error(`Cloud unit PATCH failed (${response.status})`);
+  const state = validateCloudSnapshot(await response.json(), CLOUD_PROJECT_ID);
+  const etag = normalizeEtag(response.headers.get("x-plotflow-state-etag"));
+  const revisions = readDirectUnitRevisions(state.unitRevisions, etag);
+  if (!revisions) throw cloudLoadFailure("missing_write_version");
+  remoteEtag = etag;
+  unitRevisions = revisions;
+  remoteStorage = { ...state.storage };
+  const cloud = scopedStorage(state.storage);
+  rememberConfirmedCache(cloud);
+  if (writeBlocked) return false;
+
+  const pending = collectStorage({ strict: true });
+  const { storage, conflicts } = reconcileProjectStorage(localAtSend, pending, cloud);
+  if (!storage) {
+    pauseForCloudConflicts(conflicts);
+    return false;
+  }
+  const mergedSignature = storageSignature(storage);
+  if (storageSignature(pending) !== mergedSignature) {
+    applyStorage(storage);
+    if (storageSignature(collectStorage({ strict: true })) !== mergedSignature) {
+      throw cloudLoadFailure("local_cache_unavailable");
+    }
+    window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+    window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+  }
+  if (mergedSignature !== storageSignature(cloud)) saveAgain = true;
+  notifyState("saved");
+  window.dispatchEvent(new CustomEvent("plotflow-cloud-state-saved", {
+    detail: { projectId: CLOUD_PROJECT_ID, updatedAt: state.updatedAt },
+  }));
+  return true;
+}
+
 async function writeCloudState() {
   if ((!API_MODE && !LEGACY_ENABLED) || !bootstrapComplete || writeBlocked || cloudRole === "viewer") return false;
   if (API_MODE && !remoteEtag) return false;
@@ -203,6 +265,8 @@ async function writeCloudState() {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const base = scopedStorage(remoteStorage);
       const local = collectStorage({ strict: API_MODE && privateWorkspace });
+      const changes = unitRevisions && collectVspUnitChanges(base, local, unitRevisions);
+      if (changes) return changes.length === 0 || await writeCloudUnits(changes, local);
       payload = {
         version: 1,
         projectId: CLOUD_PROJECT_ID,
@@ -242,6 +306,10 @@ async function writeCloudState() {
         return false;
       }
       remoteEtag = nextEtag;
+      if (unitRevisions) {
+        const result = await response.json();
+        unitRevisions = readDirectUnitRevisions(result.unitRevisions, nextEtag);
+      }
     }
     remoteStorage = payload.storage;
     rememberConfirmedCache(scopedStorage(payload.storage));
