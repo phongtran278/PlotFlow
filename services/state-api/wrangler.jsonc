@@ -37,7 +37,8 @@
     "ACCESS_AUD": "f2608e984af2bf532002dde05e46cc085445e8fc588800bda8ff73c2b9cd4123",
     "STAGING_UI_ACCESS_AUD": "f2608e984af2bf532002dde05e46cc085445e8fc588800bda8ff73c2b9cd4123",
     "POSTGRES_STATE_PROJECTS": "vinhomes-saigon-park",
-    "ALLOWED_ORIGINS": "https://plotflow-ui-staging.phongtran7076.workers.dev"
+    "ALLOWED_ORIGINS": "https://plotflow-ui-staging.phongtran7076.workers.dev",
+    "PLOTFLOW_ISOLATED_VSP": "1"
   },
   "keep_vars": true,
   "preview_urls": false

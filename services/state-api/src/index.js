@@ -122,6 +122,9 @@ export function createApp({
     }
     const match = presence || /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres(?:\/units)?)$/.exec(path);
     if (!match) return reply({ error: 'not_found' }, 404);
+    if (env.PLOTFLOW_ISOLATED_VSP === '1' && (url.origin !== STAGING_UI_ORIGIN || match[1] !== VSP_PROJECT)) {
+      return reply({ error: 'not_found' }, 404);
+    }
     const isUnitCheck = !presence && match[2] === 'diagnostics/postgres/units';
     if (isUnitCheck && match[1] !== VSP_PROJECT) return reply({ error: 'not_found' }, 404);
     const isPostgresCheck = isUnitCheck || (!presence && match[2] === 'diagnostics/postgres');
