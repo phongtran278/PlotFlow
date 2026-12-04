@@ -174,7 +174,10 @@ export default function DetailModeRecovery() {
 
     function onKeyDown(event) {
       if (event.key !== "Escape" || !activeExit) return;
-      const tag = document.activeElement?.tagName;
+      const focused = document.activeElement;
+      const layoutLayers = focused?.closest('.layers-panel[data-expanded="true"], .pf-layout-layers-toggle[aria-expanded="true"]');
+      if (layoutLayers?.closest(".layout-studio")?.querySelector(".pf-layout-layers-toggle")?.getClientRects().length) return;
+      const tag = focused?.tagName;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
       event.preventDefault();
       activeExit();

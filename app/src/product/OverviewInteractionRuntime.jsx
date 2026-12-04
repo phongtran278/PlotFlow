@@ -293,7 +293,11 @@ export default function OverviewInteractionRuntime() {
 
     function onKeyDown(event) {
       if (event.key !== "Escape") return;
-      document.querySelectorAll(".pf-overview details[open]").forEach((node) => node.removeAttribute("open"));
+      document.querySelectorAll(".pf-overview details[open]").forEach((node) => {
+        const containsFocus = node.contains(document.activeElement);
+        node.open = false;
+        if (containsFocus) node.querySelector(":scope > summary")?.focus();
+      });
     }
 
     function onPanelClick(event) {

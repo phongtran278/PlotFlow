@@ -125,12 +125,6 @@ export default function OverviewControlRailRuntime() {
         guides.addEventListener("toggle", () => {
           if (guides.open) guides.style.setProperty("--pf-guide-menu-top", `${Math.ceil(guides.getBoundingClientRect().bottom + 7)}px`);
         });
-        guides.addEventListener("keydown", (event) => {
-          if (event.key !== "Escape" || !guides.open) return;
-          event.stopPropagation();
-          guides.open = false;
-          guides.querySelector("summary").focus();
-        });
       }
       const guideLabel = guides.querySelector("summary b");
       if (guideLabel.textContent !== uiText("Guides")) guideLabel.textContent = uiText("Guides");

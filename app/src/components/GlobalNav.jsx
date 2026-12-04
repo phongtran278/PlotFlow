@@ -14,6 +14,7 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
   const menuButton = useRef(null);
+  const menu = useRef(null);
   function closeMenuOnEscape(event) {
     if (event.key !== "Escape" || !menuOpen) return;
     setMenuOpen(false);
@@ -28,7 +29,7 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
   return (
     <header className="pf-global-nav" onKeyDown={closeMenuOnEscape}>
       <BrandWordmark className="pf-global-nav-brand" onClick={product} />
-      <nav id={menuId} className="pf-global-nav-links" data-expanded={menuOpen} aria-label={uiText("PlotFlow navigation")}>
+      <nav ref={menu} id={menuId} className="pf-global-nav-links" data-expanded={menuOpen} aria-label={uiText("PlotFlow navigation")}>
         <button type="button" className={active === "product" ? "active" : ""} onClick={() => { setMenuOpen(false); product(); }}>{uiText("Product")}</button>
         <button type="button" className={active === "projects" ? "active" : ""} onClick={() => { setMenuOpen(false); projects(); }}>{uiText("Projects")}</button>
         <button type="button" className={active === "pricing" ? "active" : ""} onClick={() => { setMenuOpen(false); pricing(); }}>{uiText("Pricing") + " "}<i aria-hidden="true">✦</i></button>
@@ -41,7 +42,10 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
           aria-controls={menuId}
           aria-expanded={menuOpen}
           aria-label={uiText("Navigation menu")}
-          onClick={() => setMenuOpen(!menuOpen)}
+          onClick={() => {
+            setMenuOpen(!menuOpen);
+            if (!menuOpen) requestAnimationFrame(() => menu.current?.querySelector("button")?.focus());
+          }}
         >☰</button>
         <LanguageSwitch />
         <WorkspaceAccount />

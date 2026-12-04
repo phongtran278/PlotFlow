@@ -524,7 +524,17 @@ export default function PosterCanvas({
   }, [dragState, layout, grid, gridColumns, zoom]);
 
   return (
-    <div className={`layout-studio ${isEditing ? "is-editing" : ""}`}>
+    <div
+      className={`layout-studio ${isEditing ? "is-editing" : ""}`}
+      onKeyDown={(event) => {
+        const toggle = layerToggleRef.current;
+        if (event.key !== "Escape" || !layersOpen || !toggle?.getClientRects().length) return;
+        if (event.target !== toggle && !layerPanelRef.current?.contains(event.target)) return;
+        event.stopPropagation();
+        setLayersOpen(false);
+        toggle.focus();
+      }}
+    >
       {isEditing && (
         <button
           ref={layerToggleRef}
@@ -547,12 +557,6 @@ export default function PosterCanvas({
           className="layers-panel"
           aria-label={uiText("Layers")}
           data-expanded={layersOpen}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape" || !layersOpen || !layerToggleRef.current?.getClientRects().length) return;
-            event.stopPropagation();
-            setLayersOpen(false);
-            layerToggleRef.current.focus();
-          }}
         >
           <div className="studio-panel-heading">
             <span>{uiText("LAYERS")}</span>
