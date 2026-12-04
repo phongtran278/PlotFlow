@@ -666,7 +666,7 @@ export default function PosterCanvas({
                 onMouseDown={(e) => beginDrag("floorplan", e)}
                 onClick={(e) => selectSlot("floorplan", e)}
               >
-                {assets.floorplanImage ? <img src={assets.floorplanImage} alt="Floorplan" /> : <MissingAsset label="Floorplan" />}
+                {assets.floorplanImage ? <img key={assets.floorplanImage} src={assets.floorplanImage} alt="Floorplan" /> : <MissingAsset label="Floorplan" />}
                 {lotOverlay?.shape?.points?.length >= 3 && (
                   <svg className="poster-lot-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                     <polygon

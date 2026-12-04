@@ -31,6 +31,7 @@ import {
   activeSalesDataset, disconnectSalesSheet, isSalesSourceInitialized,
   overviewSalesUnits, readSalesSource, SALES_EVENT, writeSalesSource,
 } from "./core/sales/projectSalesSource.js";
+import { decodeFloorplanPreview, overlayForFloorplanPreview } from "./floorplan/floorplanPreview.js";
 import { needsLegacyHighlightReview } from "./floorplan/legacyHighlightReview.js";
 import { automaticLotOverlay, detectAutomaticLotOverlay } from "./floorplan/automaticLotOverlay.js";
 import { parseCSV, getGoogleSheetCSVUrl } from "./core/sales/unitImport.js";
@@ -353,6 +354,7 @@ function App() {
   const previewCacheRef = useRef(new Map());
   const previewInFlightRef = useRef(new Map());
   const previewGenerationRef = useRef(0);
+  const previewRequestByCodeRef = useRef(new Map());
   const [locatorFileName, setLocatorFileName] = useState("");
   const [locatorSourceMode, setLocatorSourceMode] = useState("link");
   const [locatorUrl, setLocatorUrl] = useState("");
@@ -362,7 +364,10 @@ function App() {
   const [locatorProgress, setLocatorProgress] = useState({ current: 0, total: 0, codes: 0 });
   const [floorplanIndex, setFloorplanIndex] = useState({});
   const [locatorResults, setLocatorResults] = useState({});
-  const [floorplanImages, setFloorplanImages] = useState({});
+  const [floorplanPreviews, setFloorplanPreviews] = useState({});
+  const floorplanImages = useMemo(() => Object.fromEntries(
+    Object.entries(floorplanPreviews).map(([code, preview]) => [code, preview.dataUrl]),
+  ), [floorplanPreviews]);
   const [overrides, setOverrides] = useState(loadOverrides);
   const [manuallyLocated, setManuallyLocated] = useState(loadManuallyLocated);
   useEffect(() => {
@@ -437,9 +442,11 @@ function App() {
   function automaticOverlayForCrop(code) {
     if (lotOverlays[code]) return null;
     const cached = previewCacheRef.current.get(code);
-    return cached?.signature === floorplanPreviewSignature(code, locatorResults[code]) ? cached?.overlay : null;
+    return cached?.signature === floorplanPreviewSignature(code, locatorResults[code]) ? cached.automaticOverlay : null;
   }
-  const selectedLotOverlay = selectedCode ? lotOverlayForCrop(selectedCode) || automaticOverlayForCrop(selectedCode) : null;
+  const selectedLotOverlay = selectedCode ? overlayForFloorplanPreview(
+    floorplanPreviews[selectedCode], floorplanPreviewSignature(selectedCode, selectedLocator), lotOverlays[selectedCode],
+  ) : null;
   const profileOpen = Boolean(selectedCode && reviewedProfileCode === selectedCode);
   const profileReview = profileOpen ? unitProfileReview(profileSource, unitProfiles) : [];
   const posterText = profileOpen ? readQuickTextOverride(selectedUnit?.unitCode) : {};
@@ -704,16 +711,16 @@ function App() {
     return cropSignature(match, matchIndex, view);
   }
 
-  function commitFloorplanPreview(code, signature, dataUrl, overlay = null) {
+  function commitFloorplanPreview(code, signature, dataUrl, overlay, automaticOverlay = null) {
     const cache = previewCacheRef.current;
     cache.delete(code);
-    cache.set(code, { signature, dataUrl, overlay });
+    cache.set(code, { signature, dataUrl, overlay, automaticOverlay });
     while (cache.size > PREVIEW_CACHE_LIMIT) {
       const oldest = Array.from(cache.keys()).find((key) => key !== selectedCode) || cache.keys().next().value;
       if (!oldest) break;
       cache.delete(oldest);
     }
-    setFloorplanImages(Object.fromEntries(Array.from(cache.entries()).map(([key, value]) => [key, value.dataUrl])));
+    setFloorplanPreviews(Object.fromEntries(cache));
   }
 
   async function renderFloorplanPreview(code, results = locatorResults) {
@@ -721,6 +728,9 @@ function App() {
     const result = results[code];
     if (!result?.matches?.length) return null;
     const signature = floorplanPreviewSignature(code, result);
+    const generation = previewGenerationRef.current;
+    const inFlightKey = `${generation}:${code}:${signature}`;
+    previewRequestByCodeRef.current.set(code, inFlightKey);
     const cached = previewCacheRef.current.get(code);
     if (cached?.signature === signature) {
       previewCacheRef.current.delete(code);
@@ -728,8 +738,6 @@ function App() {
       return cached.dataUrl;
     }
 
-    const generation = previewGenerationRef.current;
-    const inFlightKey = `${generation}:${code}:${signature}`;
     if (previewInFlightRef.current.has(inFlightKey)) return previewInFlightRef.current.get(inFlightKey);
 
     const task = (async () => {
@@ -744,15 +752,19 @@ function App() {
         includeHighlight: false,
       });
       if (!preview?.dataUrl) return null; // superseded raster request
-      const isCurrent = () => generation === previewGenerationRef.current;
+      const isCurrent = () => generation === previewGenerationRef.current
+        && previewRequestByCodeRef.current.get(code) === inFlightKey;
+      if (!isCurrent()) return null;
+      await decodeFloorplanPreview(preview.dataUrl);
+      if (!isCurrent()) return null;
+
       const auto = !lotOverlays[code] && result.status === "ready" && preview.crop;
-      if (isCurrent()) {
-        const pinOverlay = auto ? automaticLotOverlay(pageRender, preview.crop) : null;
-        commitFloorplanPreview(code, signature, preview.dataUrl, pinOverlay);
-      }
-      if (auto && isCurrent()) {
+      const pinOverlay = auto ? automaticLotOverlay(pageRender, preview.crop) : null;
+      const saved = lotOverlayForCrop(code);
+      commitFloorplanPreview(code, signature, preview.dataUrl, saved || pinOverlay, pinOverlay);
+      if (auto) {
         const overlay = await detectAutomaticLotOverlay(pageRender, preview, isCurrent);
-        if (isCurrent() && overlay?.shape) commitFloorplanPreview(code, signature, preview.dataUrl, overlay);
+        if (isCurrent() && overlay?.shape) commitFloorplanPreview(code, signature, preview.dataUrl, overlay, overlay);
       }
       return preview.dataUrl;
     })().finally(() => previewInFlightRef.current.delete(inFlightKey));
@@ -767,7 +779,8 @@ function App() {
     previewGenerationRef.current += 1;
     previewCacheRef.current.clear();
     previewInFlightRef.current.clear();
-    setFloorplanImages({});
+    previewRequestByCodeRef.current.clear();
+    setFloorplanPreviews({});
     setLocatorResults(nextResults);
   }, [units, floorplanIndex]);
 
@@ -818,7 +831,8 @@ function App() {
       previewGenerationRef.current += 1;
       previewCacheRef.current.clear();
       previewInFlightRef.current.clear();
-      setFloorplanImages({});
+      previewRequestByCodeRef.current.clear();
+      setFloorplanPreviews({});
       setLocatorResults({});
       setFloorplanIndex({});
 
@@ -937,6 +951,8 @@ function App() {
     });
     if (request !== fineTuneRequestRef.current) return;
     if (!hq?.dataUrl) throw new Error("Khung bản đồ đã đổi. Hãy chờ tải ảnh rồi lưu lại.");
+    await decodeFloorplanPreview(hq.dataUrl);
+    if (request !== fineTuneRequestRef.current) return;
     const signature = cropSignature(match, fineTuneCandidateIndex, view);
     const nextOverrides = { ...loadOverrides(), [code]: { selectedMatchIndex: fineTuneCandidateIndex, view } };
     const nextLots = { ...loadLocalJson("plotflow-lot-overlays-r1-v9", {}), [code]: { ...overlay, cropSignature: signature, stale: false } };
@@ -945,7 +961,7 @@ function App() {
     setLotOverlays(nextLots);
     localStorage.setItem("plotflow-floorplan-overrides-v6", JSON.stringify(nextOverrides));
     localStorage.setItem("plotflow-lot-overlays-r1-v9", JSON.stringify(nextLots));
-    commitFloorplanPreview(code, signature, hq.dataUrl);
+    commitFloorplanPreview(code, signature, hq.dataUrl, nextLots[code]);
     closeFineTune();
   }
 
@@ -995,7 +1011,12 @@ function App() {
     const code = normalizeUnitCode(unit?.unitCode);
     const saved = lotOverlayForCrop(code);
     const cached = automaticOverlayForCrop(code);
-    const fallback = { images: floorplanImages, overlay: saved || cached };
+    const fallback = {
+      images: floorplanImages,
+      overlay: overlayForFloorplanPreview(
+        floorplanPreviews[code], floorplanPreviewSignature(code, locatorResults[code]), lotOverlays[code],
+      ),
+    };
     if (!pdfDocRef.current) return fallback;
     const result = locatorResults[code];
     if (!result?.matches?.length) return fallback;
