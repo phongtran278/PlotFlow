@@ -4,7 +4,8 @@ import { getPresenceLabel, PresenceAvatar } from "./UnitPresence.jsx";
 import "./CollaboratorCursors.css";
 
 const cursorOrigin = "https://plotflow-ui-staging.phongtran7076.workers.dev";
-const cursorLifetime = 4000;
+const cursorLifetime = 8000;
+const heartbeatInterval = 1500;
 const sendInterval = 80;
 
 const activitiesBySurface = { workspace: "view", detail: "view", amenity1: "amenity", amenity2: "amenity" };
@@ -24,10 +25,27 @@ export function useCollaboratorCursors(projectId, unitCode, cursorRef) {
     let retry;
     let stopped = false;
 
+    function publishPointer(cursor) {
+      if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount <= 4096) {
+        socket.send(JSON.stringify(cursor));
+      }
+    }
+
+    function heartbeat() {
+      if (document.visibilityState === "visible" && cursorRef.current) publishPointer(cursorRef.current);
+    }
+
+    function visibilityChanged() {
+      if (document.visibilityState !== "hidden") return;
+      cursorRef.current = null;
+      publishPointer(null);
+    }
+
     function connect() {
       if (stopped) return;
       socket = new WebSocket(new URL(path, cursorOrigin.replace("https:", "wss:")));
       socketRef.current = socket;
+      socket.addEventListener("open", heartbeat);
       socket.addEventListener("message", ({ data }) => {
         if (stopped) return;
         try {
@@ -53,7 +71,6 @@ export function useCollaboratorCursors(projectId, unitCode, cursorRef) {
       socket.addEventListener("close", () => {
         if (stopped) return;
         socketRef.current = null;
-        setPeers({});
         retry = window.setTimeout(connect, 5000);
       });
     }
@@ -67,6 +84,8 @@ export function useCollaboratorCursors(projectId, unitCode, cursorRef) {
       });
     }, 1000);
 
+    const heartbeatTimer = window.setInterval(heartbeat, heartbeatInterval);
+    document.addEventListener("visibilitychange", visibilityChanged);
     connect();
     return () => {
       stopped = true;
@@ -74,6 +93,8 @@ export function useCollaboratorCursors(projectId, unitCode, cursorRef) {
       socketRef.current = null;
       window.clearTimeout(retry);
       window.clearInterval(expire);
+      window.clearInterval(heartbeatTimer);
+      document.removeEventListener("visibilitychange", visibilityChanged);
       socket?.close();
     };
   }, [path, cursorRef]);
@@ -125,12 +146,10 @@ export default function CollaboratorCursors({ connection, surface, surfaceRef, p
     area.addEventListener("pointermove", move, { passive: true });
     area.addEventListener("pointerdown", press, { capture: true, passive: true });
     area.addEventListener("pointerleave", leave);
-    window.addEventListener("blur", leave);
     return () => {
       area.removeEventListener("pointermove", move);
       area.removeEventListener("pointerdown", press, true);
       area.removeEventListener("pointerleave", leave);
-      window.removeEventListener("blur", leave);
       leave();
     };
   }, [path, surface, surfaceRef, socketRef, cursorRef, viewport]);
