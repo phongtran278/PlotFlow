@@ -224,11 +224,12 @@ try {
   await verifyForeign("detail");
   // A mocked CSV retains every row, including units the user doesn't want to export.
   const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit#gid=41";
+  const literalUnitCode = 'TQ1-03 &amp; "Góc"';
   const fixtureCsv = [
     "unitCode,handover,landArea,constructionArea",
     "TQ1-01,Thô,50,140",
     "TQ1-02,Xây thô,60,150",
-    "TQ1-03,Hoàn thiện,70,160",
+    `"${literalUnitCode.replaceAll('"', '""')}",Hoàn thiện,70,160`,
     "TQ1-04,Gian xay,80,170",
     "TQ1-05,,90,180",
   ].join("\n");
@@ -280,6 +281,15 @@ try {
   const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
   for (const [name, count] of [["Hoàn thiện", 1], ["Giãn xây", 1], ["Xây thô", 2]]) {
     await handoverTabs.getByRole("button", { name: `${name} ${count} căn`, exact: true }).waitFor({ state: "visible" });
+  }
+  await handoverTabs.getByRole("button", { name: "Hoàn thiện 1 căn", exact: true }).click();
+  const auditUnit = detail.locator(".pf-overview-layer-panel .pf-layer-unit").filter({ hasText: "TQ1-03" });
+  await auditUnit.waitFor({ state: "attached" });
+  const auditToggle = auditUnit.locator("[data-layer-toggle]");
+  if (await auditToggle.locator("span").textContent() !== literalUnitCode ||
+      !(await auditToggle.getAttribute("title"))?.endsWith(literalUnitCode) ||
+      await auditUnit.locator("[data-unit-badge]").getAttribute("data-unit-badge") !== literalUnitCode) {
+    throw Error("Overview must keep a Sheet unit code literal in audit text and attributes");
   }
   await detail.getByRole("button", { name: "Detail", exact: true }).click();
   if (await workspaceRows.count() !== 1) throw Error("Overview must not modify the opened Detail units");
