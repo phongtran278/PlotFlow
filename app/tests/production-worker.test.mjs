@@ -23,10 +23,16 @@ test('production root and legacy login serve the public landing page', async () 
   assert.equal((await worker.fetch(new Request(origin + '/login', { method: 'POST' }), env)).status, 405);
 });
 
-test('public landing CTA sends visitors to the protected workspace route', async () => {
+test('public landing signs in through the Workspace app and returns to projects', async () => {
   const { readFileSync } = await import('node:fs');
   const html = readFileSync(new URL('../homepage/login.html', import.meta.url), 'utf8');
-  assert.match(html, /<a href="\/projects">Đăng nhập bằng Google<\/a>/);
+  const match = html.match(/<a href="([^"]+)">Đăng nhập bằng Google<\/a>/);
+  assert.ok(match);
+  const url = new URL(match[1].replaceAll('&amp;', '&'));
+  assert.equal(url.origin, 'https://white-flower-20f9.cloudflareaccess.com');
+  assert.equal(url.pathname, '/cdn-cgi/access/login/plotflow.phongtran.tech');
+  assert.equal(url.searchParams.get('kid'), 'efbb9635b383824c6c92ad9bc7dbcd591ef8557c15507c355aa06050e55f22b3');
+  assert.equal(url.searchParams.get('redirect_url'), '/projects');
 });
 
 test('a production state request reaches the binding with its original authentication and ETag', async () => {
