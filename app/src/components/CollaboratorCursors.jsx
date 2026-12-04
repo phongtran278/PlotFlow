@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { getPresenceLabel, PresenceAvatar } from "./UnitPresence.jsx";
 import "./CollaboratorCursors.css";
 
@@ -6,7 +7,8 @@ const cursorOrigin = "https://plotflow-ui-staging.phongtran7076.workers.dev";
 const cursorLifetime = 4000;
 const sendInterval = 80;
 
-const activitiesBySurface = { detail: "view", amenity1: "amenity", amenity2: "amenity" };
+const activitiesBySurface = { workspace: "view", detail: "view", amenity1: "amenity", amenity2: "amenity" };
+const validCoordinates = coordinates => coordinates.every(n => Number.isFinite(n) && n >= 0 && n <= 1);
 
 export function useCollaboratorCursors(projectId, unitCode, cursorRef) {
   const [peers, setPeers] = useState({});
@@ -33,7 +35,7 @@ export function useCollaboratorCursors(projectId, unitCode, cursorRef) {
           if (typeof id !== "string" || typeof name !== "string") return;
           setPeers(previous => {
             const next = { ...previous };
-            if (cursor && [cursor.x, cursor.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) {
+            if (cursor && validCoordinates([cursor.x, cursor.y])) {
               const at = Date.now();
               next[id] = {
                 name, cursor, expires: at + cursorLifetime,
@@ -79,7 +81,8 @@ export function useCollaboratorCursors(projectId, unitCode, cursorRef) {
   return { path, peers, socketRef, cursorRef };
 }
 
-export default function CollaboratorCursors({ connection, surface, surfaceRef, participants }) {
+export default function CollaboratorCursors({ connection, surface, surfaceRef, participants, localSurfaces, hidden = false }) {
+  const viewport = surface === "workspace";
   const { path, peers, socketRef, cursorRef } = connection;
   useEffect(() => {
     const area = surfaceRef.current;
@@ -89,13 +92,18 @@ export default function CollaboratorCursors({ connection, surface, surfaceRef, p
     function sendPointer(event, pressed = false) {
       const now = performance.now();
       if (event.pointerType === "touch" || (!pressed && now - lastSent < sendInterval)) return;
-      const { left, top, width, height } = area.getBoundingClientRect();
+      if (viewport && event.target.closest?.("[data-collaboration-surface]")) return;
+      const bounds = viewport ? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
+        : area.getBoundingClientRect();
+      const { left, top, width, height } = bounds;
       if (!width || !height) return;
       const x = (event.clientX - left) / width;
       const y = (event.clientY - top) / height;
-      if (x < 0 || x > 1 || y < 0 || y > 1) return;
+      const viewportX = event.clientX / window.innerWidth;
+      const viewportY = event.clientY / window.innerHeight;
+      if (!validCoordinates([x, y, viewportX, viewportY])) return;
       lastSent = now;
-      const cursor = { surface, x, y };
+      const cursor = { surface, x, y, viewportX, viewportY };
       cursorRef.current = cursor;
       const socket = socketRef.current;
       if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount <= 4096) {
@@ -125,28 +133,33 @@ export default function CollaboratorCursors({ connection, surface, surfaceRef, p
       window.removeEventListener("blur", leave);
       leave();
     };
-  }, [path, surface, surfaceRef, socketRef, cursorRef]);
+  }, [path, surface, surfaceRef, socketRef, cursorRef, viewport]);
 
-  if (!path || !surface) return null;
+  if (!path || !surface || hidden) return null;
   const people = new Map(participants?.map(person => [person.id, person]));
   const visible = new Map((participants || []).filter(person => person.cursor).map(person => [
     person.id, { name: person.displayName, cursor: person.cursor },
   ]));
   for (const [id, peer] of Object.entries(peers)) visible.set(id, peer);
-  const sameSurface = [...visible].filter(([, peer]) => peer.cursor.surface === surface);
-  return <div className="pf-cursor-layer" aria-hidden="true">
-    {sameSurface.map(([id, { name, cursor, pressAt }]) => {
+  const displayed = [...visible].filter(([, { cursor }]) => viewport
+    ? !localSurfaces.includes(cursor.surface) && validCoordinates([cursor.viewportX, cursor.viewportY])
+    : cursor.surface === surface);
+  const layer = <div className={`pf-cursor-layer${viewport ? " pf-cursor-layer-viewport" : ""}`} aria-hidden="true">
+    {displayed.map(([id, { name, cursor, pressAt }]) => {
       const person = people.get(id);
-      const activity = activitiesBySurface[surface] || surface;
+      const peerSurface = cursor.surface;
+      const x = viewport ? cursor.viewportX : cursor.x;
+      const y = viewport ? cursor.viewportY : cursor.y;
+      const activity = activitiesBySurface[peerSurface] || peerSurface;
       const detail = person?.activity === activity ? person.detail : null;
       const color = (Number.parseInt(id[0], 16) || 0) % 4;
-      const label = person?.activity === "view" && !detail
+      const label = !viewport && person?.activity === "view" && !detail
         ? getPresenceLabel("view")
-        : getPresenceLabel(activity, detail || surface);
-      const labelPosition = cursor.x > 0.65 ? " pf-cursor-label-left" : "";
-      const verticalLabelPosition = cursor.y > 0.83 ? " pf-cursor-label-above" : "";
+        : getPresenceLabel(activity, detail || peerSurface);
+      const labelPosition = x > 0.65 ? " pf-cursor-label-left" : "";
+      const verticalLabelPosition = y > 0.83 ? " pf-cursor-label-above" : "";
       return <div key={id} className={`pf-live-cursor pf-live-cursor--${color}`}
-        style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}>
+        style={{ left: `${x * 100}%`, top: `${y * 100}%` }}>
         <i />
         {pressAt != null && <em key={pressAt} className="pf-cursor-press" />}
         <div className={`pf-cursor-label${labelPosition}${verticalLabelPosition}`}>
@@ -159,4 +172,5 @@ export default function CollaboratorCursors({ connection, surface, surfaceRef, p
       </div>;
     })}
   </div>;
+  return viewport ? createPortal(layer, document.body) : layer;
 }

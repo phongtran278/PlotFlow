@@ -343,6 +343,7 @@ function App() {
   const [assetPickerType, setAssetPickerType] = useState(null);
   const componentCanvasRef = useRef(null);
   const collaborationSurfaceRef = useRef(null);
+  const collaborationWorkspaceRef = useRef(null);
   const collaborationCursorRef = useRef(null);
   const sheetInputRef = useRef(null);
   const autoConnectSheetRef = useRef(false);
@@ -1140,7 +1141,9 @@ function App() {
       : sourceClass === "loading" ? "Đang tải" : "Chưa có nguồn dữ liệu";
 
   return (
-    <div className="plotflow-shell">
+    <div className="plotflow-shell" ref={collaborationWorkspaceRef}>
+      <CollaboratorCursors connection={cursorConnection} surface="workspace" surfaceRef={collaborationWorkspaceRef}
+        localSurfaces={[assetPickerType || cursorSurface]} participants={participants} />
       <dialog ref={issuesDialogRef} className="unit-review-dialog" aria-label="Vấn đề bản đồ">
           <section className="unit-review-modal">
             <header className="unit-review-modal-head">
@@ -1289,8 +1292,8 @@ function App() {
         </div>
       </aside>
 
-      <main ref={collaborationSurfaceRef} className={`component-stage pf-cursor-surface ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""}`}>
-        <CollaboratorCursors connection={cursorConnection} surface={cursorSurface} surfaceRef={collaborationSurfaceRef} participants={participants} />
+      <main ref={collaborationSurfaceRef} data-collaboration-surface className={`component-stage pf-cursor-surface ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""}`}>
+        <CollaboratorCursors connection={cursorConnection} surface={cursorSurface} surfaceRef={collaborationSurfaceRef} hidden={Boolean(assetPickerType)} participants={participants} />
         {choosingWorkspace ? (
           <section className="detail-workspace-setup" aria-labelledby="detail-workspace-setup-title">
             <h2 id="detail-workspace-setup-title">{selectableUnits.length ? "Chọn căn làm việc" : "Kết nối giỏ hàng"}</h2>

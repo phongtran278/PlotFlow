@@ -83,7 +83,7 @@ export default function AssetPicker({
 
   return (
     <div className="asset-picker-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose?.()}>
-      <aside ref={panelRef} className="asset-picker-panel" onMouseDown={(event) => event.stopPropagation()}>
+      <aside ref={panelRef} data-collaboration-surface className="asset-picker-panel" onMouseDown={(event) => event.stopPropagation()}>
         {collaboration && <CollaboratorCursors {...collaboration} surfaceRef={panelRef} />}
         <div className="asset-picker-header">
           <div>

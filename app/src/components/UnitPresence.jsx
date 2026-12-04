@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import "./UnitPresence.css";
 
 const STAGING_ORIGIN = "https://plotflow-ui-staging.phongtran7076.workers.dev";
@@ -138,6 +138,33 @@ export function PresenceAvatar({ participant }) {
 }
 
 export default function UnitPresence({ participants, activity, detail }) {
+  const buttonRef = useRef(null);
+  const listRef = useRef(null);
+  const popoverId = useId();
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const button = buttonRef.current;
+    const list = listRef.current;
+    if (!open || !button || !list) return;
+    function position() {
+      const rect = button.getBoundingClientRect();
+      const gutter = 8;
+      const left = Math.max(gutter, Math.min(rect.right - list.offsetWidth, window.innerWidth - list.offsetWidth - gutter));
+      const below = rect.bottom + gutter;
+      const above = rect.top - list.offsetHeight - gutter;
+      const top = below + list.offsetHeight <= window.innerHeight - gutter ? below : Math.max(gutter, above);
+      list.style.left = `${left}px`;
+      list.style.top = `${top}px`;
+    }
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [open, participants?.length]);
   if (!participants) return null;
   if (!participants.length) return <small className="unit-presence-alone">Chỉ mình bạn</small>;
 
@@ -146,14 +173,16 @@ export default function UnitPresence({ participants, activity, detail }) {
   );
   const active = participants.find(person => person.activity !== "view");
   return (
-    <details className="unit-presence">
-      <summary aria-label={`${participants.length} người khác đang ở căn này${othersEditingHere ? ", có người đang chỉnh cùng mục" : ""}`}>
+    <div className="unit-presence">
+      <button ref={buttonRef} type="button" className="unit-presence-trigger"
+        popoverTarget={popoverId} aria-expanded={open} aria-label={`${participants.length} người khác đang ở căn này${othersEditingHere ? ", có người đang chỉnh cùng mục" : ""}`}>
         {participants.slice(0, 3).map(person => <PresenceAvatar key={person.id} participant={person} />)}
         {participants.length > 3 && <b aria-hidden="true">+{participants.length - 3}</b>}
         {othersEditingHere ? <small className="unit-presence-conflict">Đang chỉnh cùng mục</small>
           : active && <small className="unit-presence-activity">{active.displayName} · {getPresenceLabel(active.activity, active.detail)}</small>}
-      </summary>
-      <ul className="unit-presence-list">
+      </button>
+      <ul ref={listRef} id={popoverId} popover="auto" aria-label="Người đang ở căn này" className="unit-presence-list"
+        onToggle={event => setOpen(event.currentTarget.matches(":popover-open"))}>
         {participants.map(person => (
           <li key={person.id}>
             <PresenceAvatar participant={person} />
@@ -164,6 +193,6 @@ export default function UnitPresence({ participants, activity, detail }) {
           </li>
         ))}
       </ul>
-    </details>
+    </div>
   );
 }
