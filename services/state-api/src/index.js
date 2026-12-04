@@ -155,9 +155,16 @@ export function createApp({
     const { role } = access;
     if (!role) return reply({ error: 'forbidden' }, 403);
     if (record) {
-      try { return await handleWorkspaceRecord(request, env, match[1], record, identity, access); }
+      try {
+        return await handleWorkspaceRecord(request, env, match[1], record, identity, access, async () => {
+          const current = await readPostgres(env.HYPERDRIVE, match[1]);
+          if (current.status !== 200 || !current.state?.storage) throw new Error('Approvals unavailable');
+          return readWorkflow(current.state.storage).units;
+        });
+      }
       catch { return reply({ error: 'records_unavailable' }, 503); }
     }
+    if (role === 'sales') return reply({ error: 'forbidden' }, 403);
     if (role === 'viewer' && (request.method === 'PUT' || request.method === 'PATCH' || (workflow && request.method === 'POST') || isPostgresCheck)) {
       return reply({ error: 'forbidden' }, 403);
     }

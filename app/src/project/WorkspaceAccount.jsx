@@ -11,7 +11,7 @@ const avatarOptions = [
   ["rings", "Rings"],
   ["tiles", "Tiles"],
 ];
-const roleLabels = { admin: "Admin", editor: "Editor", viewer: "Viewer", revoked: "Access revoked" };
+const roleLabels = { admin: "Admin", editor: "Editor", viewer: "Viewer", sales: "Sales", revoked: "Access revoked" };
 const signOutLink = "/cdn-cgi/access/logout";
 const initials = name => name?.trim().split(/\s+/).slice(0, 2).map(word => [...word][0]).join("").toLocaleUpperCase() || "•";
 
@@ -140,7 +140,8 @@ function AccountDialog() {
         <button type="submit" className="pf-records-primary" disabled={busy || !draft.name.trim()}>{t("Save profile")}</button>
       </form>}
       {profile && <div className="pf-account-links">
-        <ArtworkProfile projectId={workspaceProjectId} accountLabel={t("Activity and badges")} />
+        {profile.role !== "sales" && <ArtworkProfile projectId={workspaceProjectId} accountLabel={t("Activity and badges")} />}
+        <a href="/sales">{t("Sales library")}</a>
         {profile.role === "admin" && <button type="button" onClick={showMembers} disabled={busy}>{t("Project members")}</button>}
       </div>}
       {members && <section className="pf-records-members" aria-label={t("Project members")}>

@@ -114,6 +114,7 @@ jobs:
         env:
           VITE_PROJECT_STATE_URL: ''
           VITE_STATE_API_BASE_URL: 'https://plotflow-ui-staging.phongtran7076.workers.dev'
+          VITE_GOOGLE_DRIVE_CLIENT_ID: ${{ vars.PLOTFLOW_GOOGLE_DRIVE_CLIENT_ID }}
           VITE_CLOUD_PROJECT_ID: 'vinhomes-saigon-park'
         run: node tools/build-private-state-staging.mjs
       - name: Security release gate

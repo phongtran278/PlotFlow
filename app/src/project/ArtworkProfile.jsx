@@ -12,7 +12,7 @@ const ACTIONS = { get submit() { return uiText("Gửi duyệt"); }, get approve(
 const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 const stamp = (actor, at) => `${actor.name} · ${date.format(new Date(at))}`;
 
-async function artworkSnapshot(canvas) {
+export async function artworkSnapshot(canvas) {
   if (!canvas || canvas.querySelector(".poster-house-loading")) {
     throw new Error(uiText("Hãy chờ artwork hiển thị đủ rồi thử lại."));
   }

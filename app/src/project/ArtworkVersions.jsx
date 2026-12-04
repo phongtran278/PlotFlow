@@ -1,15 +1,16 @@
 import { useId, useRef, useState } from "react";
 import { getLanguage, t } from "../i18n/language.js";
 import { canEditUnitProfiles } from "./CloudProjectState.js";
-import { canUseWorkspaceRecords, readWorkspaceRecord, workspaceRecord } from "./WorkspaceRecords.js";
+import ShareArtwork from "./ShareArtwork.jsx";
+import { canUseWorkspaceRecords, readWorkspaceRecord, workspaceRecord, writeWorkspaceRecord } from "./WorkspaceRecords.js";
 import "./WorkspaceRecords.css";
 
-export default function ArtworkVersions({ projectId, code, capture, exporting }) {
+export default function ArtworkVersions({ projectId, code, readSnapshot, capture, exporting }) {
   if (!canUseWorkspaceRecords(projectId) || !/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(code)) return null;
-  return <VersionDialog key={code} projectId={projectId} code={code} capture={capture} exporting={exporting} />;
+  return <VersionDialog key={code} projectId={projectId} code={code} readSnapshot={readSnapshot} capture={capture} exporting={exporting} />;
 }
 
-function VersionDialog({ projectId, code, capture, exporting }) {
+function VersionDialog({ projectId, code, readSnapshot, capture, exporting }) {
   const dialog = useRef(null);
   const titleId = useId();
   const [name, setName] = useState("");
@@ -18,6 +19,8 @@ function VersionDialog({ projectId, code, capture, exporting }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef(null);
+  const [sharing, setSharing] = useState(null);
+  const [published, setPublished] = useState(null);
   const route = `units/${code}/versions`;
   const canSave = canEditUnitProfiles();
   const date = new Intl.DateTimeFormat(getLanguage() === "vi" ? "vi-VN" : "en", {
@@ -31,6 +34,10 @@ function VersionDialog({ projectId, code, capture, exporting }) {
       const data = await readWorkspaceRecord(route + (nextPage ? `?cursor=${encodeURIComponent(nextPage)}` : ""));
       setVersions(previous => nextPage ? [...previous, ...data.versions] : data.versions);
       setCursor(data.cursor);
+      if (!nextPage) {
+        const sales = await readWorkspaceRecord("sales").catch(() => ({ items: [] }));
+        setPublished(sales.items.find(item => item.code === code)?.id || null);
+      }
     } catch (error) { setMessage(error?.message || t("Xuất PNG thất bại.")); }
     finally { setBusy(false); }
   }
@@ -42,13 +49,17 @@ function VersionDialog({ projectId, code, capture, exporting }) {
     setBusy(true);
     setMessage("");
     try {
-      if (pending.current?.name !== title) {
-        pending.current = { name: title, id: crypto.randomUUID(), image: await capture() };
+      const before = await readSnapshot();
+      if (pending.current?.name !== title || pending.current.revision !== before.revision) {
+        const image = await capture();
+        const after = await readSnapshot();
+        if (after.revision !== before.revision) throw new Error(t("Artwork changed during capture. Please save again."));
+        pending.current = { name: title, id: crypto.randomUUID(), image, revision: before.revision };
       }
-      const { id, image } = pending.current;
+      const { id, image, revision } = pending.current;
       await workspaceRecord(route, {
         method: "POST",
-        headers: { "Content-Type": "image/png", "X-PlotFlow-Version": id, "X-PlotFlow-Version-Name": encodeURIComponent(title) },
+        headers: { "Content-Type": "image/png", "X-PlotFlow-Version": id, "X-PlotFlow-Version-Name": encodeURIComponent(title), "X-PlotFlow-Artwork-Revision": revision },
         body: image,
       });
       pending.current = null;
@@ -60,8 +71,21 @@ function VersionDialog({ projectId, code, capture, exporting }) {
     } finally { setBusy(false); }
   }
 
+  async function setSalesAccess(version) {
+    const action = published === version.id ? "unpublish" : "publish";
+    setBusy(true);
+    setMessage("");
+    try {
+      const currentRevision = action === "publish" ? (await readSnapshot()).revision : null;
+      await writeWorkspaceRecord("sales", { action, code, id: version.id, currentRevision });
+      setPublished(action === "publish" ? version.id : null);
+      setMessage(t(action === "publish" ? "Visible to Sales." : "Removed from Sales."));
+    } catch (error) { setMessage(error.message); }
+    finally { setBusy(false); }
+  }
+
   return <div className="pf-artwork-profile pf-artwork-versions">
-    <button type="button" aria-haspopup="dialog" onClick={() => { dialog.current.showModal(); void load(); }}>
+    <button type="button" aria-haspopup="dialog" onClick={() => { setSharing(null); dialog.current.showModal(); void load(); }}>
       {canSave ? t("Save version") : t("Versions")}
     </button>
     <dialog className="pf-records-dialog" ref={dialog} aria-labelledby={titleId}>
@@ -82,7 +106,11 @@ function VersionDialog({ projectId, code, capture, exporting }) {
         return <li key={version.id}>
           <div><strong>{version.name}</strong><small>{version.author} · {date.format(new Date(version.createdAt))}</small></div>
           <a href={href} target="_blank" rel="noopener">{t("View PNG")}</a>
-          <a href={href} download={`${code}-${version.name.replace(/[\\/:*?"<>|]/g, "-")}.png`}>{t("Download PNG")}</a>
+          <button type="button" onClick={() => setSharing(sharing === version.id ? null : version.id)}>{t("Share artwork")}</button>
+          {canSave && <button type="button" disabled={busy} onClick={() => setSalesAccess(version)}>
+            {t(published === version.id ? "Remove from Sales" : "Share with Sales")}
+          </button>}
+          {sharing === version.id && <ShareArtwork path={`${route}/${version.id}`} code={code} id={version.id} />}
         </li>;
       })}</ul> : !busy && <p>{t("No saved versions yet.")}</p>}
       {cursor && <button type="button" disabled={busy} onClick={() => load(cursor)}>{t("Load older versions")}</button>}
