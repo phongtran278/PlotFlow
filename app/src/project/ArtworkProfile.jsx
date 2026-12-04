@@ -31,7 +31,7 @@ async function artworkSnapshot(canvas) {
   return { revision, prices };
 }
 
-export default function ArtworkProfile({ projectId, unit, canvasRef }) {
+export default function ArtworkProfile({ projectId, unit, canvasRef, accountLabel }) {
   const dialog = useRef(null);
   const [data, setData] = useState(null);
   const [current, setCurrent] = useState(null);
@@ -72,7 +72,7 @@ export default function ArtworkProfile({ projectId, unit, canvasRef }) {
   const changed = current && approved && approved.revision !== current.revision;
   const priceChanged = changed && approved.prices.some((price, index) => price !== current.prices[index]);
   return <div className="pf-artwork-profile">
-    <button type="button" onClick={open} disabled={pending}>{code ? uiText("Duyệt artwork") : uiText("Hồ sơ")}</button>
+    <button type="button" onClick={open} disabled={pending}>{code ? uiText("Duyệt artwork") : accountLabel || uiText("Hồ sơ")}</button>
     <dialog ref={dialog} aria-label={code ? uiText("Duyệt artwork {{1}}", code) : uiText("Hồ sơ thành viên")}>
       <header><h2>{code ? `Artwork ${code}` : uiText("Hồ sơ thành viên")}</h2><button type="button" aria-label={uiText("Đóng")} onClick={() => dialog.current?.close()}>×</button></header>
       {pending && <p role="status">{uiText("Đang xử lý…")}</p>}

@@ -60,7 +60,7 @@ jobs:
       - run: npm test
       - name: State API regression (mocked Azure, no live credentials)
         working-directory: services/state-api
-        run: npm test
+        run: npm ci && npm test
       - name: Verify Excel import and export compatibility
         run: node --test tools/tests/excel-security.test.mjs
       - name: Test isolated image fixtures
@@ -138,7 +138,7 @@ jobs:
           mkdir -p "$bundle"
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist") process.exit(1)'
           tar -czf "$bundle/staging.tar.gz" dist wrangler.jsonc workers/staging.mjs
-          tar -C ../services/state-api -czf "$bundle/state-api.tar.gz" src wrangler.jsonc package.json
+          tar -C ../services/state-api -czf "$bundle/state-api.tar.gz" src wrangler.jsonc package.json package-lock.json
           printf '%s\n' "$GITHUB_SHA" > "$bundle/source-commit.txt"
           cd "$bundle"
           sha256sum staging.tar.gz state-api.tar.gz > staging.tar.gz.sha256
@@ -198,9 +198,13 @@ jobs:
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist") process.exit(1)'
           test -f dist/index.html
           test -f workers/staging.mjs
-          node -e 'const c = JSON.parse(require("node:fs").readFileSync("../staging-state-api/wrangler.jsonc", "utf8")); if (c.name !== "plotflow-state-api-staging" || c.keep_vars !== true || c.main !== "src/index.js") process.exit(1)'
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("../staging-state-api/wrangler.jsonc", "utf8")); if (c.name !== "plotflow-state-api-staging-isolated" || c.keep_vars !== true || c.main !== "src/index.js") process.exit(1)'
       - name: Install Wrangler without deployment credentials
         run: npm install --prefix "$RUNNER_TEMP/plotflow-wrangler" --no-audit --no-fund wrangler@4.102.0
+      - name: Install isolated State API dependencies
+        if: needs.media.outputs.deploy_state_api == 'true'
+        working-directory: staging-state-api
+        run: npm ci --omit=dev --no-audit --no-fund
       - name: Deploy the updated State API Worker
         if: needs.media.outputs.deploy_state_api == 'true'
         working-directory: staging-state-api

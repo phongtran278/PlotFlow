@@ -1,3 +1,4 @@
+import ArtworkVersions from "./project/ArtworkVersions.jsx";
 import { t as uiText } from "./i18n/language.js";
 import ArtworkProfile from "./project/ArtworkProfile.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -1107,6 +1108,12 @@ function App() {
     }
   }
 
+  async function renderArtworkVersion(unit) {
+    const assignment = resolveDesignAssignment(unit, designAssignments);
+    const { images, overlay } = await floorplanForExport(unit, 1);
+    return renderUnitToPngBlob(unit, images, assignment, overlay, 1);
+  }
+
   async function exportDetailPngs(targets) {
     if (!targets.length || isExporting) return;
     const total = targets.length;
@@ -1363,6 +1370,8 @@ function App() {
                 <strong>{selectedUnit?.unitCode || "NO DATA"}</strong>
                 {unitPresence}
                 {selectedUnit && !isLayoutEditing && <ArtworkProfile projectId={projectId} unit={selectedUnit.unitCode} canvasRef={componentCanvasRef} />}
+                {selectedUnit && !isLayoutEditing && <ArtworkVersions projectId={projectId} code={selectedCode}
+                  capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} />}
                 {!isLayoutEditing && (
                   <div className="preview-zoom-controls">
                     <button type="button" onClick={fitPreview}>{uiText("Fit")}</button>

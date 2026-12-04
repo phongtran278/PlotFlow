@@ -38,8 +38,7 @@ export async function verifyAccessJwt(request, env, fetcher = fetch) {
     const signedData = new TextEncoder().encode(sections[0] + '.' + sections[1]);
     const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, decodeBase64Url(sections[2]), signedData);
     if (!valid) return null;
-    return { id: claims.sub, email: claims.email.trim().toLowerCase(),
-      ...(typeof claims.name === 'string' && claims.name.trim() ? { name: claims.name.trim().slice(0, 80) } : {}) };
+    return { id: claims.sub, email: claims.email.trim().toLowerCase(), expiresAt: claims.exp * 1000 };
   } catch {
     return null;
   }
@@ -55,5 +54,12 @@ export function projectRole(env, projectId, identity) {
   }
   // Per-project, per-account explicit allowlist; no implicit public or wildcard roles.
   const role = permissions?.[projectId]?.[identity.email];
-  return ['viewer', 'editor', 'admin'].includes(role) ? role : null;
+  if (role === 'admin' || role === 'editor') return role;
+
+  if (projectId === 'vinhomes-saigon-park' && env.STAGING_UI_ACCESS_AUD) {
+    const editors = String(env.VSP_STAGING_EDITOR_EMAILS || '').split(/[\n,]/);
+    if (editors.some(email => email.trim().toLowerCase() === identity.email)) return 'editor';
+  }
+
+  return role === 'viewer' ? role : null;
 }

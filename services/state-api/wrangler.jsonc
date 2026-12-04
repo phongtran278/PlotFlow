@@ -1,23 +1,55 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "plotflow-state-api-staging",
+  "name": "plotflow-state-api-staging-isolated",
   "main": "src/index.js",
   "compatibility_date": "2026-10-01",
-  "workers_dev": true,
+  "workers_dev": false,
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "ec2bd3b7fcdd449bb01478eab52ae57c"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "UNIT_PRESENCE",
+        "class_name": "UnitPresenceRoom"
+      },
+      {
+        "name": "WORKSPACE_RECORDS",
+        "class_name": "WorkspaceRecords"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "unit-presence-v1",
+      "new_sqlite_classes": [
+        "UnitPresenceRoom"
+      ]
+    },
+    {
+      "tag": "workspace-records-v1",
+      "new_sqlite_classes": [
+        "WorkspaceRecords"
+      ]
+    }
+  ],
   "observability": {
     "enabled": true
   },
   "vars": {
     "ACCESS_TEAM_DOMAIN": "https://white-flower-20f9.cloudflareaccess.com",
-    "ACCESS_AUD": "1e3023284947bf1806b517acf87c4e3020e67e2b23b6672c55c6e3e924272823",
+    "ACCESS_AUD": "f2608e984af2bf532002dde05e46cc085445e8fc588800bda8ff73c2b9cd4123",
     "STAGING_UI_ACCESS_AUD": "f2608e984af2bf532002dde05e46cc085445e8fc588800bda8ff73c2b9cd4123",
-    "AZURE_STATE_CONTAINER_NAME": "plotflow-state-private",
-    "ALLOWED_ORIGINS": "https://plotflow-ui-staging.phongtran7076.workers.dev"
+    "POSTGRES_STATE_PROJECTS": "vinhomes-saigon-park",
+    "ALLOWED_ORIGINS": "https://plotflow-ui-staging.phongtran7076.workers.dev",
+    "PLOTFLOW_ISOLATED_VSP": "1"
   },
   "keep_vars": true,
-  "previews": {
-    "vars": {
-      "PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS": "1"
-    }
-  }
+  "preview_urls": false
 }

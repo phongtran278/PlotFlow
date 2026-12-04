@@ -1,0 +1,103 @@
+.pf-workspace-account { flex: 0 0 auto; }
+.pf-account-trigger {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid #cdd8d2;
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+}
+.pf-account-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  background: #e6f2eb;
+  color: #174d39;
+  font: 700 11px/1 system-ui, sans-serif;
+}
+.pf-account-avatar--sphere {
+  background: radial-gradient(ellipse at 32% 26%, #e9fff5, #70c8aa 33%, #188269 58%, #174739 86%);
+  box-shadow: inset 0 -1px 3px #0d42324d;
+}
+.pf-account-avatar--rings {
+  background: radial-gradient(ellipse at 43% 39%, #4da58d 22%, #c6f5e2 25%, #60bb9e 40%, #25735f 47%, #0c4d42 61%, #b5e9d7 64%, #448c78 86%);
+}
+.pf-account-avatar--tiles {
+  background: conic-gradient(from 18deg at 45% 53%, #bae9c4, #377c5b 23%, #20523f 46%, #64aa75 66%, #d3f1cd 76%, #bae9c4);
+  box-shadow: inset -2px -3px 5px #174d3966;
+}
+.pf-artwork-profile .pf-records-dialog,
+.pf-records-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(510px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  border: 0;
+  border-radius: 18px;
+  padding: clamp(16px, 4vw, 26px);
+  background: #fff;
+  color: #182925;
+  font: 14px/1.5 system-ui, sans-serif;
+  text-align: start;
+  overflow: auto;
+}
+.pf-records-dialog::backdrop { background: #17211ec0; }
+.pf-records-dialog h2 { margin: 0; font-size: 21px; }
+.pf-records-dialog h3 { margin: 10px 0; font-size: 15px; }
+.pf-records-dialog > header,
+.pf-records-dialog > footer,
+.pf-account-identity,
+.pf-account-links,
+.pf-version-list li,
+.pf-records-member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pf-records-dialog > header { justify-content: space-between; margin-bottom: 14px; }
+.pf-records-dialog > footer { flex-wrap: wrap; margin-top: 14px; border-top: 1px solid #e2ebe6; padding-top: 12px; }
+.pf-records-dialog button, .pf-records-dialog input, .pf-records-dialog select { font: inherit; }
+.pf-records-dialog button {
+  padding: 7px 11px;
+  border: 1px solid #d5e0db;
+  border-radius: 8px;
+  background: #fff;
+  color: #17382d;
+  cursor: pointer;
+}
+.pf-records-dialog button:disabled { opacity: .55; cursor: default; }
+.pf-records-dialog button.pf-records-close { width: 36px; height: 36px; padding: 0; font-size: 22px; }
+.pf-records-dialog button.pf-records-primary { border-color: #126750; background: #126750; color: #fff; font-weight: 650; }
+.pf-records-dialog a { color: #166952; text-underline-offset: 3px; }
+.pf-records-dialog :focus-visible, .pf-account-trigger:focus-visible { outline: 2px solid #0a7a5c; outline-offset: 2px; }
+.pf-account-identity { padding: 12px; border-radius: 13px; background: #f0f6f2; }
+.pf-account-identity > div, .pf-records-member > div, .pf-version-list li > div { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; }
+.pf-account-identity .pf-account-avatar { width: 44px; height: 44px; font-size: 17px; }
+.pf-account-identity small, .pf-records-member small, .pf-version-list small { display: block; color: #51645b; }
+.pf-records-role { padding: 4px 8px; border-radius: 8px; color: #145940; background: #e2f1e8; font-size: 12px; }
+.pf-records-field { display: grid; gap: 5px; margin: 12px 0; font-weight: 600; }
+.pf-records-field input, .pf-records-dialog select {
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid #ccdad3;
+  border-radius: 8px;
+  padding: 8px;
+  background: #fff;
+  color: #17382d;
+}
+.pf-avatar-options { display: flex; gap: 14px; margin: 0; padding: 0; border: 0; }
+.pf-avatar-options legend { margin-bottom: 4px; font-weight: 600; }
+.pf-avatar-options label { display: inline-flex; gap: 3px; align-items: center; cursor: pointer; }
+.pf-account-links { flex-wrap: wrap; margin-top: 12px; }
+.pf-records-logout { display: inline-flex; align-items: center; gap: 5px; }
+.pf-records-member, .pf-version-list li { flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid #e5ece8; }
+.pf-artwork-profile dialog .pf-version-list { list-style: none; padding: 0; }
+.pf-artwork-versions > button { white-space: nowrap; }

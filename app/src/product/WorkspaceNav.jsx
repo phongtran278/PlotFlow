@@ -1,6 +1,6 @@
+import WorkspaceAccount from "../project/WorkspaceAccount.jsx";
 import { t as uiText } from "../i18n/language.js";
 import "./WorkspaceNav.css";
-import ArtworkProfile from "../project/ArtworkProfile.jsx";
 import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import BrandWordmark from "../components/BrandWordmark.jsx";
 import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
@@ -35,7 +35,7 @@ export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, o
       <div className="pf-shell-nav-right">
         <div className="pf-shell-nav-context">{project?.name || uiText("Project")}</div>
         <LanguageSwitch />
-        <ArtworkProfile projectId={project?.id} />
+        <WorkspaceAccount />
         <CloudSaveStatus compact />
       </div>
     </header>

@@ -1,3 +1,4 @@
+import WorkspaceAccount from "../project/WorkspaceAccount.jsx";
 import { t as uiText } from "../i18n/language.js";
 import "./GlobalNav.css";
 import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
@@ -24,6 +25,7 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
       </nav>
       <div className="pf-global-nav-actions">
         <LanguageSwitch />
+        <WorkspaceAccount />
         <button type="button" className="pf-global-nav-cta" onClick={workspace}>{uiText("Open workspace") + " "}<span>↗</span></button>
       </div>
     </header>

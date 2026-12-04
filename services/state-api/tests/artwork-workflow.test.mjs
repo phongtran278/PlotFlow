@@ -41,20 +41,20 @@ test('returns and self approvals break the first-pass streak', () => {
   assert.deepEqual(profileView(w, lin, 'editor').badges, ['first_approval']);
 });
 
-for (const origin of ['https://plotflow-ui-staging.phongtran7076.workers.dev', 'https://plotflow.phongtran.tech']) {
-test(`${origin}: artwork workflow uses authenticated roles and protects review records`, async () => {
-  const url = origin + '/v1/projects/project-a/state';
-  let state = { version: 1, projectId: 'project-a', storage: { layout: '{}' } };
+test('staging artwork workflow uses authenticated roles and protects PostgreSQL review records', async () => {
+  const origin = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
+  const url = origin + '/v1/projects/vinhomes-saigon-park/state';
+  let state = { version: 1, projectId: 'vinhomes-saigon-park', storage: { layout: '{}' } };
   let version = 1;
   const etag = () => `"v${version}"`;
-  const acl = JSON.stringify({ 'project-a': {
+  const acl = JSON.stringify({ 'vinhomes-saigon-park': {
     'member@example.org': 'editor', 'reviewer@example.org': 'admin', 'viewer@example.org': 'viewer',
   } });
-  const env = { PROJECT_ACL_JSON: acl, PRODUCTION_PROJECT_ACL_JSON: acl };
+  const env = { PROJECT_ACL_JSON: acl, HYPERDRIVE: {}, POSTGRES_STATE_PROJECTS: 'vinhomes-saigon-park', ALLOWED_ORIGINS: origin };
   const app = createApp({
     authenticate: async req => ({ id: req.headers.get('Test-Email'), name: 'Tên đã xác thực', email: req.headers.get('Test-Email') }),
-    read: async () => ({ status: 200, state, etag: etag() }),
-    write: async (_env, _project, data, tag) => {
+    readPostgres: async () => ({ status: 200, state, etag: etag() }),
+    writePostgres: async (_env, _project, data, tag) => {
       if (tag !== etag()) return { status: 412 };
       state = data;
       version++;
@@ -77,11 +77,16 @@ test(`${origin}: artwork workflow uses authenticated roles and protects review r
   assert.equal((await send('', 'PUT', { ...state, storage: { layout: '{"next":1}', [WORKFLOW_KEY]: '{"forged":true}' } })).status, 200);
   assert.equal(state.storage[WORKFLOW_KEY], original);
   const profile = await send('?workflow=1&unit=AS85-34', 'GET');
-  assert.equal((await profile.json()).contributions.length, 1);
+  const details = await profile.json();
+  assert.equal(details.actor.name, 'Tên đã xác thực');
+  assert.equal(details.contributions.length, 1);
+  assert.equal((await app(new Request(url + '?workflow=1', {
+    method: 'POST', headers: { 'Test-Email': 'member@example.org' },
+    body: JSON.stringify(input),
+  }), env)).status, 403);
   assert.equal((await send('?workflow=1', 'POST', payload('return'), 'reviewer@example.org')).status, 200);
   assert.equal((await send('?workflow=1', 'POST', payload('submit', 'AS85-34', '2'))).status, 200);
   assert.equal((await send('?workflow=1', 'POST', payload('approve', 'AS85-34', '2'), 'reviewer@example.org')).status, 200);
   const approved = await send('?workflow=1&unit=AS85-34', 'GET', undefined, 'viewer@example.org');
   assert.equal((await approved.json()).artwork.approved.revision, '2'.repeat(64));
 });
-}

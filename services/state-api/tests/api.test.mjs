@@ -69,31 +69,37 @@ test('ACL is explicit per email and project', () => {
   assert.equal(projectRole(env, 'project-b', { email: 'editor@example.org' }), null);
 });
 
-test('production uses its own audience and project ACL, with the same ETag requirements', async () => {
-  const prod = 'https://plotflow.phongtran.tech';
-  const config = {
-    ...env,
-    ACCESS_AUD: 'staging-audience',
-    PRODUCTION_ACCESS_AUD: 'production-audience',
-    PRODUCTION_PROJECT_ACL_JSON: JSON.stringify({ 'project-a': { 'production@example.org': 'editor' } }),
-  };
-  const app = handler(null, {
-    authenticate: async (req, variables) => req.headers.get('X-Test-Audience') === variables.ACCESS_AUD
-      ? { email: req.headers.get('X-Test-Email') } : null,
+test('Postgres routing is opt-in per project and never falls back after selection', async () => {
+  const postgres = { HYPERDRIVE: {}, POSTGRES_STATE_PROJECTS: 'other, project-a' };
+  const calls = [];
+  let blobWrites = 0;
+  const app = handler('editor@example.org', {
+    readPostgres: async (binding, projectId) => {
+      assert.equal(binding, postgres.HYPERDRIVE);
+      calls.push(projectId);
+      return { status: 200, etag: '"pg-current"', state };
+    },
+    writePostgres: async () => { throw Error('unavailable'); },
+    write: async () => { blobWrites++; return { status: 201 }; },
   });
-  const access = (audience, email) => ({ 'X-Test-Audience': audience, 'X-Test-Email': email });
-  const prodRequest = (method, headers) => new Request(prod + new URL(url).pathname, {
-    method, headers: { Origin: prod, ...headers },
-    ...(method === 'PUT' ? { body: JSON.stringify(state) } : {}),
-  });
-  const editor = access('production-audience', 'production@example.org');
-  assert.equal((await app(prodRequest('GET', access('staging-audience', 'editor@example.org')), config)).status, 401);
-  assert.equal((await app(prodRequest('GET', access('production-audience', 'editor@example.org')), config)).status, 403);
-  assert.equal((await app(request('GET', undefined, editor), config)).status, 401);
-  assert.equal((await app(request('GET', undefined, access('staging-audience', 'editor@example.org')), config)).status, 200);
-  assert.equal((await app(prodRequest('GET', editor), config)).headers.get('x-plotflow-state-etag'), '"v1"');
-  assert.equal((await app(prodRequest('PUT', editor), config)).status, 428);
-  assert.equal((await app(prodRequest('PUT', { ...editor, 'If-Match': '"v1"' }), config)).headers.get('x-plotflow-state-etag'), '"v2"');
+  assert.equal((await app(request('GET'), env)).headers.get('etag'), '"v1"');
+  assert.equal((await app(request('GET'), { ...env, ...postgres })).headers.get('etag'), '"pg-current"');
+  assert.equal((await app(request('PUT', state, { 'If-Match': '"pg-current"' }), { ...env, ...postgres })).status, 502);
+  assert.equal((await app(request('GET'), { ...env, POSTGRES_STATE_PROJECTS: 'project-a' })).status, 503);
+  assert.deepEqual(calls, ['project-a']);
+  assert.equal(blobWrites, 0);
+});
+
+test('Postgres write diagnostics require project write access and stay disabled in previews', async () => {
+  const probe = new Request(url.replace(/state$/, 'diagnostics/postgres'), { method: 'POST' });
+  const scope = { ...env, HYPERDRIVE: {} };
+  const result = { ok: true, read: 200, write: 200, stale: 412, rolledBack: true };
+  const checkState = async () => result;
+  assert.equal((await handler('viewer@example.org', { checkState })(probe, scope)).status, 403);
+  assert.equal((await handler('editor@example.org', { checkState })(probe, {
+    ...scope, PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS: '1',
+  })).status, 503);
+  assert.deepEqual(await (await handler('editor@example.org', { checkState })(probe, scope)).json(), result);
 });
 
 test('missing Access verification settings give a specific non-secret diagnostic', async () => {
@@ -186,10 +192,8 @@ test('missing and invalid If-Match are diagnosed without leaking actual ETags', 
 });
 
 test('quoted Azure ETags with ordinary letters are accepted for conditional updates', async () => {
-  let etag = '"0x8DF2B6005A8ABEA"';
-  const app = handler('editor@example.org', { read: async () => ({ status: 200, state, etag }) });
+  const app = handler('editor@example.org');
   for (const tag of ['"0x8DF2B6005A8ABEA"', '"anAzureVersion"']) {
-    etag = tag;
     const result = await app(request('PUT', state, { 'If-Match': tag }), env);
     assert.equal(result.status, 200, 'strong quoted ETag must be accepted');
   }
@@ -239,31 +243,107 @@ test('Preview disables both state GET and PUT even when credentials and ACL are 
   assert.equal(health.status, 200);
 });
 
-test('same-origin staging uses the UI audience and only the staging ACL', async () => {
-  const staging = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
-  const config = {
+test('VSP unit verification is read-only and reports aggregate counts to authorized members', async () => {
+  const project = 'vinhomes-saigon-park';
+  const endpoint = new URL(`/v1/projects/${project}/diagnostics/postgres/units`, url);
+  const probe = new Request(endpoint);
+  const scope = {
     ...env,
-    ACCESS_AUD: 'direct-api-audience',
-    STAGING_UI_ACCESS_AUD: 'staging-ui-audience',
-    PRODUCTION_ACCESS_AUD: 'production-audience',
+    HYPERDRIVE: {},
+    POSTGRES_STATE_PROJECTS: project,
+    PROJECT_ACL_JSON: JSON.stringify({ [project]: {
+      'viewer@example.org': 'viewer', 'editor@example.org': 'editor',
+    } }),
   };
-  const app = handler(null, {
-    authenticate: async (req, variables) => req.headers.get('X-Test-Audience') === variables.ACCESS_AUD
-      ? { email: req.headers.get('X-Test-Email') } : null,
-    write: async (_env, _project, _body, etag) => ({ status: etag === '"v1"' ? 201 : 412, etag: '"v2"' }),
+  let calls = 0;
+  const result = { ok: true, expectedUnits: 13, storedUnits: 13, matchingUnits: 13 };
+  const checkUnitState = async (binding) => {
+    assert.equal(binding, scope.HYPERDRIVE);
+    calls += 1;
+    return result;
+  };
+  const editor = handler('editor@example.org', { checkUnitState });
+  assert.equal((await handler(null, { checkUnitState })(probe, scope)).status, 401);
+  assert.equal((await handler('viewer@example.org', { checkUnitState })(probe, scope)).status, 403);
+  assert.equal((await editor(new Request(endpoint, { method: 'POST' }), scope)).status, 405);
+  assert.equal((await editor(probe, { ...scope, PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS: '1' })).status, 503);
+  assert.equal((await editor(probe, { ...scope, POSTGRES_STATE_PROJECTS: '' })).status, 503);
+  assert.equal(calls, 0);
+
+  const verified = await editor(probe, scope);
+  assert.equal(verified.status, 200);
+  assert.equal(verified.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await verified.json(), result);
+
+  const drift = { ...result, ok: false, matchingUnits: 12 };
+  const mismatch = await handler('editor@example.org', { checkUnitState: async () => drift })(probe, scope);
+  assert.equal(mismatch.status, 409);
+  assert.deepEqual(await mismatch.json(), drift);
+});
+
+test('unit PATCH requires a VSP editor, valid revisions and unit fields', async () => {
+  const project = 'vinhomes-saigon-park';
+  const endpoint = new URL(`/v1/projects/${project}/state`, url);
+  const scope = {
+    ...env, HYPERDRIVE: {}, POSTGRES_STATE_PROJECTS: project,
+    PROJECT_ACL_JSON: JSON.stringify({ [project]: {
+      'viewer@example.org': 'viewer', 'editor@example.org': 'editor',
+    } }),
+  };
+  const revision = '123e4567-e89b-42d3-a456-426614174000';
+  const changes = [{ code: 'TL6-23', revision, data: { 'plotflow-design-assignments-r1': { houseId: 'new' } } }];
+  const patch = body => new Request(endpoint, { method: 'PATCH', body: JSON.stringify(body) });
+  const updated = { version: 1, projectId: project, storage: {}, unitRevisions: {} };
+  let calls = 0;
+  const writeUnits = async (binding, actual) => {
+    calls++;
+    assert.equal(binding, scope.HYPERDRIVE);
+    assert.deepEqual(actual, changes);
+    return { status: 200, state: updated, etag: '"pg-next"' };
+  };
+  const editor = handler('editor@example.org', { writeUnits });
+  assert.equal((await handler(null, { writeUnits })(patch({ changes }), scope)).status, 401);
+  assert.equal((await handler('viewer@example.org', { writeUnits })(patch({ changes }), scope)).status, 403);
+  assert.equal((await editor(patch({ changes }), { ...scope, PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS: '1' })).status, 503);
+  assert.equal((await editor(patch({ changes: [changes[0], changes[0]] }), scope)).status, 400);
+  assert.equal((await editor(patch({ changes: [{ ...changes[0], revision: 'bad' }] }), scope)).status, 400);
+  assert.equal((await editor(patch({ changes: [{ ...changes[0], data: { project: {} } }] }), scope)).status, 400);
+  assert.equal(calls, 0);
+  const saved = await editor(patch({ changes }), scope);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.headers.get('x-plotflow-state-etag'), '"pg-next"');
+  assert.deepEqual(await saved.json(), updated);
+  const stale = await handler('editor@example.org', {
+    writeUnits: async () => ({ status: 412, conflicts: ['TL6-23'] }),
+  })(patch({ changes }), scope);
+  assert.equal(stale.status, 412);
+  assert.deepEqual(await stale.json(), { error: 'unit_conflict', unitCodes: ['TL6-23'] });
+});
+
+test('additional VSP editors are scoped to staging and preserve existing members', async () => {
+  const project = 'vinhomes-saigon-park';
+  const editor = { email: 'new-editor@example.org' };
+  const admin = { email: 'project-admin@example.org' };
+  const viewer = { email: 'project-viewer@example.org' };
+  const scope = {
+    STAGING_UI_ACCESS_AUD: 'staging-aud',
+    VSP_STAGING_EDITOR_EMAILS: ' NEW-EDITOR@example.org\nproject-admin@example.org',
+    PROJECT_ACL_JSON: JSON.stringify({ [project]: {
+      [admin.email]: 'admin', [viewer.email]: 'viewer',
+    } }),
+  };
+  assert.equal(projectRole(scope, project, editor), 'editor');
+  assert.equal(projectRole(scope, project, admin), 'admin');
+  assert.equal(projectRole(scope, project, viewer), 'viewer');
+  assert.equal(projectRole(scope, 'other-project', editor), null);
+  assert.equal(projectRole({ ...scope, STAGING_UI_ACCESS_AUD: '' }, project, editor), null);
+  assert.equal(projectRole(scope, project, { email: 'prefix-new-editor@example.org' }), null);
+
+  const endpoint = new Request(`https://api.example.net/v1/projects/${project}/state`, {
+    method: 'PUT',
+    headers: { 'If-Match': '"old"' },
+    body: JSON.stringify({ ...state, projectId: project }),
   });
-  const uiRequest = (method, audience, email, headers) => new Request(staging + new URL(url).pathname, {
-    method, headers: { Origin: staging, 'X-Test-Audience': audience, 'X-Test-Email': email, ...headers },
-    ...(method === 'PUT' ? { body: JSON.stringify(state) } : {}),
-  });
-  const editor = (method, headers) => uiRequest(method, 'staging-ui-audience', 'editor@example.org', headers);
-  assert.equal((await app(editor('GET'), config)).headers.get('x-plotflow-state-etag'), '"v1"');
-  assert.equal((await app(editor('PUT'), config)).status, 428);
-  assert.equal((await app(editor('PUT', { 'If-Match': '"stale"' }), config)).status, 412);
-  assert.equal((await app(editor('PUT', { 'If-Match': '"v1"' }), config)).status, 200);
-  assert.equal((await app(editor('GET', { Origin: 'https://staging.example.org' }), config)).status, 403);
-  assert.equal((await app(uiRequest('PUT', 'staging-ui-audience', 'viewer@example.org', { 'If-Match': '"v1"' }), config)).status, 403);
-  assert.equal((await app(uiRequest('GET', 'direct-api-audience', 'editor@example.org'), config)).status, 401);
-  assert.equal((await app(uiRequest('GET', 'production-audience', 'editor@example.org'), config)).status, 401);
-  assert.equal((await app(request('GET', undefined, { 'X-Test-Audience': 'staging-ui-audience', 'X-Test-Email': 'editor@example.org' }), config)).status, 401);
+  const updated = await handler(editor.email)(endpoint, scope);
+  assert.equal(updated.status, 200);
 });
