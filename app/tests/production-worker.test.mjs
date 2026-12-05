@@ -4,35 +4,26 @@ import worker from '../workers/production.mjs';
 
 const origin = 'https://plotflow.phongtran.tech';
 
-test('production root and legacy login serve the public landing page', async () => {
+test('public Product and Pricing serve the marketing entry and legacy login redirects home', async () => {
   const requested = [];
-  const env = { ASSETS: { fetch: async (request) => {
+  const env = { ASSETS: { fetch: async request => {
     requested.push(new URL(request.url).pathname);
     return new Response(new URL(request.url).pathname);
   } } };
-  const root = await worker.fetch(new Request(origin + '/'), env);
-  assert.equal(await root.text(), '/login.html');
-  assert.equal(root.headers.get('cache-control'), 'no-store');
-  assert.equal(root.headers.get('x-content-type-options'), 'nosniff');
-  assert.equal(root.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
-  const login = await worker.fetch(new Request(origin + '/login'), env);
-  assert.equal(await login.text(), '/login.html');
-  assert.deepEqual(requested, ['/login.html', '/login.html']);
+  for (const path of ['/', '/pricing', '/pricing/', '/access-denied']) {
+    const page = await worker.fetch(new Request(origin + path), env);
+    assert.equal(await page.text(), '/site/index.html');
+    assert.equal(page.headers.get('cache-control'), 'no-store');
+    assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
+  }
+  assert.equal(requested.length, 4);
+  for (const path of ['/login', '/login/', '/login.html']) {
+    const login = await worker.fetch(new Request(origin + path + '?return=https://example.test'), env);
+    assert.equal(login.status, 308);
+    assert.equal(login.headers.get('location'), origin + '/');
+  }
   assert.equal((await worker.fetch(new Request('https://preview.example/'), env)).status, 404);
-  assert.equal((await worker.fetch(new Request(origin + '/', { method: 'POST' }), env)).status, 405);
-  assert.equal((await worker.fetch(new Request(origin + '/login', { method: 'POST' }), env)).status, 405);
-});
-
-test('public landing signs in through the Workspace app and returns to projects', async () => {
-  const { readFileSync } = await import('node:fs');
-  const html = readFileSync(new URL('../homepage/login.html', import.meta.url), 'utf8');
-  const match = html.match(/<a href="([^"]+)">Đăng nhập bằng Google<\/a>/);
-  assert.ok(match);
-  const url = new URL(match[1].replaceAll('&amp;', '&'));
-  assert.equal(url.origin, 'https://white-flower-20f9.cloudflareaccess.com');
-  assert.equal(url.pathname, '/cdn-cgi/access/login/plotflow.phongtran.tech');
-  assert.equal(url.searchParams.get('kid'), 'efbb9635b383824c6c92ad9bc7dbcd591ef8557c15507c355aa06050e55f22b3');
-  assert.equal(url.searchParams.get('redirect_url'), '/projects');
+  assert.equal((await worker.fetch(new Request(origin + '/pricing', { method: 'POST' }), env)).status, 405);
 });
 
 test('a production state request reaches the binding with its original authentication and ETag', async () => {

@@ -1,0 +1,12 @@
+body {
+  margin: 0;
+}
+
+.pf-public-denied {
+  box-sizing: border-box;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 140px 24px 48px;
+  color: var(--pf-ink);
+  font-family: var(--pf-font-ui);
+}
