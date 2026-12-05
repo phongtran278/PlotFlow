@@ -26,6 +26,17 @@ test('public Product and Pricing serve the marketing entry and legacy login redi
   assert.equal((await worker.fetch(new Request(origin + '/pricing', { method: 'POST' }), env)).status, 405);
 });
 
+test('only known marketing assets use the public fallback', async () => {
+  const env = { ASSETS: { fetch: request => new Response(new URL(request.url).pathname) } };
+  const request = (path, headers = {}) => worker.fetch(new Request(origin + path, { headers }), env);
+  assert.equal((await request('/site/assets/index-build.js')).status, 200);
+  assert.equal((await request('/site/missing')).status, 404);
+  for (const path of ['/projects', '/projects/vinhomes-saigon-park/overview', '/assets/editor.js', '/masterplan/masterplan.pdf', '/overview-masterplan/cached.png', '/index.html']) {
+    assert.equal((await request(path)).status, 404);
+    assert.equal((await request(path, { 'Cf-Access-Jwt-Assertion': 'unverified-header' })).status, 404);
+  }
+});
+
 test('a production state request reaches the binding with its original authentication and ETag', async () => {
   const request = new Request(origin + '/v1/projects/vinhomes-saigon-park/state', {
     method: 'PUT',

@@ -10,7 +10,11 @@
     "directory": "./dist",
     "html_handling": "none",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/", "/pricing", "/pricing/", "/access-denied", "/login", "/login/", "/login.html", "/v1/*"]
+    "run_worker_first": true
+  },
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "https://white-flower-20f9.cloudflareaccess.com",
+    "ACCESS_AUD": "efbb9635b383824c6c92ad9bc7dbcd591ef8557c15507c355aa06050e55f22b3"
   },
   "services": [
     { "binding": "STATE_API", "service": "plotflow-state-api-staging" }

@@ -1,3 +1,5 @@
+import { verifyAccessJwt } from "../../services/state-api/src/auth.js";
+
 const legacyLogin = new Set(["/login", "/login/", "/login.html"]);
 const publicPage = new Set(["/", "/pricing", "/pricing/", "/access-denied"]);
 
@@ -19,6 +21,9 @@ async function publicEntry(request, assets) {
 const PRODUCTION_ORIGIN = "https://plotflow.phongtran.tech";
 const COLLABORATION_PATH = /^\/v1\/projects\/vinhomes-saigon-park\/units\/[A-Z0-9][A-Z0-9-]{0,31}\/(?:presence|cursor)$/;
 const STATE_PATH = /^\/v1\/projects\/[a-z0-9]+(?:-[a-z0-9]+)*\/state$/;
+const WORKSPACE_ASSET = /^\/(?:assets|masterplan|overview-masterplan)\/[^/].*$/;
+const WORKSPACE_PAGE = /^\/projects(?:\/|$)/;
+const MARKETING_ASSET = /^\/site\/(?:plotflow\.svg|assets\/[a-zA-Z0-9_.-]+\.(?:js|css))$/;
 
 export default {
   async fetch(request, env) {
@@ -34,6 +39,13 @@ export default {
       // verifies the production audience, project role and write preconditions.
       return env.STATE_API.fetch(request);
     }
-    return env.ASSETS.fetch(request);
+    if (MARKETING_ASSET.test(url.pathname)) return env.ASSETS.fetch(request);
+    const isWorkspace = WORKSPACE_PAGE.test(url.pathname) || WORKSPACE_ASSET.test(url.pathname)
+      || ["/favicon.svg", "/index.html"].includes(url.pathname);
+    if (isWorkspace) {
+      const identity = await verifyAccessJwt(request, env).catch(() => null);
+      if (identity) return env.ASSETS.fetch(request);
+    }
+    return new Response("Not Found", { status: 404 });
   },
 };
