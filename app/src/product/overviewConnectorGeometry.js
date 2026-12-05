@@ -61,12 +61,18 @@ function tooClose(first, second, clearance) {
 }
 
 export function routeOverviewConnectors(connectors, clearance = 2, budget = 480, frame = null) {
-  if (connectors.some((first, index) => connectors.slice(0, index)
-    .some(second => Math.hypot(first.b.x - second.b.x, first.b.y - second.b.y) < clearance))) return null;
+  const clearances = connectors.map((first, index) => connectors.slice(0, index)
+    .map(second => Math.min(clearance, Math.hypot(first.b.x - second.b.x, first.b.y - second.b.y) * 0.8)));
+  if (clearances.some(row => row.some(distance => distance <= EPSILON))) return null;
   const straight = connectors.map(({ code, a, b }) => ({ code, points: [a, b], segments: [{ a, b }] }));
-  const conflicts = (first, second) => first.segments.some(a => second.segments.some(b => tooClose(a, b, clearance)));
+  function conflicts(first, second, aIndex, bIndex) {
+    // Nearby lots still require separate paths. Reduce only their pair's spacing
+    // to fit the gap between their fixed endpoints at the current artboard size.
+    const spacing = clearances[Math.max(aIndex, bIndex)][Math.min(aIndex, bIndex)];
+    return first.segments.some(a => second.segments.some(b => tooClose(a, b, spacing)));
+  }
   const straightIsClear = straight.every((path, index) =>
-    straight.slice(0, index).every(other => !conflicts(path, other)));
+    straight.slice(0, index).every((other, otherIndex) => !conflicts(path, other, index, otherIndex)));
 
   const choices = connectors.map(({ code, a, b }, index) => {
     const points = [[a, { x: b.x, y: a.y }, b], [a, { x: a.x, y: b.y }, b]];
@@ -95,7 +101,7 @@ export function routeOverviewConnectors(connectors, clearance = 2, budget = 480,
     if (index === order.length) return true;
     for (const path of choices[order[index]]) {
       if (--budget < 0) return false;
-      if (placed.some(other => conflicts(path, other))) continue;
+      if (placed.some((other, otherIndex) => conflicts(path, other, order[index], order[otherIndex]))) continue;
       placed.push(path);
       if (search(index + 1)) return true;
       placed.pop();
