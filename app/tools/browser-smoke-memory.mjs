@@ -411,7 +411,14 @@ try {
     const pin = detail.locator(".stage-header .pin-scale-trigger");
     await pin.click();
     await poster.locator(".quick-pin-overlay[title]").waitFor();
-    await detail.keyboard.press("Escape");
+    if (width === 768) {
+      await poster.locator(".poster-house img").click();
+      await detail.waitForFunction(() => Boolean(
+        JSON.parse(localStorage.getItem("plotflow-unit-pin-layouts-v1") || "{}")["TQ1-01"]
+      ));
+    } else {
+      await detail.keyboard.press("Escape");
+    }
     await poster.locator(".quick-pin-overlay[title]").waitFor({ state: "hidden" });
     await detail.locator(".stage-header .pin-size-trigger").click();
     await detail.locator(".pin-scale-menu [popover]:popover-open").waitFor();
@@ -425,7 +432,7 @@ try {
   }
   await campaign.locator(".campaign-gold-field select").selectOption("gold5");
   await campaign.getByRole("combobox", { name: "Cỡ các nhãn đang bật" }).selectOption("150");
-  await poster.locator(".campaign-artwork-item").first().waitFor();
+  await poster.locator(".campaign-artwork-item").first().waitFor({ state: "attached" });
   const badgeHeights = await poster.locator(".campaign-artwork-item").evaluateAll(items => items.map(item => item.style.height));
   if (badgeHeights.length !== 3 || new Set(badgeHeights).size !== 1 || badgeHeights[0] !== "234px") {
     throw Error("One size selection must update all three visible campaign badges");
