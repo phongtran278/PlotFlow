@@ -67,13 +67,14 @@ const PREMIUM_ROADMAP = [
   { title: "White-label Workspace", copy: "Logo, domain và visual identity riêng cho từng agency hoặc client.", status: "Coming soon" },
 ];
 
-export default function PricingPage({ onBack, onOpenWorkspace }) {
+export default function PricingPage({ onBack, onOpenWorkspace, onSignIn }) {
   return (
     <div className="pf-pricing">
       <div className="pf-pricing-sparkles" aria-hidden="true">
         <i className="s1">✦</i><i className="s2">✧</i><i className="s3">✦</i><i className="s4">✧</i><i className="s5">✦</i>
       </div>
       <GlobalNav
+        onSignIn={onSignIn}
         active="pricing"
         onProduct={onBack}
         onOpenWorkspace={onOpenWorkspace}

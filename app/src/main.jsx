@@ -216,6 +216,13 @@ function RootExperience() {
 
 async function startPlotFlow() {
   await bootstrapCloudProjectState();
+  const diagnostic = window.__plotflowCloudStateStatus?.diagnostic;
+  const protectedPage = /^\/projects(?:\/|$)/.test(location.pathname);
+  if (import.meta.env.VITE_PLOTFLOW_PRIVATE_PRODUCTION === "1" && protectedPage
+    && (diagnostic === "access_denied" || diagnostic === "authentication_required")) {
+    location.replace("/access-denied");
+    return;
+  }
   createRoot(document.getElementById("root")).render(<RootExperience/>);
 }
 
