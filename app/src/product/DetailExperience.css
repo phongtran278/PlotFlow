@@ -104,6 +104,7 @@ body.pf-product-detail .workspace-controls .workspace-map-toggle { display: inli
     .component-stage:not(.layout-studio-mode):not(.finetune-mode) .design-assignment-dock {
     display: flex!important;
     position: absolute!important;
+    grid-column: auto;
     top: 8px!important;
     right: 8px!important;
     bottom: 8px!important;
@@ -165,5 +166,22 @@ body.pf-product-detail .stage-header .workspace-zoom-field:focus-within {
 @media (max-width: 860px) {
   body.pf-product-detail .component-stage:not(.layout-studio-mode):not(.finetune-mode) .round1-canvas {
     min-height: min(520px, 65dvh) !important;
+  }
+}
+
+/* The review bar has its own row, independent of both scrollable tool surfaces. */
+@media (min-width: 861px) {
+  body.pf-product-detail .component-stage.detail-preview-stage {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  body.pf-product-detail .component-stage.detail-preview-stage .round1-canvas {
+    height: auto;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  body.pf-product-detail .component-stage.detail-preview-stage .design-assignment-dock {
+    min-height: 0;
+    max-height: 100% !important;
   }
 }

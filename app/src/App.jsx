@@ -12,6 +12,7 @@ import CollaboratorCursors, { useCollaboratorCursors } from "./components/Collab
 import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components/UnitPresence.jsx";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
 import DetailUnitSelection from "./components/DetailUnitSelection.jsx";
+import UnitReviewBar from "./components/UnitReviewBar.jsx";
 import PriceLayoutPreview from "./components/PriceLayoutPreview.jsx";
 import AssetPicker from "./components/AssetPicker";
 import { readSavedUnitPin } from "./components/QuickPinOverlay.jsx";
@@ -1352,7 +1353,7 @@ function App() {
         </div>
       </aside>
 
-      <main ref={collaborationSurfaceRef} data-collaboration-surface className={`component-stage pf-cursor-surface ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""}`}>
+      <main ref={collaborationSurfaceRef} data-collaboration-surface className={`component-stage pf-cursor-surface ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""} ${!choosingWorkspace && !isLayoutEditing && !fineTuneUnitCode ? "detail-preview-stage" : ""}`}>
         <CollaboratorCursors connection={cursorConnection} surface={cursorSurface} surfaceRef={collaborationSurfaceRef} hidden={Boolean(assetPickerType)} participants={participants} />
         {choosingWorkspace ? (
           <section className="detail-workspace-setup" aria-labelledby="detail-workspace-setup-title">
@@ -1491,6 +1492,7 @@ function App() {
                 </aside>
               )}
             </div>
+            {!!selectedUnit && !isLayoutEditing && <UnitReviewBar />}
           </>
         )}
       </main>

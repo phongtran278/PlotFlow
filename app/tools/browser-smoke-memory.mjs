@@ -419,6 +419,29 @@ try {
   if (savedPolicy.GIAN_XAY?.name !== "test-policy.png" || savedPolicy.ALL?.enabled !== false || savedPolicy.THO) {
     throw Error("Switching the shared policy must preserve each separate policy");
   }
+  const reviewBar = detail.locator(".unit-review-shell");
+  const reviewToggle = reviewBar.locator(".unit-review-collapse");
+  const policyReset = policy.getByRole("button", { name: "Đặt lại vị trí" });
+  for (const width of [1440, 1024, 390]) {
+    await detail.setViewportSize({ width, height: width === 1440 ? 600 : 844 });
+    if (!(await policy.isVisible())) await detail.locator(".workspace-panel-toggle").click();
+    await policy.locator("summary").click({ trial: true });
+    if (!(await policyReset.isVisible())) await policy.locator("summary").click();
+    for (const expanded of [false, true]) {
+      if ((await reviewToggle.getAttribute("aria-expanded") === "true") !== expanded) await reviewToggle.click();
+      await policyReset.click();
+      const geometry = await reviewBar.evaluate(bar => {
+        const dock = bar.parentElement.querySelector(".design-assignment-dock");
+        const panel = dock.getBoundingClientRect();
+        return { separate: bar.getBoundingClientRect().top >= panel.bottom - 1, dockWidth: panel.width };
+      });
+      if (!geometry.separate || geometry.dockWidth < 200) {
+        throw Error(`The unit review bar overlaps the policy panel or the panel is unusably narrow at ${width}px`);
+      }
+    }
+    await reviewToggle.click();
+  }
+  await detail.setViewportSize({ width: 1100, height: 720 });
   await detail.getByRole("button", { name: "Đổi căn làm việc" }).click();
   await group.selectOption("Xây thô");
   await setup.getByRole("button", { name: "Chọn cả nhóm" }).click();
