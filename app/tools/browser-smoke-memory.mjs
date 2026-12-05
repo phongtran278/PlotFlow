@@ -128,6 +128,11 @@ try {
     await viewportControls.getByRole("button", { name: "Vừa khung" }).click({ trial: true });
     const zoomTool = page.locator(".pf-overview-header-actions [data-tool='zoom']");
     if (await zoomTool.getAttribute("title") !== "Kéo để thu phóng (Z)") throw Error("Overview zoom tool needs a Vietnamese tooltip");
+    const toolbar = await page.locator(".pf-overview-header-commandbar").boundingBox();
+    const artboard = await rasterStage.boundingBox();
+    if (!toolbar || !artboard || toolbar.y + toolbar.height > artboard.y + 1) {
+      throw Error(`Overview toolbar covers the map at ${width}px`);
+    }
     const guides = page.locator(".pf-overview-header-guides > summary");
     await guides.click();
     const toggle = page.locator(".pf-overview-header-guides [data-guide-toggle]");

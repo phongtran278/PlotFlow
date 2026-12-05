@@ -72,7 +72,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
 
     function publishBounds() {
       if (!stage) return null;
-      const rect = canvas.getBoundingClientRect();
+      const rect = { width: stage.clientWidth, height: stage.clientHeight };
       if (rect.width < 2 || rect.height < 2) return null;
       const fit = Math.min(rect.width / BASE_WIDTH, rect.height / BASE_HEIGHT);
       const width = BASE_WIDTH * fit;
@@ -122,7 +122,8 @@ export default function OverviewWindowsFixedBitmapRuntime() {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
       publishBounds();
-      scheduleDraw();
+      if (raf) window.cancelAnimationFrame(raf);
+      drawNow();
       scheduleSharpSettle();
     }
 

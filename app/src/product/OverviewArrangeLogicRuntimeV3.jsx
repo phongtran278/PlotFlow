@@ -10,7 +10,7 @@ const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
 const EDGE_PAD_PX = 14;
 const CENTER_PAD_PX = 18;
 const LANE_GAP_PX = 16;
-const MIN_AUTO_SCALE = 0.72;
+const MIN_AUTO_SCALE = 0.42;
 const MODES = ["smart", "balanced", "compact", "left", "right"];
 
 function clamp(value, min, max) {
@@ -133,7 +133,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
     }
 
     function scaleRatios() {
-      const ratios = [1, 0.94, 0.9, 0.86, 0.82, 0.78, 0.74, 0.72]
+      const ratios = [1, 0.94, 0.9, 0.86, 0.82, 0.78, 0.74, 0.72, 0.66, 0.60, 0.54, 0.48, 0.42]
         .filter((ratio) => items.every((item) => item.baseScale * ratio >= MIN_AUTO_SCALE - 0.001));
       return ratios.length ? ratios : [1];
     }

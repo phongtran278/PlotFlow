@@ -38,7 +38,7 @@ function loadImage(url) {
     image.loading = "eager";
     image.draggable = false;
     image.alt = "";
-    image.onload = () => resolve(image);
+    image.onload = () => image.decode().then(() => resolve(image), () => resolve(image));
     image.onerror = () => reject(new Error(`Overview raster tile failed: ${url}`));
     image.src = url;
   });
@@ -59,6 +59,7 @@ export default function OverviewRasterRuntime() {
     let stage = null;
     let layer = null;
     let world = null;
+    let basePreview = null;
     let observer = null;
     let resizeObserver = null;
     let settleTimer = 0;
@@ -132,7 +133,7 @@ export default function OverviewRasterRuntime() {
 
     function publishBounds() {
       if (!stage) return null;
-      const rect = stage.getBoundingClientRect();
+      const rect = { width: stage.clientWidth, height: stage.clientHeight };
       if (rect.width < 2 || rect.height < 2) return null;
       const fit = Math.min(rect.width / BASE_WIDTH, rect.height / BASE_HEIGHT);
       const width = BASE_WIDTH * fit;
@@ -233,6 +234,36 @@ export default function OverviewRasterRuntime() {
         transform: "none",
         willChange: "auto",
       });
+    }
+
+    function positionBasePreview() {
+      if (!basePreview || !bounds) return;
+      Object.assign(basePreview.style, {
+        left: `${bounds.x}px`, top: `${bounds.y}px`,
+        width: `${bounds.width}px`, height: `${bounds.height}px`,
+      });
+    }
+
+    function keepBasePreview() {
+      if (basePreview || !world || !bounds) return;
+      const level = LEVEL_WIDTHS[0];
+      const info = levelInfo(level);
+      const available = [...tiles.values()].filter(tile => tile.level === level);
+      if (available.length < info.cols * info.rows) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = info.width;
+      canvas.height = info.height;
+      const context = canvas.getContext("2d", { alpha: false });
+      if (!context) return;
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, info.width, info.height);
+      for (const tile of available) context.drawImage(tile.image, tile.col * TILE_SIZE, tile.row * TILE_SIZE);
+      canvas.className = "pf-overview-raster-fallback";
+      canvas.style.position = "absolute";
+      canvas.style.pointerEvents = "none";
+      basePreview = canvas;
+      positionBasePreview();
+      world.prepend(canvas);
     }
 
     function repositionExistingTiles() {
@@ -346,6 +377,7 @@ export default function OverviewRasterRuntime() {
         && Array.from(keep).every((key) => tiles.has(key));
 
       if (nextLevelReady) {
+        if (nextLevel === LEVEL_WIDTHS[0]) keepBasePreview();
         releaseOtherLevels(nextLevel);
         releaseExcept(keep);
       }
@@ -379,6 +411,8 @@ export default function OverviewRasterRuntime() {
       layer?.remove();
       layer = null;
       world = null;
+      if (basePreview) basePreview.width = 0;
+      basePreview = null;
       currentLevel = 0;
       currentTileLimit = maxVisibleTiles;
       updateStats();
@@ -405,6 +439,7 @@ export default function OverviewRasterRuntime() {
     function onResize() {
       if (!stage) return;
       publishBounds();
+      positionBasePreview();
       repositionExistingTiles();
       if (!windowsFixedLevel) scheduleRefresh(120);
     }

@@ -30,6 +30,19 @@ test("crossing diagonals get separate right-angle routes within the artboard", (
   assert.equal(routeOverviewConnectors([{ ...lines[0], b: lines[1].b }, lines[1]], 2, 480, frame), null);
 });
 
+test("separate connectors reach nearby lots at different artboard sizes", () => {
+  for (const scale of [1, 0.5]) {
+    const lines = [
+      { code: "A", a: { x: 0, y: 15 * scale }, b: { x: 40 * scale, y: 30 * scale } },
+      { code: "B", a: { x: 0, y: 45 * scale }, b: { x: 41 * scale, y: 31 * scale } },
+    ];
+    const routes = routeOverviewConnectors(lines);
+    assert.equal(routes.length, 2);
+    assert.ok(routes.every(route => route.segments.length >= 2));
+    assert.ok(routes[0].segments.every(a => routes[1].segments.every(b => !connectorsConflict(a, b))));
+  }
+});
+
 test("Overview PDF retains source drawing commands and adds vector label outlines and connectors", async () => {
   const source = await PDFDocument.create();
   source.addPage([600, 400]).drawLine({ start: { x: 17, y: 19 }, end: { x: 25, y: 28 } });
