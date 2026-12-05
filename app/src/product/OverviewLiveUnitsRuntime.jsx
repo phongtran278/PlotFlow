@@ -1,3 +1,4 @@
+import { applyOverviewCardCorners } from "./overviewCardCorners.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { readUnitProfiles } from "../core/sales/unitProfiles.js";
 import { useEffect } from "react";
@@ -5,7 +6,7 @@ import { canonicalUnitType, formatUnitPrice } from "../components/UnitInfoCard.j
 import "./OverviewLiveUnitsRuntime.css";
 
 import { overviewSalesUnits, readSalesSource, SALES_EVENT } from "../core/sales/projectSalesSource.js";
-import { headerSpec, MASTERPLAN_NATIVE } from "./overviewMasterplanHeader.js";
+import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { useProjectContext } from "../project/ProjectContext.jsx";
 const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
 const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
@@ -52,6 +53,11 @@ function formatUnitType(unit) {
 function signature(units, group) { return JSON.stringify({ group, units }); }
 function makeNode(tag, className = "") { const node = document.createElement(tag); if (className) node.className = className; return node; }
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+function readGroupLayoutStyles() {
+  try { return JSON.parse(localStorage.getItem("plotflow-overview-group-style-v1") || "{}") || {}; }
+  catch { return {}; }
+}
+
 function objectScale(card) {
   const value = Number(card?.dataset?.pfObjectScale || card?.style?.scale || 1);
   return Number.isFinite(value) ? clamp(value, 0.2, 2.2) : 1;
@@ -97,7 +103,6 @@ export default function OverviewLiveUnitsRuntime() {
       if (![pdfX, pdfY, pdfWidth, pdfHeight].every(Number.isFinite) || pdfWidth < 2 || pdfHeight < 2) return false;
 
       const savedLayout = readSavedCardLayout();
-      const inset = 14;
       const cards = Array.from(layer.querySelectorAll(".pf-live-sales-callout"));
       const leftCards = cards.filter((card) => card.classList.contains("side-left"));
       const rightCards = cards.filter((card) => card.classList.contains("side-right"));
@@ -105,12 +110,11 @@ export default function OverviewLiveUnitsRuntime() {
       let layoutDirty = false;
       const rows = Math.max(leftCards.length, rightCards.length);
       const group = currentGroup();
+      const cornerStyle = readGroupLayoutStyles()[group];
       const denselyPacked = rows >= 4 && readGroupScale(group) === null;
-      const headerHeight = denselyPacked
-        ? (headerSpec(projectId, group)?.rect.height ?? 0) * pdfWidth / MASTERPLAN_NATIVE.width
-        : 0;
-      const stackTop = pdfY + headerHeight + inset;
-      const stackHeight = Math.max(0, pdfHeight - headerHeight - inset * 2);
+      const content = artworkContentBounds(stage);
+      const stackTop = content.y;
+      const stackHeight = content.height;
       if (denselyPacked && arrangeUnsaved) {
         const maxCardHeight = Math.max(...cards.map((card) => card.offsetHeight || 140));
         const fitScale = clamp((stackHeight - 4 * (rows - 1)) / (rows * maxCardHeight), 0.2, 1);
@@ -137,13 +141,14 @@ export default function OverviewLiveUnitsRuntime() {
           card.style.removeProperty("height");
           card.style.removeProperty("min-height");
 
+          applyOverviewCardCorners(card, cornerStyle);
           const scale = objectScale(card);
           const cardWidth = (card.offsetWidth || 192) * scale;
           const cardHeight = (card.offsetHeight || 140) * scale;
-          const minLeft = pdfX + inset;
-          const maxLeft = Math.max(minLeft, pdfX + pdfWidth - inset - cardWidth);
-          const minTop = pdfY + inset;
-          const maxTop = Math.max(minTop, pdfY + pdfHeight - inset - cardHeight);
+          const minLeft = pdfX;
+          const maxLeft = Math.max(minLeft, pdfX + pdfWidth - cardWidth);
+          const minTop = stackTop;
+          const maxTop = Math.max(minTop, stackTop + stackHeight - cardHeight);
 
           let nextLeft;
           let nextTop;

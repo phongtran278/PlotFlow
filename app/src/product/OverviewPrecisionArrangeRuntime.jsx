@@ -1,3 +1,4 @@
+import { applyOverviewCardCorners, DEFAULT_CARD_RADIUS, DEFAULT_PRICE_RADIUS, MAX_CARD_RADIUS, MAX_PRICE_RADIUS } from "./overviewCardCorners.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
@@ -9,7 +10,7 @@ const LEGACY_LAYOUT_UI_KEY = "phongflow-overview-layout-ui-v1";
 const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
 const BASE_CARD_WIDTH = 192;
 const DEFAULT_CARD_HEIGHT = 132;
-const DEFAULT_STYLE = { scale: 100, gap: 14, cardRadius: 16, innerRadius: 11 };
+const DEFAULT_STYLE = { scale: 100, gap: 14, cardRadius: DEFAULT_CARD_RADIUS, innerRadius: DEFAULT_PRICE_RADIUS };
 
 function clamp(value, min, max) { return Math.max(min, Math.min(max, Number(value) || 0)); }
 function readJson(key, fallback) {
@@ -23,8 +24,8 @@ function normalizeStyle(value = {}) {
   return {
     scale: clamp(value.scale ?? DEFAULT_STYLE.scale, 20, 220),
     gap: clamp(value.gap ?? DEFAULT_STYLE.gap, 0, 120),
-    cardRadius: clamp(value.cardRadius ?? DEFAULT_STYLE.cardRadius, 0, 40),
-    innerRadius: clamp(value.innerRadius ?? DEFAULT_STYLE.innerRadius, 0, 32),
+    cardRadius: clamp(value.cardRadius ?? DEFAULT_STYLE.cardRadius, 0, MAX_CARD_RADIUS),
+    innerRadius: clamp(value.innerRadius ?? DEFAULT_STYLE.innerRadius, 0, MAX_PRICE_RADIUS),
   };
 }
 function codeFor(card) { return card?.dataset?.unitCode || card?.querySelector(".pf-sell-card-code")?.textContent?.trim() || ""; }
@@ -90,21 +91,13 @@ export default function OverviewPrecisionArrangeRuntime() {
       window.dispatchEvent(new CustomEvent("pf-overview-connector-geometry-request"));
     }
 
-    function applyCornerRadii(card, style = styleForGroup()) {
-      if (!card) return;
-      const scale = objectScale(card);
-      card.style.setProperty("border-radius", `${style.cardRadius / scale}px`, "important");
-      const priceBox = card.querySelector(".pf-sell-card-pricebox");
-      if (priceBox) priceBox.style.setProperty("border-radius", `${style.innerRadius / scale}px`, "important");
-    }
-
     function setObjectScale(card, scale, style = styleForGroup()) {
       if (!card) return;
       const next = clamp(scale, 0.2, 2.2);
       card.dataset.pfObjectScale = String(next);
       card.style.transformOrigin = "0 0";
       card.style.scale = String(next);
-      applyCornerRadii(card, style);
+      applyOverviewCardCorners(card, style);
     }
 
     function applyScale(percent, { save = true } = {}) {
@@ -124,7 +117,7 @@ export default function OverviewPrecisionArrangeRuntime() {
 
     function applyRadii(cardRadius, innerRadius) {
       const style = saveGroupStyle({ cardRadius, innerRadius });
-      cards().forEach((card) => applyCornerRadii(card, style));
+      cards().forEach((card) => applyOverviewCardCorners(card, style));
       requestAnimationFrame(syncPanel);
     }
 
@@ -200,9 +193,9 @@ export default function OverviewPrecisionArrangeRuntime() {
         if (kind === "left") card.style.left = `${k.left}px`;
         if (kind === "center") card.style.left = `${k.left + k.width / 2 - width / 2}px`;
         if (kind === "right") card.style.left = `${k.left + k.width - width}px`;
-        if (kind === "top") card.style.top = `${k.top}px`;
-        if (kind === "middle") card.style.top = `${k.top + k.height / 2 - height / 2}px`;
-        if (kind === "bottom") card.style.top = `${k.top + k.height - height}px`;
+        const bounds = artworkContentBounds(stage);
+        const top = { top: k.top, middle: k.top + (k.height - height) / 2, bottom: k.top + k.height - height }[kind];
+        if (top !== undefined) card.style.top = `${clamp(top, bounds.y, Math.max(bounds.y, bounds.y + bounds.height - height))}px`;
         card.style.right = "auto";
       });
       persist(); updateConnectors();
@@ -302,8 +295,8 @@ export default function OverviewPrecisionArrangeRuntime() {
         <div class="pf-precision-popover">
           <header><div><strong>Card controls</strong><em data-style-group>Overview</em></div><small>Scale is global for this group. Size fields affect selected cards only.</small></header>
           <div class="pf-style-system-grid">
-            <label><span>Card radius</span><input data-card-radius type="number" min="0" max="40" step="1"><b>px</b></label>
-            <label><span>Inner radius</span><input data-inner-radius type="number" min="0" max="32" step="1"><b>px</b></label>
+            <label><span>Card radius</span><input data-card-radius type="number" min="0" max="${MAX_CARD_RADIUS}" step="1"><b>px</b></label>
+            <label><span>Inner radius</span><input data-inner-radius type="number" min="0" max="${MAX_PRICE_RADIUS}" step="1"><b>px</b></label>
           </div>
           <div class="pf-precision-section-label">Size</div>
           <div class="pf-size-lock-row">
@@ -340,7 +333,7 @@ export default function OverviewPrecisionArrangeRuntime() {
         saveJson(UI_KEY, { locked });
         syncPanel();
       });
-      const updateRadii = () => applyRadii(clamp(cardRadius.value, 0, 40), clamp(innerRadius.value, 0, 32));
+      const updateRadii = () => applyRadii(clamp(cardRadius.value, 0, MAX_CARD_RADIUS), clamp(innerRadius.value, 0, MAX_PRICE_RADIUS));
       cardRadius.addEventListener("input", updateRadii);
       innerRadius.addEventListener("input", updateRadii);
       bindEnter(cardRadius, updateRadii);

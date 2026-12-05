@@ -27,9 +27,11 @@
     "media:optimize:dry-run": "node tools/optimize-built-media.mjs --dry-run"
   },
   "dependencies": {
+    "@pdf-lib/fontkit": "1.1.1",
     "@supabase/supabase-js": "^2.57.4",
     "html-to-image": "^1.11.13",
     "jszip": "^3.10.1",
+    "pdf-lib": "1.17.1",
     "pdfjs-dist": "^6.2.108",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
