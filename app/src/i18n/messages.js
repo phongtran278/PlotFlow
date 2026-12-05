@@ -1,5 +1,10 @@
 // UI copy only. Keys from project data and storage are kept independent of the language.
 export const messages = {
+  "Search name / ID...": {"en":"Search name / ID...","vi":"Tìm theo tên hoặc mã…"},
+  "Versions & sharing": {"en":"Versions & sharing","vi":"Phiên bản và chia sẻ"},
+  "Share via Zalo or Drive": {"en":"Share via Zalo or Drive","vi":"Chia sẻ qua Zalo hoặc Drive"},
+  "Close sharing": {"en":"Close sharing","vi":"Đóng mục chia sẻ"},
+  "Copy Zalo message": {"en":"Copy Zalo message","vi":"Sao chép tin nhắn Zalo"},
   "This unit has no map match. Open Map issues to check its unit code.": {"en":"This unit has no map match. Open Map issues to check its unit code.","vi":"Chưa tìm thấy lô trên bản đồ. Mở Vấn đề bản đồ để đối chiếu mã căn."},
   "Layers": {"en": "Layers", "vi": "Các lớp"},
   "Template": {"en": "Template", "vi": "Mẫu bố cục"},

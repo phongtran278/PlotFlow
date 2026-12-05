@@ -86,7 +86,7 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting }) {
 
   return <div className="pf-artwork-profile pf-artwork-versions">
     <button type="button" aria-haspopup="dialog" onClick={() => { setSharing(null); dialog.current.showModal(); void load(); }}>
-      {canSave ? t("Save version") : t("Versions")}
+      {t("Versions & sharing")}
     </button>
     <dialog className="pf-records-dialog" ref={dialog} aria-labelledby={titleId}>
       <header>
@@ -106,7 +106,7 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting }) {
         return <li key={version.id}>
           <div><strong>{version.name}</strong><small>{version.author} · {date.format(new Date(version.createdAt))}</small></div>
           <a href={href} target="_blank" rel="noopener">{t("View PNG")}</a>
-          <button type="button" onClick={() => setSharing(sharing === version.id ? null : version.id)}>{t("Share artwork")}</button>
+          <button type="button" onClick={() => setSharing(sharing === version.id ? null : version.id)}>{t(sharing === version.id ? "Close sharing" : "Share via Zalo or Drive")}</button>
           {canSave && <button type="button" disabled={busy} onClick={() => setSalesAccess(version)}>
             {t(published === version.id ? "Remove from Sales" : "Share with Sales")}
           </button>}

@@ -1,25 +1,20 @@
 body.pf-product-detail .pf-shell-nav-back{display:none!important}
-/* Anchor Detail to the viewport below the fixed global nav. Scrolling or
-   focusing an editor control must not push the command bar underneath it. */
-body.pf-product-detail .pf-product-root {
-  --pf-detail-nav-height: 70px;
-}
+/* Keep the workspace below the fixed navigation in all scroll modes. */
 body.pf-product-detail .pf-product-root > .pf-shell-nav {
   z-index: 7000 !important;
+  background: var(--pf-surface-raised);
 }
 body.pf-product-detail .pf-product-root:not(.is-exclusive-editor) > .pf-product-workspace.is-visible {
   position: fixed;
-  inset: var(--pf-detail-nav-height) 0 0;
+  inset: var(--pf-workspace-nav-height) 0 0;
   overflow: clip;
 }
 @media (max-width: 860px) {
   body.pf-product-detail .pf-product-root:not(.is-exclusive-editor) > .pf-product-workspace.is-visible {
     overflow: auto;
     overscroll-behavior: contain;
+    scroll-padding-top: 8px;
   }
-}
-@media (max-width: 680px) {
-  body.pf-product-detail .pf-product-root { --pf-detail-nav-height: 64px; }
 }
 
 /* Sidebar starts with data, while PlotFlow branding stays owned by the shared top nav. */
@@ -27,9 +22,9 @@ body.pf-product-detail .unit-sidebar>div:first-child{display:none!important}
 
 /* Stable scroll ownership. */
 body.pf-product-detail{overflow:hidden!important}
-body.pf-product-detail .plotflow-shell{min-width:0!important;overflow:hidden!important}
+body.pf-product-detail .plotflow-shell{min-width:0!important;overflow:clip!important}
 body.pf-product-detail .unit-sidebar{min-width:0!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain!important;scroll-behavior:auto!important;scrollbar-gutter:stable!important;padding-top:18px!important}
-body.pf-product-detail .component-stage{min-width:0!important;min-height:0!important;overflow:hidden!important}
+body.pf-product-detail .component-stage{min-width:0!important;min-height:0!important;overflow:clip!important}
 body.pf-product-detail .component-canvas{min-width:0!important;min-height:0!important;overflow:hidden!important}
 body.pf-product-detail .studio-canvas-scroll,body.pf-product-detail .lot-canvas-wrap{overscroll-behavior:contain!important;scroll-behavior:auto!important;scrollbar-gutter:stable both-edges!important}
 
@@ -164,4 +159,11 @@ body.pf-product-detail .stage-header .workspace-map-toggle.active {
 body.pf-product-detail .stage-header .workspace-zoom-field:focus-within {
   outline: 2px solid #0f7a64;
   outline-offset: 1px;
+}
+
+
+@media (max-width: 860px) {
+  body.pf-product-detail .component-stage:not(.layout-studio-mode):not(.finetune-mode) .round1-canvas {
+    min-height: min(520px, 65dvh) !important;
+  }
 }
