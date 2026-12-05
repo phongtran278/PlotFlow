@@ -81,19 +81,17 @@
 .pin-scale-menu > .pin-size-trigger { border-left: 0; border-radius: 0 9px 9px 0; padding: 0 6px; }
 .plotflow-pin-placing { cursor: crosshair; }
 body.pf-product-detail .stage-header .pin-place-hint {
-  position: absolute;
-  top: calc(100% + 6px);
-  inset-inline-end: 0;
-  width: max-content;
-  max-width: min(220px, 75vw);
-  padding: 7px 9px;
-  border-radius: 8px;
-  background: #172722;
-  color: #fff !important;
+  flex: 0 0 100%;
+  order: 20;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #e8f2ee;
+  color: #0a5546 !important;
   font-size: 11px !important;
+  line-height: 1.4;
   letter-spacing: normal !important;
   text-transform: none;
-  pointer-events: none;
 }
 body.pf-product-detail .stage-header .pin-scale-trigger > span {
   color: inherit !important;

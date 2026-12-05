@@ -416,6 +416,15 @@ try {
     const pin = detail.locator(".stage-header .pin-scale-trigger");
     await pin.click();
     await poster.locator(".quick-pin-overlay[title]").waitFor();
+    const pinHint = detail.locator(".pin-place-hint");
+    await pinHint.waitFor();
+    if (!await pinHint.evaluate(hint => {
+      const rect = hint.getBoundingClientRect();
+      const header = hint.closest(".stage-header").getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 2);
+      return rect.left >= header.left && rect.right <= header.right &&
+        rect.bottom <= header.bottom && hint.contains(hit);
+    })) throw Error(`3D pin placement hint is clipped at ${width}px`);
     if (width === 768) {
       const houseImage = poster.locator(".poster-house img");
       await houseImage.scrollIntoViewIfNeeded();
@@ -429,6 +438,7 @@ try {
       await detail.keyboard.press("Escape");
     }
     await poster.locator(".quick-pin-overlay[title]").waitFor({ state: "hidden" });
+    await pinHint.waitFor({ state: "hidden" });
     await detail.locator(".stage-header .pin-size-trigger").click();
     await detail.locator(".pin-scale-menu [popover]:popover-open").waitFor();
     await detail.keyboard.press("Escape");
