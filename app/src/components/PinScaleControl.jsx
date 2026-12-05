@@ -66,12 +66,12 @@ function ensureTarget() {
 export default function PinScaleControl() {
   const menuId = useId();
   const trigger = useRef(null);
-  const menu = useRef(null);
   const [target, setTarget] = useState(null);
   const [unitCode, setUnitCode] = useState("");
   const [unitCount, setUnitCount] = useState(0);
   const [scale, setScale] = useState(100);
   const [applied, setApplied] = useState(false);
+  const [arrangingCode, setArrangingCode] = useState("");
 
   useEffect(() => {
     function sync() {
@@ -84,13 +84,18 @@ export default function PinScaleControl() {
       setScale(scaleFromPin(pin));
     }
 
+    function syncPlacement(event) {
+      setArrangingCode(event.detail.active ? event.detail.unitCode : "");
+    }
     sync();
     const observer = new MutationObserver(sync);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     window.addEventListener("plotflow-unit-pin-updated", sync);
+    window.addEventListener("plotflow-pin-arrange-state", syncPlacement);
     return () => {
       observer.disconnect();
       window.removeEventListener("plotflow-unit-pin-updated", sync);
+      window.removeEventListener("plotflow-pin-arrange-state", syncPlacement);
     };
   }, []);
 
@@ -138,19 +143,21 @@ export default function PinScaleControl() {
 
   if (!target) return null;
 
+  const arranging = arrangingCode === unitCode && Boolean(unitCode);
   return createPortal(
     <div className="pin-scale-menu">
-      <button ref={trigger} type="button" popoverTarget={menuId} className="pin-scale-trigger" aria-label={uiText("3D Pin controls")} title={uiText("3D Pin controls")}>
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-          <path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/>
+      <button type="button" className="pin-scale-trigger" onClick={arrangePin} aria-pressed={arranging} title={uiText(arranging ? "Exit 3D pin placement" : "Place 3D pin")}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m3 17 9-4 9 4-9 4-9-4Z"/><path d="M12 17V8"/><path d="M9 7a3 3 0 0 1 6 0v1H9V7Z" fill="currentColor"/>
         </svg>
         <span>{uiText("Pin 3D")}</span>
       </button>
-      <section ref={menu} id={menuId} popover="auto" onToggle={positionMenu} className="pin-scale-control" aria-label={uiText("3D Pin controls")}>
-      <div className="pin-scale-head">
-        <div><strong>{uiText("Pin 3D")}</strong></div>
-        <button type="button" onClick={() => { arrangePin(); menu.current?.hidePopover(); }}>{uiText("Place 3D pin")}</button>
-      </div>
+      <button ref={trigger} type="button" popoverTarget={menuId} className="pin-size-trigger" aria-label={uiText("3D pin size")} title={uiText("3D pin size")}>
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+      </button>
+      {arranging && <span className="pin-place-hint" role="status">{uiText("Click or tap the poster to place the pin. Esc to exit.")}</span>}
+      <section id={menuId} popover="auto" onToggle={positionMenu} className="pin-scale-control" aria-label={uiText("3D pin size")}>
+      <strong>{uiText("3D pin size")}</strong>
 
       <div className="pin-scale-row">
         <label>

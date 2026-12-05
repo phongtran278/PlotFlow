@@ -2258,9 +2258,23 @@ button {
   transition: opacity .15s ease, transform .15s ease;
 }
 
+.poster-change-asset:focus-visible,
+.poster-change-asset[aria-expanded="true"],
 .poster-slot:hover .poster-change-asset,
 .poster-overlay-slot:hover .poster-change-asset {
   opacity: 1;
+}
+
+.poster-house-trigger {
+  inset: 24px 24px auto auto;
+  transform: none;
+  min-height: 80px;
+  padding: 0 26px;
+  font-size: 28px;
+  white-space: nowrap;
+}
+@media (hover: none) {
+  .poster-house-trigger { opacity: 1; }
 }
 
 .poster-change-asset.compact { min-height: 28px; padding: 0 8px; font-size: 9px; }
@@ -2363,16 +2377,16 @@ button {
   border-radius: 10px;
   background: rgba(255,255,255,.86);
   display: grid;
-  grid-template-columns: 62px minmax(0,1fr) 12px;
+  grid-template-columns: minmax(0, 76px) minmax(0,1fr) 12px;
   align-items: center;
   gap: 7px;
   text-align: left;
   cursor: pointer;
 }
 
-.design-asset-chip > span { color: #8d95a1; font-size: 8px; }
+.design-asset-chip > span { min-width: 0; color: #56616d; font-size: 10px; line-height: 1.2; }
 .design-asset-chip > div { min-width: 0; display: flex; align-items: center; gap: 7px; }
-.design-asset-chip img, .design-asset-chip i { width: 42px; height: 32px; border-radius: 6px; object-fit: cover; background: #eef1f5; }
+.design-asset-chip img, .design-asset-chip i { flex: 0 0 32px; width: 32px; height: 28px; border-radius: 6px; object-fit: cover; background: #eef1f5; }
 .design-asset-chip i { display: grid; place-items: center; font-style: normal; color: #87909d; }
 .design-asset-chip strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; color: #303844; }
 .design-asset-chip b { color: #a1a8b2; font-size: 13px; }

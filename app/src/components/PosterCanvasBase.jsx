@@ -38,6 +38,7 @@ export default function PosterCanvas({
   isEditing = false,
   onEditFloorplan = null,
   onChooseAsset = null,
+  assetPickerType = null,
   lotOverlay = null,
   previewZoom = 1,
   exportMode = false,
@@ -690,7 +691,7 @@ export default function PosterCanvas({
                     : null}
                 <div className="poster-architecture-label">{architectureLabel}</div>
                 {!isEditing && onChooseAsset && (
-                  <button type="button" className="poster-change-asset" onClick={(e) => { e.stopPropagation(); onChooseAsset("house"); }}>{uiText("Đổi ảnh nhà")}</button>
+                  <button type="button" className="poster-change-asset poster-house-trigger" data-asset-picker-trigger aria-haspopup="dialog" aria-expanded={assetPickerType === "house"} onClick={(e) => { e.stopPropagation(); onChooseAsset("house"); }}>{uiText("Choose House Model")}</button>
                 )}
                 {isEditing && <><SlotTag text="HOUSE" /><ResizeHandle onMouseDown={(e) => beginResize("house", e)} /></>}
               </div>
@@ -755,7 +756,7 @@ export default function PosterCanvas({
                 onClick={(e) => selectSlot("amenity1", e)}
               >
                 {assets.amenity1Image ? <img src={assets.amenity1Image} alt={uiText("Amenity 01")} /> : <MissingAsset label={uiText("Amenity 01")} />}
-                {!isEditing && onChooseAsset && <button type="button" className="poster-change-asset" onClick={(e) => { e.stopPropagation(); onChooseAsset("amenity1"); }}>{uiText("Change")}</button>}
+                {!isEditing && onChooseAsset && <button type="button" className="poster-change-asset" data-asset-picker-trigger aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); onChooseAsset("amenity1"); }}>{uiText("Change")}</button>}
                 {isEditing && <><SlotTag text="AMENITY 01" /><ResizeHandle onMouseDown={(e) => beginResize("amenity1", e)} /></>}
               </div>
 
@@ -766,14 +767,14 @@ export default function PosterCanvas({
                 onClick={(e) => selectSlot("amenity2", e)}
               >
                 {assets.amenity2Image ? <img src={assets.amenity2Image} alt={uiText("Amenity 02")} /> : <MissingAsset label={uiText("Amenity 02")} />}
-                {!isEditing && onChooseAsset && <button type="button" className="poster-change-asset" onClick={(e) => { e.stopPropagation(); onChooseAsset("amenity2"); }}>{uiText("Change")}</button>}
+                {!isEditing && onChooseAsset && <button type="button" className="poster-change-asset" data-asset-picker-trigger aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); onChooseAsset("amenity2"); }}>{uiText("Change")}</button>}
                 {isEditing && <><SlotTag text="AMENITY 02" /><ResizeHandle onMouseDown={(e) => beginResize("amenity2", e)} /></>}
               </div>
 
               {assets.logoImage && (
                 <div className={`poster-overlay-slot poster-logo ${selected.includes("logo") ? "selected" : ""}`} style={slotStyle("logo")} onMouseDown={(e) => beginDrag("logo", e)} onClick={(e) => selectSlot("logo", e)}>
                   <img src={assets.logoImage} alt={uiText("Project logo")} />
-                  {!isEditing && onChooseAsset && <button type="button" className="poster-change-asset compact" onClick={(e) => { e.stopPropagation(); onChooseAsset("logo"); }}>Logo</button>}
+                  {!isEditing && onChooseAsset && <button type="button" className="poster-change-asset compact" data-asset-picker-trigger aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); onChooseAsset("logo"); }}>Logo</button>}
                   {isEditing && <><SlotTag text="PROJECT LOGO" /><ResizeHandle onMouseDown={(e) => beginResize("logo", e)} /></>}
                 </div>
               )}

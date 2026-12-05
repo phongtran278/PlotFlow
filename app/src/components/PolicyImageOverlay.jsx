@@ -30,6 +30,50 @@ const FOOTER_HEIGHT = FOOTER_BOTTOM - FOOTER_TOP;
 const ALPHA_THRESHOLD = 8;
 const STORAGE_KEY = "plotflow-policy-images-r2";
 const boundsCache = new Map();
+// The shared project snapshot is capped at 256 KiB, including other changes.
+// Budget for three group images plus one shared policy in that same snapshot.
+const MAX_POLICY_DATA_URL_LENGTH = 44 * 1024;
+const MAX_POLICY_EDGE = 1600;
+const POLICY_IMAGE_TYPES = "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp";
+
+function readImageDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function preparePolicyImage(file) {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type) &&
+      (file.type || !/\.(png|jpe?g|webp)$/i.test(file.name))) throw new Error("image");
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const edge = Math.max(image.naturalWidth, image.naturalHeight);
+    if (!edge) throw new Error("image");
+    if (file.type && edge <= MAX_POLICY_EDGE && file.size <= 30 * 1024) return readImageDataUrl(file);
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("image");
+    const format = file.type === "image/jpeg" ? "image/jpeg" : "image/webp";
+    for (const maxEdge of [MAX_POLICY_EDGE, 1200, 900, 675, 500, 375, 280]) {
+      const ratio = Math.min(1, maxEdge / edge);
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const encoded = canvas.toDataURL(format, 0.86);
+      if (encoded.startsWith("data:image/") && encoded.length <= MAX_POLICY_DATA_URL_LENGTH) return encoded;
+    }
+    throw new Error("size");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, Number(value) || 0));
@@ -120,17 +164,18 @@ function measureVisiblePixelBounds(image) {
   return bounds;
 }
 
-function layoutFromBounds(bounds, scalePercent, offsetY) {
+function layoutFromBounds(bounds, scalePercent, offsetY, fitHeight) {
   if (!bounds) return null;
 
   const visibleWidth = bounds.maxX - bounds.minX + 1;
   const visibleHeight = bounds.maxY - bounds.minY + 1;
   if (visibleWidth <= 0 || visibleHeight <= 0) return null;
 
-  // 100% means the visible pixels exactly span the existing fixed horizontal target.
-  // Size changes stay aspect-ratio locked and centered; there is intentionally no X control.
+  // Fit uploaded images within the footer at 100%, including tall images.
+  // Size changes preserve the aspect ratio and horizontal alignment.
   const factor = clamp(scalePercent, 70, 130) / 100;
-  const scale = (TARGET_WIDTH / visibleWidth) * factor;
+  const widthScale = TARGET_WIDTH / visibleWidth;
+  const scale = (fitHeight ? Math.min(widthScale, FOOTER_HEIGHT / visibleHeight) : widthScale) * factor;
   const scaledVisibleWidth = visibleWidth * scale;
   const scaledVisibleHeight = visibleHeight * scale;
   const visibleLeft = TARGET_LEFT + (TARGET_WIDTH - scaledVisibleWidth) / 2;
@@ -152,6 +197,7 @@ export default function PolicyImageOverlay({ handover }) {
   const [scope, setScope] = useState(policyKey);
   const [measuredBySrc, setMeasuredBySrc] = useState({});
   const [status, setStatus] = useState("");
+  const [uploading, setUploading] = useState(false);
 
   const commonEnabled = settings.ALL?.enabled === true;
   const activeKey = commonEnabled ? "ALL" : policyKey;
@@ -194,7 +240,7 @@ export default function PolicyImageOverlay({ handover }) {
       window.dispatchEvent(new Event("plotflow-policy-updated"));
       return true;
     } catch {
-      setStatus(uiText("Không lưu được ảnh. Hãy thử PNG nhẹ hơn."));
+      setStatus(uiText("Could not save the policy. Check available browser storage."));
       return false;
     }
   }
@@ -213,29 +259,25 @@ export default function PolicyImageOverlay({ handover }) {
     setMeasuredBySrc((prev) => ({ ...prev, [image.getAttribute("src")]: bounds }));
   }
 
-  function handleFileChange(event) {
+  async function handleFileChange(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
-    if (file.type !== "image/png" && !file.name.toLowerCase().endsWith(".png")) {
-      setStatus(uiText("Chỉ nhận PNG để giữ nền trong suốt."));
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === "string" ? reader.result : "";
-      if (!dataUrl) {
-        setStatus(uiText("Không đọc được PNG này."));
-        return;
+    if (!file || uploading) return;
+    setUploading(true);
+    setStatus("");
+    try {
+      const dataUrl = await preparePolicyImage(file);
+      if (persist(editKey, { dataUrl, name: file.name })) {
+        setStatus(uiText("Policy image replaced for {{1}}.", uiText(editKey === "ALL" ? "Shared sales policy" : POLICY_LABELS[editKey])));
       }
-      if (persist(editKey, { dataUrl, name: file.name })) setStatus(uiText("Policy PNG replaced."));
-    };
-    reader.onerror = () => setStatus(uiText("Không đọc được PNG này."));
-    reader.readAsDataURL(file);
+    } catch (error) {
+      setStatus(uiText(error.message === "size" ? "This policy image is too large. Try a smaller image." : "Could not read this image. Choose a valid PNG, JPG or WebP."));
+    } finally {
+      setUploading(false);
+    }
   }
 
-  const measuredLayout = layoutFromBounds(measuredBounds, entry.scale, entry.offsetY);
+  const measuredLayout = layoutFromBounds(measuredBounds, entry.scale, entry.offsetY, Boolean(entry.dataUrl));
   const factor = entry.scale / 100;
   const imageStyle = measuredLayout
     ? {
@@ -267,8 +309,8 @@ export default function PolicyImageOverlay({ handover }) {
       </label>
       <div className="pf-policy-preview">
         <img src={srcFor(editKey)} alt="" />
-        <button type="button" onClick={() => fileInputRef.current?.click()}>{uiText("Thay ảnh PNG")}</button>
-        <input ref={fileInputRef} type="file" accept="image/png,.png" hidden onChange={handleFileChange} />
+        <button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()}>{uiText(uploading ? "Preparing image…" : "Replace policy image")}</button>
+        <input ref={fileInputRef} type="file" accept={POLICY_IMAGE_TYPES} hidden onChange={handleFileChange} />
       </div>
       <small>{uiText("Policy on this poster: {{1}}", uiText(commonEnabled ? "Shared sales policy" : POLICY_LABELS[policyKey]))}</small>
       <details>

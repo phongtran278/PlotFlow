@@ -77,9 +77,9 @@ export default function ArtworkProfile({ projectId, unit, canvasRef, accountLabe
   const changed = current && approved && approved.revision !== current.revision;
   const priceChanged = changed && approved.prices.some((price, index) => price !== current.prices[index]);
   return <div className="pf-artwork-profile">
-    <button type="button" onClick={open} disabled={pending || disabled}>{code ? uiText("Duyệt artwork") : accountLabel || uiText("Hồ sơ")}</button>
-    <dialog ref={dialog} aria-label={code ? uiText("Duyệt artwork {{1}}", code) : uiText("Hồ sơ thành viên")}>
-      <header><h2>{code ? `Artwork ${code}` : uiText("Hồ sơ thành viên")}</h2><button type="button" aria-label={uiText("Đóng")} onClick={() => dialog.current?.close()}>×</button></header>
+    <button type="button" aria-haspopup="dialog" onClick={open} disabled={pending || disabled}>{code ? uiText("Review poster") : accountLabel || uiText("Hồ sơ")}</button>
+    <dialog ref={dialog} aria-label={code ? uiText("Review poster {{1}}", code) : uiText("Hồ sơ thành viên")}>
+      <header><h2>{code ? uiText("Review poster {{1}}", code) : uiText("Hồ sơ thành viên")}</h2><button type="button" aria-label={uiText("Đóng")} onClick={() => dialog.current?.close()}>×</button></header>
       {pending && <p role="status">{uiText("Đang xử lý…")}</p>}
       {message && <p role="status">{uiText(message)}</p>}
       {data && !code && <>
@@ -99,9 +99,9 @@ export default function ArtworkProfile({ projectId, unit, canvasRef, accountLabe
         {priceChanged && <ul>{current.prices.map((price, i) => price !== approved.prices[i] && <li key={i}>{uiText("Ô giá") + " "}{i + 1} · {approved.prices[i] || "—"} → {price || "—"}</li>)}</ul>}
         {canEdit && current && <footer>
           {readyToReview ? <>
-            <button type="button" disabled={pending} onClick={() => run("approve")}>{uiText("Duyệt artwork")}</button>
+            <button type="button" disabled={pending} onClick={() => run("approve")}>{uiText("Approve this poster")}</button>
             <button type="button" disabled={pending} onClick={() => run("return")}>{uiText("Trả về sửa")}</button>
-          </> : (changed || !approved || sent) && returned?.revision !== current.revision && <button type="button" disabled={pending} onClick={() => run("submit")}>{uiText("Gửi bản này để duyệt")}</button>}
+          </> : (changed || !approved || sent) && returned?.revision !== current.revision && <button type="button" disabled={pending} onClick={() => run("submit")}>{uiText("Send this poster for review")}</button>}
         </footer>}
       </>}
     </dialog>
