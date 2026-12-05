@@ -405,6 +405,11 @@ try {
   }
   await detail.setViewportSize({ width: 1100, height: 720 });
   await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
+  const artworkSettings = await detail.evaluate(() => [
+    "plotflow-unit-pin-layouts-v1",
+    "plotflow-campaign-badges-by-unit-v2",
+    "plotflow-policy-images-r2",
+  ].map(key => [key, localStorage.getItem(key)]));
   for (const width of [390, 768, 1100]) {
     await detail.setViewportSize({ width, height: 844 });
     if (await detail.getByRole("button", { name: /Sửa bố cục/ }).count()) throw Error("Edit Layout must remain hidden");
@@ -497,6 +502,14 @@ try {
     }
     await reviewToggle.click();
   }
+  // Restore the artwork before the dedicated PNG and ZIP export checks.
+  await detail.evaluate(settings => {
+    for (const [key, value] of settings) {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      window.dispatchEvent(new StorageEvent("storage", { key, newValue: value }));
+    }
+  }, artworkSettings);
   await detail.setViewportSize({ width: 1100, height: 720 });
   await detail.getByRole("button", { name: "Đổi căn làm việc" }).click();
   await group.selectOption("Xây thô");
