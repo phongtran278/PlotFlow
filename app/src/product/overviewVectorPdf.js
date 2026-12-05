@@ -138,12 +138,15 @@ export async function composeOverviewVectorPdf(source, snapshot, assets) {
     });
   }
   for (const line of snapshot.connectors) {
-    page.drawLine({
-      start: { x: x(line.start[0]), y: y(line.start[1]) },
-      end: { x: x(line.end[0]), y: y(line.end[1]) },
-      thickness: line.width * width, color: pdfColor(line.stroke), opacity: opacity(line.opacity),
-      lineCap: { round: LineCapStyle.Round, square: LineCapStyle.Projecting }[line.cap] ?? LineCapStyle.Butt,
-    });
+    const points = line.points || [line.start, line.end];
+    for (let i = 1; i < points.length; i++) {
+      page.drawLine({
+        start: { x: x(points[i - 1][0]), y: y(points[i - 1][1]) },
+        end: { x: x(points[i][0]), y: y(points[i][1]) },
+        thickness: line.width * width, color: pdfColor(line.stroke), opacity: opacity(line.opacity),
+        lineCap: { round: LineCapStyle.Round, square: LineCapStyle.Projecting }[line.cap] ?? LineCapStyle.Butt,
+      });
+    }
   }
   if (snapshot.cards.length) {
     const regular = fontkit.create(assets.regular);

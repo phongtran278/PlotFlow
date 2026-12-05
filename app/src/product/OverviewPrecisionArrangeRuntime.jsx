@@ -206,17 +206,25 @@ export default function OverviewPrecisionArrangeRuntime() {
     }
 
     function distribute(axis) {
-      const list = [...selected()];
+      const horizontal = axis === "horizontal";
+      const list = selected().map(card => ({
+        card, size: horizontal ? visualWidth(card) : visualHeight(card),
+        offset: horizontal ? card.offsetLeft : card.offsetTop,
+      })).sort((a, b) => a.offset - b.offset);
       if (list.length < 2) return;
-      const gap = styleForGroup().gap;
-      if (axis === "horizontal") {
-        list.sort((a, b) => a.offsetLeft - b.offsetLeft);
-        let left = list[0].offsetLeft;
-        list.forEach((card) => { card.style.left = `${left}px`; card.style.right = "auto"; left += visualWidth(card) + gap; });
-      } else {
-        list.sort((a, b) => a.offsetTop - b.offsetTop);
-        let top = list[0].offsetTop;
-        list.forEach((card) => { card.style.top = `${top}px`; top += visualHeight(card) + gap; });
+      const bounds = artworkContentBounds(stage);
+      const start = horizontal ? bounds.x : bounds.y;
+      const available = horizontal ? bounds.width : bounds.height;
+      const totalSize = list.reduce((sum, item) => sum + item.size, 0);
+      if (totalSize > available) return;
+      const span = list.at(-1).offset + list.at(-1).size - list[0].offset;
+      const existingGap = (span - totalSize) / (list.length - 1);
+      const gap = clamp(existingGap > 0 ? existingGap : styleForGroup().gap, 0, (available - totalSize) / (list.length - 1));
+      let cursor = clamp(list[0].offset, start, start + available - totalSize - gap * (list.length - 1));
+      for (const { card, size } of list) {
+        card.style[horizontal ? "left" : "top"] = `${cursor}px`;
+        if (horizontal) card.style.right = "auto";
+        cursor += size + gap;
       }
       persist(); updateConnectors();
     }
@@ -317,9 +325,9 @@ export default function OverviewPrecisionArrangeRuntime() {
             <button type="button" data-align="middle" title="${uiText("Align vertical center")}" aria-label="${uiText("Align vertical center")}">${icon("middle")}</button>
             <button type="button" data-align="bottom" title="Align bottom" aria-label="Align bottom">${icon("bottom")}</button>
           </div></div>
-          <div class="pf-precision-group"><span>Distribute with current gap</span><div class="pf-distribute-icons">
-            <button type="button" data-distribute="horizontal" title="Distribute horizontally" aria-label="Distribute horizontally">${icon("distributeH")}</button>
-            <button type="button" data-distribute="vertical" title="Distribute vertically" aria-label="Distribute vertically">${icon("distributeV")}</button>
+          <div class="pf-precision-group"><span>Cách đều các thẻ đã chọn</span><div class="pf-distribute-icons">
+            <button type="button" data-distribute="horizontal" title="Cách đều theo chiều ngang" aria-label="Cách đều theo chiều ngang">${icon("distributeH")}</button>
+            <button type="button" data-distribute="vertical" title="Cách đều theo chiều dọc" aria-label="Cách đều theo chiều dọc">${icon("distributeV")}</button>
           </div></div>
         </div>`;
 

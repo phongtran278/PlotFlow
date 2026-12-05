@@ -119,7 +119,7 @@ function readConnectors(stage, bounds) {
     width: bounds.width * scaleX,
     height: bounds.height * scaleY,
   };
-  return [...stage.querySelectorAll(".pf-live-callout-lines line")].flatMap(line => {
+  return [...stage.querySelectorAll(".pf-live-callout-lines :is(line,polyline)")].flatMap(line => {
     if (line.closest(".pf-callouts-leaving")) return [];
     const style = getComputedStyle(line);
     const matrix = line.getScreenCTM();
@@ -127,12 +127,12 @@ function readConnectors(stage, bounds) {
     const opacity = Number(style.opacity) * Number(style.strokeOpacity);
     if (!matrix || !width || opacity <= 0 || style.visibility !== "visible" || style.display === "none" || style.stroke === "none") return [];
     const point = (x, y) => {
-      const screen = new DOMPoint(x.baseVal.value, y.baseVal.value).matrixTransform(matrix);
+      const screen = new DOMPoint(x, y).matrixTransform(matrix);
       return [(screen.x - page.x) / page.width, (screen.y - page.y) / page.height];
     };
     return [{
-      start: point(line.x1, line.y1),
-      end: point(line.x2, line.y2),
+      points: line.tagName === "polyline" ? Array.from(line.points, p => point(p.x, p.y))
+        : [point(line.x1.baseVal.value, line.y1.baseVal.value), point(line.x2.baseVal.value, line.y2.baseVal.value)],
       width: width / page.width,
       stroke: style.stroke,
       opacity,
@@ -150,8 +150,9 @@ function paintConnectors(ctx, connectors) {
     ctx.lineWidth = connector.width * width;
     ctx.lineCap = connector.cap;
     ctx.beginPath();
-    ctx.moveTo(connector.start[0] * width, connector.start[1] * height);
-    ctx.lineTo(connector.end[0] * width, connector.end[1] * height);
+    const [first, ...rest] = connector.points;
+    ctx.moveTo(first[0] * width, first[1] * height);
+    for (const [x, y] of rest) ctx.lineTo(x * width, y * height);
     ctx.stroke();
   }
   ctx.restore();

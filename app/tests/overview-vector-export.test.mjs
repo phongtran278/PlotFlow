@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { composeOverviewVectorPdf } from "../src/product/overviewVectorPdf.js";
-import { connectorsConflict, connectorStartPoint } from "../src/product/overviewConnectorGeometry.js";
+import { connectorsConflict, connectorStartPoint, routeOverviewConnectors } from "../src/product/overviewConnectorGeometry.js";
 
 test("Auto Arrange detects crossings and overlap along the whole connector", () => {
   const line = (ax, ay, bx, by) => ({ a: { x: ax, y: ay }, b: { x: bx, y: by } });
@@ -14,6 +14,20 @@ test("Auto Arrange detects crossings and overlap along the whole connector", () 
   assert.equal(connectorsConflict(base, line(80, 10, 100, 0)), false);
   assert.equal(connectorsConflict(base, line(80, 8, 95, 8)), false);
   assert.deepEqual(connectorStartPoint(0, 0, 40, 20, 100, 10), { x: 32, y: 10 });
+});
+
+test("crossing diagonals get separate right-angle routes within the artboard", () => {
+  const lines = [
+    { code: "A", a: { x: 10, y: 20 }, b: { x: 80, y: 80 } },
+    { code: "B", a: { x: 20, y: 80 }, b: { x: 70, y: 20 } },
+  ];
+  const frame = { x: 0, y: 0, width: 100, height: 100 };
+  assert.ok(connectorsConflict(...lines));
+  const routes = routeOverviewConnectors(lines, 2, 480, frame);
+  assert.equal(routes.length, 2);
+  assert.ok(routes.every(route => route.segments.every(({ a, b }) => a.x === b.x || a.y === b.y)));
+  assert.ok(routes[0].segments.every(a => routes[1].segments.every(b => !connectorsConflict(a, b))));
+  assert.equal(routeOverviewConnectors([{ ...lines[0], b: lines[1].b }, lines[1]], 2, 480, frame), null);
 });
 
 test("Overview PDF retains source drawing commands and adds vector label outlines and connectors", async () => {

@@ -1,5 +1,7 @@
 // UI copy only. Keys from project data and storage are kept independent of the language.
 export const messages = {
+  "{{1}} cards selected": {"en":"{{1}} cards selected","vi":"Đã chọn {{1}} thẻ"},
+  "1 card selected": {"en":"1 card selected","vi":"Đã chọn 1 thẻ"},
   "Align horizontal center": {"en":"Align horizontal center","vi":"Căn giữa theo chiều ngang"},
   "Align vertical center": {"en":"Align vertical center","vi":"Căn giữa theo chiều dọc"},
   "Pan the PDF": {"en":"Pan the map","vi":"Kéo bản đồ (H)"},

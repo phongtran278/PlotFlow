@@ -38,3 +38,70 @@ export function connectorsConflict(first, second) {
   // Two connectors can end at the same lot point without sharing a segment.
   return !samePoint(b, d) && (containsPoint(a, b, d, ad) || containsPoint(c, d, b, cb));
 }
+
+export function connectorPathSegments(points) {
+  return points.slice(1).flatMap((b, index) => {
+    const a = points[index];
+    return samePoint(a, b) ? [] : [{ a, b }];
+  });
+}
+
+function distanceToSegment(point, { a, b }) {
+  const x = b.x - a.x, y = b.y - a.y;
+  const length = x * x + y * y;
+  if (!length) return Math.hypot(point.x - a.x, point.y - a.y);
+  const t = Math.max(0, Math.min(1, ((point.x - a.x) * x + (point.y - a.y) * y) / length));
+  return Math.hypot(point.x - a.x - t * x, point.y - a.y - t * y);
+}
+
+function tooClose(first, second, clearance) {
+  if (connectorsConflict(first, second)) return true;
+  return Math.min(distanceToSegment(first.a, second), distanceToSegment(first.b, second),
+    distanceToSegment(second.a, first), distanceToSegment(second.b, first)) < clearance;
+}
+
+export function routeOverviewConnectors(connectors, clearance = 2, budget = 480, frame = null) {
+  if (connectors.some((first, index) => connectors.slice(0, index)
+    .some(second => Math.hypot(first.b.x - second.b.x, first.b.y - second.b.y) < clearance))) return null;
+  const straight = connectors.map(({ code, a, b }) => ({ code, points: [a, b], segments: [{ a, b }] }));
+  const conflicts = (first, second) => first.segments.some(a => second.segments.some(b => tooClose(a, b, clearance)));
+  if (straight.every((path, index) => straight.slice(0, index).every(other => !conflicts(path, other)))) {
+    return straight;
+  }
+
+  const choices = connectors.map(({ code, a, b }, index) => {
+    const points = [[a, { x: b.x, y: a.y }, b], [a, { x: a.x, y: b.y }, b]];
+    for (const fraction of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+      const x = a.x + (b.x - a.x) * fraction;
+      const y = a.y + (b.y - a.y) * fraction;
+      points.push([a, { x, y: a.y }, { x, y: b.y }, b], [a, { x: a.x, y }, { x: b.x, y }, b]);
+    }
+    if (frame) {
+      for (const margin of [6, 18, 36]) {
+        for (const x of [Math.min(a.x, b.x) - margin, Math.max(a.x, b.x) + margin]) {
+          if (x >= frame.x && x <= frame.x + frame.width) points.push([a, { x, y: a.y }, { x, y: b.y }, b]);
+        }
+        for (const y of [Math.min(a.y, b.y) - margin, Math.max(a.y, b.y) + margin]) {
+          if (y >= frame.y && y <= frame.y + frame.height) points.push([a, { x: a.x, y }, { x: b.x, y }, b]);
+        }
+      }
+    }
+    return [...points.map(route => ({ code, points: route, segments: connectorPathSegments(route) })), straight[index]];
+  });
+  const order = choices.map((_, index) => index).sort((a, b) =>
+    Math.hypot(connectors[b].b.x - connectors[b].a.x, connectors[b].b.y - connectors[b].a.y) -
+    Math.hypot(connectors[a].b.x - connectors[a].a.x, connectors[a].b.y - connectors[a].a.y));
+  const placed = [];
+  function search(index) {
+    if (index === order.length) return true;
+    for (const path of choices[order[index]]) {
+      if (--budget < 0) return false;
+      if (placed.some(other => conflicts(path, other))) continue;
+      placed.push(path);
+      if (search(index + 1)) return true;
+      placed.pop();
+    }
+    return false;
+  }
+  return search(0) ? placed : null;
+}
