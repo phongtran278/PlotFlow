@@ -3905,10 +3905,15 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
 .poster-unit-info .unit-info-card .spec-tab-row[data-compact-type] {
   flex-wrap: nowrap;
   white-space: nowrap;
+  transform-origin: left center;
 }
 
-.poster-unit-info .unit-info-card .spec-tab-row[data-compact-type] :is(.spec-tab-label, .spec-tab-value) {
-  font-size: 14px !important;
+.poster-unit-info .unit-info-card[data-price-layout="bottom"] .spec-tab-row[data-compact-type] {
+  transform: scaleX(.92);
+}
+
+.poster-unit-info .unit-info-card[data-price-layout="grid"] .spec-tab-row[data-compact-type] {
+  transform: scaleX(.86);
 }
 
 .poster-unit-info .unit-info-card .price-grid {
