@@ -102,7 +102,7 @@ body.pf-product-detail .workspace-controls .workspace-map-toggle { display: inli
 
   body.pf-product-detail:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
     .component-stage:not(.layout-studio-mode):not(.finetune-mode) .design-assignment-dock {
-    display: flex!important;
+    display: block!important;
     position: absolute!important;
     grid-column: auto;
     top: 8px!important;

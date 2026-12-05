@@ -433,9 +433,12 @@ try {
       const geometry = await reviewBar.evaluate(bar => {
         const dock = bar.parentElement.querySelector(".design-assignment-dock");
         const panel = dock.getBoundingClientRect();
-        return { separate: bar.getBoundingClientRect().top >= panel.bottom - 1, dockWidth: panel.width };
+        const campaign = dock.querySelector(".campaign-control-card").getBoundingClientRect();
+        const policy = dock.querySelector(".pf-policy-card").getBoundingClientRect();
+        const stacked = campaign.bottom <= policy.top + 1 || policy.bottom <= campaign.top + 1;
+        return { separate: bar.getBoundingClientRect().top >= panel.bottom - 1, stacked, dockWidth: panel.width };
       });
-      if (!geometry.separate || geometry.dockWidth < 200) {
+      if (!geometry.separate || !geometry.stacked || geometry.dockWidth < 200) {
         throw Error(`The unit review bar overlaps the policy panel or the panel is unusably narrow at ${width}px`);
       }
     }
