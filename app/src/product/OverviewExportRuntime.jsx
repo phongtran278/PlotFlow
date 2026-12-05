@@ -2,17 +2,13 @@ import { t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import { headerSpec, MASTERPLAN_NATIVE } from "./overviewMasterplanHeader.js";
 import { renderOverviewExportBase } from "./renderOverviewExportBase.js";
-import { toPng } from "html-to-image";
+import { toCanvas } from "html-to-image";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.mjs?url";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
 const MAX_EXPORT_WIDTH = 7000;
-
-function wait(ms) {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
-}
 
 function imageFromDataUrl(dataUrl) {
   return new Promise((resolve, reject) => {
@@ -80,23 +76,6 @@ function exportBounds(stage) {
   return { x: 0, y: 0, width: stage.clientWidth, height: stage.clientHeight };
 }
 
-async function cropTransparent(stage, dataUrl, bounds) {
-  const image = await imageFromDataUrl(dataUrl);
-  const scaleX = image.naturalWidth / Math.max(1, stage.clientWidth);
-  const scaleY = image.naturalHeight / Math.max(1, stage.clientHeight);
-  const sx = Math.max(0, Math.round(bounds.x * scaleX));
-  const sy = Math.max(0, Math.round(bounds.y * scaleY));
-  const sw = Math.min(image.naturalWidth - sx, Math.max(1, Math.round(bounds.width * scaleX)));
-  const sh = Math.min(image.naturalHeight - sy, Math.max(1, Math.round(bounds.height * scaleY)));
-  const canvas = document.createElement("canvas");
-  canvas.width = sw;
-  canvas.height = sh;
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, sw, sh);
-  ctx.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
-  return canvas;
-}
-
 async function renderSourcePdf(source, targetWidth) {
   const loadingTask = pdfjsLib.getDocument({ url: source, isEvalSupported: false, disableAutoFetch: true });
   const pdf = await loadingTask.promise;
@@ -123,7 +102,7 @@ function isBackgroundNode(node) {
   const element = node instanceof Element ? node : null;
   if (!element) return false;
   return Boolean(element.closest(
-    ".pf-overview-masterplan-header,.pf-overview-windows-fixed-bitmap-canvas,.pf-overview-pdf-canvas,.pf-masterplan-pdf,.pf-overview-raster-viewport,.pf-overview-raster-tile-layer,.pf-overview-pdf-trim-frame,.pf-overview-guide-line,.pf-live-callout-lines"
+    ".pf-overview-masterplan-header,.pf-overview-windows-fixed-bitmap-canvas,.pf-overview-pdf-canvas,.pf-masterplan-pdf,.pf-overview-raster-viewport,.pf-overview-raster-tile-layer,.pf-overview-pdf-trim-frame,.pf-overview-guide-line,.pf-live-callout-lines,.pf-overview-artboard-paper,.pf-callouts-leaving"
   ));
 }
 
@@ -185,35 +164,21 @@ async function captureComposite(stage, requestedWidth) {
   const group = stage.dataset.overviewGroup;
   const projectId = stage.dataset.overviewProjectId;
   const header = headerSpec(projectId, group);
-  const baseCanvas = header
-    ? await renderOverviewExportBase(targetWidth)
-    : await renderSourcePdf(currentPdfSource(stage), targetWidth);
-  const headerImage = header ? await imageFromDataUrl(header.src) : null;
+  const connectors = readConnectors(stage, bounds);
+  const [composite, headerImage, overlay] = await Promise.all([
+    header ? renderOverviewExportBase(targetWidth) : renderSourcePdf(currentPdfSource(stage), targetWidth),
+    header ? imageFromDataUrl(header.src) : null,
+    toCanvas(stage, {
+      pixelRatio,
+      filter: (node) => !isBackgroundNode(node),
+      style: { background: "transparent", border: "0", boxShadow: "none", borderRadius: "0" },
+    }),
+  ]);
   if (stage.dataset.overviewGroup !== group || stage.dataset.overviewProjectId !== projectId || !stage.isConnected) {
     throw new Error("Overview changed during export. Please retry.");
   }
-  const connectors = readConnectors(stage, bounds);
-  const overlayDataUrl = await toPng(stage, {
-    pixelRatio,
-    cacheBust: true,
-    backgroundColor: "transparent",
-    filter: (node) => !isBackgroundNode(node),
-    style: {
-      background: "transparent",
-      border: "0",
-      boxShadow: "none",
-      borderRadius: "0",
-    },
-  });
-  const overlayCanvas = await cropTransparent(stage, overlayDataUrl, bounds);
 
-  const composite = document.createElement("canvas");
-  composite.width = baseCanvas.width;
-  composite.height = baseCanvas.height;
   const ctx = composite.getContext("2d", { alpha: false });
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, composite.width, composite.height);
-  ctx.drawImage(baseCanvas, 0, 0, composite.width, composite.height);
   if (headerImage) {
     const { x, y, width, height } = header.rect;
     const sx = composite.width / MASTERPLAN_NATIVE.width;
@@ -224,7 +189,12 @@ async function captureComposite(stage, requestedWidth) {
     ctx.drawImage(headerImage, x * sx, y * sy, width * sx, height * sy);
   }
   paintConnectors(ctx, connectors);
-  ctx.drawImage(overlayCanvas, 0, 0, composite.width, composite.height);
+  const sx = overlay.width / Math.max(1, stage.clientWidth);
+  const sy = overlay.height / Math.max(1, stage.clientHeight);
+  ctx.drawImage(overlay, bounds.x * sx, bounds.y * sy, bounds.width * sx, bounds.height * sy,
+    0, 0, composite.width, composite.height);
+  overlay.width = 0;
+  overlay.height = 0;
   return composite;
 }
 
@@ -317,6 +287,15 @@ function readVectorSnapshot(stage) {
   };
 }
 
+function exportPdfOffThread(snapshot) {
+  const worker = new Worker(new URL("./overviewVectorPdf.worker.js", import.meta.url), { type: "module" });
+  return new Promise((resolve, reject) => {
+    worker.onmessage = ({ data }) => data.error ? reject(new Error(data.error)) : resolve(data.blob);
+    worker.onerror = event => reject(new Error(event.message || "PDF worker failed."));
+    worker.postMessage(snapshot);
+  }).finally(() => worker.terminate());
+}
+
 function installResolutionControl() {
   const toolbar = currentToolbar();
   const pngButton = toolbar?.querySelector?.("[data-action='png']");
@@ -364,7 +343,7 @@ export default function OverviewExportRuntime() {
       stage.classList.add("is-exporting-overview");
       try {
         fit?.click();
-        await wait(240);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         if (action === "png") {
           const composite = await captureComposite(stage, targetWidth);
           const blob = await canvasBlob(composite, "image/png");
@@ -374,8 +353,7 @@ export default function OverviewExportRuntime() {
         }
 
         const snapshot = readVectorSnapshot(stage);
-        const { exportOverviewVectorPdf } = await import("./overviewVectorPdf.js");
-        const pdfBlob = await exportOverviewVectorPdf(snapshot);
+        const pdfBlob = await exportPdfOffThread(snapshot);
         downloadBlob(pdfBlob, `PlotFlow-${group || "Overview"}-vector.pdf`);
         if (status) status.textContent = uiText("Đã tạo PDF.");
       } catch (error) {

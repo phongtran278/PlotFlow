@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { syncMasterplanHeader, removeMasterplanHeader } from "./overviewMasterplanHeader.js";
+import { syncMasterplanHeader, removeMasterplanHeader, syncOverviewPaper } from "./overviewMasterplanHeader.js";
 
 const BASE_WIDTH = 42000;
 const BASE_HEIGHT = 29709;
@@ -89,6 +89,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
       stage.style.setProperty("--pf-pdf-width", `${width}px`);
       stage.style.setProperty("--pf-pdf-height", `${height}px`);
       window.dispatchEvent(new CustomEvent("pf-overview-pdf-bounds", { detail: { x, y, width, height } }));
+      syncOverviewPaper(stage, bounds, camera);
       syncMasterplanHeader(stage, bounds, camera);
       return bounds;
     }
@@ -107,7 +108,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
         transform: "none",
         willChange: "auto",
       });
-      ctx = canvas.getContext("2d", { alpha: false });
+      ctx = canvas.getContext("2d", { alpha: true });
       stage.prepend(canvas);
       resizeCanvas();
     }
@@ -169,10 +170,15 @@ export default function OverviewWindowsFixedBitmapRuntime() {
         pdfHeight: bounds.height
       };
       stats.camera = { ...camera };
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, bounds.rectWidth, bounds.rectHeight);
+      ctx.clearRect(0, 0, bounds.rectWidth, bounds.rectHeight);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(camera.tx + bounds.x * camera.scale, camera.ty + bounds.y * camera.scale,
+        bounds.width * camera.scale, bounds.height * camera.scale);
+      ctx.clip();
       for (const entry of bitmaps.values()) drawEntry(entry, FIXED_LEVEL, 1);
       for (const entry of sharpBitmaps.values()) drawEntry(entry, entry.level, 0.5);
+      ctx.restore();
       stats.drawCount += 1;
       stats.activeBitmaps = bitmaps.size;
       stats.sharpActiveBitmaps = sharpBitmaps.size;
@@ -302,8 +308,10 @@ export default function OverviewWindowsFixedBitmapRuntime() {
       const next = event.detail || {};
       if (!Number.isFinite(next.scale)) return;
       camera = { scale: next.scale, tx: next.tx || 0, ty: next.ty || 0 };
+      syncOverviewPaper(stage, bounds, camera);
       syncMasterplanHeader(stage, bounds, camera);
-      scheduleDraw();
+      if (raf) window.cancelAnimationFrame(raf);
+      drawNow();
       scheduleSharpSettle();
     }
 
@@ -328,6 +336,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
       ctx = null;
       if (stage) {
         removeMasterplanHeader(stage);
+        stage.querySelector(":scope > .pf-overview-artboard-paper")?.remove();
         stage.classList.remove("pf-pdf-crisp-ready");
         delete stage.dataset.pfPdfX;
         delete stage.dataset.pfPdfY;
@@ -356,7 +365,8 @@ export default function OverviewWindowsFixedBitmapRuntime() {
       const next = document.querySelector('.pf-masterplan-stage[data-overview-render-mode="raster"]');
       if (next) {
         attach(next);
-        syncMasterplanHeader(stage, bounds, camera);
+        syncOverviewPaper(stage, bounds, camera);
+      syncMasterplanHeader(stage, bounds, camera);
       } else if (stage) detachStage();
     }
 

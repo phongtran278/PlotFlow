@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { fileURLToPath } from "node:url";
-import { headerAsset, coverHeader, projectHeaderRect, headerSpec, artworkContentBounds, MASTERPLAN_HEADER_CALIBRATION } from "../src/product/overviewMasterplanHeader.js";
+import { headerAsset, coverHeader, projectHeaderRect, headerSpec, artworkContentBounds, centeredLabelOffset, MASTERPLAN_HEADER_CALIBRATION } from "../src/product/overviewMasterplanHeader.js";
 
 const project = "vinhomes-saigon-park";
 test("maps only supported VSP handover groups to original assets", () => {
@@ -37,6 +37,14 @@ test("artwork centering starts below the VSP header within the fitted PDF", () =
   assert.ok(Math.abs(bounds.y + bounds.height - 309.09) < 1e-8);
   assert.deepEqual(artworkContentBounds({ dataset: { ...dataset, overviewProjectId: "another" } }),
     { x: 20, y: 12, width: 420, height: 297.09 });
+});
+
+test("vertical alignment places a label at 6 cm on a 10 cm artboard with a 2 cm header", () => {
+  const bounds = { y: 2, height: 8 };
+  const label = { top: 3, height: 1 };
+  assert.equal(label.top + centeredLabelOffset(bounds, [label]) + label.height / 2, 6);
+  const labels = [{ top: 3, height: 1 }, { top: 5, height: 1 }];
+  assert.equal(centeredLabelOffset(bounds, labels), 1.5);
 });
 
 test("uniform cover keeps aspect ratio, covers both axes and centers bleed", () => {

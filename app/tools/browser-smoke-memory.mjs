@@ -143,6 +143,19 @@ try {
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+  const paper = page.locator(".pf-overview-artboard-paper");
+  await paper.waitFor();
+  const fitWidth = await paper.evaluate(node => node.getBoundingClientRect().width);
+  await page.locator('[data-header-view="out"]').click();
+  await page.waitForFunction(expected => {
+    const paper = document.querySelector(".pf-overview-artboard-paper");
+    return Math.abs(paper.getBoundingClientRect().width - expected) < 1;
+  }, fitWidth * 2 / 3);
+  await page.locator('[data-header-view="fit"]').click();
+  await page.waitForFunction(expected => {
+    const paper = document.querySelector(".pf-overview-artboard-paper");
+    return Math.abs(paper.getBoundingClientRect().width - expected) < 1;
+  }, fitWidth);
   // Test the actual DOM image and backing, not merely the geometry helper.
   const headerGroups = [
     { group: "Giãn xây", asset: "GIAN_XAY" },
