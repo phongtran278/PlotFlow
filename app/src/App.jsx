@@ -1413,7 +1413,6 @@ function App() {
                   </div>
                 )}
                 {selectedLocator?.matches?.length > 0 && !isLayoutEditing && <button className="edit-floorplan-top lot-button" onClick={() => openFineTune()}>{uiText("Mở bản đồ lô")}</button>}
-                <button type="button" className={isLayoutEditing ? "edit-layout-button active" : "edit-layout-button"} onClick={() => setIsLayoutEditing((current) => !current)} disabled={isExporting}>{isLayoutEditing ? "✓ Done" : uiText("⌘ Sửa bố cục")}</button>
               </div>
             </header>
             <div
@@ -1488,8 +1487,6 @@ function App() {
                     <button type="button" className={selectedAssignment.badges.includes("BADGE_HOT_DEAL") ? "active" : ""} onClick={() => toggleBadge("BADGE_HOT_DEAL")}>{uiText("Hot Deal")}</button>
                     <button type="button" className={selectedAssignment.badges.includes("BADGE_VE_O_SOM") ? "active" : ""} onClick={() => toggleBadge("BADGE_VE_O_SOM")}>{uiText("Về ở sớm")}</button>
                   </div>
-                  <label className="pin-toggle"><input type="checkbox" checked={selectedAssignment.pin3DVisible} onChange={(e) => patchSelectedAssignment({ pin3DVisible: e.target.checked })} /><span>Show 3D Pin</span></label>
-                  <button type="button" className="dock-layout-button" onClick={() => setIsLayoutEditing(true)}>⌘ Position in Edit Layout</button>
                   {selectedLotOverlay?.stale && <div className="dock-warning">{uiText("△ Floorplan view đã đổi · highlight cần review lại.")}</div>}
                 </aside>
               )}

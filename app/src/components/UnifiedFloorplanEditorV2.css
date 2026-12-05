@@ -442,3 +442,51 @@ body.plotflow-floorplan-editing .focus-deck {
     border-bottom: 1px solid rgba(30,40,60,.08);
   }
 }
+
+/* The map is its own editing workspace. */
+body.plotflow-floorplan-editing .pf-product-root.is-exclusive-editor {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  overflow: clip;
+}
+body.plotflow-floorplan-editing .pf-product-root.is-exclusive-editor .unit-sidebar { display: none; }
+body.plotflow-floorplan-editing .pf-product-root.is-exclusive-editor .plotflow-shell {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+body.plotflow-floorplan-editing .pf-product-root.is-exclusive-editor .component-stage.finetune-mode {
+  position: fixed !important;
+  inset: 0 !important;
+  padding: 0 !important;
+}
+.unified-floorplan-v2 { height: 100dvh; min-height: 0; }
+.unified-map-tools { display: flex; flex-wrap: wrap; gap: 5px; }
+.unified-map-tools > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--pf-line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--pf-ink);
+  cursor: pointer;
+  font-size: 12px;
+}
+.unified-map-tools > button.active { border-color: #227153; background: #e4f2e9; color: #164c39; }
+.unified-map-tools > button b { font-size: 15px; }
+.unified-floorplan-v2 .unified-position-options { display: grid; gap: 6px; }
+.unified-floorplan-v2 .unified-position-options[open] > * + * { margin-top: 6px; }
+.unified-floorplan-v2 .unified-canvas-column { grid-template-rows: auto minmax(0, 1fr); }
+.unified-floorplan-v2 .unified-floorplan-stage { touch-action: none; }
+
+@media (max-width: 820px) {
+  .unified-floorplan-v2 .unified-canvas-column {
+    order: -1;
+    min-height: min(480px, 55dvh);
+    padding: 8px 10px;
+  }
+  .unified-floorplan-v2 .unified-auto-toolbar { padding: 6px 10px; }
+  .unified-floorplan-v2 .unified-map-tools { flex-basis: 100%; }
+  .unified-floorplan-v2 .unified-map-tools > button { min-height: 40px; padding-inline: 8px; flex: 1 0 auto; }
+}

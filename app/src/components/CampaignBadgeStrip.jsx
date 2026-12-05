@@ -172,9 +172,6 @@ export default function CampaignBadgeStrip({
   artboard,
   quickControlsTarget,
   isEditing = false,
-  quickPinMode = false,
-  pinVisible = false,
-  onToggleQuickPin,
   unitCode,
   sourceBadges = [],
 }) {
@@ -390,10 +387,6 @@ export default function CampaignBadgeStrip({
         })}
       </div>}
 
-      <div className="campaign-pin-tools">
-        <button type="button" className={quickPinMode ? "active" : ""} onClick={onToggleQuickPin} disabled={!pinVisible}>{quickPinMode ? uiText("✓ Xong đặt 3D Pin") : uiText("✥ Đặt 3D Pin trực tiếp")}</button>
-        <small>{pinVisible ? uiText("Kéo pin ngay trên poster; zoom preview để đặt chính xác.") : uiText("Bật Show 3D Pin trước để đặt vị trí.")}</small>
-      </div>
     </section>,
     quickControlsTarget
   ) : null;

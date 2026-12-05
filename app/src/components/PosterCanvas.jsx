@@ -136,10 +136,17 @@ export default function PosterCanvas({
     function openPinArrange(event) {
       const eventCode = normalizeCode(event?.detail?.unitCode);
       if (eventCode && eventCode !== normalizeCode(unit?.unitCode)) return;
-      if (!isEditing) setQuickPinMode(true);
+      if (!isEditing) setQuickPinMode(active => event.detail?.toggle ? !active : true);
+    }
+    function leavePinArrange(event) {
+      if (event.key === "Escape") setQuickPinMode(false);
     }
     window.addEventListener("plotflow-open-pin-arrange", openPinArrange);
-    return () => window.removeEventListener("plotflow-open-pin-arrange", openPinArrange);
+    window.addEventListener("keydown", leavePinArrange);
+    return () => {
+      window.removeEventListener("plotflow-open-pin-arrange", openPinArrange);
+      window.removeEventListener("keydown", leavePinArrange);
+    };
   }, [isEditing, unit?.unitCode, placeholderMode]);
 
   useLayoutEffect(() => {
@@ -277,9 +284,6 @@ export default function PosterCanvas({
             artboard={posterTarget}
             quickControlsTarget={quickControlsTarget}
             isEditing={isEditing}
-            quickPinMode={quickPinMode}
-            pinVisible={Boolean(effectivePinSrc)}
-            onToggleQuickPin={() => setQuickPinMode((value) => !value)}
             unitCode={unit?.unitCode}
             sourceBadges={baseAssets.badges}
           />

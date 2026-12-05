@@ -395,24 +395,30 @@ try {
   }
   await detail.setViewportSize({ width: 1100, height: 720 });
   await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
-  for (const width of [390, 768]) {
+  for (const width of [390, 768, 1100]) {
     await detail.setViewportSize({ width, height: 844 });
-    await detail.getByRole("button", { name: /Sửa bố cục/ }).click();
-    const layerToggle = detail.getByRole("button", { name: "Các lớp", exact: true });
-    await layerToggle.click();
-    const firstLayer = detail.locator(".layers-panel .layer-row").first();
-    await firstLayer.click();
-    if (!await firstLayer.evaluate(element => element.classList.contains("active"))) {
-      throw Error(`Layer selection is unavailable at ${width}px`);
-    }
+    if (await detail.getByRole("button", { name: /Sửa bố cục/ }).count()) throw Error("Edit Layout must remain hidden");
+    const pin = detail.locator(".stage-header .pin-scale-trigger");
+    await pin.click();
+    await detail.locator(".pin-scale-menu [popover]:popover-open").waitFor();
     await detail.keyboard.press("Escape");
-    if (await layerToggle.getAttribute("aria-expanded") !== "false" ||
-        !await layerToggle.evaluate(element => element === document.activeElement)) {
-      throw Error("Escape must close Layers and restore focus");
-    }
-    await detail.getByRole("button", { name: /Hủy · Không lưu/ }).click();
+    await detail.locator(".pin-scale-menu [popover]:popover-open").waitFor({ state: "hidden" });
   }
   await detail.setViewportSize({ width: 1100, height: 720 });
+  const policy = detail.getByRole("region", { name: "Chính sách bán hàng" });
+  const scope = policy.getByRole("combobox", { name: "Chính sách cần chỉnh" });
+  await scope.selectOption("GIAN_XAY");
+  await policy.locator('input[type="file"]').setInputFiles({ name: "test-policy.png", mimeType: "image/png", buffer: houseFixture });
+  await detail.waitForFunction(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2") || "{}").GIAN_XAY?.name === "test-policy.png");
+  const shared = policy.getByRole("checkbox", { name: "Áp dụng cho cả 3 loại bàn giao" });
+  await shared.check();
+  await poster.locator(".plotflow-policy-image[src^='data:image/png']").waitFor();
+  await shared.uncheck();
+  await poster.locator(".plotflow-policy-image[src$='/policy-tho.png']").waitFor();
+  const savedPolicy = await detail.evaluate(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2")));
+  if (savedPolicy.GIAN_XAY?.name !== "test-policy.png" || savedPolicy.ALL?.enabled !== false || savedPolicy.THO) {
+    throw Error("Switching the shared policy must preserve each separate policy");
+  }
   await detail.getByRole("button", { name: "Đổi căn làm việc" }).click();
   await group.selectOption("Xây thô");
   await setup.getByRole("button", { name: "Chọn cả nhóm" }).click();

@@ -1,5 +1,5 @@
 import { t as uiText } from "../i18n/language.js";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./PinScaleControl.css";
 
@@ -52,8 +52,8 @@ function allUnitCodes() {
 }
 
 function ensureTarget() {
-  const dock = document.querySelector(".design-assignment-dock");
-  if (!dock) return null;
+  const dock = document.querySelector(".stage-header .stage-actions");
+  if (!dock || !selectedUnitCode()) return null;
   let target = dock.querySelector(".pin-scale-control-host");
   if (!target) {
     target = document.createElement("div");
@@ -64,6 +64,9 @@ function ensureTarget() {
 }
 
 export default function PinScaleControl() {
+  const menuId = useId();
+  const trigger = useRef(null);
+  const menu = useRef(null);
   const [target, setTarget] = useState(null);
   const [unitCode, setUnitCode] = useState("");
   const [unitCount, setUnitCount] = useState(0);
@@ -118,21 +121,40 @@ export default function PinScaleControl() {
   }
 
   function arrangePin() {
-    window.dispatchEvent(new CustomEvent("plotflow-open-pin-arrange", { detail: { unitCode: selectedUnitCode() || unitCode } }));
+    window.dispatchEvent(new CustomEvent("plotflow-open-pin-arrange", { detail: { unitCode: selectedUnitCode() || unitCode, toggle: true } }));
+  }
+
+  function positionMenu(event) {
+    if (event.newState !== "open" || !trigger.current) return;
+    const rect = trigger.current.getBoundingClientRect();
+    const popover = event.currentTarget;
+    const gap = 8;
+    const width = popover.offsetWidth;
+    const left = Math.max(gap, Math.min(rect.right - width, window.innerWidth - width - gap));
+    const below = rect.bottom + gap;
+    popover.style.left = `${left}px`;
+    popover.style.top = `${below + popover.offsetHeight <= window.innerHeight ? below : Math.max(gap, rect.top - popover.offsetHeight - gap)}px`;
   }
 
   if (!target) return null;
 
   return createPortal(
-    <section className="pin-scale-control" aria-label={uiText("3D Pin controls")}>
+    <div className="pin-scale-menu">
+      <button ref={trigger} type="button" popoverTarget={menuId} className="pin-scale-trigger" aria-label={uiText("3D Pin controls")} title={uiText("3D Pin controls")}>
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/>
+        </svg>
+        <span>{uiText("Pin 3D")}</span>
+      </button>
+      <section ref={menu} id={menuId} popover="auto" onToggle={positionMenu} className="pin-scale-control" aria-label={uiText("3D Pin controls")}>
       <div className="pin-scale-head">
-        <div><span>{uiText("3D PIN")}</span><strong>{uiText("Mặc định ON")}</strong></div>
-        <button type="button" onClick={arrangePin}>✥ Position</button>
+        <div><strong>{uiText("Pin 3D")}</strong></div>
+        <button type="button" onClick={() => { arrangePin(); menu.current?.hidePopover(); }}>{uiText("Place 3D pin")}</button>
       </div>
 
       <div className="pin-scale-row">
         <label>
-          <span>Scale</span>
+          <span>{uiText("Size")}</span>
           <div><input type="number" min={MIN_SCALE} max={MAX_SCALE} value={scale} onChange={(event) => saveCurrent(event.target.value)} /><b>%</b></div>
         </label>
         <div className="pin-scale-presets">
@@ -146,7 +168,8 @@ export default function PinScaleControl() {
         {applied ? uiText("✓ Đã áp dụng") : uiText("Áp dụng kích thước cho {{1}}", unitCount ? `cả ${unitCount} căn` : "mọi căn")}
       </button>
       <p>{uiText("Áp dụng hàng loạt chỉ đổi kích thước. Vị trí ghim lưu riêng từng căn.")}</p>
-    </section>,
+      </section>
+    </div>,
     target
   );
 }

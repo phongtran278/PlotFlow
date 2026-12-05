@@ -425,7 +425,7 @@ export default function UnifiedFloorplanEditorV2({
   }
 
   function beginShapeDrag(event) {
-    if (tool !== "select" || !crop) return;
+    if (tool !== "select" || !crop || !event.isPrimary || event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     const start = cropPointToPage(pointFromEvent(event, stageRef.current), crop);
@@ -434,7 +434,7 @@ export default function UnifiedFloorplanEditorV2({
   }
 
   function beginPinDrag(event) {
-    if (tool !== "select" || !crop) return;
+    if (tool !== "select" || !crop || !event.isPrimary || event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     setSelectedObject("pin");
@@ -442,7 +442,7 @@ export default function UnifiedFloorplanEditorV2({
   }
 
   function startStage(event) {
-    if (!stageRef.current || !crop) return;
+    if (!stageRef.current || !crop || !event.isPrimary || event.button > 1) return;
     const point = pointFromEvent(event, stageRef.current);
 
     if (tool === "pan" || spaceDown || event.button === 1) {
@@ -483,7 +483,7 @@ export default function UnifiedFloorplanEditorV2({
   }
 
   function moveStage(event) {
-    if (!stageRef.current || !crop) return;
+    if (!stageRef.current || !crop || !event.isPrimary) return;
 
     if (drag?.type === "pan") {
       patchView({
@@ -636,7 +636,35 @@ export default function UnifiedFloorplanEditorV2({
         </div>
         <div className="unified-topbar-actions"><LanguageSwitch /><button type="button" className="unified-save" onClick={saveAndDone} disabled={!canSave}>{saveState.pending ? uiText("Đang lưu…") : uiText("Save & Done")}</button></div>
       </header>
-      <div className="unified-auto-toolbar" role="group" aria-label={uiText("Tự động bản đồ lô")}>
+      <div className="unified-auto-toolbar" role="group" aria-label={uiText("Lot map controls")}>
+        <div className="unified-map-tools" role="group" aria-label={uiText("Công cụ vẽ")}>
+          {[
+            ["select", "↖", uiText("Select"), "V"],
+            ["pan", "✋", uiText("Pan"), "H"],
+            ["rectangle", "▭", uiText("Rectangle"), "R"],
+            ["pen", "✒", uiText("Pen / Path"), "P"],
+            ["pin", "⌖", uiText("2D pin"), "I"],
+          ].map(([key, icon, label, shortcut]) => (
+            <button
+              type="button"
+              key={key}
+              className={tool === key ? "active" : ""}
+              aria-pressed={tool === key}
+              title={`${label} (${shortcut})`}
+              onClick={() => {
+                setTool(key);
+                if (key !== "pen") setPathDraft([]);
+                setRectStart(null);
+              }}
+            >
+              <b aria-hidden="true">{icon}</b><span>{label}</span>
+            </button>
+          ))}
+        </div>
+        {pathDraft.length >= 3 && (
+          <button type="button" className="unified-finish-path" onClick={finishPath}>{uiText("Finish Path ·") + " "}{pathDraft.length} points
+          </button>
+        )}
         <button type="button" className="unified-auto" onClick={onPreviewAuto} disabled={saveState.pending}>{uiText("Đưa căn này về Auto") + " "}</button>
         <button type="button" className="unified-secondary" onClick={runAutoDetect} disabled={!liveCrop?.dataUrl || detectState.state === "scanning" || saveState.pending}>
           {detectState.state === "scanning" ? uiText("Đang dò viền…") : uiText("Dò lại viền lô")}
@@ -653,54 +681,24 @@ export default function UnifiedFloorplanEditorV2({
           <div className="unified-section">
             <span className="unified-label">{uiText("View")}</span>
             <div className="unified-zoom-row">
-              <button type="button" onClick={() => patchView({ zoom: view.zoom - 25 })}>−</button>
+              <button type="button" onClick={() => patchView({ zoom: view.zoom - 25 })} aria-label={uiText("Zoom out")}>−</button>
               <label><input type="number" min={FLOORPLAN_ZOOM_MIN} max={FLOORPLAN_ZOOM_MAX} step="25" value={Math.round(view.zoom)} onChange={(event) => patchView({ zoom: event.target.value })} /><span>%</span></label>
-              <button type="button" onClick={() => patchView({ zoom: view.zoom + 25 })}>+</button>
-            </div>
-            <input className="unified-range" type="range" min={FLOORPLAN_ZOOM_MIN} max={FLOORPLAN_ZOOM_MAX} step="10" value={view.zoom} onChange={(event) => patchView({ zoom: event.target.value })} />
-            <div className="unified-presets">
-              {[100, 250, 500, 1000, 1500, 2000].map((zoom) => (
-                <button type="button" key={zoom} className={Math.round(view.zoom) === zoom ? "active" : ""} onClick={() => patchView({ zoom })}>{zoom}%</button>
-              ))}
+              <button type="button" onClick={() => patchView({ zoom: view.zoom + 25 })} aria-label={uiText("Zoom in")}>+</button>
             </div>
             <details className="unified-position-options">
-              <summary>{uiText("Tọa độ X/Y")}</summary>
-              <div className="unified-position">
-              <label><span>X</span><input type="number" value={Math.round(view.offsetX)} onChange={(event) => patchView({ offsetX: event.target.value })} /></label>
-              <label><span>Y</span><input type="number" value={Math.round(view.offsetY)} onChange={(event) => patchView({ offsetY: event.target.value })} /></label>
+              <summary>{uiText("Advanced view")}</summary>
+              <input className="unified-range" type="range" min={FLOORPLAN_ZOOM_MIN} max={FLOORPLAN_ZOOM_MAX} step="10" value={view.zoom} onChange={(event) => patchView({ zoom: event.target.value })} />
+              <div className="unified-presets">
+                {[100, 250, 500, 1000, 1500, 2000].map((zoom) => (
+                  <button type="button" key={zoom} className={Math.round(view.zoom) === zoom ? "active" : ""} onClick={() => patchView({ zoom })}>{zoom}%</button>
+                ))}
               </div>
+                <div className="unified-position">
+                <label><span>X</span><input type="number" value={Math.round(view.offsetX)} onChange={(event) => patchView({ offsetX: event.target.value })} /></label>
+                <label><span>Y</span><input type="number" value={Math.round(view.offsetY)} onChange={(event) => patchView({ offsetY: event.target.value })} /></label>
+                </div>
+              <button type="button" className="unified-reset-view" onClick={() => patchView(DEFAULT_FLOORPLAN_VIEW)}>{uiText("Đặt lại góc nhìn")}</button>
             </details>
-            <button type="button" className="unified-reset-view" onClick={() => patchView(DEFAULT_FLOORPLAN_VIEW)}>{uiText("Đặt lại góc nhìn")}</button>
-          </div>
-
-          <div className="unified-section">
-            <span className="unified-label">{uiText("Công cụ vẽ")}</span>
-            <div className="unified-tool-grid unified-tool-grid-v2">
-              {[
-                ["select", "↖", uiText("Select"), "V"],
-                ["pan", "✋", uiText("Pan"), "H"],
-                ["rectangle", "▭", "Rectangle", "R"],
-                ["pen", "✒", "Pen / Path", "P"],
-                ["pin", "⌖", "2D Pin", "I"],
-              ].map(([key, icon, label, shortcut]) => (
-                <button
-                  type="button"
-                  key={key}
-                  className={tool === key ? "active" : ""}
-                  onClick={() => {
-                    setTool(key);
-                    if (key !== "pen") setPathDraft([]);
-                    setRectStart(null);
-                  }}
-                >
-                  <b>{icon}</b><span>{label}</span><kbd>{shortcut}</kbd>
-                </button>
-              ))}
-            </div>
-            {pathDraft.length >= 3 && (
-              <button type="button" className="unified-finish-path" onClick={finishPath}>{uiText("Finish Path ·") + " "}{pathDraft.length} points
-              </button>
-            )}
           </div>
 
           <div className="unified-section">
@@ -721,7 +719,7 @@ export default function UnifiedFloorplanEditorV2({
                 disabled={!overlay.pin?.visible}
                 onClick={() => { setSelectedObject("pin"); setTool("select"); }}
               >
-                <span>⌖ 2D Pin</span>
+                <span>⌖ {uiText("2D pin")}</span>
                 <em>{overlay.pin?.visible ? `${Math.round((overlay.pin.scale || 1) * 100)}%` : "Hidden"}</em>
               </button>
             </div>
@@ -758,24 +756,13 @@ export default function UnifiedFloorplanEditorV2({
             {selectedObject === "pin" && overlay.pin?.visible && (
               <div className="unified-context-panel">
                 <label className="unified-style-row">
-                  <span>Size <b>{Math.round((overlay.pin.scale || 1) * 100)}%</b></span>
+                  <span>{uiText("Size")} <b>{Math.round((overlay.pin.scale || 1) * 100)}%</b></span>
                   <input type="range" min={PIN_SCALE_MIN} max={PIN_SCALE_MAX} step="0.05" value={overlay.pin.scale || 1} onChange={(event) => setPinScale(event.target.value)} />
                 </label>
-                <div className="unified-value-stepper">
-                  <button type="button" onClick={() => setPinScale((overlay.pin.scale || 1) - 0.1)}>−</button>
-                  <label><input type="number" min="25" max="600" step="5" value={Math.round((overlay.pin.scale || 1) * 100)} onChange={(event) => setPinScale(Number(event.target.value) / 100)} /><span>%</span></label>
-                  <button type="button" onClick={() => setPinScale((overlay.pin.scale || 1) + 0.1)}>+</button>
-                </div>
-
                 <label className="unified-style-row">
                   <span>{uiText("Rotation") + " "}<b>{Math.round(overlay.pin.rotation || 0)}°</b></span>
                   <input type="range" min="0" max="360" step="1" value={overlay.pin.rotation || 0} onChange={(event) => setPinRotation(event.target.value)} />
                 </label>
-                <div className="unified-value-stepper rotation">
-                  <button type="button" onClick={() => setPinRotation((overlay.pin.rotation || 0) - 15)}>↶15°</button>
-                  <label><input type="number" min="0" max="359" step="1" value={Math.round(overlay.pin.rotation || 0)} onChange={(event) => setPinRotation(event.target.value)} /><span>°</span></label>
-                  <button type="button" onClick={() => setPinRotation((overlay.pin.rotation || 0) + 15)}>15°↷</button>
-                </div>
                 <button type="button" className="unified-secondary" onClick={() => setPinRotation(0)}>{uiText("Reset Rotation")}</button>
                 <button type="button" className="unified-secondary danger-soft" onClick={clearPin}>{uiText("Remove Pin")}</button>
               </div>
@@ -803,17 +790,18 @@ export default function UnifiedFloorplanEditorV2({
 
         <main className="unified-canvas-column">
           <div className="unified-canvas-head">
-            <div><span>{uiText("MASTERPLAN CROP")}</span><strong>Select objects directly · drag to move · Space to pan</strong></div>
-            <em className={renderState}>{renderState === "rendering" ? "Loading raster tiles…" : renderState === "ready" ? "Raster detail" : "Viewport preview"}</em>
+            <strong>{uiText("MASTERPLAN CROP")}</strong>
+            {renderState === "rendering" && <span role="status">{uiText("Rendering PDF page…")}</span>}
           </div>
 
           <div
             ref={stageRef}
             className={`unified-floorplan-stage tool-${tool} ${spaceDown ? "space-pan" : ""} ${drag?.type === "pan" ? "dragging" : ""}`}
-            onMouseDown={startStage}
-            onMouseMove={moveStage}
-            onMouseUp={endStage}
-            onMouseLeave={endStage}
+            onPointerDown={startStage}
+            onPointerMove={moveStage}
+            onPointerUp={endStage}
+            onPointerCancel={endStage}
+            onPointerLeave={endStage}
           >
             {cameraSettled && liveCrop?.dataUrl && <img src={liveCrop.dataUrl} alt={`Raster crop ${unit?.unitCode}`} className="unified-hq-image" draggable="false" />}
 
@@ -827,7 +815,7 @@ export default function UnifiedFloorplanEditorV2({
                   stroke={style.stroke === "none" ? "none" : style.stroke}
                   strokeWidth={style.strokeWidth || 0}
                   style={{ mixBlendMode: style.blendMode, pointerEvents: tool === "select" ? "all" : "none" }}
-                  onMouseDown={beginShapeDrag}
+                  onPointerDown={beginShapeDrag}
                 />
               )}
               {selectedObject === "shape" && hasShape && (
@@ -844,7 +832,7 @@ export default function UnifiedFloorplanEditorV2({
                 type="button"
                 className="unified-node"
                 style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
-                onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); setDragNode({ index }); }}
+                onPointerDown={(event) => { if (!event.isPrimary || event.button !== 0) return; event.preventDefault(); event.stopPropagation(); setDragNode({ index }); }}
                 title={uiText("Drag anchor point")}
               />
             ))}
@@ -856,7 +844,7 @@ export default function UnifiedFloorplanEditorV2({
                 type="button"
                 className={`unified-pin ${selectedObject === "pin" ? "selected" : ""}`}
                 style={{ left: `${overlay.pin.x * 100}%`, top: `${overlay.pin.y * 100}%`, pointerEvents: tool === "select" ? "auto" : "none" }}
-                onMouseDown={beginPinDrag}
+                onPointerDown={beginPinDrag}
                 title="Select and drag 2D pin"
               >
                 <img src={pinSrc} alt={uiText("2D pin")} draggable="false" style={{ transform: `rotate(${overlay.pin.rotation || 0}deg) scale(${overlay.pin.scale || 1})` }} />
@@ -864,9 +852,6 @@ export default function UnifiedFloorplanEditorV2({
             )}
           </div>
 
-          <div className="unified-canvas-hint">
-            <span>V Select</span><span>Space Pan</span><span>{uiText("R Rectangle")}</span><span>{uiText("P Pen")}</span><span>I Pin</span><span>Delete Remove</span>
-          </div>
         </main>
 
         {!LOW_MEMORY_EDITOR && (
