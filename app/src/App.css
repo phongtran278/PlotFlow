@@ -3940,6 +3940,67 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
   opacity: .88;
 }
 
+.poster-unit-info .unit-info-card[data-price-layout="bottom"] {
+  grid-template-rows: 85px 13px minmax(0, 1fr) 62px 20px;
+}
+
+.poster-unit-info .unit-info-card[data-price-layout="bottom"] .unit-spec-tabs {
+  grid-area: 3 / 1 / 4 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  column-gap: 16px !important;
+}
+
+.poster-unit-info .unit-info-card[data-price-layout="bottom"] .price-grid {
+  grid-area: 4 / 1 / 5 / -1;
+  grid-template-columns: repeat(var(--pf-price-count), minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.poster-unit-info .unit-info-card[data-price-layout="grid"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+}
+
+.poster-unit-info .unit-info-card[data-price-layout="grid"] .price-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+}
+
+.poster-unit-info .unit-info-card[data-price-layout="bottom"] .price-box,
+.poster-unit-info .unit-info-card[data-price-layout="grid"] .price-box {
+  padding-inline: min(var(--pf-price-padding-x), 6px) !important;
+}
+
+.poster-unit-info .unit-info-card[data-price-layout="bottom"] .price-value strong,
+.poster-unit-info .unit-info-card[data-price-layout="grid"] .price-value strong {
+  font-size: min(var(--pf-price-value-size), 27px) !important;
+}
+
+.poster-unit-info .unit-info-card[data-price-layout="bottom"] .price-value span,
+.poster-unit-info .unit-info-card[data-price-layout="grid"] .price-value span {
+  font-size: min(var(--pf-price-suffix-size), 12px) !important;
+}
+
+.price-layout-preview {
+  display: grid;
+  gap: 4px;
+  margin-block: 10px;
+  color: #24463b;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.price-layout-preview select {
+  min-height: 36px;
+  width: 100%;
+  padding-inline: 8px;
+  border: 1px solid #d8e4de;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
 .detail-unit-group input[type="search"] {
   min-width: 0;
   min-height: 36px;

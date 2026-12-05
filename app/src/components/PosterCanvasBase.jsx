@@ -41,6 +41,7 @@ export default function PosterCanvas({
   lotOverlay = null,
   previewZoom = 1,
   exportMode = false,
+  pricePreviewCount = 0,
 }) {
   const [layout, setLayout] = useState(BASE);
   const [layersOpen, setLayersOpen] = useState(false);
@@ -743,7 +744,7 @@ export default function PosterCanvas({
                 onMouseDown={(e) => beginDrag("info", e)}
                 onClick={(e) => selectSlot("info", e)}
               >
-                <UnitInfoCard unit={unit} />
+                <UnitInfoCard unit={unit} pricePreviewCount={exportMode ? 0 : pricePreviewCount} />
                 {isEditing && <><SlotTag text="UNIT INFO" /><ResizeHandle onMouseDown={(e) => beginResize("info", e)} /></>}
               </div>
 

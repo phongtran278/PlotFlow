@@ -5,12 +5,12 @@ import ShareArtwork from "./ShareArtwork.jsx";
 import { canUseWorkspaceRecords, readWorkspaceRecord, workspaceRecord, writeWorkspaceRecord } from "./WorkspaceRecords.js";
 import "./WorkspaceRecords.css";
 
-export default function ArtworkVersions({ projectId, code, readSnapshot, capture, exporting }) {
+export default function ArtworkVersions({ projectId, code, readSnapshot, capture, exporting, disabled = false }) {
   if (!canUseWorkspaceRecords(projectId) || !/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(code)) return null;
-  return <VersionDialog key={code} projectId={projectId} code={code} readSnapshot={readSnapshot} capture={capture} exporting={exporting} />;
+  return <VersionDialog key={code} projectId={projectId} code={code} readSnapshot={readSnapshot} capture={capture} exporting={exporting} disabled={disabled} />;
 }
 
-function VersionDialog({ projectId, code, readSnapshot, capture, exporting }) {
+function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disabled }) {
   const dialog = useRef(null);
   const titleId = useId();
   const [name, setName] = useState("");
@@ -85,7 +85,7 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting }) {
   }
 
   return <div className="pf-artwork-profile pf-artwork-versions">
-    <button type="button" aria-haspopup="dialog" onClick={() => { setSharing(null); dialog.current.showModal(); void load(); }}>
+    <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => { setSharing(null); dialog.current.showModal(); void load(); }}>
       {t("Versions & sharing")}
     </button>
     <dialog className="pf-records-dialog" ref={dialog} aria-labelledby={titleId}>

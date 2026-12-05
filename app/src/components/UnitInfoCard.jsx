@@ -106,7 +106,16 @@ function displayUnitType(unit) {
   return base;
 }
 
-export default function UnitInfoCard({ unit = {} }) {
+const SHEET_PRICE_FIELDS = [
+  ["priceOriginal", "GIÁ CHƯA VAT VÀ KPBT"],
+  ["priceStandard", "GIÁ TT CHUẨN"],
+  ["priceEarly", "GIÁ TT SỚM"],
+  ["price18", "GIÁ HTLS 70% - 18TH"],
+  ["price24", "GIÁ HTLS 70% - 24TH"],
+];
+const DEMO_PRICES = ["7.358", "7.328", "6.874", "7.539", "7.872", "8.120"];
+
+export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0 }) {
   const [priceStyle, setPriceStyle] = useState(() => readPriceStyle(unit?.unitCode));
 
   useEffect(() => {
@@ -127,9 +136,18 @@ export default function UnitInfoCard({ unit = {} }) {
     { label: "DTXD", value: show(unit.constructionArea, "M²") },
     { label: "LỘ GIỚI", value: show(unit.roadWidth, "M") },
   ];
+  const prices = pricePreviewCount
+    ? DEMO_PRICES.slice(0, pricePreviewCount).map((value, index) => ({
+        key: index,
+        label: `PTTT ${index + 1}`,
+        value,
+      }))
+    : SHEET_PRICE_FIELDS.map(([key, label]) => ({ key, label, value: unit[key] }));
+  const priceLayout = prices.length <= 4 ? "bottom" : prices.length === 6 ? "grid" : "stack";
 
   return (
-    <section className="unit-info-card" lang="vi" style={{
+    <section className="unit-info-card" data-price-layout={priceLayout} data-price-preview={pricePreviewCount || undefined} lang="vi" style={{
+      ...(priceLayout === "bottom" && { "--pf-price-count": prices.length }),
       "--pf-price-bg": priceStyle.background,
       "--pf-price-label-color": priceStyle.labelColor,
       "--pf-price-value-color": priceStyle.valueColor,
@@ -169,14 +187,12 @@ export default function UnitInfoCard({ unit = {} }) {
       </div>
 
       <div className="price-grid">
-        <PriceBox label="GIÁ CHƯA VAT VÀ KPBT" value={unit.priceOriginal} />
-        <PriceBox label="GIÁ TT CHUẨN" value={unit.priceStandard} />
-        <PriceBox label="GIÁ TT SỚM" value={unit.priceEarly} />
-        <PriceBox label="GIÁ HTLS 70% - 18TH" value={unit.price18} />
-        <PriceBox label="GIÁ HTLS 70% - 24TH" value={unit.price24} />
+        {prices.map(({ key, label, value }) => <PriceBox key={key} label={label} value={value} />)}
       </div>
 
-      <div className="unit-note">*Lưu ý: Giá chưa bao gồm VAT & KBPT - đã trừ chiết khấu</div>
+      <div className="unit-note">
+        {pricePreviewCount ? "GIÁ MINH HỌA · DEMO BỐ CỤC" : "*Lưu ý: Giá chưa bao gồm VAT & KBPT - đã trừ chiết khấu"}
+      </div>
     </section>
   );
 }
