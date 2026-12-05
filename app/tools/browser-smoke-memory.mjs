@@ -424,23 +424,31 @@ try {
   const policyReset = policy.getByRole("button", { name: "Đặt lại vị trí" });
   for (const width of [1440, 1024, 390]) {
     await detail.setViewportSize({ width, height: width === 1440 ? 600 : 844 });
-    if (!(await policy.isVisible())) await detail.locator(".workspace-panel-toggle").click();
-    await policy.locator("summary").click({ trial: true });
+    if (width === 1024) {
+      const panelToggle = detail.locator('.workspace-panel-toggle[aria-expanded="false"]');
+      await panelToggle.click();
+    }
+    await policy.waitFor();
     if (!(await policyReset.isVisible())) await policy.locator("summary").click();
     for (const expanded of [false, true]) {
       if ((await reviewToggle.getAttribute("aria-expanded") === "true") !== expanded) await reviewToggle.click();
       await policyReset.click();
-      const geometry = await reviewBar.evaluate(bar => {
+      await detail.waitForFunction(() => {
+        const bar = document.querySelector(".unit-review-shell");
         const dock = bar.parentElement.querySelector(".design-assignment-dock");
         const panel = dock.getBoundingClientRect();
         const campaign = dock.querySelector(".campaign-control-card").getBoundingClientRect();
         const policy = dock.querySelector(".pf-policy-card").getBoundingClientRect();
         const stacked = campaign.bottom <= policy.top + 1 || policy.bottom <= campaign.top + 1;
-        return { separate: bar.getBoundingClientRect().top >= panel.bottom - 1, stacked, dockWidth: panel.width };
+        return bar.getBoundingClientRect().top >= panel.bottom - 1 && stacked && panel.width >= 200;
+      }, null, { timeout: 4000 }).catch(async cause => {
+        const bounds = await reviewBar.evaluate(bar => {
+          const dock = bar.parentElement.querySelector(".design-assignment-dock");
+          return [bar, dock, ...dock.querySelectorAll(".campaign-control-card, .pf-policy-card")]
+            .map(element => element.getBoundingClientRect().toJSON());
+        });
+        throw Error(`The review bar or policy panel does not fit at ${width}px: ${JSON.stringify(bounds)}`, { cause });
       });
-      if (!geometry.separate || !geometry.stacked || geometry.dockWidth < 200) {
-        throw Error(`The unit review bar overlaps the policy panel or the panel is unusably narrow at ${width}px`);
-      }
     }
     await reviewToggle.click();
   }

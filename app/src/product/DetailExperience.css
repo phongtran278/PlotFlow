@@ -109,6 +109,8 @@ body.pf-product-detail .workspace-controls .workspace-map-toggle { display: inli
     right: 8px!important;
     bottom: 8px!important;
     width: min(260px, calc(100% - 16px))!important;
+    height: calc(100% - 16px);
+    box-sizing: border-box;
     max-height: none!important;
     z-index: 30;
   }
