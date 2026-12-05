@@ -419,6 +419,40 @@ try {
   if (savedPolicy.GIAN_XAY?.name !== "test-policy.png" || savedPolicy.ALL?.enabled !== false || savedPolicy.THO) {
     throw Error("Switching the shared policy must preserve each separate policy");
   }
+  const reviewBar = detail.locator(".unit-review-shell");
+  const reviewToggle = reviewBar.locator(".unit-review-collapse");
+  const policyReset = policy.getByRole("button", { name: "Đặt lại vị trí" });
+  for (const width of [1440, 1024, 390]) {
+    await detail.setViewportSize({ width, height: width === 1440 ? 600 : 844 });
+    if (width === 1024) {
+      const panelToggle = detail.locator('.workspace-panel-toggle[aria-expanded="false"]');
+      await panelToggle.click();
+    }
+    await policy.waitFor();
+    if (!(await policyReset.isVisible())) await policy.locator("summary").click();
+    for (const expanded of [false, true]) {
+      if ((await reviewToggle.getAttribute("aria-expanded") === "true") !== expanded) await reviewToggle.click();
+      await policyReset.click();
+      await detail.waitForFunction(() => {
+        const bar = document.querySelector(".unit-review-shell");
+        const dock = bar.parentElement.querySelector(".design-assignment-dock");
+        const panel = dock.getBoundingClientRect();
+        const campaign = dock.querySelector(".campaign-control-card").getBoundingClientRect();
+        const policy = dock.querySelector(".pf-policy-card").getBoundingClientRect();
+        const stacked = campaign.bottom <= policy.top + 1 || policy.bottom <= campaign.top + 1;
+        return bar.getBoundingClientRect().top >= panel.bottom - 1 && stacked && panel.width >= 200;
+      }, null, { timeout: 4000 }).catch(async cause => {
+        const bounds = await reviewBar.evaluate(bar => {
+          const dock = bar.parentElement.querySelector(".design-assignment-dock");
+          return [bar, dock, ...dock.querySelectorAll(".campaign-control-card, .pf-policy-card")]
+            .map(element => element.getBoundingClientRect().toJSON());
+        });
+        throw Error(`The review bar or policy panel does not fit at ${width}px: ${JSON.stringify(bounds)}`, { cause });
+      });
+    }
+    await reviewToggle.click();
+  }
+  await detail.setViewportSize({ width: 1100, height: 720 });
   await detail.getByRole("button", { name: "Đổi căn làm việc" }).click();
   await group.selectOption("Xây thô");
   await setup.getByRole("button", { name: "Chọn cả nhóm" }).click();
