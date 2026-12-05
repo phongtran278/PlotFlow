@@ -1,5 +1,5 @@
 import { t as uiText } from "../i18n/language.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import CollaboratorCursors from "./CollaboratorCursors.jsx";
 
 function AssetThumbnail({ item, selected, eager = false }) {
@@ -63,6 +63,8 @@ export default function AssetPicker({
   collaboration,
 }) {
   const panelRef = useRef(null);
+  const searchRef = useRef(null);
+  const titleId = useId();
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("ALL");
 
@@ -80,29 +82,68 @@ export default function AssetPicker({
     });
   }, [catalog, group, query]);
 
+  useEffect(() => {
+    if (!open) return;
+    const trigger = document.activeElement;
+    const panel = panelRef.current;
+    searchRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (panel?.contains(document.activeElement) || document.activeElement === document.body) {
+        trigger?.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    const nav = document.querySelector(".pf-shell-nav");
+    const toolbar = document.querySelector(".component-stage > .stage-header");
+    if (!panel || !nav) return;
+    function positionPanel() {
+      const navBottom = nav.getBoundingClientRect().bottom;
+      const toolbarBottom = toolbar?.getBoundingClientRect().bottom ?? navBottom;
+      const availableTop = Math.min(toolbarBottom, window.innerHeight - 250);
+      panel.style.setProperty("--pf-asset-picker-top", `${Math.ceil(Math.max(navBottom, availableTop) + 8)}px`);
+    }
+    const resizeObserver = new ResizeObserver(positionPanel);
+    resizeObserver.observe(nav);
+    if (toolbar) resizeObserver.observe(toolbar);
+    window.addEventListener("resize", positionPanel);
+    window.addEventListener("scroll", positionPanel, { passive: true });
+    positionPanel();
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", positionPanel);
+      window.removeEventListener("scroll", positionPanel);
+    };
+  }, [open]);
+
   if (!open) return null;
 
   return (
-    <div className="asset-picker-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose?.()}>
-      <aside ref={panelRef} data-collaboration-surface className="asset-picker-panel" onMouseDown={(event) => event.stopPropagation()}>
+    <div className="asset-picker-backdrop">
+      <aside ref={panelRef} role="dialog" aria-labelledby={titleId} data-collaboration-surface className="asset-picker-panel"
+        onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose?.(); } }}>
         {collaboration && <CollaboratorCursors {...collaboration} surfaceRef={panelRef} />}
         <div className="asset-picker-header">
           <div>
             <span>{uiText("ASSET LIBRARY")}</span>
-            <h3>{title}</h3>
+            <h3 id={titleId}>{title}</h3>
             {subtitle && <p>{subtitle}</p>}
           </div>
           {presence}
-          <button type="button" className="asset-picker-close" onClick={onClose}>×</button>
+          <button type="button" className="asset-picker-close" aria-label={uiText("Close")} onClick={onClose}>×</button>
         </div>
 
         <div className="asset-picker-search">
           <span>⌕</span>
           <input
-            autoFocus
+            ref={searchRef}
+            aria-label={uiText("Search name / ID...")}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search name / ID..."
+            placeholder={uiText("Search name / ID...")}
           />
         </div>
 

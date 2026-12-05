@@ -75,7 +75,7 @@ function ShareCard({ path, code }) {
       <textarea rows={3} value={message} onChange={event => setMessage(event.target.value)} />
     </label>
     <div className="pf-share-actions">
-      <button type="button" onClick={copy} disabled={!message.trim()}>{t("Copy message")}</button>
+      <button type="button" onClick={copy} disabled={!message.trim()}>{t("Copy Zalo message")}</button>
       {canShare && <button type="button" className="pf-records-primary" onClick={share}>{t("Share PNG")}</button>}
       <a href={`/v1/projects/vinhomes-saigon-park/${path}`} download={`${code}.png`}>{t("Download PNG")}</a>
       {!driveReady && <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener">{t("Open Google Drive")}</a>}

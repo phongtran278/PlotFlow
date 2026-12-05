@@ -2403,10 +2403,11 @@ button {
 
 .asset-picker-panel {
   position: absolute;
-  right: 22px;
-  top: 70px;
-  width: 420px;
-  max-height: calc(100vh - 92px);
+  right: min(22px, 3vw);
+  --pf-asset-picker-default-top: calc(var(--pf-workspace-nav-height, 70px) + 8px);
+  top: var(--pf-asset-picker-top, var(--pf-asset-picker-default-top));
+  width: min(420px, 94vw);
+  max-height: calc(100dvh - var(--pf-asset-picker-top, var(--pf-asset-picker-default-top)) - 12px);
   display: flex;
   flex-direction: column;
   overflow: hidden;

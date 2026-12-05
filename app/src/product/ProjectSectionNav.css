@@ -1,6 +1,6 @@
 .pf-project-section-nav{
   position:fixed;
-  inset:70px 0 auto;
+  inset:var(--pf-workspace-nav-height) 0 auto;
   z-index:1500;
   min-height:46px;
   border-top:1px solid rgba(255,255,255,.65);
@@ -23,7 +23,6 @@
 .pf-project-landing [data-project-section]{scroll-margin-top:132px}
 
 @media(max-width:680px){
-  .pf-project-section-nav{inset:64px 0 auto}
   .pf-project-section-nav-inner{padding-inline:18px;gap:12px}
   .pf-project-section-nav-links{gap:18px}
   .pf-project-landing [data-project-section]{scroll-margin-top:126px}

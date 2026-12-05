@@ -319,6 +319,39 @@ try {
   if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
     throw Error("Only the confirmed lot may appear in the workspace");
   }
+  for (const width of [1920, 1440, 1100]) {
+    await detail.setViewportSize({ width, height: 720 });
+    const componentsClearNav = await detail.evaluate(() => {
+      window.scrollTo(0, 200);
+      const navBottom = document.querySelector(".pf-shell-nav").getBoundingClientRect().bottom;
+      return window.scrollY === 0 &&
+        [".stage-header", ".unit-sidebar"].every(selector => document.querySelector(selector).getBoundingClientRect().top >= navBottom);
+    });
+    if (!componentsClearNav) throw Error(`Detail overflow places workspace controls under navigation at ${width}px`);
+  }
+  for (const width of [390, 768]) {
+    await detail.setViewportSize({ width, height: 844 });
+    const toolbarBelowNav = await detail.evaluate(() => {
+      const toolbar = document.querySelector(".stage-header");
+      window.scrollTo(0, window.scrollY + toolbar.getBoundingClientRect().top + 160);
+      const navBottom = document.querySelector(".pf-shell-nav").getBoundingClientRect().bottom;
+      return toolbar.getBoundingClientRect().top >= navBottom;
+    });
+    if (!toolbarBelowNav) throw Error(`Detail toolbar scrolls behind navigation at ${width}px`);
+  }
+  await detail.setViewportSize({ width: 1100, height: 720 });
+  const assetTrigger = detail.locator(".poster-amenity-2 .poster-change-asset");
+  await assetTrigger.click();
+  const assetPicker = detail.locator(".asset-picker-panel");
+  if (!await assetPicker.evaluate(panel => panel.getBoundingClientRect().top >=
+      document.querySelector(".stage-header").getBoundingClientRect().bottom)) {
+    throw Error("Asset picker must open below the Detail toolbar");
+  }
+  await detail.keyboard.press("Escape");
+  await assetPicker.waitFor({ state: "hidden" });
+  if (!await assetTrigger.evaluate(button => document.activeElement === button)) {
+    throw Error("Closing the asset picker must return focus to its trigger");
+  }
   const detailArtwork = poster.locator(".unit-info-card");
   const vietnameseDetailArtwork = await detailArtwork.innerText();
   await detail.getByRole("button", { name: "English", exact: true }).click();

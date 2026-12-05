@@ -54,15 +54,18 @@
 .pf-hub-project-foot{align-self:end;padding-top:15px;border-top:1px solid var(--pf-line-soft);display:flex;align-items:center;justify-content:space-between;gap:18px}
 .pf-hub-project-foot small{min-width:0;overflow:hidden;color:var(--pf-muted);font-size:9px;line-height:1.45;font-weight:550;white-space:nowrap;text-overflow:ellipsis}.pf-hub-project-foot b{flex:0 0 auto;color:var(--pf-ink-2);font-size:8.5px;font-weight:650}
 
+/* The route and its fixed navigation share the same vertical frame. */
+.pf-product-root:has(> .pf-shell-nav){padding-top:var(--pf-workspace-nav-height)}
+
 /* Detail framing. Canvas/editor internals remain owned by their own components. */
 body.pf-product-detail{overflow:hidden;background:var(--pf-bg-canvas)}
-body.pf-product-detail .plotflow-shell{height:calc(100dvh - 70px)!important;background:var(--pf-bg-canvas)}
-body.pf-product-detail .unit-sidebar{height:calc(100dvh - 70px);background:#fbfbfa;border-right:1px solid var(--pf-line);padding-top:16px}
+body.pf-product-detail .plotflow-shell{height:calc(100dvh - var(--pf-workspace-nav-height))!important;min-height:0;background:var(--pf-bg-canvas)}
+body.pf-product-detail .unit-sidebar{min-height:0;height:calc(100dvh - var(--pf-workspace-nav-height));background:#fbfbfa;border-right:1px solid var(--pf-line);padding-top:16px}
 body.pf-product-detail .unit-sidebar>div:first-child{background:linear-gradient(180deg,rgba(251,251,250,.99) 0%,rgba(251,251,250,.96) 78%,rgba(251,251,250,0) 100%);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 body.pf-product-detail .unit-sidebar h1::before{display:none}
 body.pf-product-detail .unit-sidebar h1::after{content:"Project units";font-size:18px;font-weight:600;letter-spacing:-.02em}
 body.pf-product-detail .unit-sidebar>div:first-child p::after{content:"Select a unit to work on";color:var(--pf-muted);font-size:9px;font-weight:550}
-body.pf-product-detail .component-stage{height:calc(100dvh - 70px);background:var(--pf-bg-canvas);padding:14px 14px 28px}
+body.pf-product-detail .component-stage{height:calc(100dvh - var(--pf-workspace-nav-height));background:var(--pf-bg-canvas);padding:14px 14px 28px}
 body.pf-product-detail .stage-header{top:8px;min-height:54px;margin-bottom:12px;padding:8px 10px 8px 14px;border:1px solid var(--pf-line);border-radius:16px;background:rgba(255,255,255,.88);box-shadow:0 8px 24px rgba(20,24,30,.05);backdrop-filter:blur(22px) saturate(155%);-webkit-backdrop-filter:blur(22px) saturate(155%)}
 body.pf-product-detail .stage-header::after{display:none}
 body.pf-product-detail .stage-header>div:first-child span{color:var(--pf-muted);font-size:8px;letter-spacing:.11em}
@@ -86,7 +89,8 @@ body.pf-product-detail .component-canvas{border-radius:var(--pf-radius-panel);ba
 @media(max-width:860px){
   .pf-product-root{padding-top:64px}.pf-product-workspace.is-hidden{inset:64px 0 0}
   .pf-hub-intro{min-height:0;padding:62px 24px 52px;grid-template-columns:1fr;gap:42px}.pf-hub-stat{width:100%;max-width:260px}.pf-hub-library{padding:62px 24px 0}
-  body.pf-product-detail .plotflow-shell,body.pf-product-detail .unit-sidebar,body.pf-product-detail .component-stage{height:auto!important;min-height:calc(100dvh - 64px)}
+  html:has(body.pf-product-detail){scroll-padding-top:calc(var(--pf-workspace-nav-height) + 8px)}
+  body.pf-product-detail .plotflow-shell,body.pf-product-detail .unit-sidebar,body.pf-product-detail .component-stage{height:auto!important;min-height:0}
 }
 @media(max-width:720px){.pf-hub-intro h1{font-size:52px}.pf-hub-library{padding-inline:18px}.pf-hub-project-grid{grid-template-columns:1fr}.pf-hub-project-card{grid-template-rows:210px auto}.pf-empty-poster{display:none}.pf-empty-detail{padding:26px}.pf-empty-copy h2{font-size:42px}}
 @media(max-width:520px){.pf-hub-tools{gap:14px}.pf-hub-section-head{align-items:start;flex-direction:column}.pf-hub-project-card{padding:18px}}
