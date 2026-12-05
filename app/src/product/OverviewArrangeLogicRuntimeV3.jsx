@@ -133,9 +133,10 @@ export default function OverviewArrangeLogicRuntimeV3() {
     }
 
     function scaleRatios() {
-      const ratios = [1, 0.94, 0.9, 0.86, 0.82, 0.78, 0.74, 0.72, 0.66, 0.60, 0.54, 0.48, 0.42]
-        .filter((ratio) => items.every((item) => item.baseScale * ratio >= MIN_AUTO_SCALE - 0.001));
-      return ratios.length ? ratios : [1];
+      const smallestScale = Math.min(...items.map(item => item.baseScale));
+      const floor = Math.min(1, MIN_AUTO_SCALE / smallestScale);
+      const ratios = [1, 0.94, 0.9, 0.86, 0.82, 0.78, 0.74, 0.72, 0.66, 0.60, 0.54, 0.48, floor];
+      return [...new Set(ratios.filter(ratio => ratio >= floor - 0.001))];
     }
 
     function gapCandidates() {
@@ -338,7 +339,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const gaps = gapCandidates();
       const quickGaps = [...new Set([gaps[0], gaps.find(gap => gap <= 8), gaps.at(-1)].filter(Number.isFinite))];
       let routeAttempts = 0;
-      searchLayout: for (const [availableGaps, splitCount] of [[gaps.slice(0, 1), 1024], [quickGaps, 12], [gaps, 24]]) {
+      const phases = [[quickGaps, 1024, mode !== "left" && mode !== "right"], [quickGaps, 12, false], [gaps, 24, false]];
+      searchLayout: for (const [availableGaps, splitCount, singleLane] of phases) {
         for (const ratio of sizes) {
           for (const gapPx of availableGaps) {
             const splits = candidateSplits(mode, ratio, gapPx);
@@ -348,6 +350,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
               if (!left.feasible) { lastReason = left.reason; continue; }
               const right = placeSide(groups.right, "right", mode, ratio, gapPx, bounds, layout);
               if (!right.feasible) { lastReason = right.reason; continue; }
+              if (singleLane && (left.lanes > 1 || right.lanes > 1)) continue;
               if (!sideContractSatisfied(mode, layout, ratio, bounds)) {
                 lastReason = `${mode === "left" ? "Left" : "Right"} side cannot contain every card safely`;
                 continue;
