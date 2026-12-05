@@ -1,6 +1,26 @@
 body.pf-product-detail .pf-shell-nav-back{display:none!important}
-/* Global navigation must remain above the sticky Detail toolbar (6500). */
-body.pf-product-detail .pf-product-root > .pf-shell-nav{z-index:7000!important}
+/* Anchor Detail to the viewport below the fixed global nav. Scrolling or
+   focusing an editor control must not push the command bar underneath it. */
+body.pf-product-detail .pf-product-root {
+  --pf-detail-nav-height: 70px;
+}
+body.pf-product-detail .pf-product-root > .pf-shell-nav {
+  z-index: 7000 !important;
+}
+body.pf-product-detail .pf-product-root:not(.is-exclusive-editor) > .pf-product-workspace.is-visible {
+  position: fixed;
+  inset: var(--pf-detail-nav-height) 0 0;
+  overflow: clip;
+}
+@media (max-width: 860px) {
+  body.pf-product-detail .pf-product-root:not(.is-exclusive-editor) > .pf-product-workspace.is-visible {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}
+@media (max-width: 680px) {
+  body.pf-product-detail .pf-product-root { --pf-detail-nav-height: 64px; }
+}
 
 /* Sidebar starts with data, while PlotFlow branding stays owned by the shared top nav. */
 body.pf-product-detail .unit-sidebar>div:first-child{display:none!important}
