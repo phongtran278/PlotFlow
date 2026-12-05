@@ -160,9 +160,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
 
   const overviewGroups = useMemo(() => {
     const fromSheet = Array.from(new Set(sellUnits.map((item) => canonicalHandoverGroup(item.handover)).filter(Boolean)));
-    return fromSheet.length
-      ? DEFAULT_OVERVIEW_GROUPS.filter((group) => fromSheet.includes(group)).concat(fromSheet.filter((group) => !DEFAULT_OVERVIEW_GROUPS.includes(group)))
-      : DEFAULT_OVERVIEW_GROUPS;
+    return [...new Set([...DEFAULT_OVERVIEW_GROUPS, ...fromSheet])];
   }, [sellUnits]);
 
   const visibleSellUnits = useMemo(

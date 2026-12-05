@@ -1,3 +1,4 @@
+import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { t as uiText } from "../i18n/language.js";
 import "./OverviewWorkspace.css";
 import "./OverviewHandoverTabs.css";
@@ -7,10 +8,6 @@ const OVERVIEW_RENDER_MODE = "raster";
 function uniqueUnitCount(list = []) {
   const keys = list.map((item, index) => String(item?.code || item?.id || index)).filter(Boolean);
   return new Set(keys).size;
-}
-
-function normalizedGroup(value = "") {
-  return String(value).trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 export default function OverviewWorkspace({
@@ -28,8 +25,8 @@ export default function OverviewWorkspace({
   const groupUnitCount = uniqueUnitCount(visibleSellUnits);
   const countForGroup = (group) => {
     if (!sellUnits.length) return group === overviewGroup ? groupUnitCount : 0;
-    const key = normalizedGroup(group);
-    return uniqueUnitCount(sellUnits.filter((item) => normalizedGroup(item?.handover) === key));
+    const key = canonicalHandoverGroup(group);
+    return uniqueUnitCount(sellUnits.filter((item) => canonicalHandoverGroup(item?.handover) === key));
   };
 
   return (

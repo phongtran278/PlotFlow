@@ -65,9 +65,8 @@ export function routeOverviewConnectors(connectors, clearance = 2, budget = 480,
     .some(second => Math.hypot(first.b.x - second.b.x, first.b.y - second.b.y) < clearance))) return null;
   const straight = connectors.map(({ code, a, b }) => ({ code, points: [a, b], segments: [{ a, b }] }));
   const conflicts = (first, second) => first.segments.some(a => second.segments.some(b => tooClose(a, b, clearance)));
-  if (straight.every((path, index) => straight.slice(0, index).every(other => !conflicts(path, other)))) {
-    return straight;
-  }
+  const straightIsClear = straight.every((path, index) =>
+    straight.slice(0, index).every(other => !conflicts(path, other)));
 
   const choices = connectors.map(({ code, a, b }, index) => {
     const points = [[a, { x: b.x, y: a.y }, b], [a, { x: a.x, y: b.y }, b]];
@@ -103,5 +102,5 @@ export function routeOverviewConnectors(connectors, clearance = 2, budget = 480,
     }
     return false;
   }
-  return search(0) ? placed : null;
+  return search(0) ? placed : straightIsClear ? straight : null;
 }
