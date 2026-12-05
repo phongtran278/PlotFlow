@@ -1,3 +1,21 @@
+const legacyLogin = new Set(["/login", "/login/", "/login.html"]);
+const publicPage = new Set(["/", "/pricing", "/pricing/", "/access-denied"]);
+
+async function publicEntry(request, assets) {
+  const url = new URL(request.url);
+  if (!legacyLogin.has(url.pathname) && !publicPage.has(url.pathname)) return null;
+  if (!["GET", "HEAD"].includes(request.method)) {
+    return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+  }
+  if (legacyLogin.has(url.pathname)) return Response.redirect(new URL("/", url), 308);
+  const page = await assets.fetch(new Request(new URL("/site/index.html", url), request));
+  const response = new Response(page.body, page);
+  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  return response;
+}
+
 const STAGING_ORIGIN = "https://plotflow-ui-staging.phongtran7076.workers.dev";
 const PROJECT_PATH = "/v1/projects/vinhomes-saigon-park";
 const STATE_PATH = `${PROJECT_PATH}/state`;
@@ -7,7 +25,7 @@ const PRESENCE_PATH = /^\/units\/[A-Z0-9][A-Z0-9-]{0,31}\/(?:presence|cursor)$/;
 export default {
   async fetch(request, env) {
     const { origin, pathname } = new URL(request.url);
-    if (!pathname.startsWith("/v1/")) return env.ASSETS.fetch(request);
+    if (!pathname.startsWith("/v1/")) return (await publicEntry(request, env.ASSETS)) || env.ASSETS.fetch(request);
     const resource = pathname.startsWith(PROJECT_PATH) ? pathname.slice(PROJECT_PATH.length) : "";
     const isWorkspaceResource = PRESENCE_PATH.test(resource) || RECORDS_PATH.test(resource);
     if (origin !== STAGING_ORIGIN || (pathname !== STATE_PATH && !isWorkspaceResource)) {

@@ -10,7 +10,7 @@
     "not_found_handling": "single-page-application",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/v1/*"
+      "/", "/pricing", "/pricing/", "/access-denied", "/login", "/login/", "/login.html", "/v1/*"
     ]
   },
   "main": "workers/staging.mjs",

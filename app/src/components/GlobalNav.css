@@ -60,3 +60,30 @@
   .pf-global-nav-cta { padding-inline: 8px; }
   .pf-global-nav-cta span { display: none; }
 }
+
+
+.pf-global-nav-start {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 2vw, 24px);
+}
+
+.pf-global-nav-signin {
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--pf-brand-accent, #0f7a64);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pf-global-nav-signin:hover { text-decoration: underline; }
+.pf-global-nav-signin:focus-visible { outline-offset: 4px; }
+
+@media (max-width: 450px) {
+  .pf-global-nav-signin span { display: none; }
+  .pf-global-nav-start { gap: 8px; }
+}
