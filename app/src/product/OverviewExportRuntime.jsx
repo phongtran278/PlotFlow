@@ -202,6 +202,7 @@ async function captureComposite(stage, requestedWidth) {
       background: "transparent",
       border: "0",
       boxShadow: "none",
+      borderRadius: "0",
     },
   });
   const overlayCanvas = await cropTransparent(stage, overlayDataUrl, bounds);

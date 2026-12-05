@@ -1,3 +1,4 @@
+import { FIT_FRAME_PATH } from "../components/viewportControlIcons.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewControlRailRuntime.css";
@@ -5,7 +6,7 @@ import "./OverviewControlRailRuntime.css";
 // Presentation organizer only: controls may move, but functional runtimes keep behavior ownership.
 
 const ACTION_TITLES = { undo: "Undo the last change", redo: "Redo the last undone change", fit: "Fit PDF to workspace", in: "Zoom in", out: "Zoom out", png: "Export high-resolution PNG", pdf: "Export PDF" };
-const TOOL_TITLES = { select: "Select and move cards", hand: "Pan the PDF", zoom: "Zoom tool", line: "Draw line", rect: "Draw rectangle", highlight: "Draw highlight area" };
+const TOOL_TITLES = { select: "Select and move cards", hand: "Pan the PDF", zoom: "Drag to zoom (Z)", line: "Draw line", rect: "Draw rectangle", highlight: "Draw highlight area" };
 const LAYOUT_TITLES = { same: "Match size to key object", left: "Align left", hcenter: "Align horizontal center", right: "Align right", top: "Align top", vcenter: "Align vertical center", bottom: "Align bottom", "space-v": "Distribute vertically" };
 const HIGHLIGHT_OWNER_KEY = "plotflow-overview-highlight-owners-v1";
 
@@ -135,9 +136,13 @@ export default function OverviewControlRailRuntime() {
         if (button && button.textContent !== uiText(label)) button.textContent = uiText(label);
       }
       let view = bar.querySelector(":scope > .pf-overview-header-view");
-      if (!view) { view = document.createElement("div"); view.className = "pf-overview-header-view"; view.innerHTML = '<button type="button" data-header-view="out" aria-label="Zoom out">−</button><output>100%</output><button type="button" data-header-view="in" aria-label="Zoom in">+</button><button type="button" data-header-view="fit">Fit</button>'; view.addEventListener("click", (event) => { const action = event.target.closest?.("[data-header-view]")?.dataset?.headerView; if (action) toolbar.querySelector(`[data-action="${action}"]`)?.click(); }); }
-      const fit = view.querySelector('[data-header-view="fit"]');
-      if (fit.textContent !== uiText("Fit")) fit.textContent = uiText("Fit");
+      if (!view) { view = document.createElement("div"); view.className = "pf-overview-header-view"; view.innerHTML = '<button type="button" data-header-view="fit"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg></button><button type="button" data-header-view="out">−</button><output>100%</output><button type="button" data-header-view="in">+</button>'; view.addEventListener("click", (event) => { const action = event.target.closest?.("[data-header-view]")?.dataset?.headerView; if (action) toolbar.querySelector(`[data-action="${action}"]`)?.click(); }); }
+      view.querySelector("svg path").setAttribute("d", FIT_FRAME_PATH);
+      for (const [action, label] of [["fit", "Fit"], ["out", "Zoom out"], ["in", "Zoom in"]]) {
+        const button = view.querySelector(`[data-header-view="${action}"]`);
+        button.title = uiText(label);
+        button.setAttribute("aria-label", uiText(label));
+      }
       const sourceOutput = toolbar.querySelector(".pf-editor-view-tools output"); const output = view.querySelector("output"); if (sourceOutput && output) output.textContent = sourceOutput.textContent || "100%";
       const tools = toolbar.querySelector(".pf-editor-tools") || header.querySelector(".pf-editor-tools");
       const arrange = ensureAutoArrangeProxy(bar);
@@ -154,7 +159,7 @@ export default function OverviewControlRailRuntime() {
       }
     }
     function applyControlHints() {
-      document.querySelectorAll(".pf-overview-control-rail button,.pf-overview-control-rail input,.pf-overview-control-rail select,.pf-overview-control-rail summary,.pf-overview-header-actions button").forEach((control) => { const label = readableLabel(control); if (!label) return; if (!control.getAttribute("title") || /^[LCRTMBS]$/.test(control.getAttribute("title") || "")) control.setAttribute("title", label); if (!control.getAttribute("aria-label") && !control.textContent?.trim()) control.setAttribute("aria-label", label); });
+      document.querySelectorAll(".pf-overview-control-rail button,.pf-overview-control-rail input,.pf-overview-control-rail select,.pf-overview-control-rail summary,.pf-overview-header-actions button").forEach((control) => { const label = uiText(readableLabel(control)); if (!label) return; if (!control.getAttribute("title") || /^[LCRTMBS]$/.test(control.getAttribute("title") || "")) control.setAttribute("title", label); if (!control.getAttribute("aria-label") && (control.dataset.tool || control.dataset.layout || !control.textContent?.trim())) control.setAttribute("aria-label", label); });
     }
     function distanceToSegment(px, py, x1, y1, x2, y2) { const dx = x2 - x1; const dy = y2 - y1; if (!dx && !dy) return Math.hypot(px - x1, py - y1); const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy))); return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy)); }
     function screenEndpoints(line) { try { const svg = line?.ownerSVGElement; const matrix = line?.getScreenCTM?.(); if (!svg || !matrix) return null; const a = svg.createSVGPoint(); const b = svg.createSVGPoint(); a.x = line.x1.baseVal.value; a.y = line.y1.baseVal.value; b.x = line.x2.baseVal.value; b.y = line.y2.baseVal.value; const p1 = a.matrixTransform(matrix); const p2 = b.matrixTransform(matrix); return { x1:p1.x,y1:p1.y,x2:p2.x,y2:p2.y }; } catch { return null; } }

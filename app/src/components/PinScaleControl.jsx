@@ -141,24 +141,20 @@ export default function PinScaleControl() {
     popover.style.top = `${below + popover.offsetHeight <= window.innerHeight ? below : Math.max(gap, rect.top - popover.offsetHeight - gap)}px`;
   }
 
-  if (!target?.parentElement) return null;
+  if (!target) return null;
 
   const arranging = arrangingCode === unitCode && Boolean(unitCode);
   return createPortal(
     <div className="pin-scale-menu">
-      <button type="button" className="pin-scale-trigger" onClick={arrangePin} aria-pressed={arranging} title={uiText(arranging ? "Exit 3D pin placement" : "Place 3D pin")}>
+      <button type="button" className="pin-scale-trigger" onClick={arrangePin} aria-pressed={arranging} aria-label={uiText("Pin 3D")} title={uiText(arranging ? "Exit 3D pin placement" : "Place 3D pin")}>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="m3 17 9-4 9 4-9 4-9-4Z"/><path d="M12 17V8"/><path d="M9 7a3 3 0 0 1 6 0v1H9V7Z" fill="currentColor"/>
+          <path d="M12 20c-1.1-1.4-6-6.9-6-10a6 6 0 1 1 12 0c0 3.1-4.9 8.6-6 10Z"/><path d="M12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/>
         </svg>
-        <span>{uiText("Pin 3D")}</span>
+        <span aria-hidden="true">3D</span>
       </button>
       <button ref={trigger} type="button" popoverTarget={menuId} className="pin-size-trigger" aria-label={uiText("3D pin size")} title={uiText("3D pin size")}>
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
       </button>
-      {arranging && createPortal(
-        <span className="pin-place-hint" role="status">{uiText("Click or tap the poster to place the pin. Esc to exit.")}</span>,
-        target.parentElement,
-      )}
       <section id={menuId} popover="auto" onToggle={positionMenu} className="pin-scale-control" aria-label={uiText("3D pin size")}>
       <strong>{uiText("3D pin size")}</strong>
 

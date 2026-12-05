@@ -124,6 +124,10 @@ try {
   results.autoShapeToolbar = "visible beside manual Highlight";
   for (const width of [320, 390, 768]) {
     await page.setViewportSize({ width, height: 844 });
+    const viewportControls = page.locator(".pf-overview-header-view");
+    await viewportControls.getByRole("button", { name: "Vừa khung" }).click({ trial: true });
+    const zoomTool = page.locator(".pf-overview-header-actions [data-tool='zoom']");
+    if (await zoomTool.getAttribute("title") !== "Kéo để thu phóng (Z)") throw Error("Overview zoom tool needs a Vietnamese tooltip");
     const guides = page.locator(".pf-overview-header-guides > summary");
     await guides.click();
     const toggle = page.locator(".pf-overview-header-guides [data-guide-toggle]");
@@ -405,6 +409,13 @@ try {
   }
   await detail.setViewportSize({ width: 1100, height: 720 });
   await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
+  const handTool = detail.locator(".workspace-hand-toggle");
+  await handTool.click();
+  await detail.keyboard.press("Escape");
+  if (await handTool.getAttribute("aria-pressed") !== "false") throw Error("Escape must exit the Detail hand tool");
+  await handTool.click();
+  await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
+  if (await handTool.getAttribute("aria-pressed") !== "false") throw Error("Clicking outside must exit the Detail hand tool");
   const artworkSettings = await detail.evaluate(() => [
     "plotflow-unit-pin-layouts-v1",
     "plotflow-campaign-badges-by-unit-v2",
@@ -416,15 +427,7 @@ try {
     const pin = detail.locator(".stage-header .pin-scale-trigger");
     await pin.click();
     await poster.locator(".quick-pin-overlay[title]").waitFor();
-    const pinHint = detail.locator(".pin-place-hint");
-    await pinHint.waitFor();
-    if (!await pinHint.evaluate(hint => {
-      const rect = hint.getBoundingClientRect();
-      const header = hint.closest(".stage-header").getBoundingClientRect();
-      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 2);
-      return rect.left >= header.left && rect.right <= header.right &&
-        rect.bottom <= header.bottom && hint.contains(hit);
-    })) throw Error(`3D pin placement hint is clipped at ${width}px`);
+    if (await detail.locator(".pin-place-hint").count()) throw Error("Pin placement must keep the toolbar compact");
     if (width === 768) {
       const houseImage = poster.locator(".poster-house img");
       await houseImage.scrollIntoViewIfNeeded();
@@ -438,7 +441,6 @@ try {
       await detail.keyboard.press("Escape");
     }
     await poster.locator(".quick-pin-overlay[title]").waitFor({ state: "hidden" });
-    await pinHint.waitFor({ state: "hidden" });
     await detail.locator(".stage-header .pin-size-trigger").click();
     await detail.locator(".pin-scale-menu [popover]:popover-open").waitFor();
     await detail.keyboard.press("Escape");

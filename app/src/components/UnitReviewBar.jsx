@@ -156,12 +156,12 @@ export default function UnitReviewBar() {
             <span className="not-found">× {summary["not-found"]}</span>
           </div>
 
-          <button type="button" className="unit-review-all" aria-haspopup="dialog" aria-label={uiText("Danh sách căn")} onClick={() => allDialogRef.current?.showModal()}>
-            <span>⌕</span><strong>{uiText("Danh sách căn")}</strong>
+          <button type="button" className="unit-review-all" aria-haspopup="dialog" aria-label={uiText("Danh sách căn")} title={uiText("Danh sách căn")} onClick={() => allDialogRef.current?.showModal()}>
+            <span aria-hidden="true">☷</span>
           </button>
 
-          <button type="button" className="unit-review-collapse" onClick={() => setCollapsed((value) => !value)} aria-expanded={!collapsed} aria-label={collapsed ? uiText("Hiện dải mã căn") : uiText("Ẩn dải mã căn")}>
-            <span>{collapsed ? "⌃" : "⌄"}</span><strong>{collapsed ? uiText("Dải mã căn") : uiText("Thu gọn")}</strong>
+          <button type="button" className="unit-review-collapse" onClick={() => setCollapsed((value) => !value)} aria-expanded={!collapsed} title={collapsed ? uiText("Hiện dải mã căn") : uiText("Ẩn dải mã căn")} aria-label={collapsed ? uiText("Hiện dải mã căn") : uiText("Ẩn dải mã căn")}>
+            <span aria-hidden="true">{collapsed ? "⌃" : "⌄"}</span>
           </button>
         </div>
 

@@ -1,3 +1,4 @@
+import { FIT_FRAME_PATH } from "./viewportControlIcons.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -292,7 +293,13 @@ export default function WorkspaceController() {
   }, []);
 
   useEffect(() => {
+    function endHandMode() {
+      if (tool !== "hand") return;
+      pointerend({});
+      setTool("select");
+    }
     function keydown(event) {
+      if (event.key === "Escape") endHandMode();
       if (editableTarget(event.target)) return;
       if (event.code === "Space") {
         spaceHeldRef.current = true;
@@ -324,7 +331,10 @@ export default function WorkspaceController() {
       if (event.button !== 0) return;
       const activeScroll = findScrollSurface();
       const scroll = event.target?.closest?.(".studio-canvas-scroll");
-      if (!scroll || scroll !== activeScroll) return;
+      if (!scroll || scroll !== activeScroll) {
+        if (!event.target?.closest?.(".workspace-hand-toggle")) endHandMode();
+        return;
+      }
       const handActive = tool === "hand" || spaceHeldRef.current;
       if (!handActive) return;
       if (event.target?.closest?.("button,input,label,select,textarea,.plotflow-pin-placing")) return;
@@ -378,6 +388,7 @@ export default function WorkspaceController() {
       });
     }
 
+    window.addEventListener("plotflow-open-pin-arrange", endHandMode);
     window.addEventListener("keydown", keydown);
     window.addEventListener("keyup", keyup);
     document.addEventListener("pointerdown", pointerdown, true);
@@ -386,6 +397,7 @@ export default function WorkspaceController() {
     window.addEventListener("pointercancel", pointerend);
     document.addEventListener("wheel", wheel, { passive: false, capture: true });
     return () => {
+      window.removeEventListener("plotflow-open-pin-arrange", endHandMode);
       window.removeEventListener("keydown", keydown);
       window.removeEventListener("keyup", keyup);
       document.removeEventListener("pointerdown", pointerdown, true);
@@ -413,11 +425,11 @@ export default function WorkspaceController() {
       <div className="workspace-controls" aria-label={uiText("Công cụ xem poster")}>
         <div className="workspace-tool-toggle">
           <button type="button" className={tool === "select" ? "active" : ""} onClick={() => setTool("select")} title="Select tool">↖</button>
-          <button type="button" className={tool === "hand" ? "active" : ""} onClick={() => setTool((current) => current === "hand" ? "select" : "hand")} aria-label="Kéo poster" aria-pressed={tool === "hand"} title={uiText("Kéo poster · Giữ Space để kéo tạm")}>✋</button>
+          <button type="button" className={`workspace-hand-toggle ${tool === "hand" ? "active" : ""}`} onClick={() => setTool((current) => current === "hand" ? "select" : "hand")} aria-label="Kéo poster" aria-pressed={tool === "hand"} title={uiText("Kéo poster · Giữ Space để kéo tạm")}>✋</button>
         </div>
         <button type="button" className="workspace-fit" onClick={fitArtwork} aria-label={uiText("Vừa khung")} title={uiText("Vừa khung")}>
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M3 7V3h4m6 0h4v4m0 6v4h-4m-6 0H3v-4"/><rect x="7" y="5.5" width="6" height="9" rx="1"/>
+            <path d={FIT_FRAME_PATH}/>
           </svg>
         </button>
         <button type="button" className="workspace-zoom-step" aria-label={uiText("Thu nhỏ poster")} onClick={() => applyZoom(zoom - 10)}>−</button>
@@ -428,7 +440,7 @@ export default function WorkspaceController() {
         <button type="button" className="workspace-zoom-step" aria-label={uiText("Phóng to poster")} onClick={() => applyZoom(zoom + 10)}>+</button>
         <button ref={navigatorButtonRef} type="button" className={`workspace-map-toggle ${navigatorOpen ? "active" : ""}`}
           onClick={() => setNavigatorOpen((value) => !value)} aria-expanded={navigatorOpen}
-          aria-controls={navigatorOpen ? navigatorId : undefined} title={uiText("Xem vị trí hiện tại trên toàn poster")}>{uiText("Sơ đồ poster") + " "}</button>
+          aria-controls={navigatorOpen ? navigatorId : undefined} aria-label={uiText("Sơ đồ poster")} title={uiText("Xem vị trí hiện tại trên toàn poster")}><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><rect x="9" y="7" width="5" height="4" rx="1"/></svg></button>
         <button type="button" className={`workspace-panel-toggle ${panelCollapsed ? "active" : ""}`} onClick={() => setPanelCollapsed((value) => !value)} aria-expanded={!panelCollapsed} aria-label={panelCollapsed ? uiText("Mở công cụ thiết kế") : uiText("Ẩn công cụ thiết kế")}>{uiText("Thiết kế") + " "}</button>
       </div>,
       target

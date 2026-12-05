@@ -279,3 +279,9 @@
   background: #fff;
   color: inherit;
 }
+
+.campaign-control-heading > div > span {
+  color: #233a30;
+  font-size: 13px;
+  letter-spacing: normal;
+}

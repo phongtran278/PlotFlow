@@ -307,25 +307,27 @@ export default function PolicyImageOverlay({ handover }) {
           {commonEnabled && <option value="ALL">{uiText("Shared sales policy")}</option>}
         </select>
       </label>
-      <div className="pf-policy-preview">
-        <img src={srcFor(editKey)} alt="" />
-        <button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()}>{uiText(uploading ? "Preparing image…" : "Replace policy image")}</button>
-        <input ref={fileInputRef} type="file" accept={POLICY_IMAGE_TYPES} hidden onChange={handleFileChange} />
-      </div>
       <small>{uiText("Policy on this poster: {{1}}", uiText(commonEnabled ? "Shared sales policy" : POLICY_LABELS[policyKey]))}</small>
-      <details>
-        <summary>{uiText("Image adjustments")}</summary>
-        <label>{uiText("Size")} · {editEntry.scale}%
-          <input type="range" min="70" max="130" value={editEntry.scale} onChange={event => persist(editKey, { scale: Number(event.target.value) })} />
-        </label>
-        <label>{uiText("Vertical offset")} · {editEntry.offsetY}
-          <input type="range" min="-120" max="120" step="2" value={editEntry.offsetY} onChange={event => persist(editKey, { offsetY: Number(event.target.value) })} />
-        </label>
-        <div className="pf-policy-actions">
-          {editEntry.dataUrl && <button type="button" onClick={() => persist(editKey, { dataUrl: "", name: "" })}>{uiText("Use default")}</button>}
-          <button type="button" onClick={() => persist(editKey, { scale: 100, offsetY: 0 })}>{uiText("Reset position")}</button>
+      <div className="pf-policy-image-tools">
+        <div className="pf-policy-preview">
+          <img src={srcFor(editKey)} alt="" />
+          <button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()}>{uiText(uploading ? "Preparing image…" : "Replace policy image")}</button>
+          <input ref={fileInputRef} type="file" accept={POLICY_IMAGE_TYPES} hidden onChange={handleFileChange} />
         </div>
-      </details>
+        <details>
+          <summary>{uiText("Policy image size and position")}</summary>
+          <label>{uiText("Size")} · {editEntry.scale}%
+            <input type="range" min="70" max="130" value={editEntry.scale} onChange={event => persist(editKey, { scale: Number(event.target.value) })} />
+          </label>
+          <label>{uiText("Vertical offset")} · {editEntry.offsetY}
+            <input type="range" min="-120" max="120" step="2" value={editEntry.offsetY} onChange={event => persist(editKey, { offsetY: Number(event.target.value) })} />
+          </label>
+          <div className="pf-policy-actions">
+            {editEntry.dataUrl && <button type="button" onClick={() => persist(editKey, { dataUrl: "", name: "" })}>{uiText("Use default")}</button>}
+            <button type="button" onClick={() => persist(editKey, { scale: 100, offsetY: 0 })}>{uiText("Reset position")}</button>
+          </div>
+        </details>
+      </div>
       {status && <small role="status">{status}</small>}
     </section>,
     controlsTarget,

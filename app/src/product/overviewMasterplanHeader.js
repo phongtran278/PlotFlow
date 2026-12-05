@@ -111,3 +111,16 @@ export function syncMasterplanHeader(stage, bounds, camera) {
   if (img.getAttribute("src") !== spec.src) img.setAttribute("src", spec.src);
   position(img, rect);
 }
+
+export function artworkContentBounds(stage) {
+  const data = stage.dataset;
+  const hasPdf = Number(data.pfPdfWidth) > 0 && Number(data.pfPdfHeight) > 0;
+  const width = hasPdf ? Number(data.pfPdfWidth) : stage.clientWidth;
+  const height = hasPdf ? Number(data.pfPdfHeight) : stage.clientHeight;
+  const x = hasPdf ? Number(data.pfPdfX) || 0 : 0;
+  const y = hasPdf ? Number(data.pfPdfY) || 0 : 0;
+  const spec = headerSpec(data.overviewProjectId, data.overviewGroup);
+  const headerBottom = spec ? Math.max(spec.rect.y + spec.rect.height, spec.backing.rect.y + spec.backing.rect.height) : 0;
+  const reserved = height * headerBottom / MASTERPLAN_NATIVE.height;
+  return { x, y: y + reserved, width, height: height - reserved };
+}

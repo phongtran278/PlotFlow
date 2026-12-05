@@ -259,3 +259,5 @@ body.workspace-grabbing .studio-canvas-scroll { cursor: grabbing !important; use
   .component-stage:not(.layout-studio-mode):not(.finetune-mode) .design-assignment-dock { display: none !important; }
   .workspace-panel-toggle { display: none; }
 }
+
+.workspace-controls .workspace-map-toggle { width: 30px; padding: 0; justify-content: center; align-items: center; }

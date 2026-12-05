@@ -351,7 +351,7 @@ export default function CampaignBadgeStrip({
   const controls = !isEditing && quickControlsTarget ? createPortal(
     <section className="campaign-control-card">
       <div className="campaign-control-heading">
-        <div><span>{uiText("CAMPAIGN ·") + " "}{unitCode || "—"}</span><strong>{summary}</strong></div>
+        <div><span>{uiText("Promotions")}</span><strong>{summary}</strong></div>
       </div>
 
       <div className="campaign-toggle-grid">

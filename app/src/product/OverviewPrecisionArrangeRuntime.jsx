@@ -1,3 +1,5 @@
+import { artworkContentBounds } from "./overviewMasterplanHeader.js";
+import { t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewPrecisionArrangeRuntime.css";
 
@@ -174,6 +176,19 @@ export default function OverviewPrecisionArrangeRuntime() {
 
     function align(kind) {
       const list = selected();
+      if (list.length === 1 && (kind === "center" || kind === "middle")) {
+        const [card] = list;
+        const bounds = artworkContentBounds(stage);
+        if (kind === "center") {
+          card.style.left = `${bounds.x + (bounds.width - visualWidth(card)) / 2}px`;
+          card.style.right = "auto";
+        } else {
+          card.style.top = `${bounds.y + Math.max(0, (bounds.height - visualHeight(card)) / 2)}px`;
+        }
+        persist();
+        updateConnectors();
+        return;
+      }
       if (list.length < 2) return;
       const key = keyCard(list);
       if (!key) return;
@@ -299,10 +314,10 @@ export default function OverviewPrecisionArrangeRuntime() {
           <label><span>Gap</span><input data-precision-gap type="number" min="0" max="120" step="1"><b>px</b></label>
           <div class="pf-precision-group"><span>Align to key object</span><div>
             <button type="button" data-align="left" title="Align left" aria-label="Align left">${icon("left")}</button>
-            <button type="button" data-align="center" title="Align horizontal center" aria-label="Align horizontal center">${icon("center")}</button>
+            <button type="button" data-align="center" title="${uiText("Align horizontal center")}" aria-label="${uiText("Align horizontal center")}">${icon("center")}</button>
             <button type="button" data-align="right" title="Align right" aria-label="Align right">${icon("right")}</button>
             <button type="button" data-align="top" title="Align top" aria-label="Align top">${icon("top")}</button>
-            <button type="button" data-align="middle" title="Align vertical center" aria-label="Align vertical center">${icon("middle")}</button>
+            <button type="button" data-align="middle" title="${uiText("Align vertical center")}" aria-label="${uiText("Align vertical center")}">${icon("middle")}</button>
             <button type="button" data-align="bottom" title="Align bottom" aria-label="Align bottom">${icon("bottom")}</button>
           </div></div>
           <div class="pf-precision-group"><span>Distribute with current gap</span><div class="pf-distribute-icons">
