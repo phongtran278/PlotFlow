@@ -1,4 +1,5 @@
 import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
+import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import PosterCanvas from "./PosterCanvas";
@@ -632,7 +633,7 @@ export default function UnifiedFloorplanEditorV2({
         <div>
           <span>{uiText("Bản đồ lô")}</span>
           <strong>{unit?.unitCode}</strong>
-          {presence}
+          <div className="unified-lot-status">{presence}<CloudSaveStatus compact /></div>
         </div>
         <div className="unified-topbar-actions"><LanguageSwitch /><button type="button" className="unified-save" onClick={saveAndDone} disabled={!canSave}>{saveState.pending ? uiText("Đang lưu…") : uiText("Save & Done")}</button></div>
       </header>

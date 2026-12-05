@@ -490,3 +490,9 @@ body.plotflow-floorplan-editing .pf-product-root.is-exclusive-editor .component-
   .unified-floorplan-v2 .unified-map-tools { flex-basis: 100%; }
   .unified-floorplan-v2 .unified-map-tools > button { min-height: 40px; padding-inline: 8px; flex: 1 0 auto; }
 }
+
+.unified-lot-status { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; }
+.unified-lot-status .cloud-save-indicator > button { min-height: 24px; }
+@media (max-width: 480px) {
+  .unified-floorplan-topbar > .unified-topbar-actions .pf-language-switch { display: none; }
+}

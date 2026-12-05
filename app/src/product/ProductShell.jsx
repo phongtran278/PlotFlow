@@ -1,7 +1,6 @@
 import { t as uiText } from "../i18n/language.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { readUnitProfiles } from "../core/sales/unitProfiles.js";
-import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./ProductShell.css";
 import "./OverviewCallouts.css";
@@ -268,7 +267,6 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         />
       )}
 
-      {exclusiveEditor && <CloudSaveStatus />}
 
       <div
         ref={workspaceRef}
