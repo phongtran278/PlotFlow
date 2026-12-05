@@ -71,7 +71,6 @@ export default function OverviewLiveUnitsRuntime() {
     let observer = null;
     let timer = 0;
     let clampTimer = 0;
-    let handoffTimer = 0;
     let groupRaf = 0;
     let integrityTimer = 0;
     let lastSignature = "";
@@ -219,7 +218,6 @@ export default function OverviewLiveUnitsRuntime() {
       lastSignature = nextSignature;
 
       if (!units.length) {
-        window.clearTimeout(handoffTimer);
         stage.querySelectorAll(".pf-live-overview-callouts").forEach((node) => node.remove());
         layer = null;
         stage.classList.remove("pf-live-overview-ready");
@@ -227,12 +225,11 @@ export default function OverviewLiveUnitsRuntime() {
         return;
       }
 
-      window.clearTimeout(handoffTimer);
       stage.querySelectorAll(".pf-live-overview-callouts.pf-callouts-leaving").forEach((node) => node.remove());
       const savedLayout = readSavedCardLayout();
       const groupScale = readGroupScale(group) ?? 1;
       const previousLayer = layer;
-      const nextLayer = makeNode("div", "pf-callout-layer pf-live-overview-callouts pf-callouts-entering");
+      const nextLayer = makeNode("div", "pf-callout-layer pf-live-overview-callouts");
       nextLayer.dataset.overviewGroup = group;
       nextLayer.style.visibility = "hidden";
       nextLayer.setAttribute("aria-label", `Overview sell cards · ${group || "all"}`);
@@ -312,29 +309,22 @@ export default function OverviewLiveUnitsRuntime() {
       clampCardsInsidePdf({ arrangeUnsaved: true });
       clampCardsInsidePdf({ arrangeUnsaved: false });
       nextLayer.style.visibility = "";
-      previousLayer?.classList.add("pf-callouts-leaving");
+      previousLayer?.remove();
       window.dispatchEvent(new CustomEvent("pf-overview-live-units-ready", { detail: { count: units.length, located: 0, group, source: "sell-sheet" } }));
       syncConnectorStarts();
 
       requestAnimationFrame(() => {
         if (disposed || layer !== nextLayer || !nextLayer.isConnected) return;
-        nextLayer.classList.remove("pf-callouts-entering");
         clampCardsInsidePdf({ arrangeUnsaved: false });
         syncConnectorStarts();
         scheduleInitialIntegrityCheck();
       });
 
-      if (previousLayer?.isConnected) {
-        handoffTimer = window.setTimeout(() => {
-          previousLayer.remove();
-          handoffTimer = 0;
-        }, 170);
-      }
+
     }
 
     function attach(nextStage) {
       if (!nextStage || nextStage === stage) return;
-      window.clearTimeout(handoffTimer);
       window.clearTimeout(integrityTimer);
       stage?.querySelectorAll(".pf-live-overview-callouts").forEach((node) => node.remove());
       layer = null;
@@ -366,7 +356,7 @@ export default function OverviewLiveUnitsRuntime() {
       groupRaf = window.requestAnimationFrame(() => {
         groupRaf = 0;
         if (disposed) return;
-        sync(true);
+        sync(false);
       });
     };
     const onPdfBounds = () => enforcePdfBoundsSoon();
@@ -394,7 +384,6 @@ export default function OverviewLiveUnitsRuntime() {
       window.removeEventListener("pf-overview-pdf-bounds", onPdfBounds);
       window.clearTimeout(timer);
       window.clearTimeout(clampTimer);
-      window.clearTimeout(handoffTimer);
       window.clearTimeout(integrityTimer);
       if (groupRaf) window.cancelAnimationFrame(groupRaf);
       stage?.querySelectorAll(".pf-live-overview-callouts").forEach((node) => node.remove());

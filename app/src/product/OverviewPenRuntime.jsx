@@ -112,6 +112,8 @@ export default function OverviewPenRuntime() {
     let disposed = false;
     let autoSequence = 0;
     let autoBusy = false;
+    let autoBatchTimer = 0;
+    const attemptedAutoShapes = new Set();
     let retryRaf = 0;
     let retryCount = 0;
     let domObserver = null;
@@ -123,8 +125,8 @@ export default function OverviewPenRuntime() {
     const pointsAttr = (points) => points.map((point) => `${point.x.toFixed(4)},${point.y.toFixed(4)}`).join(" ");
     const pointDistance = (a, b) => (!a || !b) ? Number.POSITIVE_INFINITY : Math.hypot(a.x - b.x, a.y - b.y);
 
-    function emitHighlightsChanged() {
-      window.dispatchEvent(new CustomEvent("pf-overview-highlights-changed", { detail: { count: shapes.length, selectedId } }));
+    function emitHighlightsChanged(automatic = false) {
+      window.dispatchEvent(new CustomEvent("pf-overview-highlights-changed", { detail: { count: shapes.length, selectedId, automatic } }));
     }
 
     function cleanedDraft() {
@@ -387,17 +389,17 @@ export default function OverviewPenRuntime() {
       return {...shape,points,...(shape.pagePoints && b ? {pagePoints:points.map(q=>stageToPage(q,b))}: {})};
     }
     async function onAutoShape(event) {
-      const {code:rawCode,stage:requestedStage,status}=event.detail||{};
+      const {code:rawCode,stage:requestedStage,status,automatic=false}=event.detail||{};
       const code=normalizeUnitCode(rawCode);
       if (!code||!stage||stage!==requestedStage||!stage.isConnected) return;
       if (storage.projectId!=="vinhomes-saigon-park" || stage.dataset.overviewRenderMode!=="raster") {status?.("Native Masterplan required");return;}
       if (draft.length||vertexDrag||transformDrag) {status?.("Finish current highlight edit first");return;}
       if (autoBusy) {status?.("Auto Shape already running");return;}
       const existing=shapes.find(s=>s.unitCode===code && s.autoSource==="native-masterplan");
-      if(existing){selectShape(existing.id);status?.("Existing highlight selected");return;}
+      if(existing){if(!automatic) selectShape(existing.id);status?.("Existing highlight selected");return;}
       const group=stage.dataset.overviewGroup;
       const ticket=++autoSequence;
-      const current=()=>!disposed && ticket===autoSequence && stage===requestedStage && stage.isConnected && stage.dataset.overviewGroup===group && normalizeUnitCode(stage.dataset.pfActiveAnchor)===code;
+      const current=()=>!disposed && ticket===autoSequence && stage===requestedStage && stage.isConnected && stage.dataset.overviewGroup===group && (automatic || normalizeUnitCode(stage.dataset.pfActiveAnchor)===code);
       autoBusy=true;
       if (autoButton) autoButton.disabled = true;
       status?.("Detecting shape…");
@@ -410,15 +412,43 @@ export default function OverviewPenRuntime() {
         const next=addAutoShape(shapes,shape);
         shapes=next.shapes;
         saveShapes(storage,shapes);
-        selectShape(next.id);
+        if (automatic) { render(); emitHighlightsChanged(true); }
+        else selectShape(next.id);
         status?.("Auto Shape ready · drag corners to refine");
       } catch(error) {if(current()) status?.(error.message||"Auto Shape failed");}
       finally {autoBusy=false; if (autoButton) autoButton.disabled = false;}
     }
 
+    function scheduleDefaultAutoShapes(delay = 140) {
+      clearTimeout(autoBatchTimer);
+      autoBatchTimer = window.setTimeout(async () => {
+        if (disposed || !stage?.isConnected || storage.projectId !== "vinhomes-saigon-park" ||
+            stage.dataset.overviewRenderMode !== "raster") return;
+        if (autoBusy || draft.length || vertexDrag || transformDrag || !overviewBounds()) {
+          scheduleDefaultAutoShapes(300);
+          return;
+        }
+        const group = stage.dataset.overviewGroup;
+        const active = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
+        if (!active || active.dataset.overviewGroup !== group) return;
+        const next = Array.from(active.querySelectorAll(".pf-live-sales-callout"), card => normalizeUnitCode(card.dataset.unitCode))
+          .find(code => code && !attemptedAutoShapes.has(`${group}:${code}`) &&
+            !shapes.some(shape => normalizeUnitCode(shape.unitCode) === code));
+        if (!next) return;
+        attemptedAutoShapes.add(`${group}:${next}`);
+        await onAutoShape({ detail: { code: next, stage, automatic: true } });
+        if (!stage?.isConnected || stage.dataset.overviewGroup !== group) attemptedAutoShapes.delete(`${group}:${next}`);
+        if (!disposed) scheduleDefaultAutoShapes(40);
+      }, delay);
+    }
+
     function render() {
       if (!layer) return;
-      layer.innerHTML = shapes.map((shape) => {
+      const activeCards = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
+      const codes = new Set(Array.from(activeCards?.querySelectorAll(".pf-live-sales-callout") || [],
+        card => normalizeUnitCode(card.dataset.unitCode)));
+      layer.innerHTML = shapes.filter(shape => shape.autoSource !== "native-masterplan" ||
+        codes.has(normalizeUnitCode(shape.unitCode))).map((shape) => {
         const style = normalizeStyle(shape.style);
         const selected = String(shape.id) === String(selectedId) ? " is-selected" : "";
         return `<polygon class="pf-pen-shape${selected}" data-pen-shape-id="${escapeAttr(shape.id)}" points="${pointsAttr(shape.points)}" fill="${style.fill}" fill-opacity="${style.fillOpacity}" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-opacity="${style.outline ? style.strokeOpacity : 0}" vector-effect="non-scaling-stroke" />`;
@@ -689,6 +719,7 @@ export default function OverviewPenRuntime() {
 
       applyCamera();
       reprojectAutoShapes();
+      scheduleDefaultAutoShapes();
       render();
       emitHighlightsChanged();
 
@@ -835,11 +866,13 @@ export default function OverviewPenRuntime() {
     }
 
     syncWithRetry();
+    function onAutoBatch() { if (layer?.isConnected) render(); scheduleDefaultAutoShapes(); }
     domObserver = new MutationObserver(() => {
       if (!button?.isConnected || !autoButton?.isConnected || !autoStatus?.isConnected || !styleMenu?.isConnected || !layer?.isConnected) syncWithRetry();
     });
     domObserver.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("pf-overview-live-units-ready", syncWithRetry);
+    window.addEventListener("pf-overview-live-units-ready", onAutoBatch);
     window.addEventListener("pf-overview-group-changed", syncWithRetry);
     window.addEventListener("plotflow-product-view-changed", syncWithRetry);
     window.addEventListener("pf-overview-camera", onCamera);
@@ -852,9 +885,11 @@ export default function OverviewPenRuntime() {
 
     return () => {
       disposed = true;
+      clearTimeout(autoBatchTimer);
       cancelAnimationFrame(retryRaf);
       domObserver?.disconnect();
       window.removeEventListener("pf-overview-live-units-ready", syncWithRetry);
+      window.removeEventListener("pf-overview-live-units-ready", onAutoBatch);
       window.removeEventListener("pf-overview-group-changed", syncWithRetry);
       window.removeEventListener("plotflow-product-view-changed", syncWithRetry);
       window.removeEventListener("pf-overview-camera", onCamera);

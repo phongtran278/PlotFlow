@@ -1,4 +1,5 @@
-import { connectorStartPoint } from "./overviewConnectorGeometry.js";
+import { artworkContentBounds } from "./overviewMasterplanHeader.js";
+import { connectorStartPoint, routeOverviewConnectors } from "./overviewConnectorGeometry.js";
 import { useEffect } from "react";
 
 const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
@@ -33,6 +34,8 @@ export default function WindowsOverviewViewportRuntime() {
     let cardHistory = [];
     let cardFuture = [];
     let lastStableSnapshot = null;
+    let routeRoot = null;
+    let routeSignature = "";
     const hydrationTimers = new Set();
 
     function syncStage() {
@@ -157,7 +160,7 @@ export default function WindowsOverviewViewportRuntime() {
       const current = selectedCards();
       const alreadySelected = card.classList.contains("pf-card-selected");
 
-      if (event.shiftKey) {
+      if (event.shiftKey || event.ctrlKey || event.metaKey) {
         if (alreadySelected) {
           card.classList.remove("pf-card-selected", "pf-card-key");
         } else {
@@ -251,6 +254,7 @@ export default function WindowsOverviewViewportRuntime() {
       const anchors = Array.from(root.querySelectorAll(".pf-live-map-anchor,.pf-map-anchor"));
       const lines = Array.from(root.querySelectorAll(".pf-live-callout-lines line,.pf-callout-lines line"));
 
+      const segments = [];
       cards.forEach((card) => {
         const code = codeForCard(card);
         if (!code) return;
@@ -269,6 +273,27 @@ export default function WindowsOverviewViewportRuntime() {
         line.setAttribute("y1", String(start.y / h * 100));
         line.setAttribute("x2", String(point.x));
         line.setAttribute("y2", String(point.y));
+        if (anchor.dataset.located === "1" || anchor.dataset.saved === "1") {
+          segments.push({ code, a: start, b: { x: anchorWorldX, y: anchorWorldY } });
+        }
+      });
+
+      const frame = artworkContentBounds(stage);
+      const signature = JSON.stringify([frame, segments]);
+      if (routeRoot === root && routeSignature === signature) return;
+      routeRoot = root;
+      routeSignature = signature;
+      root.querySelectorAll(".pf-routed-connector").forEach(node => node.remove());
+      const routes = new Map((routeOverviewConnectors(segments, 2, undefined, frame) || []).map(route => [route.code, route.points]));
+      lines.forEach(line => {
+        const route = routes.get(line.dataset.unitCode);
+        line.toggleAttribute("data-routed-connector", Boolean(route && route.length > 2));
+        if (!route || route.length <= 2) return;
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+        path.setAttribute("class", "pf-routed-connector");
+        path.dataset.unitCode = line.dataset.unitCode;
+        path.setAttribute("points", route.map(point => `${point.x / w * 100},${point.y / h * 100}`).join(" "));
+        line.after(path);
       });
     }
 
@@ -286,7 +311,7 @@ export default function WindowsOverviewViewportRuntime() {
       root.querySelectorAll(".pf-live-sales-callout").forEach((card) => {
         card.classList.toggle("pf-linked-active", Boolean(code) && codeForCard(card) === code);
       });
-      root.querySelectorAll(".pf-live-callout-lines line").forEach((line) => {
+      root.querySelectorAll(".pf-live-callout-lines :is(line,polyline)").forEach((line) => {
         const lineCode = line.dataset.unitCode || "";
         const anchor = anchors.find((item) => (item.dataset.unitCode || item.textContent?.trim()) === lineCode);
         const resolved = anchor && (anchor.dataset.located === "1" || anchor.dataset.saved === "1");
@@ -349,7 +374,7 @@ export default function WindowsOverviewViewportRuntime() {
       event.stopPropagation();
       const selectionMode = updateCardSelection(card, event);
       activeCode = codeForCard(card);
-      syncLinkedSelection(card);
+      syncLinkedSelection(card.classList.contains("pf-card-selected") ? card : null);
       if (selectionMode === "selection-only") return;
 
       drag = {

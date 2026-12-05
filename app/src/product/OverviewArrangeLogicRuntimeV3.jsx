@@ -1,6 +1,6 @@
 import { applyOverviewCardCorners } from "./overviewCardCorners.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
-import { connectorStartPoint, connectorsConflict } from "./overviewConnectorGeometry.js";
+import { connectorStartPoint, routeOverviewConnectors } from "./overviewConnectorGeometry.js";
 import { useEffect } from "react";
 import "./OverviewArrangeModesRuntime.css";
 
@@ -318,17 +318,9 @@ export default function OverviewArrangeLogicRuntimeV3() {
       };
     }
 
-    function connectorConflictCount(layout, ratio, bounds) {
-      const segments = items
-        .map((item) => connectorSegment(item, layout[item.code], ratio, bounds))
-        .filter(Boolean);
-      let conflicts = 0;
-      for (let i = 0; i < segments.length; i += 1) {
-        for (let j = i + 1; j < segments.length; j += 1) {
-          if (connectorsConflict(segments[i], segments[j])) conflicts += 1;
-        }
-      }
-      return conflicts;
+    function connectorRoutes(layout, ratio, bounds, budget) {
+      const segments = items.map(item => connectorSegment(item, layout[item.code], ratio, bounds)).filter(Boolean);
+      return routeOverviewConnectors(segments, 2, budget, { x: 0, y: safeArea(bounds).topPx, width: bounds.width, height: safeArea(bounds).heightPx });
     }
 
     function solve(mode) {
@@ -347,8 +339,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
               lastReason = `${mode === "left" ? "Left" : "Right"} side cannot contain every card safely`;
               continue;
             }
-            const conflicts = connectorConflictCount(layout, ratio, bounds);
-            if (conflicts > 0) { lastReason = `${conflicts} connector conflict${conflicts === 1 ? "" : "s"} remain`; continue; }
+            if (!connectorRoutes(layout, ratio, bounds, 90)) { lastReason = "Connectors touch or cross"; continue; }
             return {
               feasible: true,
               mode,
@@ -417,6 +408,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
       svg.setAttribute("preserveAspectRatio", "none");
       canvas.appendChild(svg);
 
+      const routes = connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds);
+      const routeByCode = new Map((routes || []).map(route => [route.code, route.points]));
       items.forEach((item) => {
         const point = selectedSolution.layout[item.code];
         if (!point) return;
@@ -446,11 +439,10 @@ export default function OverviewArrangeLogicRuntimeV3() {
 
         const segment = connectorSegment(item, point, selectedSolution.ratio, bounds);
         if (segment) {
-          const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-          line.setAttribute("x1", String(segment.a.x));
-          line.setAttribute("y1", String(segment.a.y));
-          line.setAttribute("x2", String(segment.b.x));
-          line.setAttribute("y2", String(segment.b.y));
+          const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+          line.setAttribute("points", (routeByCode.get(item.code) || [segment.a, segment.b])
+            .map(point => `${point.x},${point.y}`).join(" "));
+          line.setAttribute("fill", "none");
           svg.appendChild(line);
         }
       });
@@ -460,15 +452,15 @@ export default function OverviewArrangeLogicRuntimeV3() {
       });
       const label = overlay.querySelector("[data-arrange-mode-label]");
       if (label) label.textContent = modeLabel(selectedMode);
-      const conflicts = connectorConflictCount(selectedSolution.layout, selectedSolution.ratio, bounds);
+      const conflicts = !routes;
       const sideOk = sideContractSatisfied(selectedMode, selectedSolution.layout, selectedSolution.ratio, bounds);
       const footer = overlay.querySelector("footer>span");
       const percent = Math.round((items[0]?.baseScale || 1) * selectedSolution.ratio * 100);
       const gapText = selectedSolution.gap < ui.gap ? `auto gap ${selectedSolution.gap}px` : `${selectedSolution.gap}px gap`;
-      if (footer) footer.textContent = `${items.length} cards · ${gapText} · ${selectedSolution.lanes} lane${selectedSolution.lanes === 1 ? "" : "s"}${selectedSolution.ratio < 0.999 ? ` · auto-fit ${percent}%` : ""} · ${conflicts} connector conflict${conflicts === 1 ? "" : "s"}`;
+      if (footer) footer.textContent = `${items.length} cards · ${gapText} · ${selectedSolution.lanes} lane${selectedSolution.lanes === 1 ? "" : "s"}${selectedSolution.ratio < 0.999 ? ` · auto-fit ${percent}%` : ""} · ${conflicts ? "Connectors touch or cross" : "0 connector conflicts"}`;
       const apply = overlay.querySelector("[data-arrange-apply]");
       if (apply) {
-        apply.disabled = conflicts > 0 || !sideOk;
+        apply.disabled = conflicts || !sideOk;
         apply.textContent = !sideOk ? "Keep cards on selected side" : conflicts ? "Resolve connector conflict" : "Apply layout";
       }
     }
@@ -502,7 +494,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const bounds = pdfBounds();
       if (!bounds) return;
       if (!sideContractSatisfied(selectedMode, selectedSolution.layout, selectedSolution.ratio, bounds)) return;
-      if (connectorConflictCount(selectedSolution.layout, selectedSolution.ratio, bounds) > 0) return;
+      if (!connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds)) return;
       const safe = safeArea(bounds);
       persistScale(selectedSolution.ratio);
       const layout = readJson(CARD_LAYOUT_KEY, {});

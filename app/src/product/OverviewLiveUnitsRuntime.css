@@ -16,8 +16,14 @@ article.pf-live-sales-callout.pf-sell-reference-card .pf-sell-card-pricebox stro
 article.pf-live-sales-callout.pf-sell-reference-card .pf-sell-card-pricebox strong+small{margin-top:calc(5px * var(--pf-card-content-scale))!important}
 article.pf-live-sales-callout.pf-sell-reference-card.pf-card-selected,article.pf-live-sales-callout.pf-sell-reference-card.pf-focus-card-active,article.pf-live-sales-callout.pf-sell-reference-card.pf-linked-active{outline:2px solid rgba(0,113,227,.65)!important;outline-offset:3px!important;background:linear-gradient(145deg,#0c514a 0%,#0a4842 48%,#073b37 100%)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 3px 0 rgba(4,48,44,.92),0 10px 26px rgba(0,70,150,.14)!important}
 article.pf-live-sales-callout.pf-sell-reference-card.pf-card-key{outline:3px solid #f59e0b!important;outline-offset:4px!important;background:linear-gradient(145deg,#0c514a 0%,#0a4842 48%,#073b37 100%)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 3px 0 rgba(4,48,44,.92),0 0 0 3px rgba(245,158,11,.16),0 12px 28px rgba(146,88,0,.18)!important}
-.pf-live-callout-lines line{stroke:var(--pf-connector-color,#e00000)!important;stroke-width:var(--pf-connector-width,.5)!important;stroke-opacity:var(--pf-connector-opacity,1)!important;vector-effect:non-scaling-stroke!important;stroke-linecap:round!important;transition:none!important}
+.pf-live-callout-lines :is(line,polyline){stroke:var(--pf-connector-color,#e00000)!important;stroke-width:var(--pf-connector-width,.5)!important;stroke-opacity:var(--pf-connector-opacity,1)!important;vector-effect:non-scaling-stroke!important;stroke-linecap:round!important;transition:none!important}
 .pf-live-map-anchor{opacity:0!important;pointer-events:none!important}
 .pf-live-map-anchor[data-located="0"]{opacity:0!important}
 .pf-masterplan-stage.is-focus-flight .pf-live-sales-callout{pointer-events:none!important}
 .pf-masterplan-stage.is-focus-flight .pf-live-overview-callouts{will-change:transform}
+
+.pf-live-callout-lines polyline { fill: none; stroke-linejoin: round; }
+.pf-live-callout-lines line[data-routed-connector] { visibility: hidden; }
+
+body.pf-product-overview .pf-masterplan-stage .pf-live-overview-callouts,
+body.pf-product-overview .pf-masterplan-stage .pf-live-sales-callout { transition: none !important; }
