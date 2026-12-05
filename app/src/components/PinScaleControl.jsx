@@ -141,7 +141,7 @@ export default function PinScaleControl() {
     popover.style.top = `${below + popover.offsetHeight <= window.innerHeight ? below : Math.max(gap, rect.top - popover.offsetHeight - gap)}px`;
   }
 
-  if (!target) return null;
+  if (!target?.parentElement) return null;
 
   const arranging = arrangingCode === unitCode && Boolean(unitCode);
   return createPortal(
@@ -155,7 +155,10 @@ export default function PinScaleControl() {
       <button ref={trigger} type="button" popoverTarget={menuId} className="pin-size-trigger" aria-label={uiText("3D pin size")} title={uiText("3D pin size")}>
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
       </button>
-      {arranging && <span className="pin-place-hint" role="status">{uiText("Click or tap the poster to place the pin. Esc to exit.")}</span>}
+      {arranging && createPortal(
+        <span className="pin-place-hint" role="status">{uiText("Click or tap the poster to place the pin. Esc to exit.")}</span>,
+        target.parentElement,
+      )}
       <section id={menuId} popover="auto" onToggle={positionMenu} className="pin-scale-control" aria-label={uiText("3D pin size")}>
       <strong>{uiText("3D pin size")}</strong>
 
