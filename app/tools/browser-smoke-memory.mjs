@@ -412,7 +412,11 @@ try {
     await pin.click();
     await poster.locator(".quick-pin-overlay[title]").waitFor();
     if (width === 768) {
-      await poster.locator(".poster-house img").click();
+      const houseImage = poster.locator(".poster-house img");
+      await houseImage.scrollIntoViewIfNeeded();
+      const houseBounds = await houseImage.boundingBox();
+      // Keep the pin away from the house pixel sampled by the later export check.
+      await detail.mouse.click(houseBounds.x + houseBounds.width / 4, houseBounds.y + houseBounds.height / 2);
       await detail.waitForFunction(() => Boolean(
         JSON.parse(localStorage.getItem("plotflow-unit-pin-layouts-v1") || "{}")["TQ1-01"]
       ));
