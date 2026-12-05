@@ -327,7 +327,7 @@ export default function WorkspaceController() {
       if (!scroll || scroll !== activeScroll) return;
       const handActive = tool === "hand" || spaceHeldRef.current;
       if (!handActive) return;
-      if (event.target?.closest?.("button,input,label,select,textarea")) return;
+      if (event.target?.closest?.("button,input,label,select,textarea,.plotflow-pin-placing")) return;
       event.preventDefault();
       dragRef.current = {
         scroll,
@@ -415,14 +415,17 @@ export default function WorkspaceController() {
           <button type="button" className={tool === "select" ? "active" : ""} onClick={() => setTool("select")} title="Select tool">↖</button>
           <button type="button" className={tool === "hand" ? "active" : ""} onClick={() => setTool((current) => current === "hand" ? "select" : "hand")} aria-label="Kéo poster" aria-pressed={tool === "hand"} title={uiText("Kéo poster · Giữ Space để kéo tạm")}>✋</button>
         </div>
-        <button type="button" className="workspace-fit" onClick={fitArtwork}>{uiText("Vừa khung")}</button>
+        <button type="button" className="workspace-fit" onClick={fitArtwork} aria-label={uiText("Vừa khung")} title={uiText("Vừa khung")}>
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 7V3h4m6 0h4v4m0 6v4h-4m-6 0H3v-4"/><rect x="7" y="5.5" width="6" height="9" rx="1"/>
+          </svg>
+        </button>
         <button type="button" className="workspace-zoom-step" aria-label={uiText("Thu nhỏ poster")} onClick={() => applyZoom(zoom - 10)}>−</button>
         <label className="workspace-zoom-field" title={uiText("Nhập tỷ lệ thu phóng poster")}>
           <input aria-label="Thu phóng poster (%)" type="number" min={MIN_ZOOM} max={MAX_ZOOM} value={zoom} onChange={(event) => applyZoom(event.target.value)} />
           <span>%</span>
         </label>
-        <button type="button" className="workspace-zoom-step" aria-label="Phóng to poster" onClick={() => applyZoom(zoom + 10)}>+</button>
-        <button type="button" className="workspace-100" onClick={() => applyZoom(100)}>100%</button>
+        <button type="button" className="workspace-zoom-step" aria-label={uiText("Phóng to poster")} onClick={() => applyZoom(zoom + 10)}>+</button>
         <button ref={navigatorButtonRef} type="button" className={`workspace-map-toggle ${navigatorOpen ? "active" : ""}`}
           onClick={() => setNavigatorOpen((value) => !value)} aria-expanded={navigatorOpen}
           aria-controls={navigatorOpen ? navigatorId : undefined} title={uiText("Xem vị trí hiện tại trên toàn poster")}>{uiText("Sơ đồ poster") + " "}</button>

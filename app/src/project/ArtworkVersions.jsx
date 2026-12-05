@@ -86,21 +86,22 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disa
 
   return <div className="pf-artwork-profile pf-artwork-versions">
     <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => { setSharing(null); dialog.current.showModal(); void load(); }}>
-      {t("Versions & sharing")}
+      {t("Save / share")}
     </button>
     <dialog className="pf-records-dialog" ref={dialog} aria-labelledby={titleId}>
       <header>
-        <h2 id={titleId}>{t("Versions")} · {code}</h2>
+        <h2 id={titleId}>{t("Save and share poster")} · {code}</h2>
         <button className="pf-records-close" type="button" aria-label={t("Đóng")} onClick={() => dialog.current.close()} disabled={busy}>×</button>
       </header>
       {canSave && <form onSubmit={save}>
         <label className="pf-records-field">{t("Version name")}
           <input maxLength={80} required value={name} placeholder={t("For example, Sales team review")} onChange={event => setName(event.target.value)} />
         </label>
-        <button className="pf-records-primary" type="submit" disabled={busy || exporting || !name.trim()}>{t("Save version")}</button>
+        <button className="pf-records-primary" type="submit" disabled={busy || exporting || !name.trim()}>{t("Save current poster")}</button>
       </form>}
       {busy && <p role="status">{t("Đang xử lý…")}</p>}
       {message && <p role="status">{message}</p>}
+      {versions.length > 0 && <h3>{t("Saved posters")}</h3>}
       {versions.length ? <ul className="pf-version-list">{versions.map(version => {
         const href = `/v1/projects/${projectId}/${route}/${version.id}`;
         return <li key={version.id}>
@@ -112,7 +113,7 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disa
           </button>}
           {sharing === version.id && <ShareArtwork path={`${route}/${version.id}`} code={code} id={version.id} />}
         </li>;
-      })}</ul> : !busy && <p>{t("No saved versions yet.")}</p>}
+      })}</ul> : !busy && <p>{t("Save a poster to share its PNG.")}</p>}
       {cursor && <button type="button" disabled={busy} onClick={() => load(cursor)}>{t("Load older versions")}</button>}
     </dialog>
   </div>;

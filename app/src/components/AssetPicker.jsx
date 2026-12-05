@@ -86,13 +86,33 @@ export default function AssetPicker({
     if (!open) return;
     const trigger = document.activeElement;
     const panel = panelRef.current;
-    searchRef.current?.focus({ preventScroll: true });
+    const compact = window.matchMedia("(pointer: coarse)").matches;
+    (compact ? panel?.querySelector(".asset-picker-close") : searchRef.current)?.focus({ preventScroll: true });
     return () => {
       if (panel?.contains(document.activeElement) || document.activeElement === document.body) {
         trigger?.focus({ preventScroll: true });
       }
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    function dismissOutside(event) {
+      if (!panelRef.current?.contains(event.target) && !event.target.closest?.("[data-asset-picker-trigger]")) onClose();
+    }
+    function dismissOnEscape(event) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    }
+    document.addEventListener("pointerdown", dismissOutside, true);
+    document.addEventListener("keydown", dismissOnEscape, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside, true);
+      document.removeEventListener("keydown", dismissOnEscape, true);
+    };
+  }, [open, onClose]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -123,8 +143,7 @@ export default function AssetPicker({
 
   return (
     <div className="asset-picker-backdrop">
-      <aside ref={panelRef} role="dialog" aria-labelledby={titleId} data-collaboration-surface className="asset-picker-panel"
-        onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose?.(); } }}>
+      <aside ref={panelRef} role="dialog" aria-labelledby={titleId} data-collaboration-surface className="asset-picker-panel">
         {collaboration && <CollaboratorCursors {...collaboration} surfaceRef={panelRef} />}
         <div className="asset-picker-header">
           <div>
@@ -155,7 +174,7 @@ export default function AssetPicker({
               className={group === item ? "active" : ""}
               onClick={() => setGroup(item)}
             >
-              {item}
+              {item === "ALL" ? uiText("All assets") : item}
             </button>
           ))}
         </div>

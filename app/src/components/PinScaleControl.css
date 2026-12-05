@@ -8,27 +8,6 @@
   gap: 8px;
 }
 
-.pin-scale-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.pin-scale-head > div { display: grid; gap: 2px; }
-.pin-scale-head span { color: #9199a5; font-size: 8px; letter-spacing: .11em; }
-.pin-scale-head strong { color: #26835a; font-size: 9px; font-weight: 780; }
-.pin-scale-head button {
-  min-height: 30px;
-  padding: 0 9px;
-  border: 1px solid rgba(79,124,255,.15);
-  border-radius: 8px;
-  background: rgba(79,124,255,.07);
-  color: #365faf;
-  font-size: 8px;
-  font-weight: 740;
-  cursor: pointer;
-}
-
 .pin-scale-row { display: grid; gap: 6px; }
 .pin-scale-row > label {
   min-height: 36px;
@@ -84,7 +63,8 @@
 
 
 .pin-scale-control-host { flex: 0 0 auto; }
-.pin-scale-menu > .pin-scale-trigger {
+.pin-scale-menu { position: relative; display: flex; }
+.pin-scale-menu > :is(.pin-scale-trigger, .pin-size-trigger) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -95,6 +75,25 @@
   background: #fff;
   color: var(--pf-ink);
   cursor: pointer;
+}
+.pin-scale-menu > .pin-scale-trigger { border-radius: 9px 0 0 9px; }
+.pin-scale-menu > .pin-scale-trigger[aria-pressed="true"] { background: #e8f2ee; color: #0a6956; }
+.pin-scale-menu > .pin-size-trigger { border-left: 0; border-radius: 0 9px 9px 0; padding: 0 6px; }
+.plotflow-pin-placing { cursor: crosshair; }
+body.pf-product-detail .stage-header .pin-place-hint {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-end: 0;
+  width: max-content;
+  max-width: min(220px, 75vw);
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: #172722;
+  color: #fff !important;
+  font-size: 11px !important;
+  letter-spacing: normal !important;
+  text-transform: none;
+  pointer-events: none;
 }
 body.pf-product-detail .stage-header .pin-scale-trigger > span {
   color: inherit !important;

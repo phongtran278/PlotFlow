@@ -13,7 +13,6 @@ import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
 import DetailUnitSelection from "./components/DetailUnitSelection.jsx";
 import UnitReviewBar from "./components/UnitReviewBar.jsx";
-import PriceLayoutPreview from "./components/PriceLayoutPreview.jsx";
 import AssetPicker from "./components/AssetPicker";
 import { readSavedUnitPin } from "./components/QuickPinOverlay.jsx";
 import { readQuickTextOverride } from "./components/QuickTextOverride.jsx";
@@ -313,7 +312,6 @@ function App() {
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [restoredWorkspace] = useState(() => readDetailWorkspace(projectId));
   const [selectedUnitCode, setSelectedUnitCode] = useState(restoredWorkspace.selected);
-  const [pricePreviewCount, setPricePreviewCount] = useState(0);
   const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);
   const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set(restoredWorkspace.codes));
   const [draftUnitCodes, setDraftUnitCodes] = useState(null);
@@ -348,6 +346,9 @@ function App() {
   const [designAssignments, setDesignAssignments] = useState(() => loadLocalJson("plotflow-design-assignments-r1", {}));
   const [lotOverlays, setLotOverlays] = useState(() => loadLocalJson("plotflow-lot-overlays-r1-v9", {}));
   const [assetPickerType, setAssetPickerType] = useState(null);
+  function toggleAssetPicker(type) {
+    setAssetPickerType(current => current === type ? null : type);
+  }
   const componentCanvasRef = useRef(null);
   const collaborationSurfaceRef = useRef(null);
   const collaborationWorkspaceRef = useRef(null);
@@ -1401,9 +1402,9 @@ function App() {
               <div className="stage-actions">
                 <strong>{selectedUnit?.unitCode || "NO DATA"}</strong>
                 {unitPresence}
-                {selectedUnit && !isLayoutEditing && <ArtworkProfile projectId={projectId} unit={selectedUnit.unitCode} canvasRef={componentCanvasRef} disabled={pricePreviewCount > 0} />}
+                {selectedUnit && !isLayoutEditing && <ArtworkProfile projectId={projectId} unit={selectedUnit.unitCode} canvasRef={componentCanvasRef} />}
                 {selectedUnit && !isLayoutEditing && <ArtworkVersions projectId={projectId} code={selectedCode}
-                  readSnapshot={readArtworkVersion} capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} disabled={pricePreviewCount > 0} />}
+                  readSnapshot={readArtworkVersion} capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} />}
                 {!isLayoutEditing && (
                   <div className="preview-zoom-controls">
                     <button type="button" onClick={fitPreview}>{uiText("Fit")}</button>
@@ -1424,7 +1425,6 @@ function App() {
               <PosterCanvas
                 key={selectedCode}
                 unit={previewUnit}
-                pricePreviewCount={pricePreviewCount}
                 assets={selectedAssets}
                 isEditing={isLayoutEditing}
                 floorplanStatus={selectedLocator?.status}
@@ -1435,7 +1435,8 @@ function App() {
                 }}
                 floorplanDocument={pdfDocRef.current}
                 onEditFloorplan={selectedLocator?.matches?.length ? () => openFineTune() : null}
-                onChooseAsset={selectedUnit ? (type) => setAssetPickerType(type) : null}
+                onChooseAsset={selectedUnit ? toggleAssetPicker : null}
+                assetPickerType={assetPickerType}
                 onResetHouse={selectedUnit ? () => patchSelectedAssignment({ houseId: null }) : null}
                 lotOverlay={selectedLotOverlay}
                       />
@@ -1443,7 +1444,6 @@ function App() {
               {selectedUnit && !isLayoutEditing && (
                 <aside className="design-assignment-dock">
                   <div className="dock-heading"><span>{uiText("DESIGN ASSIGNMENT")}</span><strong>{selectedUnit.unitCode}</strong></div>
-                  <PriceLayoutPreview count={pricePreviewCount} onChange={setPricePreviewCount} />
                   <p className="dock-profile-status">{profileStatus}</p>
                   <details className="dock-unit-profile" key={selectedCode} onToggle={(event) => {
                     setReviewedProfileCode(event.currentTarget.open ? selectedCode : null);
@@ -1479,10 +1479,10 @@ function App() {
                     </>}
                     {profileError && <p role="alert">{profileError}</p>}
                   </details>
-                  <AssetChip label={uiText("House")} asset={houseCatalog.find((item) => item.id === selectedAssignment.houseId)} onClick={() => setAssetPickerType("house")} emptyLabel={uiText("Choose house")} />
-                  <AssetChip label={uiText("Amenity 01")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity1Id)} onClick={() => setAssetPickerType("amenity1")} emptyLabel={uiText("Choose amenity")} />
-                  <AssetChip label={uiText("Amenity 02")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity2Id)} onClick={() => setAssetPickerType("amenity2")} emptyLabel={uiText("Choose amenity")} />
-                  <AssetChip label="Logo" asset={logoCatalog.find((item) => item.id === selectedAssignment.logoId)} onClick={() => setAssetPickerType("logo")} emptyLabel={uiText("No logo")} />
+                  <AssetChip label={uiText("Choose House Model")} asset={houseCatalog.find((item) => item.id === selectedAssignment.houseId)} expanded={assetPickerType === "house"} onClick={() => toggleAssetPicker("house")} emptyLabel={uiText("Auto-selected")} />
+                  <AssetChip label={uiText("Amenity 01")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity1Id)} expanded={assetPickerType === "amenity1"} onClick={() => toggleAssetPicker("amenity1")} emptyLabel={uiText("Choose amenity")} />
+                  <AssetChip label={uiText("Amenity 02")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity2Id)} expanded={assetPickerType === "amenity2"} onClick={() => toggleAssetPicker("amenity2")} emptyLabel={uiText("Choose amenity")} />
+                  <AssetChip label="Logo" asset={logoCatalog.find((item) => item.id === selectedAssignment.logoId)} expanded={assetPickerType === "logo"} onClick={() => toggleAssetPicker("logo")} emptyLabel={uiText("No logo")} />
                   <div className="dock-badges">
                     <span>{uiText("BADGES")}</span>
                     <button type="button" className={selectedAssignment.badges.includes("BADGE_HOT_DEAL") ? "active" : ""} onClick={() => toggleBadge("BADGE_HOT_DEAL")}>{uiText("Hot Deal")}</button>
@@ -1498,19 +1498,19 @@ function App() {
       </main>
 
 
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "house"} title={uiText("Choose House Model")} subtitle="Chọn bằng thumbnail; Sheet vẫn có thể preset bằng tên mẫu nhà." catalog={houseCatalog} value={selectedAssignment.houseId} onSelect={(id) => { patchSelectedAssignment({ houseId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "house"} title={uiText("Choose House Model")} catalog={houseCatalog} value={selectedAssignment.houseId} onSelect={(id) => { patchSelectedAssignment({ houseId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
       <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "amenity1" || assetPickerType === "amenity2"} title={assetPickerType === "amenity1" ? "Choose Amenity 01" : "Choose Amenity 02"} subtitle="Featured amenities only." catalog={amenityCatalog} value={assetPickerType === "amenity1" ? selectedAssignment.amenity1Id : selectedAssignment.amenity2Id} onSelect={(id) => { patchSelectedAssignment(assetPickerType === "amenity1" ? { amenity1Id: id } : { amenity2Id: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
       <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title={uiText("Choose Project Logo")} subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
     </div>
   );
 }
 
-function AssetChip({ label, asset, onClick, emptyLabel = "Choose" }) {
+function AssetChip({ label, asset, onClick, expanded, emptyLabel = "Choose" }) {
   return (
-    <button type="button" className="design-asset-chip" onClick={onClick}>
+    <button type="button" className="design-asset-chip" data-asset-picker-trigger aria-haspopup="dialog" aria-expanded={expanded} onClick={onClick}>
       <span>{label}</span>
       <div>{asset ? <img src={asset.thumbnailSrc || asset.src} alt="" /> : <i>＋</i>}<strong>{asset?.name || emptyLabel}</strong></div>
-      <b>›</b>
+      <b aria-hidden="true">›</b>
     </button>
   );
 }

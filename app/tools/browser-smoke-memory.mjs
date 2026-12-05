@@ -354,6 +354,16 @@ try {
   if (!await assetTrigger.evaluate(button => document.activeElement === button)) {
     throw Error("Closing the asset picker must return focus to its trigger");
   }
+  const houseTrigger = poster.locator(".poster-house-trigger");
+  await houseTrigger.click();
+  await detail.getByRole("dialog", { name: "Chọn mẫu nhà" }).waitFor();
+  await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
+  await assetPicker.waitFor({ state: "hidden" });
+  if (await houseTrigger.getAttribute("aria-expanded") !== "false") throw Error("Clicking outside must close the house picker");
+  await houseTrigger.click();
+  await assetPicker.waitFor();
+  await houseTrigger.click();
+  await assetPicker.waitFor({ state: "hidden" });
   const detailArtwork = poster.locator(".unit-info-card");
   const vietnameseDetailArtwork = await detailArtwork.innerText();
   await detail.getByRole("button", { name: "English", exact: true }).click();
@@ -395,16 +405,47 @@ try {
   }
   await detail.setViewportSize({ width: 1100, height: 720 });
   await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
+  const artworkSettings = await detail.evaluate(() => [
+    "plotflow-unit-pin-layouts-v1",
+    "plotflow-campaign-badges-by-unit-v2",
+    "plotflow-policy-images-r2",
+  ].map(key => [key, localStorage.getItem(key)]));
   for (const width of [390, 768, 1100]) {
     await detail.setViewportSize({ width, height: 844 });
     if (await detail.getByRole("button", { name: /Sửa bố cục/ }).count()) throw Error("Edit Layout must remain hidden");
     const pin = detail.locator(".stage-header .pin-scale-trigger");
     await pin.click();
+    await poster.locator(".quick-pin-overlay[title]").waitFor();
+    if (width === 768) {
+      const houseImage = poster.locator(".poster-house img");
+      await houseImage.scrollIntoViewIfNeeded();
+      const houseBounds = await houseImage.boundingBox();
+      // Keep the pin away from the house pixel sampled by the later export check.
+      await detail.mouse.click(houseBounds.x + houseBounds.width / 4, houseBounds.y + houseBounds.height / 2);
+      await detail.waitForFunction(() => Boolean(
+        JSON.parse(localStorage.getItem("plotflow-unit-pin-layouts-v1") || "{}")["TQ1-01"]
+      ));
+    } else {
+      await detail.keyboard.press("Escape");
+    }
+    await poster.locator(".quick-pin-overlay[title]").waitFor({ state: "hidden" });
+    await detail.locator(".stage-header .pin-size-trigger").click();
     await detail.locator(".pin-scale-menu [popover]:popover-open").waitFor();
     await detail.keyboard.press("Escape");
     await detail.locator(".pin-scale-menu [popover]:popover-open").waitFor({ state: "hidden" });
   }
   await detail.setViewportSize({ width: 1100, height: 720 });
+  const campaign = detail.locator(".campaign-control-card");
+  for (const button of await campaign.locator(".campaign-toggle-grid button").all()) {
+    if (!(await button.getAttribute("class"))?.includes("active")) await button.click();
+  }
+  await campaign.locator(".campaign-gold-field select").selectOption("gold5");
+  await campaign.getByRole("combobox", { name: "Cỡ các nhãn đang bật" }).selectOption("150");
+  await poster.locator(".campaign-artwork-item").first().waitFor({ state: "attached" });
+  const badgeHeights = await poster.locator(".campaign-artwork-item").evaluateAll(items => items.map(item => item.style.height));
+  if (badgeHeights.length !== 3 || new Set(badgeHeights).size !== 1 || badgeHeights[0] !== "234px") {
+    throw Error("One size selection must update all three visible campaign badges");
+  }
   const policy = detail.getByRole("region", { name: "Chính sách bán hàng" });
   const scope = policy.getByRole("combobox", { name: "Chính sách cần chỉnh" });
   await scope.selectOption("GIAN_XAY");
@@ -419,6 +460,15 @@ try {
   if (savedPolicy.GIAN_XAY?.name !== "test-policy.png" || savedPolicy.ALL?.enabled !== false || savedPolicy.THO) {
     throw Error("Switching the shared policy must preserve each separate policy");
   }
+  const jpgPolicy = await sharp({
+    create: { width: 320, height: 1600, channels: 3, background: "#1a7557" },
+  }).jpeg().toBuffer();
+  await scope.selectOption("THO");
+  await policy.locator('input[type="file"]').setInputFiles({ name: "policy.jpg", mimeType: "image/jpeg", buffer: jpgPolicy });
+  await poster.locator(".plotflow-policy-image[src^='data:image/jpeg']").waitFor();
+  await policy.locator('input[type="file"]').setInputFiles({ name: "broken.webp", mimeType: "image/webp", buffer: Buffer.from("broken image") });
+  await policy.getByRole("status").getByText(/Không đọc được ảnh/).waitFor();
+  await poster.locator(".plotflow-policy-image[src^='data:image/jpeg']").waitFor();
   const reviewBar = detail.locator(".unit-review-shell");
   const reviewToggle = reviewBar.locator(".unit-review-collapse");
   const policyReset = policy.getByRole("button", { name: "Đặt lại vị trí" });
@@ -452,6 +502,14 @@ try {
     }
     await reviewToggle.click();
   }
+  // Restore the artwork before the dedicated PNG and ZIP export checks.
+  await detail.evaluate(settings => {
+    for (const [key, value] of settings) {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      window.dispatchEvent(new StorageEvent("storage", { key, newValue: value }));
+    }
+  }, artworkSettings);
   await detail.setViewportSize({ width: 1100, height: 720 });
   await detail.getByRole("button", { name: "Đổi căn làm việc" }).click();
   await group.selectOption("Xây thô");

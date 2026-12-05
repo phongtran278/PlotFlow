@@ -142,31 +142,25 @@ export default function ProjectSettings() {
     <div className="project-settings-backdrop" onMouseDown={() => setOpen(false)}>
       <div ref={panelRef} className="project-settings-panel" role="dialog" aria-modal="true" aria-label={uiText("Project settings")} onMouseDown={(event) => event.stopPropagation()}>
         <div className="project-settings-head">
-          <div><small>{uiText("SETTINGS")}</small><strong>{uiText("Project & Workspace")}</strong></div>
+          <h2>{uiText("Project settings")}</h2>
           <button type="button" onClick={() => setOpen(false)} aria-label={uiText("Close")}><Icon name="close" size={16} /></button>
         </div>
 
         <div className="project-settings-scroll">
-          <label className="project-settings-name">
-            <span>{uiText("Project name")}</span>
-            <input value={projectName} onChange={(event) => setProjectName(event.target.value)} onBlur={(event) => commitName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
-          </label>
-
           <section className="project-settings-section">
-            <div className="project-settings-section-title"><span>{uiText("PROJECT DATA")}</span><small>{uiText("Backup & move your setup")}</small></div>
-            <p className="project-settings-helper">{uiText("Export creates a backup of your PlotFlow edits and settings. Import restores that backup on this browser. To move or “migrate” work to another computer, export here first, then import the file on the other device.")}</p>
+            <h3>{uiText("Backup and restore")}</h3>
+            <p className="project-settings-helper">{uiText("Download a copy of the workspace settings on this browser. Restore a .plotflow file to replace those settings.")}</p>
+            <label className="project-settings-name">
+              <span>{uiText("Backup file name")}</span>
+              <input value={projectName} onChange={(event) => setProjectName(event.target.value)} onBlur={(event) => commitName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+            </label>
             <button type="button" className="project-settings-row" onClick={() => { downloadProject(projectName); setMessage(uiText("Đã xuất file project.")); }}>
-              <span className="project-settings-symbol"><Icon name="download" /></span><span><strong>{uiText("Export Project")}</strong><small>{uiText("Save a portable .plotflow backup")}</small></span><Icon name="chevron" size={14} />
+              <span className="project-settings-symbol"><Icon name="download" /></span><span><strong>{uiText("Download backup")}</strong><small>{uiText("Save a portable .plotflow backup")}</small></span><Icon name="chevron" size={14} />
             </button>
             <button type="button" className="project-settings-row" onClick={() => inputRef.current?.click()}>
-              <span className="project-settings-symbol"><Icon name="upload" /></span><span><strong>{uiText("Import Project")}</strong><small>{uiText("Restore a .plotflow backup in this browser")}</small></span><Icon name="chevron" size={14} />
+              <span className="project-settings-symbol"><Icon name="upload" /></span><span><strong>{uiText("Restore from file")}</strong><small>{uiText("Restore a .plotflow backup in this browser")}</small></span><Icon name="chevron" size={14} />
             </button>
             <input ref={inputRef} type="file" accept=".plotflow,application/json" hidden onChange={importProject} />
-          </section>
-
-          <section className="project-settings-section">
-            <div className="project-settings-section-title"><span>{uiText("STORAGE")}</span><small>{uiText("Where work is saved")}</small></div>
-            <p>{uiText("Backups are files saved on your device. Check the workspace save status to see whether changes have synced.")}</p>
           </section>
 
           {message && <div className="project-settings-message">{message}</div>}

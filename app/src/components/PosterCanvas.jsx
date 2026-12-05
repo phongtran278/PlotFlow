@@ -7,8 +7,7 @@ import CampaignBadgeStrip from "./CampaignBadgeStrip.jsx";
 import "./CampaignBadgeStrip.css";
 import ArchitectureAutoMatchCard from "./ArchitectureAutoMatchCard.jsx";
 import QuickPinOverlay from "./QuickPinOverlay.jsx";
-import QuickTextOverride, { applyQuickTextOverride, readQuickTextOverride } from "./QuickTextOverride.jsx";
-import PriceDesignControl from "./PriceDesignControl.jsx";
+import { applyQuickTextOverride, readQuickTextOverride } from "./QuickTextOverride.jsx";
 import ManualFloorplanLocator from "./ManualFloorplanLocator.jsx";
 import "./ManualFloorplanLocator.css";
 import { findCatalogAsset, houseCatalog, pinAssets } from "../data/assetCatalog.js";
@@ -132,7 +131,7 @@ export default function PosterCanvas({
   }, [manualLocateRequest, unit?.unitCode]);
 
   useEffect(() => {
-    if (placeholderMode) return undefined;
+    if (placeholderMode || !hostRef.current?.closest(".round1-canvas")) return;
     function openPinArrange(event) {
       const eventCode = normalizeCode(event?.detail?.unitCode);
       if (eventCode && eventCode !== normalizeCode(unit?.unitCode)) return;
@@ -148,6 +147,14 @@ export default function PosterCanvas({
       window.removeEventListener("keydown", leavePinArrange);
     };
   }, [isEditing, unit?.unitCode, placeholderMode]);
+
+  useEffect(() => {
+    if (!quickPinMode || isEditing) return;
+    const unitCode = normalizeCode(unit?.unitCode);
+    const publish = (active) => window.dispatchEvent(new CustomEvent("plotflow-pin-arrange-state", { detail: { unitCode, active } }));
+    publish(true);
+    return () => publish(false);
+  }, [quickPinMode, isEditing, unit?.unitCode]);
 
   useLayoutEffect(() => {
     setPosterTarget(hostRef.current?.querySelector(".poster-canvas") || null);
@@ -263,8 +270,6 @@ export default function PosterCanvas({
         sheetHouse={sheetHouse}
         onResetHouse={onResetHouse}
       />
-      <QuickTextOverride unit={unit} resolvedUnit={dataResolvedUnit} target={quickControlsTarget} isEditing={isEditing} />
-      <PriceDesignControl unit={resolvedUnit} target={quickControlsTarget} isEditing={isEditing} />
       {manualControl}
 
       {manualLocatorOpen && createPortal(
@@ -287,7 +292,7 @@ export default function PosterCanvas({
             unitCode={unit?.unitCode}
             sourceBadges={baseAssets.badges}
           />
-          <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} unitCode={unit?.unitCode} />
+          <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} onPlaced={() => setQuickPinMode(false)} unitCode={unit?.unitCode} />
           <PolicyImageOverlay handover={unit?.handover} />
         </>,
         posterTarget

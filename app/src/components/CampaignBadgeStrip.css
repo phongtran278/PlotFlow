@@ -26,8 +26,7 @@
   pointer-events: auto;
 }
 
-.campaign-control-heading,
-.campaign-active-caption {
+.campaign-control-heading {
   min-width: 0;
   display: flex;
   align-items: center;
@@ -42,7 +41,6 @@
 }
 
 .campaign-control-heading > div > span,
-.campaign-active-caption > span,
 .campaign-gold-field > span {
   color: #8a929e;
   font-size: 8px;
@@ -65,8 +63,7 @@
   font-size: 9px;
 }
 
-.campaign-gap-field input,
-.campaign-scale-number input {
+.campaign-gap-field input {
   min-width: 0;
   border: 1px solid rgba(28, 38, 55, 0.12);
   border-radius: 8px;
@@ -171,20 +168,17 @@
   display: grid;
   gap: 7px;
   padding-top: 2px;
+  font-size: 11px;
 }
 
-.campaign-active-caption small {
-  color: #9aa1ac;
-  font-size: 8px;
-}
+.campaign-active-list > :not(summary) { margin-top: 6px; }
+.campaign-active-list summary { cursor: pointer; }
 
 .campaign-active-row {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 50px;
-  grid-template-areas:
-    "name order number"
-    "slider slider slider";
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name order";
   align-items: center;
   gap: 6px 7px;
   padding: 7px 8px;
@@ -224,31 +218,6 @@
 .campaign-toggle-grid button:hover,
 .campaign-pin-tools button:hover:not(:disabled) {
   border-color: rgba(15, 122, 100, 0.3);
-}
-
-.campaign-scale-slider {
-  grid-area: slider;
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-  accent-color: #0f7a64;
-}
-
-.campaign-scale-number {
-  grid-area: number;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 34px auto;
-  align-items: center;
-  justify-content: end;
-  gap: 2px;
-  color: #7c8490;
-  font-size: 9px;
-}
-
-.campaign-scale-number input {
-  width: 34px;
-  height: 26px;
 }
 
 .campaign-pin-tools {
@@ -293,4 +262,20 @@
   .campaign-toggle-grid {
     grid-template-columns: 1fr;
   }
+}
+.campaign-group-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #363d48;
+  font-size: 11px;
+}
+.campaign-group-scale select {
+  min-height: 34px;
+  padding: 0 6px;
+  border: 1px solid #dce3df;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
 }
