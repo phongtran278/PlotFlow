@@ -3915,7 +3915,8 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
   grid-area: 3 / 2;
   width: 100% !important;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: repeat(5, minmax(0, 1fr));
+  grid-template-rows: none;
+  grid-auto-rows: minmax(0, 1fr);
   gap: 4px !important;
 }
 
@@ -3988,6 +3989,10 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
 .poster-unit-info .unit-info-card[data-price-layout="bottom"] .price-value span,
 .poster-unit-info .unit-info-card[data-price-layout="grid"] .price-value span {
   font-size: min(var(--pf-price-suffix-size), 12px) !important;
+}
+
+.poster-unit-info .unit-info-card[data-price-layout="bottom"]:not([data-single-price]) .price-value strong {
+  font-size: min(var(--pf-price-value-size), 44px) !important;
 }
 
 .poster-unit-info .unit-info-card[data-single-price] {

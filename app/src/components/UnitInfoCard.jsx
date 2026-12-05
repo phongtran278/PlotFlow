@@ -97,9 +97,10 @@ export function composeArchitectureLabel(typeValue, labelValue) {
 function displayUnitType(unit) {
   const source = `${unit?.type || ""} ${unit?.sourceFeature || ""}`.trim();
   if (!source) return "—";
-  const normalized = normalizeText(source);
+  const normalized = normalizeText(sourceText(source)).replace(/[^A-Z0-9]+/g, " ").trim();
   const base = canonicalUnitType(unit?.type);
-  const shortBase = /^(?:LIEN\s*KE|LK|K)(?=$|[\s–—-])/.test(normalizeText(unit?.type).trim()) ? "LK" : base;
+  const isTownhouse = base === "LIỀN KỀ" || /^(?:(?:NHA PHO |NHA )?LIEN ?KE|LK|K)(?: |$)/.test(normalized);
+  const shortBase = isTownhouse ? "LK" : base;
 
   if (normalized.includes("SHOPHOUSE")) return `${base} - SHOPHOUSE`;
   if (/\bGOC\b/.test(normalized)) return `${shortBase} - CĂN GÓC`;
@@ -145,7 +146,7 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0 }) {
         value,
       }))
     : SHEET_PRICE_FIELDS.map(([key, label]) => ({ key, label, value: unit[key] }));
-  const priceLayout = prices.length <= 4 ? "bottom" : prices.length === 6 ? "grid" : "stack";
+  const priceLayout = prices.length <= 2 ? "bottom" : prices.length === 6 ? "grid" : "stack";
   const singlePrice = prices.length === 1;
 
   return (
