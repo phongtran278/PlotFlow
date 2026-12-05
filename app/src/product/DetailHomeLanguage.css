@@ -92,7 +92,7 @@ body.pf-product-detail .export-panel{
 }
 body.pf-product-detail .connection-status p,
 body.pf-product-detail .locator-status,
-body.pf-product-detail .export-scale-note{color:var(--pf-detail-muted)!important;font-size:8px!important;line-height:1.5!important}
+body.pf-product-detail .export-scale-note{color:var(--pf-detail-muted)!important;font-size:11px!important;line-height:1.5!important}
 body.pf-product-detail .connection-status.connected .status-dot{background:var(--pf-detail-accent)!important;box-shadow:0 0 0 5px rgba(15,122,100,.08)!important}
 body.pf-product-detail .source-divider span{color:var(--pf-detail-soft)!important;font-size:7px!important;font-weight:600!important;letter-spacing:.12em}
 body.pf-product-detail .source-divider::before,
@@ -110,7 +110,7 @@ body.pf-product-detail .unit-select{min-height:44px;padding:8px 9px;border:1px s
 body.pf-product-detail .unit-select:hover{background:rgba(255,255,255,.52)!important;border-color:var(--pf-detail-line)!important}
 body.pf-product-detail .unit-select.active{background:#fff!important;border-color:rgba(15,122,100,.14)!important;box-shadow:0 7px 20px rgba(25,31,38,.055)!important;transform:translateX(2px)}
 body.pf-product-detail .unit-select strong{font-size:11px!important;letter-spacing:-.01em}
-body.pf-product-detail .unit-select span{color:var(--pf-detail-muted)!important;font-size:8px!important}
+body.pf-product-detail .unit-select span{color:var(--pf-detail-muted)!important;font-size:11px!important}
 
 /* Main editor — neutral canvas, Home-like rhythm */
 body.pf-product-detail .component-stage{padding:24px 28px 30px;background:var(--pf-detail-bg)!important}

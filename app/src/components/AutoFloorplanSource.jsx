@@ -147,9 +147,10 @@ export default function AutoFloorplanSource() {
           </div>
           <div class="plotflow-locator-simple__selected"><span></span><strong>—</strong></div>
           <div class="plotflow-locator-simple__actions">
-            <button type="button" class="plotflow-locator-simple__edit"></button>
+            <button type="button" class="plotflow-locator-simple__edit" aria-describedby="pf-lot-map-availability"></button>
             <button type="button" class="plotflow-locator-simple__review"></button>
-          </div>`;
+          </div>
+          <small id="pf-lot-map-availability" hidden></small>`;
         card.querySelector(".unit-list-header")?.after(panel);
 
         panel.querySelector(".plotflow-locator-simple__edit")?.addEventListener("click", () => {
@@ -203,6 +204,11 @@ export default function AutoFloorplanSource() {
       const editable = state === "ready" && (badgeState === "ready" || badgeState === "review");
       setBooleanProperty(edit, "disabled", !editable);
       setText(edit, editable && selected ? uiText("Mở bản đồ · {{1}}", selected) : uiText("Mở bản đồ lô"));
+
+      const availability = panel.querySelector("#pf-lot-map-availability");
+      const missingLot = Boolean(selected && !editable && state === "ready");
+      setBooleanProperty(availability, "hidden", !missingLot);
+      setText(availability, missingLot ? uiText("This unit has no map match. Open Map issues to check its unit code.") : "");
 
       const issueCount = Number(findReviewButton()?.dataset.issueCount || 0);
       setBooleanProperty(review, "hidden", state !== "ready" || issueCount === 0);

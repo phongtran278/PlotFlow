@@ -31,3 +31,18 @@
 @media(max-width:520px){.pf-project-section-nav-top{font-size:8.5px}}
 @media(prefers-reduced-transparency:reduce){.pf-project-section-nav{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--pf-bg-canvas)}}
 @media(prefers-reduced-motion:reduce){.pf-project-section-nav button{transition:none}.pf-project-section-nav-top{transform:none}}
+
+.pf-project-section-nav-select { display: none; }
+@media (max-width: 760px) {
+  .pf-project-section-nav-links { display: none; }
+  .pf-project-section-nav-select {
+    display: block;
+    width: 100%;
+    min-height: 34px;
+    border: 1px solid var(--pf-line);
+    border-radius: 9px;
+    background: var(--pf-surface-raised);
+    color: var(--pf-ink);
+    padding: 4px 10px;
+  }
+}

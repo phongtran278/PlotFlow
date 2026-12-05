@@ -64,6 +64,14 @@ export default function ProjectSectionNav({ items }) {
               </button>
             ))}
           </div>
+          <select
+            className="pf-project-section-nav-select"
+            aria-label={uiText("Project page sections")}
+            value={activeId || visibleItems[0]?.id || ""}
+            onChange={(event) => goTo(event.target.value)}
+          >
+            {visibleItems.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
           <button
             type="button"
             className={`pf-project-section-nav-top ${showTop ? "is-visible" : ""}`}
