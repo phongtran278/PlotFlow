@@ -99,10 +99,11 @@ function displayUnitType(unit) {
   if (!source) return "—";
   const normalized = normalizeText(source);
   const base = canonicalUnitType(unit?.type);
+  const shortBase = /^(?:LIEN\s*KE|LK|K)(?=$|[\s–—-])/.test(normalizeText(unit?.type).trim()) ? "LK" : base;
 
   if (normalized.includes("SHOPHOUSE")) return `${base} - SHOPHOUSE`;
-  if (normalized.includes("CAN GOC") || normalized.includes("GOC")) return `${base} - CĂN GÓC`;
-  if (normalized.includes("XE KHE") || normalized.includes("XEKHE")) return `${base} - XẺ KHE`;
+  if (/\bGOC\b/.test(normalized)) return `${shortBase} - CĂN GÓC`;
+  if (/\bXE\s*KHE\b/.test(normalized)) return `${shortBase} - XẺ KHE`;
   return base;
 }
 
@@ -143,11 +144,10 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0 }) {
         value,
       }))
     : SHEET_PRICE_FIELDS.map(([key, label]) => ({ key, label, value: unit[key] }));
-  const priceLayout = prices.length <= 4 ? "bottom" : prices.length === 6 ? "grid" : "stack";
+  const priceLayout = prices.length <= 2 ? "bottom" : prices.length === 6 ? "grid" : "stack";
 
   return (
-    <section className="unit-info-card" data-price-layout={priceLayout} data-price-preview={pricePreviewCount || undefined} lang="vi" style={{
-      ...(priceLayout === "bottom" && { "--pf-price-count": prices.length }),
+    <section className="unit-info-card" data-price-layout={priceLayout} data-price-count={prices.length} data-price-preview={pricePreviewCount || undefined} lang="vi" style={{
       "--pf-price-bg": priceStyle.background,
       "--pf-price-label-color": priceStyle.labelColor,
       "--pf-price-value-color": priceStyle.valueColor,
@@ -179,7 +179,7 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0 }) {
 
       <div className="unit-spec-tabs" aria-label="Thông số căn">
         {specs.map(({ label, value }) => (
-          <div className="spec-tab-row" key={label}>
+          <div className="spec-tab-row" data-compact-type={label === "LOẠI HÌNH" && value.startsWith("LK - ") ? "" : undefined} key={label}>
             <span className="spec-tab-label">{label}:</span>
             <strong className="spec-tab-value">{value.toLocaleUpperCase("vi-VN")}</strong>
           </div>
@@ -191,7 +191,8 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0 }) {
       </div>
 
       <div className="unit-note">
-        {pricePreviewCount ? "GIÁ MINH HỌA · DEMO BỐ CỤC" : "*Lưu ý: Giá chưa bao gồm VAT & KBPT - đã trừ chiết khấu"}
+        <span>*Lưu ý: Giá chưa bao gồm VAT &amp; KBPT - đã trừ chiết khấu</span>
+        {pricePreviewCount > 0 && <span className="unit-note-demo">GIÁ MINH HỌA</span>}
       </div>
     </section>
   );
