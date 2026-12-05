@@ -3904,6 +3904,7 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
 
 .poster-unit-info .unit-info-card .spec-tab-row[data-compact-type] {
   flex-wrap: nowrap;
+  align-self: center;
   white-space: nowrap;
   transform-origin: left center;
 }
