@@ -115,6 +115,7 @@ const SHEET_PRICE_FIELDS = [
   ["price24", "GIÁ HTLS 70% - 24TH"],
 ];
 const DEMO_PRICES = ["7.358", "7.328", "6.874", "7.539", "7.872", "8.120"];
+const PRICE_NOTE = "*Lưu ý: Giá chưa bao gồm VAT & KBPT - đã trừ chiết khấu";
 
 export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0 }) {
   const [priceStyle, setPriceStyle] = useState(() => readPriceStyle(unit?.unitCode));
@@ -144,10 +145,12 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0 }) {
         value,
       }))
     : SHEET_PRICE_FIELDS.map(([key, label]) => ({ key, label, value: unit[key] }));
-  const priceLayout = prices.length <= 2 ? "bottom" : prices.length === 6 ? "grid" : "stack";
+  const priceLayout = prices.length <= 4 ? "bottom" : prices.length === 6 ? "grid" : "stack";
+  const singlePrice = prices.length === 1;
 
   return (
-    <section className="unit-info-card" data-price-layout={priceLayout} data-price-count={prices.length} data-price-preview={pricePreviewCount || undefined} lang="vi" style={{
+    <section className="unit-info-card" data-price-layout={priceLayout} data-single-price={singlePrice ? "" : undefined} data-price-preview={pricePreviewCount || undefined} lang="vi" style={{
+      ...(priceLayout === "bottom" && { "--pf-price-count": prices.length }),
       "--pf-price-bg": priceStyle.background,
       "--pf-price-label-color": priceStyle.labelColor,
       "--pf-price-value-color": priceStyle.valueColor,
@@ -191,8 +194,8 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0 }) {
       </div>
 
       <div className="unit-note">
-        <span>*Lưu ý: Giá chưa bao gồm VAT &amp; KBPT - đã trừ chiết khấu</span>
-        {pricePreviewCount > 0 && <span className="unit-note-demo">GIÁ MINH HỌA</span>}
+        {pricePreviewCount && !singlePrice ? "GIÁ MINH HỌA · DEMO BỐ CỤC" : PRICE_NOTE}
+        {singlePrice && pricePreviewCount > 0 && <strong>GIÁ MINH HỌA</strong>}
       </div>
     </section>
   );
