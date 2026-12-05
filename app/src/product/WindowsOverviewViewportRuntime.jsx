@@ -255,9 +255,12 @@ export default function WindowsOverviewViewportRuntime() {
       const lines = Array.from(root.querySelectorAll(".pf-live-callout-lines line,.pf-callout-lines line"));
 
       const segments = [];
+      const boxes = [];
       cards.forEach((card) => {
         const code = codeForCard(card);
         if (!code) return;
+        boxes.push({ code, x: card.offsetLeft, y: card.offsetTop,
+          width: card.offsetWidth * objectScale(card), height: card.offsetHeight * objectScale(card) });
         const line = lines.find((item) => item.dataset?.unitCode === code);
         const anchor = anchors.find((item) => (item.dataset?.unitCode || item.textContent?.trim()) === code);
         if (!line || !anchor) return;
@@ -279,16 +282,16 @@ export default function WindowsOverviewViewportRuntime() {
       });
 
       const frame = artworkContentBounds(stage);
-      const signature = JSON.stringify([frame, segments]);
+      const signature = JSON.stringify([frame, segments, boxes]);
       if (routeRoot === root && routeSignature === signature) return;
       routeRoot = root;
       routeSignature = signature;
       root.querySelectorAll(".pf-routed-connector").forEach(node => node.remove());
-      const routes = new Map((routeOverviewConnectors(segments, 2, undefined, frame) || []).map(route => [route.code, route.points]));
+      const routes = new Map((routeOverviewConnectors(segments, { frame, boxes, partial: true })).map(route => [route.code, route.points]));
       lines.forEach(line => {
         const route = routes.get(line.dataset.unitCode);
-        line.toggleAttribute("data-routed-connector", Boolean(route && route.length > 2));
-        if (!route || route.length <= 2) return;
+        line.setAttribute("data-routed-connector", "");
+        if (!route) return;
         const path = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
         path.setAttribute("class", "pf-routed-connector");
         path.dataset.unitCode = line.dataset.unitCode;

@@ -46,67 +46,158 @@ export function connectorPathSegments(points) {
   });
 }
 
-function distanceToSegment(point, { a, b }) {
-  const x = b.x - a.x, y = b.y - a.y;
-  const length = x * x + y * y;
-  if (!length) return Math.hypot(point.x - a.x, point.y - a.y);
-  const t = Math.max(0, Math.min(1, ((point.x - a.x) * x + (point.y - a.y) * y) / length));
-  return Math.hypot(point.x - a.x - t * x, point.y - a.y - t * y);
-}
-
 function tooClose(first, second, clearance) {
-  if (connectorsConflict(first, second)) return true;
-  return Math.min(distanceToSegment(first.a, second), distanceToSegment(first.b, second),
-    distanceToSegment(second.a, first), distanceToSegment(second.b, first)) < clearance;
+  // Every candidate segment is axis-aligned, so the distance between the
+  // two bounding intervals is the exact distance between the segments.
+  const firstLeft = Math.min(first.a.x, first.b.x);
+  const firstRight = Math.max(first.a.x, first.b.x);
+  const secondLeft = Math.min(second.a.x, second.b.x);
+  const secondRight = Math.max(second.a.x, second.b.x);
+  const firstTop = Math.min(first.a.y, first.b.y);
+  const firstBottom = Math.max(first.a.y, first.b.y);
+  const secondTop = Math.min(second.a.y, second.b.y);
+  const secondBottom = Math.max(second.a.y, second.b.y);
+  const dx = Math.max(0, firstLeft - secondRight, secondLeft - firstRight);
+  const dy = Math.max(0, firstTop - secondBottom, secondTop - firstBottom);
+  return dx * dx + dy * dy < clearance * clearance;
 }
 
-export function routeOverviewConnectors(connectors, clearance = 2, budget = 480, frame = null) {
-  const clearances = connectors.map((first, index) => connectors.slice(0, index)
-    .map(second => Math.min(clearance, Math.hypot(first.b.x - second.b.x, first.b.y - second.b.y) * 0.8)));
-  if (clearances.some(row => row.some(distance => distance <= EPSILON))) return null;
-  const straight = connectors.map(({ code, a, b }) => ({ code, points: [a, b], segments: [{ a, b }] }));
-  function conflicts(first, second, aIndex, bIndex) {
-    // Nearby lots still require separate paths. Reduce only their pair's spacing
-    // to fit the gap between their fixed endpoints at the current artboard size.
-    const spacing = clearances[Math.max(aIndex, bIndex)][Math.min(aIndex, bIndex)];
-    return first.segments.some(a => second.segments.some(b => tooClose(a, b, spacing)));
-  }
-  const straightIsClear = straight.every((path, index) =>
-    straight.slice(0, index).every((other, otherIndex) => !conflicts(path, other, index, otherIndex)));
+function touchesBox({ a, b }, box, padding) {
+  return Math.min(a.x, b.x) <= box.x + box.width + padding
+    && Math.max(a.x, b.x) >= box.x - padding
+    && Math.min(a.y, b.y) <= box.y + box.height + padding
+    && Math.max(a.y, b.y) >= box.y - padding;
+}
 
-  const choices = connectors.map(({ code, a, b }, index) => {
-    const points = [[a, { x: b.x, y: a.y }, b], [a, { x: a.x, y: b.y }, b]];
-    for (const fraction of [0.5, 0.35, 0.65, 0.2, 0.8]) {
-      const x = a.x + (b.x - a.x) * fraction;
-      const y = a.y + (b.y - a.y) * fraction;
-      points.push([a, { x, y: a.y }, { x, y: b.y }, b], [a, { x: a.x, y }, { x: b.x, y }, b]);
+function withoutTip(segments, distance) {
+  for (let i = segments.length - 1; i >= 0; i -= 1) {
+    const { a, b } = segments[i];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (length > distance) {
+      return [...segments.slice(0, i), { a, b: {
+        x: b.x + (a.x - b.x) * distance / length,
+        y: b.y + (a.y - b.y) * distance / length,
+      } }];
     }
-    if (frame) {
-      for (const margin of [6, 18, 36]) {
-        for (const x of [Math.min(a.x, b.x) - margin, Math.max(a.x, b.x) + margin]) {
-          if (x >= frame.x && x <= frame.x + frame.width) points.push([a, { x, y: a.y }, { x, y: b.y }, b]);
-        }
-        for (const y of [Math.min(a.y, b.y) - margin, Math.max(a.y, b.y) + margin]) {
-          if (y >= frame.y && y <= frame.y + frame.height) points.push([a, { x: a.x, y }, { x: b.x, y }, b]);
-        }
+    distance -= length;
+  }
+  return [];
+}
+
+function cardPorts(a, b, card) {
+  if (!card) return [a];
+  const { x, y, width, height } = card;
+  const innerX = Math.min(width / 4, 5);
+  const innerY = Math.min(height / 4, 5);
+  const px = Math.min(x + width - innerX, Math.max(x + innerX, b.x));
+  const py = Math.min(y + height - innerY, Math.max(y + innerY, b.y));
+  return [
+    { x, y: py }, { x: x + width, y: py }, { x: px, y }, { x: px, y: y + height },
+    { x, y: y + height / 2 }, { x: x + width, y: y + height / 2 },
+    { x: x + width / 2, y }, { x: x + width / 2, y: y + height },
+  ].sort((first, second) => Math.abs(first.x - b.x) + Math.abs(first.y - b.y)
+    - Math.abs(second.x - b.x) - Math.abs(second.y - b.y));
+}
+
+const DEFAULT_CLEARANCE = 7;
+const CARD_GAP = 3;
+
+function candidatePaths({ code, a, b }, boxes, frame, clearance) {
+  const card = boxes.find(box => box.code === code);
+  const obstacles = boxes.filter(box => box !== card);
+  const choices = [];
+  const seen = new Set();
+  const withinFrame = ({ x, y }) => !frame || (x >= frame.x - EPSILON && y >= frame.y - EPSILON
+    && x <= frame.x + frame.width + EPSILON && y <= frame.y + frame.height + EPSILON);
+  function push(points) {
+    const segments = connectorPathSegments(points);
+    if (!segments.length || segments.some(segment => obstacles.some(box => touchesBox(segment, box, CARD_GAP))
+      || (card && touchesBox(segment, card, -EPSILON)))) return;
+    const vertices = [segments[0].a, ...segments.map(segment => segment.b)];
+    if (!vertices.every(withinFrame)) return;
+    const key = vertices.map(p => `${p.x},${p.y}`).join(" ");
+    if (seen.has(key)) return;
+    seen.add(key);
+    const length = segments.reduce((sum, segment) => sum + Math.hypot(segment.b.x - segment.a.x, segment.b.y - segment.a.y), 0);
+    choices.push({ code, points: vertices, segments, trunk: withoutTip(segments, clearance * 2), length });
+  }
+
+  for (const port of cardPorts(a, b, card)) {
+    if (port.x === b.x || port.y === b.y) {
+      push([port, b]);
+    } else {
+      push([port, { x: b.x, y: port.y }, b]);
+      push([port, { x: port.x, y: b.y }, b]);
+    }
+    const xs = new Set();
+    const ys = new Set();
+    for (const fraction of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+      xs.add(port.x + (b.x - port.x) * fraction);
+      ys.add(port.y + (b.y - port.y) * fraction);
+    }
+    for (const distance of [clearance + 1, clearance * 3]) {
+      xs.add(Math.min(port.x, b.x) - distance);
+      xs.add(Math.max(port.x, b.x) + distance);
+      ys.add(Math.min(port.y, b.y) - distance);
+      ys.add(Math.max(port.y, b.y) + distance);
+    }
+    for (const box of obstacles) {
+      if (Math.max(port.y, b.y) >= box.y - CARD_GAP && Math.min(port.y, b.y) <= box.y + box.height + CARD_GAP) {
+        xs.add(box.x - CARD_GAP - 1);
+        xs.add(box.x + box.width + CARD_GAP + 1);
+      }
+      if (Math.max(port.x, b.x) >= box.x - CARD_GAP && Math.min(port.x, b.x) <= box.x + box.width + CARD_GAP) {
+        ys.add(box.y - CARD_GAP - 1);
+        ys.add(box.y + box.height + CARD_GAP + 1);
       }
     }
-    return [...points.map(route => ({ code, points: route, segments: connectorPathSegments(route) })), straight[index]];
-  });
-  const order = choices.map((_, index) => index).sort((a, b) =>
-    Math.hypot(connectors[b].b.x - connectors[b].a.x, connectors[b].b.y - connectors[b].a.y) -
-    Math.hypot(connectors[a].b.x - connectors[a].a.x, connectors[a].b.y - connectors[a].a.y));
+    for (const x of xs) {
+      if (x !== port.x && x !== b.x && port.y !== b.y) push([port, { x, y: port.y }, { x, y: b.y }, b]);
+    }
+    for (const y of ys) {
+      if (y !== port.y && y !== b.y && port.x !== b.x) push([port, { x: port.x, y }, { x: b.x, y }, b]);
+    }
+  }
+  return choices.sort((first, second) => first.length - second.length
+    + (first.segments.length - second.segments.length) * clearance);
+}
+
+export function routeOverviewConnectors(connectors, {
+  clearance = DEFAULT_CLEARANCE, budget = 850, frame = null, boxes = [], partial = false,
+} = {}) {
+  const choices = connectors.map(connector => candidatePaths(connector, boxes, frame, clearance));
+  if (!partial && choices.some(paths => !paths.length)) return null;
+  const order = connectors.map((_, index) => index).sort((a, b) => choices[a].length - choices[b].length);
+
+  function conflicts(first, second, gap) {
+    const a = first.points.at(-1);
+    const b = second.points.at(-1);
+    const distance = Math.hypot(a.x - b.x, a.y - b.y);
+    const minimum = Math.min(gap, distance * 0.8);
+    if (minimum <= EPSILON) return true;
+    const close = (left, right, spacing) => left.some(s => right.some(t => tooClose(s, t, spacing)));
+    if (close(first.segments, second.segments, minimum)) return true;
+    return minimum < gap && (close(first.trunk, second.segments, gap) || close(first.segments, second.trunk, gap));
+  }
+
+  let best = [];
   const placed = [];
-  function search(index) {
-    if (index === order.length) return true;
+  function search(index, gap, remaining) {
+    if (placed.length === connectors.length) return true;
+    if (partial && placed.length > best.length) best = [...placed];
+    if (index === order.length || remaining.count <= 0) return false;
     for (const path of choices[order[index]]) {
-      if (--budget < 0) return false;
-      if (placed.some((other, otherIndex) => conflicts(path, other, order[index], order[otherIndex]))) continue;
+      if (remaining.count-- <= 0) return false;
+      if (placed.some(other => conflicts(path, other, gap))) continue;
       placed.push(path);
-      if (search(index + 1)) return true;
+      if (search(index + 1, gap, remaining)) return true;
       placed.pop();
     }
-    return false;
+    return partial && search(index + 1, gap, remaining);
   }
-  return search(0) ? placed : straightIsClear ? straight : null;
+
+  for (const gap of new Set([clearance, Math.min(5, clearance), Math.min(3, clearance)])) {
+    if (search(0, gap, { count: budget })) return placed;
+  }
+  return partial ? best : null;
 }

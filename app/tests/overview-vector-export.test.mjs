@@ -23,11 +23,11 @@ test("crossing diagonals get separate right-angle routes within the artboard", (
   ];
   const frame = { x: 0, y: 0, width: 100, height: 100 };
   assert.ok(connectorsConflict(...lines));
-  const routes = routeOverviewConnectors(lines, 2, 480, frame);
+  const routes = routeOverviewConnectors(lines, { frame });
   assert.equal(routes.length, 2);
   assert.ok(routes.every(route => route.segments.every(({ a, b }) => a.x === b.x || a.y === b.y)));
   assert.ok(routes[0].segments.every(a => routes[1].segments.every(b => !connectorsConflict(a, b))));
-  assert.equal(routeOverviewConnectors([{ ...lines[0], b: lines[1].b }, lines[1]], 2, 480, frame), null);
+  assert.equal(routeOverviewConnectors([{ ...lines[0], b: lines[1].b }, lines[1]], { frame }), null);
 });
 
 test("separate connectors reach nearby lots at different artboard sizes", () => {
@@ -41,6 +41,36 @@ test("separate connectors reach nearby lots at different artboard sizes", () => 
     assert.ok(routes.every(route => route.segments.length >= 2));
     assert.ok(routes[0].segments.every(a => routes[1].segments.every(b => !connectorsConflict(a, b))));
   }
+});
+
+test("routes straight when aligned and keeps lines outside other price cards", () => {
+  const horizontal = { code: "A", a: { x: 10, y: 25 }, b: { x: 100, y: 25 } };
+  assert.deepEqual(routeOverviewConnectors([horizontal])[0].points, [horizontal.a, horizontal.b]);
+
+  const box = { code: "B", x: 42, y: 20, width: 17, height: 20 };
+  const offset = { ...horizontal, b: { x: 100, y: 29 } };
+  const [route] = routeOverviewConnectors([offset], { boxes: [box] });
+  assert.ok(route.segments.length <= 3);
+  for (const { a, b } of route.segments) {
+    assert.ok(a.x === b.x || a.y === b.y);
+    assert.ok(Math.max(a.x, b.x) < box.x || Math.min(a.x, b.x) > box.x + box.width
+      || Math.max(a.y, b.y) < box.y || Math.min(a.y, b.y) > box.y + box.height);
+  }
+});
+
+test("reroutes nearby parallel lines to keep a wider gap away from the lots", () => {
+  const lines = [
+    { code: "A", a: { x: 10, y: 25 }, b: { x: 110, y: 25 } },
+    { code: "B", a: { x: 12, y: 28 }, b: { x: 107, y: 28 } },
+  ];
+  const boxes = [
+    { code: "A", x: 0, y: 5, width: 10, height: 20 },
+    { code: "B", x: 0, y: 29, width: 10, height: 20 },
+  ];
+  const routes = routeOverviewConnectors(lines, { boxes });
+  assert.equal(routes.length, 2);
+  assert.ok(routes.some(route => route.points.length > 2));
+  assert.ok(routes[0].segments.every(a => routes[1].segments.every(b => !connectorsConflict(a, b))));
 });
 
 test("Overview PDF retains source drawing commands and adds vector label outlines and connectors", async () => {

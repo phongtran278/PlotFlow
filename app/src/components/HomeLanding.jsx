@@ -41,7 +41,7 @@ const FLOW = [
   { key: "output", get eyebrow() { return uiText("OUTPUT"); }, title: "Sales-ready design", get body() { return uiText("Overview + Detail"); }, meta: "PNG · PDF · batch export" },
 ];
 
-export default function HomeLanding({ onOpenProject, onOpenPricing }) {
+export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn }) {
   const [filter, setFilter] = useState("All");
   const [feedback, setFeedback] = useState("");
   const [openFaq, setOpenFaq] = useState(0);
@@ -77,6 +77,7 @@ export default function HomeLanding({ onOpenProject, onOpenPricing }) {
   return (
     <div className="pf-home">
       <GlobalNav
+        onSignIn={onSignIn}
         active="product"
         onProduct={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         onProjects={onOpenProject}
