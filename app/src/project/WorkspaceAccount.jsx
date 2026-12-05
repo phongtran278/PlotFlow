@@ -4,12 +4,13 @@ import { prepareWorkspaceLogout } from "./CloudProjectState.js";
 import ArtworkProfile from "./ArtworkProfile.jsx";
 import { canUseWorkspaceRecords, readWorkspaceRecord, workspaceProjectId, writeWorkspaceRecord } from "./WorkspaceRecords.js";
 import "./WorkspaceRecords.css";
+import "./WorkspaceAccount.css";
 
 const avatarOptions = [
   ["initials", "Initials"],
-  ["sphere", "Sphere"],
-  ["rings", "Rings"],
-  ["tiles", "Tiles"],
+  ["sphere", "Mint portrait"],
+  ["rings", "Lilac portrait"],
+  ["tiles", "Amber portrait"],
 ];
 const roleLabels = { admin: "Admin", editor: "Editor", viewer: "Viewer", sales: "Sales", revoked: "Access revoked" };
 const signOutLink = "/cdn-cgi/access/logout";
@@ -35,6 +36,11 @@ function AccountDialog() {
   const [busy, setBusy] = useState(false);
   const [members, setMembers] = useState(null);
   const [canLeave, setCanLeave] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const membersId = useId();
+  const dirty = Boolean(draft && profile && (
+    draft.name.trim() !== profile.name || draft.avatar !== profile.avatar || draft.language !== getLanguage()
+  ));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -50,6 +56,7 @@ function AccountDialog() {
   async function open() {
     setMessage("");
     setMembers(null);
+    setMembersOpen(false);
     setCanLeave(false);
     setDraft(profile && { name: profile.name, avatar: profile.avatar, language: getLanguage() });
     dialog.current.showModal();
@@ -66,11 +73,13 @@ function AccountDialog() {
 
   async function save(event) {
     event.preventDefault();
+    if (!dirty || busy) return;
     setBusy(true);
     setMessage("");
     try {
       const next = await writeWorkspaceRecord("profile", draft);
       setProfile(next);
+      setDraft({ name: next.name, avatar: next.avatar, language: next.language });
       setLanguage(next.language);
       setMessage(t("Profile saved."));
     } catch (error) { setMessage(error.message); }
@@ -78,9 +87,20 @@ function AccountDialog() {
   }
 
   async function showMembers() {
+    if (membersOpen) {
+      setMembersOpen(false);
+      return;
+    }
+    if (members) {
+      setMembersOpen(true);
+      return;
+    }
     setBusy(true);
     setMessage("");
-    try { setMembers((await readWorkspaceRecord("members")).members); }
+    try {
+      setMembers((await readWorkspaceRecord("members")).members);
+      setMembersOpen(true);
+    }
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
@@ -109,61 +129,67 @@ function AccountDialog() {
     <button className="pf-account-trigger" type="button" onClick={open} aria-label={t("Your account")} title={t("Your account")} aria-haspopup="dialog">
       <Avatar name={profile?.name} avatar={profile?.avatar} />
     </button>
-    <dialog className="pf-records-dialog" ref={dialog} aria-labelledby={titleId}>
+    <dialog className="pf-records-dialog pf-account-dialog" ref={dialog} aria-labelledby={titleId}>
       <header>
         <h2 id={titleId}>{t("Your account")}</h2>
-        <button className="pf-records-close" type="button" aria-label={t("Đóng")} onClick={() => dialog.current.close()} disabled={busy}>×</button>
+        <button className="pf-records-close" type="button" aria-label={t("Close")} onClick={() => dialog.current.close()} disabled={busy}>×</button>
       </header>
-      {profile && draft && <form onSubmit={save}>
-        <div className="pf-account-identity">
-          <Avatar name={draft.name} avatar={draft.avatar} />
-          <div><strong>{profile.name}</strong><small>{profile.email}</small></div>
-          <span className="pf-records-role">{t(roleLabels[profile.role])}</span>
-        </div>
-        <label className="pf-records-field">{t("Display name")}
-          <input value={draft.name} maxLength={60} required onChange={event => setDraft({ ...draft, name: event.target.value })} />
-        </label>
-        <fieldset className="pf-avatar-options">
-          <legend>{t("Avatar")}</legend>
-          {avatarOptions.map(([id, label]) => <label key={id} title={t(label)}>
-            <input type="radio" name={`${titleId}-avatar`} value={id} checked={draft.avatar === id}
-              onChange={() => setDraft({ ...draft, avatar: id })} aria-label={t(label)} />
-            <Avatar name={draft.name} avatar={id} />
-          </label>)}
-        </fieldset>
-        <label className="pf-records-field">{t("Language")}
-          <select value={draft.language} onChange={event => setDraft({ ...draft, language: event.target.value })}>
-            <option value="en" lang="en">English</option>
-            <option value="vi" lang="vi">Tiếng Việt</option>
-          </select>
-        </label>
-        <button type="submit" className="pf-records-primary" disabled={busy || !draft.name.trim()}>{t("Save profile")}</button>
-      </form>}
-      {profile && <div className="pf-account-links">
-        {profile.role !== "sales" && <ArtworkProfile projectId={workspaceProjectId} accountLabel={t("Activity and badges")} />}
-        <a href="/sales">{t("Sales library")}</a>
-        {profile.role === "admin" && <button type="button" onClick={showMembers} disabled={busy}>{t("Project members")}</button>}
-      </div>}
-      {members && <section className="pf-records-members" aria-label={t("Project members")}>
-        <h3>{t("Project members")}</h3>
-        {members.map(member => <div className="pf-records-member" key={member.email}>
-          <div><strong>{member.name}</strong><small>{member.email}</small></div>
-          {member.editable
-            ? <select aria-label={`${t("Project role")} · ${member.email}`} value={member.role} disabled={busy}
-                onChange={event => updateMember(member.email, event.target.value)}>
-                {Object.entries(roleLabels).map(([role, label]) => <option value={role} key={role}>{t(label)}</option>)}
-              </select>
-            : <span className="pf-records-role">{t(roleLabels[member.role])}</span>}
-        </div>)}
-      </section>}
-      {busy && <p role="status">{t("Đang xử lý…")}</p>}
-      {message && <p role="status">{message}</p>}
+      <div className="pf-account-scroll">
+        {profile && draft && <>
+          <div className="pf-account-identity">
+            <Avatar name={draft.name} avatar={draft.avatar} />
+            <div><strong>{profile.name}</strong><small>{profile.email}</small></div>
+            <span className="pf-records-role">{t(roleLabels[profile.role])}</span>
+          </div>
+          <form id={`${titleId}-profile`} className="pf-account-section" onSubmit={save}>
+            <h3>{t("Hồ sơ")}</h3>
+            <div className="pf-account-fields">
+              <label className="pf-records-field">{t("Display name")}
+                <input value={draft.name} maxLength={60} required onChange={event => setDraft({ ...draft, name: event.target.value })} />
+              </label>
+              <label className="pf-records-field">{t("Language")}
+                <select value={draft.language} onChange={event => setDraft({ ...draft, language: event.target.value })}>
+                  <option value="en" lang="en">English</option>
+                  <option value="vi" lang="vi">Tiếng Việt</option>
+                </select>
+              </label>
+            </div>
+            <fieldset className="pf-avatar-options">
+              <legend>{t("Avatar")}</legend>
+              {avatarOptions.map(([id, label]) => <label key={id}>
+                <input type="radio" name={`${titleId}-avatar`} value={id} checked={draft.avatar === id}
+                  onChange={() => setDraft({ ...draft, avatar: id })} />
+                <Avatar name={draft.name} avatar={id} />
+                <span>{t(label)}</span>
+              </label>)}
+            </fieldset>
+          </form>
+          <section className="pf-account-section">
+            <h3>{t("Project tools")}</h3>
+            <div className="pf-account-links">
+              {profile.role !== "sales" && <ArtworkProfile projectId={workspaceProjectId} accountLabel={t("Activity and badges")} />}
+              <a href="/sales">{t("Sales library")}</a>
+              {profile.role === "admin" && <button type="button" onClick={showMembers} disabled={busy} aria-expanded={membersOpen} aria-controls={membersId}>{t("Project members")}</button>}
+            </div>
+            {profile.role === "admin" && <section id={membersId} className="pf-records-members" aria-label={t("Project members")} hidden={!membersOpen}>
+              {members?.map(member => <div className="pf-records-member" key={member.email}>
+                <div><strong>{member.name}</strong><small>{member.email}</small></div>
+                {member.editable
+                  ? <select aria-label={`${t("Project role")} · ${member.email}`} value={member.role} disabled={busy}
+                      onChange={event => updateMember(member.email, event.target.value)}>
+                      {Object.entries(roleLabels).map(([role, label]) => <option value={role} key={role}>{t(label)}</option>)}
+                    </select>
+                  : <span className="pf-records-role">{t(roleLabels[member.role])}</span>}
+              </div>)}
+            </section>}
+          </section>
+        </>}
+        {canLeave && <p className="pf-account-feedback"><a href={signOutLink}>{t("Sign out and keep the local draft")}</a></p>}
+      </div>
       <footer>
-        <button type="button" className="pf-records-logout" onClick={signOut} disabled={busy}>
-          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M5 21q-.825 0-1.413-.588T3 19V5q0-.825.588-1.413T5 3h7v2H5v14h7v2H5Zm11-4-1.375-1.45 2.55-2.55H9v-2h8.175l-2.55-2.55L16 7l5 5-5 5Z" /></svg>
-          {t("Sign out")}
-        </button>
-        {canLeave && <a href={signOutLink}>{t("Sign out and keep the local draft")}</a>}
+        {(busy || message) && <p className="pf-account-feedback" role="status">{busy ? t("Đang xử lý…") : message}</p>}
+        <button type="button" className="pf-records-logout" onClick={signOut} disabled={busy}>{t("Sign out")}</button>
+        {draft && <button type="submit" form={`${titleId}-profile`} className="pf-records-primary" disabled={busy || !dirty || !draft.name.trim()}>{t("Save profile")}</button>}
       </footer>
     </dialog>
   </div>;
