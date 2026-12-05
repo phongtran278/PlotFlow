@@ -62,12 +62,26 @@ function visit(dir) {
         const manifest = JSON.parse(fs.readFileSync(path.join(root, 'masterplan/generated/manifest.json'), 'utf8'));
         const source = manifest.nativeCoordinateSource;
         const pyramid = manifest.pages?.['1']?.tiles;
-        const digest = createHash('sha256').update(fs.readFileSync(absolute)).digest('hex');
+        const bytes = fs.readFileSync(absolute);
+        const digest = createHash('sha256').update(bytes).digest('hex');
         if (source?.pdfSha256 !== canonicalSha || source.renderer !== 'pymupdf' ||
             source.coordinateMode !== 'native-pdf-points' || digest !== canonicalSha ||
             pyramid?.sourceWidth !== 42000 || pyramid?.sourceHeight !== 29709) {
           throw new Error('Canonical PDF omission rejected: source or prepared raster mismatch');
         }
+        // Keep the same PDF bytes available on demand for vector export, with
+        // no single deployable asset exceeding the Worker asset size limit.
+        const chunkSize = 20 * 1024 * 1024;
+        const folder = path.join(root, 'masterplan/vector-source');
+        fs.mkdirSync(folder, { recursive: true });
+        const parts = [];
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+          const file = `part-${parts.length}.bin`;
+          const part = bytes.subarray(offset, offset + chunkSize);
+          fs.writeFileSync(path.join(folder, file), part);
+          parts.push({ file, size: part.length });
+        }
+        fs.writeFileSync(path.join(folder, 'index.json'), JSON.stringify({ sha256: digest, size, parts }));
         fs.unlinkSync(absolute);
         omitted.push({ path: relative, sizeBytes: size, reason: 'canonical-masterplan-served-through-prepared-raster-runtime' });
         continue;

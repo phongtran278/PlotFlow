@@ -228,56 +228,93 @@ async function captureComposite(stage, requestedWidth) {
   return composite;
 }
 
-function ascii(value) {
-  return new TextEncoder().encode(value);
-}
+function readVectorSnapshot(stage) {
+  const bounds = exportBounds(stage);
+  const stageRect = stage.getBoundingClientRect();
+  const scaleX = stageRect.width / stage.clientWidth;
+  const scaleY = stageRect.height / stage.clientHeight;
+  const page = {
+    x: stageRect.left + bounds.x * scaleX,
+    y: stageRect.top + bounds.y * scaleY,
+    width: bounds.width * scaleX,
+    height: bounds.height * scaleY,
+  };
+  const point = (x, y) => [(x - page.x) / page.width, (y - page.y) / page.height];
+  const localRect = (rect) => {
+    const [x, y] = point(rect.left, rect.top);
+    return { x, y, width: rect.width / page.width, height: rect.height / page.height };
+  };
+  const hasArea = rect => rect.width > 0 && rect.height > 0;
+  const isVisible = (node, style) => !node.closest(".pf-callouts-leaving") &&
+    style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0;
 
-function concatBytes(parts) {
-  const length = parts.reduce((sum, part) => sum + part.length, 0);
-  const output = new Uint8Array(length);
-  let offset = 0;
-  parts.forEach((part) => {
-    output.set(part, offset);
-    offset += part.length;
+  const cards = [...stage.querySelectorAll(".pf-live-sales-callout")].flatMap(card => {
+    const style = getComputedStyle(card);
+    const rect = card.getBoundingClientRect();
+    if (!isVisible(card, style) || !hasArea(rect)) return [];
+    const box = (el, elStyle, fill) => ({
+      ...localRect(el.getBoundingClientRect()),
+      radius: (Number.parseFloat(elStyle.borderTopLeftRadius) || 0) *
+        (el.getBoundingClientRect().width / Math.max(1, el.offsetWidth)) / page.width,
+      fill,
+    });
+    const price = card.querySelector(".pf-sell-card-pricebox");
+    const boxes = [box(card, style, style.getPropertyValue("--pf-v2-card-a").trim() || "#0a4842")];
+    if (price && hasArea(price.getBoundingClientRect())) boxes.push(box(price, getComputedStyle(price), "#f7e4d3"));
+    const labels = card.querySelectorAll(".pf-sell-card-code, .pf-sell-card-specs > *, .pf-sell-card-pricebox > *");
+    const text = [...labels].flatMap(element => {
+      const computed = getComputedStyle(element);
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const rect = range.getBoundingClientRect();
+      if (!isVisible(element, computed) || !hasArea(rect)) return [];
+      const raw = element.textContent.trim();
+      const value = computed.textTransform === "uppercase" ? raw.toLocaleUpperCase("vi") : raw;
+      return value ? [{
+        ...localRect(rect), value,
+        size: Number.parseFloat(computed.fontSize) * (element.getBoundingClientRect().width / Math.max(1, element.offsetWidth)) / page.height,
+        color: computed.color, bold: Number(computed.fontWeight) >= 600,
+      }] : [];
+    });
+    return [{ boxes, text }];
   });
-  return output;
-}
 
-function imagePdf(jpegBytes, pixelWidth, pixelHeight) {
-  const pageWidth = 841.89;
-  const pageHeight = pageWidth * (pixelHeight / Math.max(1, pixelWidth));
-  const content = `q\n${pageWidth.toFixed(2)} 0 0 ${pageHeight.toFixed(2)} 0 0 cm\n/Im0 Do\nQ\n`;
-  const contentBytes = ascii(content);
-  const objects = [
-    ascii("<< /Type /Catalog /Pages 2 0 R >>"),
-    ascii("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
-    ascii(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth.toFixed(2)} ${pageHeight.toFixed(2)}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`),
-    concatBytes([
-      ascii(`<< /Type /XObject /Subtype /Image /Width ${pixelWidth} /Height ${pixelHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`),
-      jpegBytes,
-      ascii("\nendstream"),
-    ]),
-    concatBytes([
-      ascii(`<< /Length ${contentBytes.length} >>\nstream\n`),
-      contentBytes,
-      ascii("endstream"),
-    ]),
-  ];
-
-  const parts = [ascii("%PDF-1.4\n%PlotFlow composite export\n")];
-  const offsets = [0];
-  let byteOffset = parts[0].length;
-  objects.forEach((object, index) => {
-    offsets.push(byteOffset);
-    const wrapped = concatBytes([ascii(`${index + 1} 0 obj\n`), object, ascii("\nendobj\n")]);
-    parts.push(wrapped);
-    byteOffset += wrapped.length;
+  const colorOpacity = color => {
+    const alpha = /rgba\([^)]*,\s*([\d.]+)\)$/.exec(color);
+    return alpha ? Number(alpha[1]) : 1;
+  };
+  const shapes = [...stage.querySelectorAll(".pf-pen-shape, .pf-overview-markup-layer > line, .pf-overview-markup-layer > rect")].flatMap(node => {
+    const style = getComputedStyle(node);
+    const matrix = node.getScreenCTM();
+    if (!matrix || !isVisible(node, style)) return [];
+    const local = (x, y) => {
+      const screen = new DOMPoint(x, y).matrixTransform(matrix);
+      return point(screen.x, screen.y);
+    };
+    let points;
+    const closed = node.tagName !== "line";
+    if (node.tagName === "polygon") {
+      points = Array.from(node.points, p => local(p.x, p.y));
+    } else if (closed) {
+      const x = node.x.baseVal.value, y = node.y.baseVal.value;
+      const right = x + node.width.baseVal.value, bottom = y + node.height.baseVal.value;
+      points = [local(x, y), local(right, y), local(right, bottom), local(x, bottom)];
+    } else {
+      points = [local(node.x1.baseVal.value, node.y1.baseVal.value), local(node.x2.baseVal.value, node.y2.baseVal.value)];
+    }
+    return points.length >= 2 ? [{
+      points, closed, width: (Number.parseFloat(style.strokeWidth) || 0) / page.width,
+      fill: closed && style.fill !== "none" ? style.fill : null,
+      stroke: style.stroke === "none" ? null : style.stroke,
+      fillOpacity: Number(style.fillOpacity) * Number(style.opacity) * colorOpacity(style.fill),
+      strokeOpacity: Number(style.strokeOpacity) * Number(style.opacity) * colorOpacity(style.stroke),
+    }] : [];
   });
 
-  const xrefOffset = byteOffset;
-  const xrefRows = offsets.slice(1).map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
-  parts.push(ascii(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${xrefRows}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`));
-  return new Blob([concatBytes(parts)], { type: "application/pdf" });
+  return {
+    header: headerSpec(stage.dataset.overviewProjectId, stage.dataset.overviewGroup),
+    cards, shapes, connectors: readConnectors(stage, bounds),
+  };
 }
 
 function installResolutionControl() {
@@ -328,19 +365,18 @@ export default function OverviewExportRuntime() {
       try {
         fit?.click();
         await wait(240);
-        const composite = await captureComposite(stage, targetWidth);
-
         if (action === "png") {
+          const composite = await captureComposite(stage, targetWidth);
           const blob = await canvasBlob(composite, "image/png");
           downloadBlob(blob, `PlotFlow-${group || "Overview"}-${composite.width}x${composite.height}.png`);
           if (status) status.textContent = uiText("Đã tạo PNG.");
           return;
         }
 
-        const jpegBlob = await canvasBlob(composite, "image/jpeg", 0.96);
-        const jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
-        const pdfBlob = imagePdf(jpegBytes, composite.width, composite.height);
-        downloadBlob(pdfBlob, `PlotFlow-${group || "Overview"}-composite.pdf`);
+        const snapshot = readVectorSnapshot(stage);
+        const { exportOverviewVectorPdf } = await import("./overviewVectorPdf.js");
+        const pdfBlob = await exportOverviewVectorPdf(snapshot);
+        downloadBlob(pdfBlob, `PlotFlow-${group || "Overview"}-vector.pdf`);
         if (status) status.textContent = uiText("Đã tạo PDF.");
       } catch (error) {
         console.error(`Overview ${action.toUpperCase()} export failed`, error);

@@ -1,7 +1,7 @@
+import { connectorStartPoint } from "./overviewConnectorGeometry.js";
 import { useEffect } from "react";
 
 const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
-const CONNECTOR_CARD_OVERLAP_PX = 8;
 const CARD_HISTORY_LIMIT = 60;
 
 function codeForCard(card) {
@@ -237,30 +237,8 @@ export default function WindowsOverviewViewportRuntime() {
       const top = card.offsetTop;
       const width = card.offsetWidth * scale;
       const height = card.offsetHeight * scale;
-      const right = left + width;
-      const bottom = top + height;
-      const centerX = left + width / 2;
-      const centerY = top + height / 2;
-      const dx = anchorWorldX - centerX;
-      const dy = anchorWorldY - centerY;
-      const halfW = Math.max(width / 2, 0.0001);
-      const halfH = Math.max(height / 2, 0.0001);
-      const denominator = Math.max(Math.abs(dx) / halfW, Math.abs(dy) / halfH, 0.0001);
-      const edgeX = Math.max(left, Math.min(right, centerX + dx / denominator));
-      const edgeY = Math.max(top, Math.min(bottom, centerY + dy / denominator));
-      const inwardX = centerX - edgeX;
-      const inwardY = centerY - edgeY;
-      const inwardDistance = Math.hypot(inwardX, inwardY);
-      const overlap = Math.min(CONNECTOR_CARD_OVERLAP_PX, inwardDistance * 0.75);
-      const startX = inwardDistance > 0.0001 ? edgeX + inwardX / inwardDistance * overlap : edgeX;
-      const startY = inwardDistance > 0.0001 ? edgeY + inwardY / inwardDistance * overlap : edgeY;
-      const side = connectorSideFor(card, anchorWorldX, anchorWorldY);
-
-      return {
-        x: startX,
-        y: startY,
-        side,
-      };
+      const point = connectorStartPoint(left, top, width, height, anchorWorldX, anchorWorldY);
+      return { ...point, side: connectorSideFor(card, anchorWorldX, anchorWorldY) };
     }
 
     function positionConnectorsWorld() {
