@@ -110,12 +110,12 @@ export default function AssetPicker({
     resizeObserver.observe(nav);
     if (toolbar) resizeObserver.observe(toolbar);
     window.addEventListener("resize", positionPanel);
-    window.addEventListener("scroll", positionPanel, { passive: true });
+    window.addEventListener("scroll", positionPanel, { capture: true, passive: true });
     positionPanel();
     return () => {
       resizeObserver.disconnect();
       window.removeEventListener("resize", positionPanel);
-      window.removeEventListener("scroll", positionPanel);
+      window.removeEventListener("scroll", positionPanel, true);
     };
   }, [open]);
 

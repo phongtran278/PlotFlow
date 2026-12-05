@@ -89,7 +89,6 @@ body.pf-product-detail .component-canvas{border-radius:var(--pf-radius-panel);ba
 @media(max-width:860px){
   .pf-product-root{padding-top:64px}.pf-product-workspace.is-hidden{inset:64px 0 0}
   .pf-hub-intro{min-height:0;padding:62px 24px 52px;grid-template-columns:1fr;gap:42px}.pf-hub-stat{width:100%;max-width:260px}.pf-hub-library{padding:62px 24px 0}
-  html:has(body.pf-product-detail){scroll-padding-top:calc(var(--pf-workspace-nav-height) + 8px)}
   body.pf-product-detail .plotflow-shell,body.pf-product-detail .unit-sidebar,body.pf-product-detail .component-stage{height:auto!important;min-height:0}
 }
 @media(max-width:720px){.pf-hub-intro h1{font-size:52px}.pf-hub-library{padding-inline:18px}.pf-hub-project-grid{grid-template-columns:1fr}.pf-hub-project-card{grid-template-rows:210px auto}.pf-empty-poster{display:none}.pf-empty-detail{padding:26px}.pf-empty-copy h2{font-size:42px}}

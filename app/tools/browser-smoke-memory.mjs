@@ -333,9 +333,11 @@ try {
     await detail.setViewportSize({ width, height: 844 });
     const toolbarBelowNav = await detail.evaluate(() => {
       const toolbar = document.querySelector(".stage-header");
-      window.scrollTo(0, window.scrollY + toolbar.getBoundingClientRect().top + 160);
+      const workspace = document.querySelector(".pf-product-workspace.is-visible");
       const navBottom = document.querySelector(".pf-shell-nav").getBoundingClientRect().bottom;
-      return toolbar.getBoundingClientRect().top >= navBottom;
+      workspace.scrollTop += toolbar.getBoundingClientRect().top - navBottom + 160;
+      const toolbarTop = toolbar.getBoundingClientRect().top;
+      return toolbarTop >= navBottom && toolbarTop <= navBottom + 10;
     });
     if (!toolbarBelowNav) throw Error(`Detail toolbar scrolls behind navigation at ${width}px`);
   }
@@ -365,8 +367,16 @@ try {
   const navigator = detail.getByRole("region", { name: "Điều hướng poster" });
   const zoomField = detail.getByRole("spinbutton", { name: "Thu phóng poster (%)" });
   await zoomField.fill("180");
-  for (const width of [1100, 960]) {
+  for (const width of [1920, 1100, 960]) {
     await detail.setViewportSize({ width, height: 720 });
+    await detail.evaluate(() => window.scrollTo(0, 126));
+    const toolbar = await navigatorButton.evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      const nav = document.querySelector(".pf-shell-nav").getBoundingClientRect();
+      const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return { belowNav: rect.top >= nav.bottom - 1, reachable: button.contains(target) };
+    });
+    if (!toolbar.belowNav || !toolbar.reachable) throw Error(`Detail actions are covered at ${width}px`);
     await navigatorButton.click();
     const map = navigator.locator(".workspace-navigator-map");
     await map.click({ position: { x: 5, y: 5 } });
