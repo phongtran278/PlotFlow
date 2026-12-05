@@ -8,7 +8,7 @@ async function publicEntry(request, assets) {
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
   }
   if (legacyLogin.has(url.pathname)) return Response.redirect(new URL("/", url), 308);
-  const page = await assets.fetch(new Request(new URL("/site/index.html", url), request));
+  const page = await assets.fetch(new Request(new URL("/site/", url), request));
   const response = new Response(page.body, page);
   response.headers.set("Cache-Control", "no-store");
   response.headers.set("X-Content-Type-Options", "nosniff");

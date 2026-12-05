@@ -12,7 +12,7 @@ test("staging routes Product, Pricing and access notices to the public bundle", 
   for (const path of ["/", "/pricing", "/pricing/", "/access-denied"]) {
     const response = await worker.fetch(new Request(origin + path), env);
     assert.equal(response.status, 200);
-    assert.equal(await response.text(), "/site/index.html");
+    assert.equal(await response.text(), "/site/");
     assert.equal(response.headers.get("cache-control"), "no-store");
   }
 });
