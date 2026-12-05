@@ -1,5 +1,12 @@
 // UI copy only. Keys from project data and storage are kept independent of the language.
 export const messages = {
+  "Align horizontal center": {"en":"Align horizontal center","vi":"Căn giữa theo chiều ngang"},
+  "Align vertical center": {"en":"Align vertical center","vi":"Căn giữa theo chiều dọc"},
+  "Pan the PDF": {"en":"Pan the map","vi":"Kéo bản đồ (H)"},
+  "Select and move cards": {"en":"Select and move cards","vi":"Chọn và di chuyển nhãn (V)"},
+  "Drag to zoom (Z)": {"en":"Drag to zoom (Z)","vi":"Kéo để thu phóng (Z)"},
+  "Policy image size and position": {"en":"Policy image size and position","vi":"Kích thước và vị trí ảnh chính sách"},
+  "Promotions": {"en":"Promotions","vi":"Khuyến mãi"},
   "Phóng to poster": {"en": "Zoom in on poster", "vi": "Phóng to poster"},
   "Save a poster to share its PNG.": {"en": "Save a poster to share its PNG.", "vi": "Lưu poster để có ảnh PNG chia sẻ."},
   "Saved posters": {"en": "Saved posters", "vi": "Poster đã lưu"},

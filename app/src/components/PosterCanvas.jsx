@@ -140,9 +140,15 @@ export default function PosterCanvas({
     function leavePinArrange(event) {
       if (event.key === "Escape") setQuickPinMode(false);
     }
+    function dismissOutside(event) {
+      if (event.target.closest?.(".poster-canvas, .pin-scale-menu")) return;
+      setQuickPinMode(false);
+    }
+    document.addEventListener("pointerdown", dismissOutside, true);
     window.addEventListener("plotflow-open-pin-arrange", openPinArrange);
     window.addEventListener("keydown", leavePinArrange);
     return () => {
+      document.removeEventListener("pointerdown", dismissOutside, true);
       window.removeEventListener("plotflow-open-pin-arrange", openPinArrange);
       window.removeEventListener("keydown", leavePinArrange);
     };

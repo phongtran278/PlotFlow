@@ -58,6 +58,7 @@ const DEFAULT_MASTER_PDF_URL = "/masterplan/masterplan.pdf";
 const DEFAULT_MASTER_PDF_LABEL = "Masterplan mặc định";
 const LEGACY_SHEET_HISTORY_KEY = "plotflow-sheet-history-r1";
 
+const ARTWORK_VERSION_MAX_BYTES = 8 * 1024 * 1024;
 const NO_SALES_SOURCE_MESSAGE = "Dán link Google Sheet để tải danh sách căn.";
 
 const EMPTY_UNITS = [];
@@ -219,7 +220,7 @@ async function renderUnitToPngBlob(unit, floorplanImages, assignment, lotOverlay
       pixelRatio: 1,
       cacheBust: true,
       backgroundColor: "#087665",
-      style: { transform: "none", margin: "0", boxShadow: "none" },
+      style: { transform: "none", margin: "0", boxShadow: "none", borderRadius: "0" },
     });
     if (!blob) throw new Error(uiText("Không tạo được PNG cho {{1}}.", unit.unitCode));
     return blob;
@@ -1141,8 +1142,13 @@ function App() {
 
   async function renderArtworkVersion(unit) {
     const assignment = resolveDesignAssignment(unit, designAssignments);
-    const { images, overlay } = await floorplanForExport(unit, 1);
-    return renderUnitToPngBlob(unit, images, assignment, overlay, 1);
+    let blob;
+    for (const scale of [3, 2, 1]) {
+      const { images, overlay } = await floorplanForExport(unit, scale);
+      blob = await renderUnitToPngBlob(unit, images, assignment, overlay, scale);
+      if (blob.size <= ARTWORK_VERSION_MAX_BYTES) return blob;
+    }
+    return blob;
   }
 
   const readArtworkVersion = () => artworkSnapshot(componentCanvasRef.current?.querySelector(".poster-canvas"));

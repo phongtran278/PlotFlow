@@ -168,7 +168,7 @@ export default function UnitPresence({ participants, activity, detail }) {
     };
   }, [open, participants?.length]);
   if (!participants) return null;
-  if (!participants.length) return <small className="unit-presence-alone">{uiText("Chỉ mình bạn")}</small>;
+  if (!participants.length) return null;
 
   const othersEditingHere = activity !== "view" && participants.some(person =>
     person.activity === activity && (activity !== "amenity" || !detail || !person.detail || person.detail === detail),
