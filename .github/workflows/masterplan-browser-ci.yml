@@ -124,7 +124,7 @@ jobs:
           payload="$RUNNER_TEMP/plotflow-production-bundle"
           mkdir -p "$payload"
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc", "utf8")); if (c.name !== "plotflow-workspace-production" || c.workers_dev !== false || c.preview_urls !== false || c.assets?.directory !== "./dist" || c.main !== "workers/production.mjs") process.exit(1)'
-          test -f dist/login.html
+          test -f dist/site/index.html
           tar -czf "$payload/production.tar.gz" dist wrangler.production.jsonc workers/production.mjs
           printf '%s\n' "$GITHUB_SHA" > "$payload/source-commit.txt"
           cd "$payload"
@@ -182,7 +182,7 @@ jobs:
           tar -xzf bundle/production.tar.gz -C release-build
           cd release-build
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc", "utf8")); if (c.name !== "plotflow-workspace-production" || c.workers_dev !== false || c.preview_urls !== false || c.assets?.directory !== "./dist" || c.main !== "workers/production.mjs") process.exit(1)'
-          test -f dist/login.html
+          test -f dist/site/index.html
       - name: Install Wrangler without deployment credentials
         run: npm install --prefix "$RUNNER_TEMP/plotflow-wrangler" --no-audit --no-fund wrangler@4.102.0
       - name: Deploy the verified production bundle
