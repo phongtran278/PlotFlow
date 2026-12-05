@@ -1,5 +1,9 @@
 // UI copy only. Keys from project data and storage are kept independent of the language.
 export const messages = {
+  "Project tools": {"en":"Project tools","vi":"Công cụ dự án"},
+  "Mint portrait": {"en":"Mint","vi":"Bạc hà"},
+  "Lilac portrait": {"en":"Lilac","vi":"Tử đinh hương"},
+  "Amber portrait": {"en":"Amber","vi":"Hổ phách"},
   "Search name / ID...": {"en":"Search name / ID...","vi":"Tìm theo tên hoặc mã…"},
   "Versions & sharing": {"en":"Versions & sharing","vi":"Phiên bản và chia sẻ"},
   "Share via Zalo or Drive": {"en":"Share via Zalo or Drive","vi":"Chia sẻ qua Zalo hoặc Drive"},

@@ -21,17 +21,6 @@
   color: #174d39;
   font: 700 11px/1 system-ui, sans-serif;
 }
-.pf-account-avatar--sphere {
-  background: radial-gradient(ellipse at 32% 26%, #e9fff5, #70c8aa 33%, #188269 58%, #174739 86%);
-  box-shadow: inset 0 -1px 3px #0d42324d;
-}
-.pf-account-avatar--rings {
-  background: radial-gradient(ellipse at 43% 39%, #4da58d 22%, #c6f5e2 25%, #60bb9e 40%, #25735f 47%, #0c4d42 61%, #b5e9d7 64%, #448c78 86%);
-}
-.pf-account-avatar--tiles {
-  background: conic-gradient(from 18deg at 45% 53%, #bae9c4, #377c5b 23%, #20523f 46%, #64aa75 66%, #d3f1cd 76%, #bae9c4);
-  box-shadow: inset -2px -3px 5px #174d3966;
-}
 .pf-artwork-profile .pf-records-dialog,
 .pf-records-dialog {
   position: fixed;
