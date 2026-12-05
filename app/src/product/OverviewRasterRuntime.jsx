@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { syncMasterplanHeader, removeMasterplanHeader } from "./overviewMasterplanHeader.js";
+import { syncMasterplanHeader, removeMasterplanHeader, syncOverviewPaper } from "./overviewMasterplanHeader.js";
 import { getMemoryProfile } from "../runtime/memoryProfile.js";
 
 const BASE_WIDTH = 42000;
@@ -44,10 +44,6 @@ function loadImage(url) {
   });
 }
 
-function snap(value, dpr) {
-  return Math.round(value * dpr) / dpr;
-}
-
 export default function OverviewRasterRuntime() {
   useEffect(() => {
     const profile = getMemoryProfile();
@@ -62,6 +58,7 @@ export default function OverviewRasterRuntime() {
     let disposed = false;
     let stage = null;
     let layer = null;
+    let world = null;
     let observer = null;
     let resizeObserver = null;
     let settleTimer = 0;
@@ -90,7 +87,7 @@ export default function OverviewRasterRuntime() {
       loadedTiles: 0,
       releasedTiles: 0,
       failedTiles: 0,
-      cameraTransformOnRaster: false,
+      cameraTransformOnRaster: true,
       multiLevelOverlap: false,
       fitComplete: false,
       fixedLevel: windowsFixedLevel ? windowsLevel : null,
@@ -127,6 +124,9 @@ export default function OverviewRasterRuntime() {
         zIndex: "1",
         contain: "strict",
       });
+      world = document.createElement("div");
+      Object.assign(world.style, { position: "absolute", inset: "0", transformOrigin: "0 0" });
+      layer.append(world);
       stage.prepend(layer);
     }
 
@@ -149,6 +149,7 @@ export default function OverviewRasterRuntime() {
       stage.style.setProperty("--pf-pdf-width", `${width}px`);
       stage.style.setProperty("--pf-pdf-height", `${height}px`);
       window.dispatchEvent(new CustomEvent("pf-overview-pdf-bounds", { detail: { x, y, width, height } }));
+      syncOverviewPaper(stage, bounds, camera);
       syncMasterplanHeader(stage, bounds, camera);
       return bounds;
     }
@@ -218,19 +219,13 @@ export default function OverviewRasterRuntime() {
       const baseTop = bounds.y + (tileTop / levelScaleY) * bounds.fit;
       const baseRight = bounds.x + (tileRight / levelScaleX) * bounds.fit;
       const baseBottom = bounds.y + (tileBottom / levelScaleY) * bounds.fit;
-      const dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
-      const left = snap(camera.tx + baseLeft * camera.scale, dpr);
-      const top = snap(camera.ty + baseTop * camera.scale, dpr);
-      const right = snap(camera.tx + baseRight * camera.scale, dpr);
-      const bottom = snap(camera.ty + baseBottom * camera.scale, dpr);
-
       image.className = "pf-overview-raster-tile";
       Object.assign(image.style, {
         position: "absolute",
-        left: `${left}px`,
-        top: `${top}px`,
-        width: `${Math.max(1, right - left)}px`,
-        height: `${Math.max(1, bottom - top)}px`,
+        left: `${baseLeft}px`,
+        top: `${baseTop}px`,
+        width: `${baseRight - baseLeft}px`,
+        height: `${baseBottom - baseTop}px`,
         maxWidth: "none",
         pointerEvents: "none",
         userSelect: "none",
@@ -327,7 +322,7 @@ export default function OverviewRasterRuntime() {
               continue;
             }
             positionTile(image, nextLevel, job.col, job.row);
-            layer.appendChild(image);
+            world.appendChild(image);
             tiles.set(key, { image, level: nextLevel, col: job.col, row: job.row });
             stats.loadedTiles += 1;
             updateStats();
@@ -371,8 +366,9 @@ export default function OverviewRasterRuntime() {
       const next = event.detail || {};
       if (!Number.isFinite(next.scale)) return;
       camera = { scale: next.scale, tx: next.tx || 0, ty: next.ty || 0 };
+      syncOverviewPaper(stage, bounds, camera);
       syncMasterplanHeader(stage, bounds, camera);
-      repositionExistingTiles();
+      if (world) world.style.transform = `translate3d(${camera.tx}px,${camera.ty}px,0) scale(${camera.scale})`;
       window.clearTimeout(settleTimer);
       if (!windowsFixedLevel && !next.dragging) scheduleRefresh(isFitCamera() ? 0 : SETTLE_MS);
     }
@@ -382,6 +378,7 @@ export default function OverviewRasterRuntime() {
       releaseAllTiles();
       layer?.remove();
       layer = null;
+      world = null;
       currentLevel = 0;
       currentTileLimit = maxVisibleTiles;
       updateStats();
@@ -394,6 +391,7 @@ export default function OverviewRasterRuntime() {
       releaseAll();
       if (stage) {
         removeMasterplanHeader(stage);
+        stage.querySelector(":scope > .pf-overview-artboard-paper")?.remove();
         stage.classList.remove("pf-pdf-crisp-ready");
         delete stage.dataset.pfPdfX;
         delete stage.dataset.pfPdfY;
@@ -430,6 +428,7 @@ export default function OverviewRasterRuntime() {
       const next = document.querySelector('.pf-masterplan-stage[data-overview-render-mode="raster"]');
       if (next) {
         attach(next);
+        syncOverviewPaper(stage, bounds, camera);
         syncMasterplanHeader(stage, bounds, camera);
       } else if (stage) detachStage();
     }

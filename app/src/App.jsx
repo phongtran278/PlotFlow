@@ -184,8 +184,14 @@ async function waitForImages(container) {
   }));
 }
 
-async function renderUnitToPngBlob(unit, floorplanImages, assignment, lotOverlay, exportScale = 1) {
-  const { toBlob } = await import("html-to-image");
+function encodeDetailPng(canvas) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error(uiText("Xuất PNG thất bại."))), "image/png");
+  });
+}
+
+async function renderUnitToCanvas(unit, floorplanImages, assignment, lotOverlay, exportScale, reusable) {
+  const { toCanvas, getFontEmbedCSS } = await import("html-to-image");
   const exportHost = document.createElement("div");
   Object.assign(exportHost.style, {
     position: "fixed", left: "-100000px", top: "0", width: "1080px", height: "1920px",
@@ -206,24 +212,23 @@ async function renderUnitToPngBlob(unit, floorplanImages, assignment, lotOverlay
       />
     );
     await waitTwoFrames();
-    await waitForImages(exportHost);
-    if (document.fonts?.ready) await document.fonts.ready;
+    exportHost.querySelectorAll("img[loading=lazy]").forEach(image => { image.loading = "eager"; });
+    await Promise.all([waitForImages(exportHost), document.fonts?.ready]);
     await waitTwoFrames();
     const posterNode = exportHost.querySelector(".poster-canvas");
     if (!posterNode) throw new Error(uiText("Không tìm thấy PosterCanvas của {{1}}.", unit.unitCode));
     const scale = Math.max(1, Math.min(5, Number(exportScale) || 1));
-    const blob = await toBlob(posterNode, {
+    reusable.fontEmbedCSS ??= getFontEmbedCSS(posterNode);
+    return await toCanvas(posterNode, {
       width: 1080,
       height: 1920,
       canvasWidth: 1080 * scale,
       canvasHeight: 1920 * scale,
       pixelRatio: 1,
-      cacheBust: true,
+      fontEmbedCSS: await reusable.fontEmbedCSS,
       backgroundColor: "#087665",
       style: { transform: "none", margin: "0", boxShadow: "none", borderRadius: "0" },
     });
-    if (!blob) throw new Error(uiText("Không tạo được PNG cho {{1}}.", unit.unitCode));
-    return blob;
   } finally {
     root.unmount();
     exportHost.remove();
@@ -1142,13 +1147,27 @@ function App() {
 
   async function renderArtworkVersion(unit) {
     const assignment = resolveDesignAssignment(unit, designAssignments);
-    let blob;
-    for (const scale of [3, 2, 1]) {
-      const { images, overlay } = await floorplanForExport(unit, scale);
-      blob = await renderUnitToPngBlob(unit, images, assignment, overlay, scale);
+    const { images, overlay } = await floorplanForExport(unit, 3);
+    const canvas = await renderUnitToCanvas(unit, images, assignment, overlay, 3, {});
+    let smaller;
+    try {
+      let blob = await encodeDetailPng(canvas);
       if (blob.size <= ARTWORK_VERSION_MAX_BYTES) return blob;
+      smaller = document.createElement("canvas");
+      for (const scale of [2, 1]) {
+        smaller.width = 1080 * scale;
+        smaller.height = 1920 * scale;
+        const context = smaller.getContext("2d");
+        context.imageSmoothingQuality = "high";
+        context.drawImage(canvas, 0, 0, smaller.width, smaller.height);
+        blob = await encodeDetailPng(smaller);
+        if (blob.size <= ARTWORK_VERSION_MAX_BYTES) return blob;
+      }
+      return blob;
+    } finally {
+      canvas.width = 0;
+      if (smaller) smaller.width = 0;
     }
-    return blob;
   }
 
   const readArtworkVersion = () => artworkSnapshot(componentCanvasRef.current?.querySelector(".poster-canvas"));
@@ -1161,13 +1180,15 @@ function App() {
       setIsLayoutEditing(false);
       setExportProgress({ current: 0, total });
       const zip = total > 1 ? new (await import("jszip")).default() : null;
+      const reusable = {};
       for (const [index, unit] of targets.entries()) {
         setExportProgress({ current: index + 1, total });
         setExportMessage(uiText("Đang xuất {{1}}/{{2}} · {{3}}", index + 1, total, unit.unitCode));
         const assignment = resolveDesignAssignment(unit, designAssignments);
         const { images, overlay } = await floorplanForExport(unit, exportScale);
         const filename = `${unit.unitCode}.png`;
-        const blob = await renderUnitToPngBlob(unit, images, assignment, overlay, exportScale);
+        const canvas = await renderUnitToCanvas(unit, images, assignment, overlay, exportScale, reusable);
+        const blob = await encodeDetailPng(canvas).finally(() => { canvas.width = 0; });
         if (zip) zip.file(filename, blob);
         else {
           downloadBlob(blob, filename);
@@ -1176,7 +1197,7 @@ function App() {
       }
       if (zip) {
         setExportMessage(uiText("Đang đóng gói ZIP…"));
-        const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
+        const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
         downloadBlob(blob, `PlotFlow_Export_${total}_Units.zip`);
         setExportMessage(uiText("Đã xuất {{1}} PNG", total));
       }

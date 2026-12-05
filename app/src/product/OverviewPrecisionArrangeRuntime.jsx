@@ -1,5 +1,5 @@
 import { applyOverviewCardCorners, DEFAULT_CARD_RADIUS, DEFAULT_PRICE_RADIUS, MAX_CARD_RADIUS, MAX_PRICE_RADIUS } from "./overviewCardCorners.js";
-import { artworkContentBounds } from "./overviewMasterplanHeader.js";
+import { artworkContentBounds, centeredLabelOffset } from "./overviewMasterplanHeader.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewPrecisionArrangeRuntime.css";
@@ -169,15 +169,19 @@ export default function OverviewPrecisionArrangeRuntime() {
 
     function align(kind) {
       const list = selected();
-      if (list.length === 1 && (kind === "center" || kind === "middle")) {
+      if (kind === "middle" && list.length) {
+        const labels = list.map(card => ({ card, top: card.offsetTop, height: visualHeight(card) }));
+        const offset = centeredLabelOffset(artworkContentBounds(stage), labels);
+        labels.forEach(({ card, top }) => { card.style.top = `${top + offset}px`; });
+        persist();
+        updateConnectors();
+        return;
+      }
+      if (list.length === 1 && kind === "center") {
         const [card] = list;
         const bounds = artworkContentBounds(stage);
-        if (kind === "center") {
-          card.style.left = `${bounds.x + (bounds.width - visualWidth(card)) / 2}px`;
-          card.style.right = "auto";
-        } else {
-          card.style.top = `${bounds.y + Math.max(0, (bounds.height - visualHeight(card)) / 2)}px`;
-        }
+        card.style.left = `${bounds.x + (bounds.width - visualWidth(card)) / 2}px`;
+        card.style.right = "auto";
         persist();
         updateConnectors();
         return;
@@ -194,7 +198,7 @@ export default function OverviewPrecisionArrangeRuntime() {
         if (kind === "center") card.style.left = `${k.left + k.width / 2 - width / 2}px`;
         if (kind === "right") card.style.left = `${k.left + k.width - width}px`;
         const bounds = artworkContentBounds(stage);
-        const top = { top: k.top, middle: k.top + (k.height - height) / 2, bottom: k.top + k.height - height }[kind];
+        const top = { top: k.top, bottom: k.top + k.height - height }[kind];
         if (top !== undefined) card.style.top = `${clamp(top, bounds.y, Math.max(bounds.y, bounds.y + bounds.height - height))}px`;
         card.style.right = "auto";
       });

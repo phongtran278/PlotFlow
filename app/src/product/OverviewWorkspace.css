@@ -27,3 +27,17 @@ body.pf-product-overview{overflow:hidden;background:var(--pf-bg-canvas)}
 .pf-overview-wireframe-plan b{position:relative;z-index:1;padding:7px 10px;border:1px solid var(--pf-line);border-radius:999px;background:var(--pf-surface-raised);color:var(--pf-muted);font:650 9px/1 var(--pf-font-ui);letter-spacing:.08em}
 .pf-overview-wireframe-caption{display:flex;align-items:baseline;justify-content:space-between;gap:18px;color:var(--pf-muted);font-family:var(--pf-font-ui)}
 .pf-overview-wireframe-caption strong{color:var(--pf-ink);font-size:11px}.pf-overview-wireframe-caption span{max-width:560px;text-align:right;font-size:9px;line-height:1.45}
+
+.pf-masterplan-stage[data-overview-render-mode="raster"].has-real-pdf {
+  background: #e1e6e8;
+  border: 0;
+  box-shadow: none;
+}
+.pf-overview-artboard-paper {
+  position: absolute;
+  z-index: 0;
+  background: white;
+  box-shadow: 0 2px 8px rgba(20, 24, 30, .18);
+  transform-origin: 0 0;
+  pointer-events: none;
+}

@@ -76,6 +76,30 @@ export function removeMasterplanHeader(stage) {
   stage?.querySelector(":scope > .pf-overview-masterplan-header")?.remove();
 }
 
+export function syncOverviewPaper(stage, bounds, camera) {
+  if (!stage || !bounds) return;
+  let paper = stage.querySelector(":scope > .pf-overview-artboard-paper");
+  if (!paper) {
+    paper = document.createElement("div");
+    paper.className = "pf-overview-artboard-paper";
+    paper.setAttribute("aria-hidden", "true");
+    stage.prepend(paper);
+  }
+  const { scale, tx, ty } = camera;
+  Object.assign(paper.style, {
+    left: `${bounds.x}px`, top: `${bounds.y}px`,
+    width: `${bounds.width}px`, height: `${bounds.height}px`,
+    transform: `translate3d(${tx}px,${ty}px,0) scale(${scale})`,
+  });
+}
+
+export function centeredLabelOffset(bounds, labels) {
+  if (!labels.length) return 0;
+  const first = Math.min(...labels.map(label => label.top));
+  const last = Math.max(...labels.map(label => label.top + label.height));
+  return bounds.y + Math.max(0, (bounds.height - (last - first)) / 2) - first;
+}
+
 export function syncMasterplanHeader(stage, bounds, camera) {
   if (!stage) return;
   const spec = headerSpec(stage.dataset.overviewProjectId, stage.dataset.overviewGroup);

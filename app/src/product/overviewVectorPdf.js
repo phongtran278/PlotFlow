@@ -6,8 +6,8 @@ const CHUNK_PATH = "/masterplan/vector-source/";
 const ORIGINAL_PATH = "/masterplan/masterplan.pdf";
 const MAX_ORIGINAL_BYTES = 128 * 1024 * 1024;
 
-async function fetchBytes(url) {
-  const response = await fetch(url);
+async function fetchBytes(url, options) {
+  const response = await fetch(url, options);
   if (!response.ok) throw new Error("Unable to download vector export asset.");
   return new Uint8Array(await response.arrayBuffer());
 }
@@ -27,12 +27,27 @@ export async function loadOriginalOverviewPdf() {
     }
     bytes = new Uint8Array(size);
     let offset = 0;
-    for (const part of parts) {
-      const chunk = await fetchBytes(CHUNK_PATH + part.file);
-      if (chunk.length !== part.size) throw new Error("A vector source part is incomplete.");
-      bytes.set(chunk, offset);
-      offset += chunk.length;
+    const jobs = parts.map(part => {
+      const job = { ...part, offset };
+      offset += part.size;
+      return job;
+    });
+    let cursor = 0;
+    const abort = new AbortController();
+    async function downloadParts() {
+      while (!abort.signal.aborted && cursor < jobs.length) {
+        const part = jobs[cursor++];
+        try {
+          const chunk = await fetchBytes(CHUNK_PATH + part.file, { signal: abort.signal });
+          if (chunk.length !== part.size) throw new Error("A vector source part is incomplete.");
+          bytes.set(chunk, part.offset);
+        } catch (error) {
+          abort.abort();
+          throw error;
+        }
+      }
     }
+    await Promise.all(Array.from({ length: Math.min(3, jobs.length) }, downloadParts));
   } else {
     bytes = await fetchBytes(ORIGINAL_PATH);
   }
