@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "./ProductShell.css";
 import "./OverviewCallouts.css";
 import ProjectLanding from "./ProjectLanding.jsx";
+import GuestDetail from "./GuestDetail.jsx";
 import WorkspaceNav from "./WorkspaceNav.jsx";
 import OverviewWorkspace from "./OverviewWorkspace.jsx";
 import { PROJECTS } from "./projectCatalog.js";
@@ -16,15 +17,15 @@ const DEFAULT_OVERVIEW_GROUPS = ["Hoàn thiện", "Giãn xây", "Xây thô"];
 
 const VALID_MODES = new Set(["landing", "overview", "detail"]);
 
-function productPath(screen, project, mode) {
-  if (screen !== "project" || !project?.id) return "/projects";
+function productPath(screen, project, mode, basePath) {
+  if (screen !== "project" || !project?.id) return basePath;
   const suffix = mode === "overview" ? "/overview" : mode === "detail" ? "/detail" : "";
-  return `/projects/${encodeURIComponent(project.id)}${suffix}`;
+  return `${basePath}/${encodeURIComponent(project.id)}${suffix}`;
 }
 
-function readProductRoute() {
+function readProductRoute(basePath) {
   const parts = window.location.pathname.split("/").filter(Boolean);
-  if (parts[0] === "projects") {
+  if (`/${parts[0]}` === basePath) {
     const projectId = projectRouteId(parts[1]);
     const project = PROJECTS.find((item) => item.id === projectId) || PROJECTS[0];
     const mode = VALID_MODES.has(parts[2]) ? parts[2] : "landing";
@@ -41,9 +42,9 @@ function readProductRoute() {
   return { screen, project, mode, legacy: Boolean(params.get("workspace") || projectId || params.get("mode")) };
 }
 
-function writeProductRoute(screen, project, mode, { replace = false } = {}) {
+function writeProductRoute(screen, project, mode, { replace = false, basePath } = {}) {
   const url = new URL(window.location.href);
-  url.pathname = productPath(screen, project, mode);
+  url.pathname = productPath(screen, project, mode, basePath);
   url.searchParams.delete("workspace");
   url.searchParams.delete("project");
   url.searchParams.delete("mode");
@@ -94,16 +95,17 @@ function HubProjectCard({ project, index, onOpen }) {
   );
 }
 
-export default function ProductShell({ children, onExitWorkspace, exclusiveEditor: editorRequested = false }) {
+export default function ProductShell({ children, onExitWorkspace, exclusiveEditor: editorRequested = false, guest = false, onSignIn, onConnect }) {
+  const basePath = guest ? "/du-an" : "/projects";
   const initialRouteRef = useRef(null);
-  if (!initialRouteRef.current) initialRouteRef.current = readProductRoute();
+  if (!initialRouteRef.current) initialRouteRef.current = readProductRoute(basePath);
   const [screen, setScreen] = useState(initialRouteRef.current.screen);
   const [project, setProject] = useState(initialRouteRef.current.project);
   const [mode, setMode] = useState(initialRouteRef.current.mode);
   const [developer, setDeveloper] = useState("All");
   const [query, setQuery] = useState("");
   const [overviewGroup, setOverviewGroup] = useState(DEFAULT_OVERVIEW_GROUPS[0]);
-  const legacyWorkspace = canMountLegacyWorkspace(project, screen);
+  const legacyWorkspace = !guest && canMountLegacyWorkspace(project, screen);
   const exclusiveEditor = editorRequested && legacyWorkspace;
   const [salesView, setSalesView] = useState(null);
   const currentSalesView = salesView?.projectId === project.id ? salesView : null;
@@ -114,18 +116,18 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   useEffect(() => {
     if (exclusiveEditor) return undefined;
     if (initialRouteRef.current?.legacy) {
-      writeProductRoute(screen, project, mode, { replace: true });
+      writeProductRoute(screen, project, mode, { replace: true, basePath });
       initialRouteRef.current = { ...initialRouteRef.current, legacy: false };
     }
     function onPopState() {
-      const next = readProductRoute();
+      const next = readProductRoute(basePath);
       setProject(next.project);
       setScreen(next.screen);
       setMode(next.mode);
     }
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [exclusiveEditor]);
+  }, [exclusiveEditor, basePath]);
 
   useEffect(() => {
     if (!legacyWorkspace) return undefined;
@@ -232,27 +234,26 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }, [detailVisible, exclusiveEditor]);
 
   function openProject(next) {
-    writeProductRoute("project", next, "landing");
+    writeProductRoute("project", next, "landing", { basePath });
     setProject(next);
     setScreen("project");
     setMode("landing");
   }
 
   function openProjects() {
-    writeProductRoute("home", project, "landing");
+    writeProductRoute("home", project, "landing", { basePath });
     setScreen("home");
     setMode("landing");
   }
 
   function openMode(nextMode) {
     const safeMode = VALID_MODES.has(nextMode) ? nextMode : "landing";
-    writeProductRoute("project", project, safeMode);
+    writeProductRoute("project", project, safeMode, { basePath });
     setScreen("project");
     setMode(safeMode);
   }
 
-  return (
-    <ProjectProvider project={project}>
+  const shell = (
       <div data-active-project={screen === "project" ? project.id : ""} data-legacy-workspace={legacyWorkspace ? "active" : "inactive"} className={`pf-product-root ${exclusiveEditor && legacyWorkspace ? "is-exclusive-editor" : ""}`}>
       {!exclusiveEditor && (
         <WorkspaceNav
@@ -262,6 +263,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
           onExitWorkspace={onExitWorkspace}
           onProjects={openProjects}
           onMode={openMode}
+          onSignIn={guest ? onSignIn : undefined}
         />
       )}
 
@@ -275,7 +277,9 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         {legacyWorkspace ? children : null}
       </div>
 
-      {!legacyWorkspace && screen === "project" && mode === "detail" && (
+      {guest && screen === "project" && mode === "detail" &&
+        <GuestDetail onConnect={canMountLegacyWorkspace(project, screen) ? () => onConnect(project) : undefined} />}
+      {!guest && !legacyWorkspace && screen === "project" && mode === "detail" && (
         <main className="pf-overview" data-project-detail-unconfigured="true">
           <header className="pf-overview-intro"><div className="pf-overview-intro-copy"><h1>{project.name}</h1></div></header>
           <div className="pf-overview-coming"><strong>Detail chưa được cấu hình</strong><span>Dự án này cần bộ dữ liệu, sơ đồ và mẫu thiết kế riêng.</span></div>
@@ -313,11 +317,12 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
           sellUnits={legacyWorkspace ? sellUnits : []}
           salesStatus={currentSalesView?.status}
           salesSource={legacyWorkspace ? (currentSalesView?.source ?? readSalesSource(project.id).active) : null}
-          onManageSource={legacyWorkspace ? () => openMode("detail") : undefined}
+          onManageSource={legacyWorkspace || guest ? () => openMode("detail") : undefined}
+          guest={guest}
           visibleSellUnits={legacyWorkspace ? visibleSellUnits : []}
         />
       )}
       </div>
-    </ProjectProvider>
   );
+  return guest ? shell : <ProjectProvider project={project}>{shell}</ProjectProvider>;
 }

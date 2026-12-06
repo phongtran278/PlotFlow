@@ -125,7 +125,7 @@ jobs:
           mkdir -p "$payload"
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc", "utf8")); if (c.name !== "plotflow-workspace-production" || c.workers_dev !== false || c.preview_urls !== false || c.assets?.directory !== "./dist" || c.main !== "workers/production.mjs") process.exit(1)'
           test -f dist/site/index.html
-          tar -czf "$payload/production.tar.gz" -C "$GITHUB_WORKSPACE" app/dist app/wrangler.production.jsonc app/workers/production.mjs app/site/projectCatalog.mjs services/state-api/src/auth.js
+          tar -czf "$payload/production.tar.gz" -C "$GITHUB_WORKSPACE" app/dist app/wrangler.production.jsonc app/workers/production.mjs app/src/product/projectCatalog.js app/src/project/ProjectProfile.js services/state-api/src/auth.js
           printf '%s\n' "$GITHUB_SHA" > "$payload/source-commit.txt"
           cd "$payload"
           sha256sum production.tar.gz > production.tar.gz.sha256
