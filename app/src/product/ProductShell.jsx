@@ -317,7 +317,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
           sellUnits={legacyWorkspace ? sellUnits : []}
           salesStatus={currentSalesView?.status}
           salesSource={legacyWorkspace ? (currentSalesView?.source ?? readSalesSource(project.id).active) : null}
-          onManageSource={legacyWorkspace || guest ? () => openMode("detail") : undefined}
+          onManageSource={canMountLegacyWorkspace(project, screen) ? () => openMode("detail") : undefined}
           guest={guest}
           visibleSellUnits={legacyWorkspace ? visibleSellUnits : []}
         />
