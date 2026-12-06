@@ -1,5 +1,7 @@
+import { checkPublishedPrices } from "./project/WorkspaceRecords.js";
+import ArtworkVersions from "./project/ArtworkVersions.jsx";
 import { t as uiText } from "./i18n/language.js";
-import ArtworkProfile from "./project/ArtworkProfile.jsx";
+import ArtworkProfile, { artworkSnapshot } from "./project/ArtworkProfile.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -56,6 +58,7 @@ const DEFAULT_MASTER_PDF_URL = "/masterplan/masterplan.pdf";
 const DEFAULT_MASTER_PDF_LABEL = "Masterplan mặc định";
 const LEGACY_SHEET_HISTORY_KEY = "plotflow-sheet-history-r1";
 
+const ARTWORK_VERSION_MAX_BYTES = 8 * 1024 * 1024;
 const NO_SALES_SOURCE_MESSAGE = "Dán link Google Sheet để tải danh sách căn.";
 
 const EMPTY_UNITS = [];
@@ -667,6 +670,16 @@ function App() {
       setConnectionState("loading");
       setMessage(refresh ? uiText("Đang làm mới Google Sheet…") : uiText("Đang kết nối Google Sheet…"));
       const { units: importedUnits, displayName } = await fetchSheetData(targetUrl);
+      let releaseCheckFailed = false;
+      if (canEditUnitProfiles()) {
+        const byCode = new Map(importedUnits.map(row => {
+          const unit = row.detail || row;
+          const prices = [unit.priceOriginal, unit.priceStandard, unit.priceEarly, unit.price18, unit.price24].map(formatPriceBillions);
+          return [normalizeUnitCode(unit.unitCode), prices];
+        }));
+        try { await checkPublishedPrices(projectId, byCode); }
+        catch { releaseCheckFailed = true; }
+      }
       const saved = commitSalesSource({
         ...salesSource,
         active: "sheet",
@@ -684,7 +697,8 @@ function App() {
       }
       if (!refresh) setSheetUrl(targetUrl);
       setConnectionState("idle");
-      setMessage(saved ? "" : uiText("Chỉ dùng dữ liệu trong phiên này vì không lưu được trên trình duyệt."));
+      setMessage(releaseCheckFailed ? uiText("Sheet refreshed. Unable to verify prices for Sales artwork.") :
+        saved ? "" : uiText("Chỉ dùng dữ liệu trong phiên này vì không lưu được trên trình duyệt."));
     } catch (error) {
       setConnectionState("error");
       setMessage(error.message || uiText("Không tải được Google Sheet."));
@@ -1131,6 +1145,33 @@ function App() {
     }
   }
 
+  async function renderArtworkVersion(unit) {
+    const assignment = resolveDesignAssignment(unit, designAssignments);
+    const { images, overlay } = await floorplanForExport(unit, 3);
+    const canvas = await renderUnitToCanvas(unit, images, assignment, overlay, 3, {});
+    let smaller;
+    try {
+      let blob = await encodeDetailPng(canvas);
+      if (blob.size <= ARTWORK_VERSION_MAX_BYTES) return blob;
+      smaller = document.createElement("canvas");
+      for (const scale of [2, 1]) {
+        smaller.width = 1080 * scale;
+        smaller.height = 1920 * scale;
+        const context = smaller.getContext("2d");
+        context.imageSmoothingQuality = "high";
+        context.drawImage(canvas, 0, 0, smaller.width, smaller.height);
+        blob = await encodeDetailPng(smaller);
+        if (blob.size <= ARTWORK_VERSION_MAX_BYTES) return blob;
+      }
+      return blob;
+    } finally {
+      canvas.width = 0;
+      if (smaller) smaller.width = 0;
+    }
+  }
+
+  const readArtworkVersion = () => artworkSnapshot(componentCanvasRef.current?.querySelector(".poster-canvas"));
+
   async function exportDetailPngs(targets) {
     if (!targets.length || isExporting) return;
     const total = targets.length;
@@ -1389,6 +1430,8 @@ function App() {
                 <strong>{selectedUnit?.unitCode || "NO DATA"}</strong>
                 {unitPresence}
                 {selectedUnit && !isLayoutEditing && <ArtworkProfile projectId={projectId} unit={selectedUnit.unitCode} canvasRef={componentCanvasRef} />}
+                {selectedUnit && !isLayoutEditing && <ArtworkVersions projectId={projectId} code={selectedCode}
+                  readSnapshot={readArtworkVersion} capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} />}
                 {!isLayoutEditing && (
                   <div className="preview-zoom-controls">
                     <button type="button" onClick={fitPreview}>{uiText("Fit")}</button>

@@ -36,7 +36,7 @@ test('only known marketing assets use the public fallback', async () => {
   assert.equal(session.status, 401);
   assert.equal(session.headers.get('cache-control'), 'no-store');
   assert.equal((await request('/site/session', { 'Cf-Access-Jwt-Assertion': 'unverified-header' })).status, 401);
-  for (const path of ['/projects', '/projects/vinhomes-saigon-park/overview', '/assets/editor.js', '/masterplan/masterplan.pdf', '/overview-masterplan/cached.png', '/index.html']) {
+  for (const path of ['/projects', '/projects/sales', '/projects/vinhomes-saigon-park/overview', '/assets/editor.js', '/masterplan/masterplan.pdf', '/overview-masterplan/cached.png', '/index.html']) {
     assert.equal((await request(path)).status, 404);
     assert.equal((await request(path, { 'Cf-Access-Jwt-Assertion': 'unverified-header' })).status, 404);
   }
@@ -71,4 +71,19 @@ test('production forwards collaboration only for valid VSP unit paths', async ()
   assert.equal((await worker.fetch(new Request(root.replace('TL6-23', 'tl6-23') + 'presence'), env)).status, 404);
   assert.equal((await worker.fetch(new Request(root.replace('vinhomes-saigon-park', 'other') + 'cursor'), env)).status, 404);
   assert.deepEqual(forwarded, [presence, cursor]);
+});
+
+test('production forwards profile, artwork versions and Sales only for the configured project', async () => {
+  const forwarded = [];
+  const env = { STATE_API: { fetch: request => {
+    forwarded.push(new URL(request.url).pathname);
+    return new Response(null, { status: 204 });
+  } } };
+  const path = '/v1/projects/vinhomes-saigon-park';
+  for (const endpoint of ['/profile', '/members', '/sales', '/units/TL6-23/versions']) {
+    assert.equal((await worker.fetch(new Request(origin + path + endpoint), env)).status, 204);
+  }
+  assert.equal(forwarded.length, 4);
+  assert.equal((await worker.fetch(new Request(origin + '/v1/projects/other/profile'), env)).status, 404);
+  assert.equal((await worker.fetch(new Request(origin + path + '/units/TL6-23/unknown'), env)).status, 404);
 });

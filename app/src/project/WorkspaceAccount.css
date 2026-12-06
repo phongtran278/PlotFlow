@@ -1,0 +1,151 @@
+/* Saved avatar IDs remain stable for existing accounts. */
+.pf-account-avatar--sphere,
+.pf-account-avatar--rings,
+.pf-account-avatar--tiles {
+  background: url("../assets/account-avatars.webp") no-repeat;
+  background-size: 200% 200%;
+}
+.pf-account-avatar--sphere { background-position: left top; }
+.pf-account-avatar--rings { background-position: right top; }
+.pf-account-avatar--tiles { background-position: left bottom; }
+
+.pf-workspace-account > .pf-account-dialog {
+  --pf-account-gutter: clamp(18px, 4vw, 28px);
+  width: min(580px, calc(100% - 32px));
+  max-height: calc(100dvh - 40px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #dce7df;
+  border-radius: 22px;
+  box-shadow: 0 24px 74px #12241d29;
+}
+.pf-account-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.pf-account-dialog::backdrop { background: #13251d94; }
+.pf-account-dialog > header,
+.pf-account-dialog > footer {
+  margin: 0;
+  padding: 14px var(--pf-account-gutter);
+  background: #fff;
+}
+.pf-account-dialog > header { border-bottom: 1px solid #e6eee9; }
+.pf-account-dialog > header h2 { font-size: 21px; font-weight: 700; }
+.pf-account-dialog > footer { justify-content: space-between; }
+.pf-account-dialog > footer button { min-height: 44px; }
+.pf-account-dialog > footer .pf-account-feedback { flex: 1 0 100%; margin: 0; }
+.pf-account-dialog > footer .pf-records-logout { color: #8c3e35; }
+.pf-account-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px var(--pf-account-gutter);
+  scroll-padding-block: 14px;
+}
+.pf-account-dialog .pf-account-identity {
+  padding: 14px;
+  flex-wrap: wrap;
+  border: 1px solid #e4ece6;
+  background: #f5f8f5;
+}
+.pf-account-dialog .pf-account-identity .pf-account-avatar { width: 48px; height: 48px; }
+.pf-account-dialog .pf-account-identity > div { flex: 1 1 130px; }
+.pf-account-section { margin-top: 20px; }
+.pf-account-section > h3 { margin: 0 0 10px; }
+.pf-account-fields { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; }
+.pf-account-fields .pf-records-field { margin: 0; }
+.pf-account-fields input,
+.pf-account-fields select { width: 100%; min-height: 44px; }
+.pf-account-dialog .pf-avatar-options {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.pf-account-dialog .pf-avatar-options legend { margin-bottom: 7px; }
+.pf-account-dialog .pf-avatar-options label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 4px;
+  border: 1px solid #dee8e1;
+  border-radius: 10px;
+  color: #314b41;
+  font-size: 11px;
+  text-align: center;
+}
+.pf-account-dialog .pf-avatar-options input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.pf-account-dialog .pf-avatar-options label:has(input:checked) {
+  border-color: #25735c;
+  background: #e9f4ef;
+  box-shadow: inset 0 0 0 1px #25735c;
+}
+.pf-account-dialog .pf-avatar-options label:has(input:focus-visible) {
+  outline: 2px solid #0a7a5c;
+  outline-offset: 2px;
+}
+.pf-account-dialog .pf-avatar-options .pf-account-avatar { width: 38px; height: 38px; font-size: 14px; }
+
+.pf-account-dialog .pf-account-links {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  border: 1px solid #e4ece6;
+  border-radius: 12px;
+}
+.pf-account-dialog .pf-account-links > * + * { border-top: 1px solid #e4ece6; }
+.pf-account-dialog .pf-account-links > a,
+.pf-account-dialog .pf-account-links > button,
+.pf-account-dialog .pf-account-links > .pf-artwork-profile > button {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  color: #17382d;
+  text-align: start;
+  text-decoration: none;
+}
+.pf-account-dialog .pf-account-links > button { border-radius: 0; }
+.pf-account-dialog .pf-account-links > a::after,
+.pf-account-dialog .pf-account-links > .pf-artwork-profile > button::after { content: "›" / ""; color: #527166; }
+.pf-account-dialog .pf-account-links > button::after { content: "⌄" / ""; color: #527166; }
+.pf-account-dialog .pf-account-links > button[aria-expanded="true"]::after { content: "⌃" / ""; }
+.pf-account-feedback { margin: 14px 0 0; overflow-wrap: anywhere; }
+
+@media (max-width: 560px) {
+  .pf-workspace-account > .pf-account-dialog {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - max(12px, env(safe-area-inset-top)));
+    border-radius: 22px 22px 0 0;
+  }
+  .pf-account-dialog > footer { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 380px) {
+  .pf-account-fields { grid-template-columns: 1fr; }
+  .pf-account-dialog .pf-avatar-options { gap: 5px; }
+}
+
+@media (max-width: 560px), (max-width: 760px) and (pointer: coarse) {
+  .pf-account-dialog .pf-account-fields input,
+  .pf-account-dialog .pf-account-fields select { font-size: 16px; }
+}
