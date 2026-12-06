@@ -1,6 +1,9 @@
+import DetailEmptyPreview from "./DetailEmptyPreview.jsx";
+import "./GuestDetail.css";
+
 export default function GuestDetail({ onConnect }) {
   return (
-    <div className="plotflow-shell">
+    <div className="plotflow-shell pf-guest-detail">
       <aside className="unit-sidebar">
         <div><h1>PlotFlow</h1><p>Đời lắm Phong Trần · Plot smarter.</p></div>
         <div className="sheet-connect">
@@ -28,11 +31,8 @@ export default function GuestDetail({ onConnect }) {
           </div>
         </div>
       </aside>
-      <main className="component-stage detail-workspace-setup-mode">
-        <section className="detail-workspace-setup" aria-labelledby="guest-detail-setup-title">
-          <h2 id="guest-detail-setup-title">Kết nối giỏ hàng</h2>
-          <p>{onConnect ? "Kết nối Google Sheet để tải danh sách căn." : "Dự án này chưa được cấu hình dữ liệu căn."}</p>
-        </section>
+      <main className="component-stage">
+        <DetailEmptyPreview guest onConnect={onConnect} />
       </main>
     </div>
   );
