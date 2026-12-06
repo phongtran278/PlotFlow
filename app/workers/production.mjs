@@ -1,11 +1,13 @@
 import { verifyAccessJwt } from "../../services/state-api/src/auth.js";
 
+import { publicProjects, publicProjectPath } from "../site/projectCatalog.mjs";
+
 const legacyLogin = new Set(["/login", "/login/", "/login.html"]);
-const publicPage = new Set(["/", "/pricing", "/pricing/", "/access-denied"]);
+const publicPage = new Set(["/", "/pricing", "/access-denied", "/du-an", ...publicProjects.map(project => publicProjectPath(project.id))]);
 
 async function publicEntry(request, assets) {
   const url = new URL(request.url);
-  if (!legacyLogin.has(url.pathname) && !publicPage.has(url.pathname)) return null;
+  if (!legacyLogin.has(url.pathname) && !publicPage.has(url.pathname.replace(/\/$/, "") || "/")) return null;
   if (!["GET", "HEAD"].includes(request.method)) {
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
   }
@@ -16,6 +18,18 @@ async function publicEntry(request, assets) {
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   return response;
+}
+
+async function workspaceSession(request, env) {
+  const headers = { "Cache-Control": "no-store" };
+  if (request.method !== "GET") return new Response(null, { status: 405, headers: { ...headers, Allow: "GET" } });
+  const cookie = request.headers.get("Cookie") || "";
+  const token = cookie.split(";").map(pair => pair.trim()).find(pair => pair.startsWith("CF_Authorization="))
+    ?.slice("CF_Authorization=".length);
+  const identity = token && await verifyAccessJwt(new Request(request.url, {
+    headers: { "Cf-Access-Jwt-Assertion": token },
+  }), env).catch(() => null);
+  return new Response(null, { status: identity ? 204 : 401, headers });
 }
 
 const PRODUCTION_ORIGIN = "https://plotflow.phongtran.tech";
@@ -31,6 +45,7 @@ export default {
     if (url.origin !== PRODUCTION_ORIGIN) {
       return new Response("Not Found", { status: 404 });
     }
+    if (url.pathname === "/site/session") return workspaceSession(request, env);
     const entry = await publicEntry(request, env.ASSETS);
     if (entry) return entry;
     if (url.pathname.startsWith("/v1/")) {

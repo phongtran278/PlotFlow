@@ -10,13 +10,13 @@ test('public Product and Pricing serve the marketing entry and legacy login redi
     requested.push(new URL(request.url).pathname);
     return new Response(new URL(request.url).pathname);
   } } };
-  for (const path of ['/', '/pricing', '/pricing/', '/access-denied']) {
+  for (const path of ['/', '/pricing', '/pricing/', '/access-denied', '/du-an', '/du-an/vinhomes-saigon-park', '/du-an/the-global-city/']) {
     const page = await worker.fetch(new Request(origin + path), env);
     assert.equal(await page.text(), '/site/index.html');
     assert.equal(page.headers.get('cache-control'), 'no-store');
     assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
   }
-  assert.equal(requested.length, 4);
+  assert.equal(requested.length, 7);
   for (const path of ['/login', '/login/', '/login.html']) {
     const login = await worker.fetch(new Request(origin + path + '?return=https://example.test'), env);
     assert.equal(login.status, 308);
@@ -31,6 +31,11 @@ test('only known marketing assets use the public fallback', async () => {
   const request = (path, headers = {}) => worker.fetch(new Request(origin + path, { headers }), env);
   assert.equal((await request('/site/assets/index-build.js')).status, 200);
   assert.equal((await request('/site/missing')).status, 404);
+  assert.equal((await request('/du-an/unknown')).status, 404);
+  const session = await request('/site/session', { Cookie: 'CF_Authorization=invalid' });
+  assert.equal(session.status, 401);
+  assert.equal(session.headers.get('cache-control'), 'no-store');
+  assert.equal((await request('/site/session', { 'Cf-Access-Jwt-Assertion': 'unverified-header' })).status, 401);
   for (const path of ['/projects', '/projects/vinhomes-saigon-park/overview', '/assets/editor.js', '/masterplan/masterplan.pdf', '/overview-masterplan/cached.png', '/index.html']) {
     assert.equal((await request(path)).status, 404);
     assert.equal((await request(path, { 'Cf-Access-Jwt-Assertion': 'unverified-header' })).status, 404);
