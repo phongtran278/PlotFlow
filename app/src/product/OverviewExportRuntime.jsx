@@ -1,17 +1,14 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import { headerSpec, MASTERPLAN_NATIVE } from "./overviewMasterplanHeader.js";
 import { renderOverviewExportBase } from "./renderOverviewExportBase.js";
-import { toPng } from "html-to-image";
+import { toCanvas } from "html-to-image";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.mjs?url";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
 const MAX_EXPORT_WIDTH = 7000;
-
-function wait(ms) {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
-}
 
 function imageFromDataUrl(dataUrl) {
   return new Promise((resolve, reject) => {
@@ -79,23 +76,6 @@ function exportBounds(stage) {
   return { x: 0, y: 0, width: stage.clientWidth, height: stage.clientHeight };
 }
 
-async function cropTransparent(stage, dataUrl, bounds) {
-  const image = await imageFromDataUrl(dataUrl);
-  const scaleX = image.naturalWidth / Math.max(1, stage.clientWidth);
-  const scaleY = image.naturalHeight / Math.max(1, stage.clientHeight);
-  const sx = Math.max(0, Math.round(bounds.x * scaleX));
-  const sy = Math.max(0, Math.round(bounds.y * scaleY));
-  const sw = Math.min(image.naturalWidth - sx, Math.max(1, Math.round(bounds.width * scaleX)));
-  const sh = Math.min(image.naturalHeight - sy, Math.max(1, Math.round(bounds.height * scaleY)));
-  const canvas = document.createElement("canvas");
-  canvas.width = sw;
-  canvas.height = sh;
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, sw, sh);
-  ctx.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
-  return canvas;
-}
-
 async function renderSourcePdf(source, targetWidth) {
   const loadingTask = pdfjsLib.getDocument({ url: source, isEvalSupported: false, disableAutoFetch: true });
   const pdf = await loadingTask.promise;
@@ -122,7 +102,7 @@ function isBackgroundNode(node) {
   const element = node instanceof Element ? node : null;
   if (!element) return false;
   return Boolean(element.closest(
-    ".pf-overview-masterplan-header,.pf-overview-windows-fixed-bitmap-canvas,.pf-overview-pdf-canvas,.pf-masterplan-pdf,.pf-overview-raster-viewport,.pf-overview-raster-tile-layer,.pf-overview-pdf-trim-frame,.pf-overview-guide-line,.pf-live-callout-lines"
+    ".pf-overview-masterplan-header,.pf-overview-windows-fixed-bitmap-canvas,.pf-overview-pdf-canvas,.pf-masterplan-pdf,.pf-overview-raster-viewport,.pf-overview-raster-tile-layer,.pf-overview-pdf-trim-frame,.pf-overview-guide-line,.pf-live-callout-lines,.pf-overview-artboard-paper,.pf-callouts-leaving"
   ));
 }
 
@@ -139,7 +119,7 @@ function readConnectors(stage, bounds) {
     width: bounds.width * scaleX,
     height: bounds.height * scaleY,
   };
-  return [...stage.querySelectorAll(".pf-live-callout-lines line")].flatMap(line => {
+  return [...stage.querySelectorAll(".pf-live-callout-lines :is(line,polyline)")].flatMap(line => {
     if (line.closest(".pf-callouts-leaving")) return [];
     const style = getComputedStyle(line);
     const matrix = line.getScreenCTM();
@@ -147,12 +127,12 @@ function readConnectors(stage, bounds) {
     const opacity = Number(style.opacity) * Number(style.strokeOpacity);
     if (!matrix || !width || opacity <= 0 || style.visibility !== "visible" || style.display === "none" || style.stroke === "none") return [];
     const point = (x, y) => {
-      const screen = new DOMPoint(x.baseVal.value, y.baseVal.value).matrixTransform(matrix);
+      const screen = new DOMPoint(x, y).matrixTransform(matrix);
       return [(screen.x - page.x) / page.width, (screen.y - page.y) / page.height];
     };
     return [{
-      start: point(line.x1, line.y1),
-      end: point(line.x2, line.y2),
+      points: line.tagName === "polyline" ? Array.from(line.points, p => point(p.x, p.y))
+        : [point(line.x1.baseVal.value, line.y1.baseVal.value), point(line.x2.baseVal.value, line.y2.baseVal.value)],
       width: width / page.width,
       stroke: style.stroke,
       opacity,
@@ -170,8 +150,9 @@ function paintConnectors(ctx, connectors) {
     ctx.lineWidth = connector.width * width;
     ctx.lineCap = connector.cap;
     ctx.beginPath();
-    ctx.moveTo(connector.start[0] * width, connector.start[1] * height);
-    ctx.lineTo(connector.end[0] * width, connector.end[1] * height);
+    const [first, ...rest] = connector.points;
+    ctx.moveTo(first[0] * width, first[1] * height);
+    for (const [x, y] of rest) ctx.lineTo(x * width, y * height);
     ctx.stroke();
   }
   ctx.restore();
@@ -184,34 +165,21 @@ async function captureComposite(stage, requestedWidth) {
   const group = stage.dataset.overviewGroup;
   const projectId = stage.dataset.overviewProjectId;
   const header = headerSpec(projectId, group);
-  const baseCanvas = header
-    ? await renderOverviewExportBase(targetWidth)
-    : await renderSourcePdf(currentPdfSource(stage), targetWidth);
-  const headerImage = header ? await imageFromDataUrl(header.src) : null;
+  const connectors = readConnectors(stage, bounds);
+  const [composite, headerImage, overlay] = await Promise.all([
+    header ? renderOverviewExportBase(targetWidth) : renderSourcePdf(currentPdfSource(stage), targetWidth),
+    header ? imageFromDataUrl(header.src) : null,
+    toCanvas(stage, {
+      pixelRatio,
+      filter: (node) => !isBackgroundNode(node),
+      style: { background: "transparent", border: "0", boxShadow: "none", borderRadius: "0" },
+    }),
+  ]);
   if (stage.dataset.overviewGroup !== group || stage.dataset.overviewProjectId !== projectId || !stage.isConnected) {
     throw new Error("Overview changed during export. Please retry.");
   }
-  const connectors = readConnectors(stage, bounds);
-  const overlayDataUrl = await toPng(stage, {
-    pixelRatio,
-    cacheBust: true,
-    backgroundColor: "transparent",
-    filter: (node) => !isBackgroundNode(node),
-    style: {
-      background: "transparent",
-      border: "0",
-      boxShadow: "none",
-    },
-  });
-  const overlayCanvas = await cropTransparent(stage, overlayDataUrl, bounds);
 
-  const composite = document.createElement("canvas");
-  composite.width = baseCanvas.width;
-  composite.height = baseCanvas.height;
   const ctx = composite.getContext("2d", { alpha: false });
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, composite.width, composite.height);
-  ctx.drawImage(baseCanvas, 0, 0, composite.width, composite.height);
   if (headerImage) {
     const { x, y, width, height } = header.rect;
     const sx = composite.width / MASTERPLAN_NATIVE.width;
@@ -222,60 +190,111 @@ async function captureComposite(stage, requestedWidth) {
     ctx.drawImage(headerImage, x * sx, y * sy, width * sx, height * sy);
   }
   paintConnectors(ctx, connectors);
-  ctx.drawImage(overlayCanvas, 0, 0, composite.width, composite.height);
+  const sx = overlay.width / Math.max(1, stage.clientWidth);
+  const sy = overlay.height / Math.max(1, stage.clientHeight);
+  ctx.drawImage(overlay, bounds.x * sx, bounds.y * sy, bounds.width * sx, bounds.height * sy,
+    0, 0, composite.width, composite.height);
+  overlay.width = 0;
+  overlay.height = 0;
   return composite;
 }
 
-function ascii(value) {
-  return new TextEncoder().encode(value);
+function readVectorSnapshot(stage) {
+  const bounds = exportBounds(stage);
+  const stageRect = stage.getBoundingClientRect();
+  const scaleX = stageRect.width / stage.clientWidth;
+  const scaleY = stageRect.height / stage.clientHeight;
+  const page = {
+    x: stageRect.left + bounds.x * scaleX,
+    y: stageRect.top + bounds.y * scaleY,
+    width: bounds.width * scaleX,
+    height: bounds.height * scaleY,
+  };
+  const point = (x, y) => [(x - page.x) / page.width, (y - page.y) / page.height];
+  const localRect = (rect) => {
+    const [x, y] = point(rect.left, rect.top);
+    return { x, y, width: rect.width / page.width, height: rect.height / page.height };
+  };
+  const hasArea = rect => rect.width > 0 && rect.height > 0;
+  const isVisible = (node, style) => !node.closest(".pf-callouts-leaving") &&
+    style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0;
+
+  const cards = [...stage.querySelectorAll(".pf-live-sales-callout")].flatMap(card => {
+    const style = getComputedStyle(card);
+    const rect = card.getBoundingClientRect();
+    if (!isVisible(card, style) || !hasArea(rect)) return [];
+    const box = (el, elStyle, fill) => ({
+      ...localRect(el.getBoundingClientRect()),
+      radius: (Number.parseFloat(elStyle.borderTopLeftRadius) || 0) *
+        (el.getBoundingClientRect().width / Math.max(1, el.offsetWidth)) / page.width,
+      fill,
+    });
+    const price = card.querySelector(".pf-sell-card-pricebox");
+    const boxes = [box(card, style, style.getPropertyValue("--pf-v2-card-a").trim() || "#0a4842")];
+    if (price && hasArea(price.getBoundingClientRect())) boxes.push(box(price, getComputedStyle(price), "#f7e4d3"));
+    const labels = card.querySelectorAll(".pf-sell-card-code, .pf-sell-card-specs > *, .pf-sell-card-pricebox > *");
+    const text = [...labels].flatMap(element => {
+      const computed = getComputedStyle(element);
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const rect = range.getBoundingClientRect();
+      if (!isVisible(element, computed) || !hasArea(rect)) return [];
+      const raw = element.textContent.trim();
+      const value = computed.textTransform === "uppercase" ? raw.toLocaleUpperCase("vi") : raw;
+      return value ? [{
+        ...localRect(rect), value,
+        size: Number.parseFloat(computed.fontSize) * (element.getBoundingClientRect().width / Math.max(1, element.offsetWidth)) / page.height,
+        color: computed.color, bold: Number(computed.fontWeight) >= 600,
+      }] : [];
+    });
+    return [{ boxes, text }];
+  });
+
+  const colorOpacity = color => {
+    const alpha = /rgba\([^)]*,\s*([\d.]+)\)$/.exec(color);
+    return alpha ? Number(alpha[1]) : 1;
+  };
+  const shapes = [...stage.querySelectorAll(".pf-pen-shape, .pf-overview-markup-layer > line, .pf-overview-markup-layer > rect")].flatMap(node => {
+    const style = getComputedStyle(node);
+    const matrix = node.getScreenCTM();
+    if (!matrix || !isVisible(node, style)) return [];
+    const local = (x, y) => {
+      const screen = new DOMPoint(x, y).matrixTransform(matrix);
+      return point(screen.x, screen.y);
+    };
+    let points;
+    const closed = node.tagName !== "line";
+    if (node.tagName === "polygon") {
+      points = Array.from(node.points, p => local(p.x, p.y));
+    } else if (closed) {
+      const x = node.x.baseVal.value, y = node.y.baseVal.value;
+      const right = x + node.width.baseVal.value, bottom = y + node.height.baseVal.value;
+      points = [local(x, y), local(right, y), local(right, bottom), local(x, bottom)];
+    } else {
+      points = [local(node.x1.baseVal.value, node.y1.baseVal.value), local(node.x2.baseVal.value, node.y2.baseVal.value)];
+    }
+    return points.length >= 2 ? [{
+      points, closed, width: (Number.parseFloat(style.strokeWidth) || 0) / page.width,
+      fill: closed && style.fill !== "none" ? style.fill : null,
+      stroke: style.stroke === "none" ? null : style.stroke,
+      fillOpacity: Number(style.fillOpacity) * Number(style.opacity) * colorOpacity(style.fill),
+      strokeOpacity: Number(style.strokeOpacity) * Number(style.opacity) * colorOpacity(style.stroke),
+    }] : [];
+  });
+
+  return {
+    header: headerSpec(stage.dataset.overviewProjectId, stage.dataset.overviewGroup),
+    cards, shapes, connectors: readConnectors(stage, bounds),
+  };
 }
 
-function concatBytes(parts) {
-  const length = parts.reduce((sum, part) => sum + part.length, 0);
-  const output = new Uint8Array(length);
-  let offset = 0;
-  parts.forEach((part) => {
-    output.set(part, offset);
-    offset += part.length;
-  });
-  return output;
-}
-
-function imagePdf(jpegBytes, pixelWidth, pixelHeight) {
-  const pageWidth = 841.89;
-  const pageHeight = pageWidth * (pixelHeight / Math.max(1, pixelWidth));
-  const content = `q\n${pageWidth.toFixed(2)} 0 0 ${pageHeight.toFixed(2)} 0 0 cm\n/Im0 Do\nQ\n`;
-  const contentBytes = ascii(content);
-  const objects = [
-    ascii("<< /Type /Catalog /Pages 2 0 R >>"),
-    ascii("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
-    ascii(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth.toFixed(2)} ${pageHeight.toFixed(2)}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`),
-    concatBytes([
-      ascii(`<< /Type /XObject /Subtype /Image /Width ${pixelWidth} /Height ${pixelHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`),
-      jpegBytes,
-      ascii("\nendstream"),
-    ]),
-    concatBytes([
-      ascii(`<< /Length ${contentBytes.length} >>\nstream\n`),
-      contentBytes,
-      ascii("endstream"),
-    ]),
-  ];
-
-  const parts = [ascii("%PDF-1.4\n%PlotFlow composite export\n")];
-  const offsets = [0];
-  let byteOffset = parts[0].length;
-  objects.forEach((object, index) => {
-    offsets.push(byteOffset);
-    const wrapped = concatBytes([ascii(`${index + 1} 0 obj\n`), object, ascii("\nendobj\n")]);
-    parts.push(wrapped);
-    byteOffset += wrapped.length;
-  });
-
-  const xrefOffset = byteOffset;
-  const xrefRows = offsets.slice(1).map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
-  parts.push(ascii(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${xrefRows}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`));
-  return new Blob([concatBytes(parts)], { type: "application/pdf" });
+function exportPdfOffThread(snapshot) {
+  const worker = new Worker(new URL("./overviewVectorPdf.worker.js", import.meta.url), { type: "module" });
+  return new Promise((resolve, reject) => {
+    worker.onmessage = ({ data }) => data.error ? reject(new Error(data.error)) : resolve(data.blob);
+    worker.onerror = event => reject(new Error(event.message || "PDF worker failed."));
+    worker.postMessage(snapshot);
+  }).finally(() => worker.terminate());
 }
 
 function installResolutionControl() {
@@ -320,29 +339,27 @@ export default function OverviewExportRuntime() {
       const controls = exportMenu?.querySelectorAll("[data-export-proxy], [data-export-width-preset], [data-export-width-input]");
       const format = action.toUpperCase();
       controls?.forEach((control) => { control.disabled = true; });
-      if (status) status.textContent = `Đang xuất ${format}…`;
+      if (status) status.textContent = uiText("Đang xuất {{1}}…", format);
       button.disabled = true;
       stage.classList.add("is-exporting-overview");
       try {
         fit?.click();
-        await wait(240);
-        const composite = await captureComposite(stage, targetWidth);
-
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         if (action === "png") {
+          const composite = await captureComposite(stage, targetWidth);
           const blob = await canvasBlob(composite, "image/png");
           downloadBlob(blob, `PlotFlow-${group || "Overview"}-${composite.width}x${composite.height}.png`);
-          if (status) status.textContent = "Đã tạo PNG.";
+          if (status) status.textContent = uiText("Đã tạo PNG.");
           return;
         }
 
-        const jpegBlob = await canvasBlob(composite, "image/jpeg", 0.96);
-        const jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
-        const pdfBlob = imagePdf(jpegBytes, composite.width, composite.height);
-        downloadBlob(pdfBlob, `PlotFlow-${group || "Overview"}-composite.pdf`);
-        if (status) status.textContent = "Đã tạo PDF.";
+        const snapshot = readVectorSnapshot(stage);
+        const pdfBlob = await exportPdfOffThread(snapshot);
+        downloadBlob(pdfBlob, `PlotFlow-${group || "Overview"}-vector.pdf`);
+        if (status) status.textContent = uiText("Đã tạo PDF.");
       } catch (error) {
         console.error(`Overview ${action.toUpperCase()} export failed`, error);
-        const message = `Không xuất được ${format}. Hãy thử lại.`;
+        const message = uiText("Không xuất được {{1}}. Hãy thử lại.", format);
         if (status) status.textContent = message;
         else window.alert(message);
       } finally {

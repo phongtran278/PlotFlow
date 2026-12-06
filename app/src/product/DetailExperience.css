@@ -1,15 +1,30 @@
 body.pf-product-detail .pf-shell-nav-back{display:none!important}
-/* Global navigation must remain above the sticky Detail toolbar (6500). */
-body.pf-product-detail .pf-product-root > .pf-shell-nav{z-index:7000!important}
+/* Keep the workspace below the fixed navigation in all scroll modes. */
+body.pf-product-detail .pf-product-root > .pf-shell-nav {
+  z-index: 7000 !important;
+  background: var(--pf-surface-raised);
+}
+body.pf-product-detail .pf-product-root:not(.is-exclusive-editor) > .pf-product-workspace.is-visible {
+  position: fixed;
+  inset: var(--pf-workspace-nav-height) 0 0;
+  overflow: clip;
+}
+@media (max-width: 860px) {
+  body.pf-product-detail .pf-product-root:not(.is-exclusive-editor) > .pf-product-workspace.is-visible {
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-top: 8px;
+  }
+}
 
 /* Sidebar starts with data, while PlotFlow branding stays owned by the shared top nav. */
 body.pf-product-detail .unit-sidebar>div:first-child{display:none!important}
 
 /* Stable scroll ownership. */
 body.pf-product-detail{overflow:hidden!important}
-body.pf-product-detail .plotflow-shell{min-width:0!important;overflow:hidden!important}
+body.pf-product-detail .plotflow-shell{min-width:0!important;overflow:clip!important}
 body.pf-product-detail .unit-sidebar{min-width:0!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain!important;scroll-behavior:auto!important;scrollbar-gutter:stable!important;padding-top:18px!important}
-body.pf-product-detail .component-stage{min-width:0!important;min-height:0!important;overflow:hidden!important}
+body.pf-product-detail .component-stage{min-width:0!important;min-height:0!important;overflow:clip!important}
 body.pf-product-detail .component-canvas{min-width:0!important;min-height:0!important;overflow:hidden!important}
 body.pf-product-detail .studio-canvas-scroll,body.pf-product-detail .lot-canvas-wrap{overscroll-behavior:contain!important;scroll-behavior:auto!important;scrollbar-gutter:stable both-edges!important}
 
@@ -87,12 +102,15 @@ body.pf-product-detail .workspace-controls .workspace-map-toggle { display: inli
 
   body.pf-product-detail:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
     .component-stage:not(.layout-studio-mode):not(.finetune-mode) .design-assignment-dock {
-    display: flex!important;
+    display: block!important;
     position: absolute!important;
+    grid-column: auto;
     top: 8px!important;
     right: 8px!important;
     bottom: 8px!important;
     width: min(260px, calc(100% - 16px))!important;
+    height: calc(100% - 16px);
+    box-sizing: border-box;
     max-height: none!important;
     z-index: 30;
   }
@@ -144,4 +162,28 @@ body.pf-product-detail .stage-header .workspace-map-toggle.active {
 body.pf-product-detail .stage-header .workspace-zoom-field:focus-within {
   outline: 2px solid #0f7a64;
   outline-offset: 1px;
+}
+
+
+@media (max-width: 860px) {
+  body.pf-product-detail .component-stage:not(.layout-studio-mode):not(.finetune-mode) .round1-canvas {
+    min-height: min(520px, 65dvh) !important;
+  }
+}
+
+/* The review bar has its own row, independent of both scrollable tool surfaces. */
+@media (min-width: 861px) {
+  body.pf-product-detail .component-stage.detail-preview-stage {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  body.pf-product-detail .component-stage.detail-preview-stage .round1-canvas {
+    height: auto;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  body.pf-product-detail .component-stage.detail-preview-stage .design-assignment-dock {
+    min-height: 0;
+    max-height: 100% !important;
+  }
 }

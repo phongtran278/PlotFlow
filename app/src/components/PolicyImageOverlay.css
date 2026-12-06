@@ -1,0 +1,38 @@
+.pf-policy-card {
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--pf-line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--pf-ink);
+  font-size: 12px;
+}
+.pf-policy-card h3 { margin: 0; font-size: 13px; }
+.pf-policy-card label { display: grid; gap: 4px; }
+.pf-policy-card label.pf-policy-shared { display: flex; align-items: center; gap: 6px; }
+.pf-policy-card select { width: 100%; }
+.pf-policy-card select, .pf-policy-card button {
+  min-height: 34px;
+  padding: 4px 7px;
+  border: 1px solid var(--pf-line);
+  border-radius: 7px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.pf-policy-card button, .pf-policy-card summary { cursor: pointer; }
+.pf-policy-preview, .pf-policy-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pf-policy-preview img { width: 72px; height: 34px; border-radius: 6px; background: #f1f5f2; object-fit: contain; }
+.pf-policy-card details label, .pf-policy-actions { margin-top: 6px; }
+.pf-policy-card small { color: #465e52; overflow-wrap: anywhere; }
+
+.pf-policy-image-tools {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #e0e8e3;
+  border-radius: 8px;
+  background: #f7faf8;
+}
+.pf-policy-image-tools summary { font-size: 11px; font-weight: 600; }

@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import PosterCanvasBase from "./PosterCanvasBase.jsx";
@@ -6,8 +7,7 @@ import CampaignBadgeStrip from "./CampaignBadgeStrip.jsx";
 import "./CampaignBadgeStrip.css";
 import ArchitectureAutoMatchCard from "./ArchitectureAutoMatchCard.jsx";
 import QuickPinOverlay from "./QuickPinOverlay.jsx";
-import QuickTextOverride, { applyQuickTextOverride, readQuickTextOverride } from "./QuickTextOverride.jsx";
-import PriceDesignControl from "./PriceDesignControl.jsx";
+import { applyQuickTextOverride, readQuickTextOverride } from "./QuickTextOverride.jsx";
 import ManualFloorplanLocator from "./ManualFloorplanLocator.jsx";
 import "./ManualFloorplanLocator.css";
 import { findCatalogAsset, houseCatalog, pinAssets } from "../data/assetCatalog.js";
@@ -131,15 +131,36 @@ export default function PosterCanvas({
   }, [manualLocateRequest, unit?.unitCode]);
 
   useEffect(() => {
-    if (placeholderMode) return undefined;
+    if (placeholderMode || !hostRef.current?.closest(".round1-canvas")) return;
     function openPinArrange(event) {
       const eventCode = normalizeCode(event?.detail?.unitCode);
       if (eventCode && eventCode !== normalizeCode(unit?.unitCode)) return;
-      if (!isEditing) setQuickPinMode(true);
+      if (!isEditing) setQuickPinMode(active => event.detail?.toggle ? !active : true);
     }
+    function leavePinArrange(event) {
+      if (event.key === "Escape") setQuickPinMode(false);
+    }
+    function dismissOutside(event) {
+      if (event.target.closest?.(".poster-canvas, .pin-scale-menu")) return;
+      setQuickPinMode(false);
+    }
+    document.addEventListener("pointerdown", dismissOutside, true);
     window.addEventListener("plotflow-open-pin-arrange", openPinArrange);
-    return () => window.removeEventListener("plotflow-open-pin-arrange", openPinArrange);
+    window.addEventListener("keydown", leavePinArrange);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside, true);
+      window.removeEventListener("plotflow-open-pin-arrange", openPinArrange);
+      window.removeEventListener("keydown", leavePinArrange);
+    };
   }, [isEditing, unit?.unitCode, placeholderMode]);
+
+  useEffect(() => {
+    if (!quickPinMode || isEditing) return;
+    const unitCode = normalizeCode(unit?.unitCode);
+    const publish = (active) => window.dispatchEvent(new CustomEvent("plotflow-pin-arrange-state", { detail: { unitCode, active } }));
+    publish(true);
+    return () => publish(false);
+  }, [quickPinMode, isEditing, unit?.unitCode]);
 
   useLayoutEffect(() => {
     setPosterTarget(hostRef.current?.querySelector(".poster-canvas") || null);
@@ -159,7 +180,7 @@ export default function PosterCanvas({
   const houseResolution = placeholderMode ? { asset: null, suggestedHouseModel: "", expectedAssetKey: "" } : resolveArchitectureHouseAsset(resolvedUnit, houseCatalog);
   const resolvedHouse = manualHouse || sheetHouse || houseResolution.asset || null;
   const missingKey = placeholderMode
-    ? "Mẫu nhà sẽ hiển thị sau khi có dữ liệu"
+    ? uiText("Mẫu nhà sẽ hiển thị sau khi có dữ liệu")
     : (resolvedHouse ? "" : (houseResolution.suggestedHouseModel || houseResolution.expectedAssetKey || ""));
   const baseAssets = {
     ...assets,
@@ -207,7 +228,7 @@ export default function PosterCanvas({
   const manualControl = !placeholderMode && !isEditing && quickControlsTarget && floorplanStatus === "not_found"
     ? createPortal(
         <div className="manual-locator-quick-card">
-          <div><span>FLOORPLAN</span><strong>Auto Locate chưa tìm thấy</strong></div>
+          <div><span>{uiText("FLOORPLAN")}</span><strong>{uiText("Auto Locate chưa tìm thấy")}</strong></div>
           <button type="button" onClick={() => setManualLocatorOpen(true)}>✎ Manual Locate</button>
         </div>,
         quickControlsTarget
@@ -216,13 +237,13 @@ export default function PosterCanvas({
 
   if (placeholderMode) {
     return (
-      <section className="pf-detail-empty-state" aria-label="Chưa có dữ liệu căn">
+      <section className="pf-detail-empty-state" aria-label={uiText("Chưa có dữ liệu căn")}>
         <div className="pf-detail-empty-orbit" aria-hidden="true"><i /><i /><i /><b /></div>
         <div className="pf-detail-empty-copy">
-          <h3>Chưa có dữ liệu căn</h3>
-          <p>Kết nối Google Sheet để xem danh sách căn theo nhóm bàn giao và chọn căn cần xuất.</p>
+          <h3>{uiText("Chưa có dữ liệu căn")}</h3>
+          <p>{uiText("Kết nối Google Sheet để xem danh sách căn theo nhóm bàn giao và chọn căn cần xuất.")}</p>
           <div className="pf-detail-empty-actions">
-            <button type="button" className="primary" onClick={focusSheetInput}>Đi tới ô Google Sheet <span aria-hidden="true">→</span></button>
+            <button type="button" className="primary" onClick={focusSheetInput}>{uiText("Đi tới ô Google Sheet") + " "}<span aria-hidden="true">→</span></button>
           </div>
         </div>
       </section>
@@ -255,8 +276,6 @@ export default function PosterCanvas({
         sheetHouse={sheetHouse}
         onResetHouse={onResetHouse}
       />
-      <QuickTextOverride unit={unit} resolvedUnit={dataResolvedUnit} target={quickControlsTarget} isEditing={isEditing} />
-      <PriceDesignControl unit={resolvedUnit} target={quickControlsTarget} isEditing={isEditing} />
       {manualControl}
 
       {manualLocatorOpen && createPortal(
@@ -276,13 +295,10 @@ export default function PosterCanvas({
             artboard={posterTarget}
             quickControlsTarget={quickControlsTarget}
             isEditing={isEditing}
-            quickPinMode={quickPinMode}
-            pinVisible={Boolean(effectivePinSrc)}
-            onToggleQuickPin={() => setQuickPinMode((value) => !value)}
             unitCode={unit?.unitCode}
             sourceBadges={baseAssets.badges}
           />
-          <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} unitCode={unit?.unitCode} />
+          <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} onPlaced={() => setQuickPinMode(false)} unitCode={unit?.unitCode} />
           <PolicyImageOverlay handover={unit?.handover} />
         </>,
         posterTarget

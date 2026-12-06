@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
+import { composeOverviewVectorPdf } from "../src/product/overviewVectorPdf.js";
+import { connectorsConflict, connectorStartPoint, routeOverviewConnectors } from "../src/product/overviewConnectorGeometry.js";
+
+test("Auto Arrange detects crossings and overlap along the whole connector", () => {
+  const line = (ax, ay, bx, by) => ({ a: { x: ax, y: ay }, b: { x: bx, y: by } });
+  const base = line(0, 0, 100, 0);
+  assert.equal(connectorsConflict(base, line(93, -4, 97, 4)), true);
+  assert.equal(connectorsConflict(base, line(80, 0, 100, 0)), true);
+  assert.equal(connectorsConflict(base, line(80, 10, 95, 0)), true);
+  assert.equal(connectorsConflict(base, line(80, 10, 100, 0)), false);
+  assert.equal(connectorsConflict(base, line(80, 8, 95, 8)), false);
+  assert.deepEqual(connectorStartPoint(0, 0, 40, 20, 100, 10), { x: 32, y: 10 });
+});
+
+test("crossing diagonals get separate right-angle routes within the artboard", () => {
+  const lines = [
+    { code: "A", a: { x: 10, y: 20 }, b: { x: 80, y: 80 } },
+    { code: "B", a: { x: 20, y: 80 }, b: { x: 70, y: 20 } },
+  ];
+  const frame = { x: 0, y: 0, width: 100, height: 100 };
+  assert.ok(connectorsConflict(...lines));
+  const routes = routeOverviewConnectors(lines, { frame });
+  assert.equal(routes.length, 2);
+  assert.ok(routes.every(route => route.segments.every(({ a, b }) => a.x === b.x || a.y === b.y)));
+  assert.ok(routes[0].segments.every(a => routes[1].segments.every(b => !connectorsConflict(a, b))));
+  assert.equal(routeOverviewConnectors([{ ...lines[0], b: lines[1].b }, lines[1]], { frame }), null);
+});
+
+test("separate connectors reach nearby lots at different artboard sizes", () => {
+  for (const scale of [1, 0.5]) {
+    const lines = [
+      { code: "A", a: { x: 0, y: 15 * scale }, b: { x: 40 * scale, y: 30 * scale } },
+      { code: "B", a: { x: 0, y: 45 * scale }, b: { x: 41 * scale, y: 31 * scale } },
+    ];
+    const routes = routeOverviewConnectors(lines);
+    assert.equal(routes.length, 2);
+    assert.ok(routes.every(route => route.segments.length >= 2));
+    assert.ok(routes[0].segments.every(a => routes[1].segments.every(b => !connectorsConflict(a, b))));
+  }
+});
+
+test("routes straight when aligned and keeps lines outside other price cards", () => {
+  const horizontal = { code: "A", a: { x: 10, y: 25 }, b: { x: 100, y: 25 } };
+  assert.deepEqual(routeOverviewConnectors([horizontal])[0].points, [horizontal.a, horizontal.b]);
+
+  const box = { code: "B", x: 42, y: 20, width: 17, height: 20 };
+  const offset = { ...horizontal, b: { x: 100, y: 29 } };
+  const [route] = routeOverviewConnectors([offset], { boxes: [box] });
+  assert.ok(route.segments.length <= 3);
+  for (const { a, b } of route.segments) {
+    assert.ok(a.x === b.x || a.y === b.y);
+    assert.ok(Math.max(a.x, b.x) < box.x || Math.min(a.x, b.x) > box.x + box.width
+      || Math.max(a.y, b.y) < box.y || Math.min(a.y, b.y) > box.y + box.height);
+  }
+});
+
+test("reroutes nearby parallel lines to keep a wider gap away from the lots", () => {
+  const lines = [
+    { code: "A", a: { x: 10, y: 25 }, b: { x: 110, y: 25 } },
+    { code: "B", a: { x: 12, y: 28 }, b: { x: 107, y: 28 } },
+  ];
+  const boxes = [
+    { code: "A", x: 0, y: 5, width: 10, height: 20 },
+    { code: "B", x: 0, y: 29, width: 10, height: 20 },
+  ];
+  const routes = routeOverviewConnectors(lines, { boxes });
+  assert.equal(routes.length, 2);
+  assert.ok(routes.some(route => route.points.length > 2));
+  assert.ok(routes[0].segments.every(a => routes[1].segments.every(b => !connectorsConflict(a, b))));
+});
+
+test("Overview PDF retains source drawing commands and adds vector label outlines and connectors", async () => {
+  const source = await PDFDocument.create();
+  source.addPage([600, 400]).drawLine({ start: { x: 17, y: 19 }, end: { x: 25, y: 28 } });
+  const font = await readFile(new URL("../public/assets/font/SVN-Gilroy-Regular.otf", import.meta.url));
+  const output = await composeOverviewVectorPdf(await source.save(), {
+    shapes: [],
+    connectors: [{ start: [.25, .5], end: [.5, .6], width: .001, stroke: "#c2112c", opacity: 1 }],
+    cards: [{
+      boxes: [{ x: .1, y: .2, width: .25, height: .14, radius: .005, fill: "#0a4842" }],
+      text: [{ x: .11, y: .22, width: .23, height: .06, size: .028, value: "XÂY THÔ · 80 m²", color: "#ffffff" }],
+    }],
+  }, { regular: font, bold: font });
+  const copy = await PDFDocument.load(output);
+  const [page] = copy.getPages();
+  assert.deepEqual(page.getSize(), { width: 600, height: 400 });
+  const streams = page.node.Contents().asArray()
+    .map(ref => copy.context.lookup(ref, PDFRawStream))
+    .map(stream => Buffer.from(decodePDFRawStream(stream).decode()).toString());
+  assert.ok(streams.some(stream => /17 19 m/.test(stream)), "source vector survived export");
+  assert.ok(streams.some(stream => /150 200 m/.test(stream) && /300 160 l/.test(stream)), "connector is a PDF path");
+  assert.ok(streams.some(stream => (stream.match(/ m\n/g) || []).length > 8), "label has vector glyph outlines");
+  assert.equal(copy.context.enumerateIndirectObjects().some(([, object]) =>
+    String(object?.dict?.get?.(PDFName.of("Subtype"))) === "/Image"), false);
+});

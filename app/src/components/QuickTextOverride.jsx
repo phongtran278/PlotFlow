@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import "./QuickTextOverride.css";
@@ -5,18 +6,18 @@ import "./QuickTextOverride.css";
 const STORAGE_KEY = "plotflow-quick-text-overrides-v1";
 
 const FIELD_DEFS = [
-  { key: "unitCode", label: "Mã căn", group: "Identity" },
-  { key: "architectureLabel", label: "Kiến trúc / phong cách", group: "Identity" },
-  { key: "type", label: "Loại hình", group: "Identity" },
-  { key: "houseModel", label: "Tên mẫu nhà", group: "Identity" },
-  { key: "floors", label: "Số tầng", group: "Thông tin" },
-  { key: "handover", label: "Bàn giao", group: "Thông tin" },
-  { key: "landArea", label: "Diện tích đất", group: "Thông tin" },
-  { key: "constructionArea", label: "Diện tích xây dựng", group: "Thông tin" },
-  { key: "roadWidth", label: "Lộ giới / đường", group: "Thông tin" },
-  { key: "priceOriginal", label: "Giá chưa VAT và KPBT", group: "Giá" },
-  { key: "priceStandard", label: "Giá TT chuẩn", group: "Giá" },
-  { key: "priceEarly", label: "Giá TT sớm", group: "Giá" },
+  { key: "unitCode", get label() { return uiText("Mã căn"); }, group: "Identity" },
+  { key: "architectureLabel", get label() { return uiText("Kiến trúc / phong cách"); }, group: "Identity" },
+  { key: "type", get label() { return uiText("Loại hình"); }, group: "Identity" },
+  { key: "houseModel", get label() { return uiText("Tên mẫu nhà"); }, group: "Identity" },
+  { key: "floors", get label() { return uiText("Số tầng"); }, get group() { return uiText("Thông tin"); } },
+  { key: "handover", label: "Bàn giao", get group() { return uiText("Thông tin"); } },
+  { key: "landArea", get label() { return uiText("Diện tích đất"); }, get group() { return uiText("Thông tin"); } },
+  { key: "constructionArea", get label() { return uiText("Diện tích xây dựng"); }, get group() { return uiText("Thông tin"); } },
+  { key: "roadWidth", get label() { return uiText("Lộ giới / đường"); }, get group() { return uiText("Thông tin"); } },
+  { key: "priceOriginal", get label() { return uiText("Giá chưa VAT và KPBT"); }, group: "Giá" },
+  { key: "priceStandard", get label() { return uiText("Giá TT chuẩn"); }, group: "Giá" },
+  { key: "priceEarly", get label() { return uiText("Giá TT sớm"); }, group: "Giá" },
   { key: "price18", label: "Giá HTLS 70% - 18TH", group: "Giá" },
   { key: "price24", label: "Giá HTLS 70% - 24TH", group: "Giá" },
 ];
@@ -120,13 +121,11 @@ export default function QuickTextOverride({ unit, resolvedUnit, target, isEditin
   return createPortal(
     <details className="quick-text-card">
       <summary>
-        <span>EDIT TEXT</span>
+        <span>{uiText("EDIT TEXT")}</span>
         <strong>{overrideCount ? `${overrideCount} override${overrideCount > 1 ? "s" : ""}` : "Manual control"}</strong>
       </summary>
 
-      <div className="quick-text-intro">
-        Chỉnh chữ hiển thị cho căn này. Giá lấy từ bảng giỏ hàng. Thông số đã chốt dùng hồ sơ căn.
-      </div>
+      <div className="quick-text-intro">{uiText("Chỉnh chữ hiển thị cho căn này. Giá lấy từ bảng giỏ hàng. Thông số đã chốt dùng hồ sơ căn.") + " "}</div>
 
       <div className="quick-text-scroll">
         {groups.map(([group, fields]) => (
@@ -150,8 +149,8 @@ export default function QuickTextOverride({ unit, resolvedUnit, target, isEditin
       </div>
 
       <div className="quick-text-actions">
-        <small>Fallback manual · chỉ áp dụng cho căn hiện tại.</small>
-        <button type="button" onClick={reset}>Reset to Data</button>
+        <small>{uiText("Fallback manual · chỉ áp dụng cho căn hiện tại.")}</small>
+        <button type="button" onClick={reset}>{uiText("Reset to Data")}</button>
       </div>
     </details>,
     target

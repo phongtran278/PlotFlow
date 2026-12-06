@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./UnitReviewBar.css";
 import "./UnitReviewDrawer.css";
@@ -33,10 +34,10 @@ function clickUnit(code) {
 
 function statusLabel(status) {
   if (status === "all") return "Tất cả";
-  if (status === "ready") return "Đã định vị";
-  if (status === "review") return "Cần kiểm tra";
-  if (status === "not-found") return "Chưa tìm thấy";
-  return "Chưa dò";
+  if (status === "ready") return uiText("Đã định vị");
+  if (status === "review") return uiText("Cần kiểm tra");
+  if (status === "not-found") return uiText("Chưa tìm thấy");
+  return uiText("Chưa dò");
 }
 
 export default function UnitReviewBar() {
@@ -136,11 +137,11 @@ export default function UnitReviewBar() {
       <section className={`unit-review-shell ${collapsed ? "collapsed" : "expanded"}`} aria-label="Unit review navigation">
         <div className="unit-review-topline">
           <button type="button" className="unit-review-step" onClick={() => move(-1)} disabled={selectedIndex <= 0 || selectedItem?.disabled}>
-            <span>←</span><strong>Trước</strong>
+            <span>←</span><strong>{uiText("Trước")}</strong>
           </button>
 
           <div className="unit-review-current">
-            <span>ĐANG XEM</span>
+            <span>{uiText("ĐANG XEM")}</span>
             <strong>{selectedItem?.code || "—"}</strong>
             <em>{selectedIndex + 1} / {items.length}</em>
           </div>
@@ -149,18 +150,18 @@ export default function UnitReviewBar() {
             <strong>Sau</strong><span>→</span>
           </button>
 
-          <div className="unit-review-mini-summary" aria-label="Review status summary">
+          <div className="unit-review-mini-summary" aria-label={uiText("Review status summary")}>
             <span className="ready">✓ {summary.ready}</span>
             <span className="review">△ {summary.review}</span>
             <span className="not-found">× {summary["not-found"]}</span>
           </div>
 
-          <button type="button" className="unit-review-all" aria-haspopup="dialog" aria-label="Danh sách căn" onClick={() => allDialogRef.current?.showModal()}>
-            <span>⌕</span><strong>Danh sách căn</strong>
+          <button type="button" className="unit-review-all" aria-haspopup="dialog" aria-label={uiText("Danh sách căn")} title={uiText("Danh sách căn")} onClick={() => allDialogRef.current?.showModal()}>
+            <span aria-hidden="true">☷</span>
           </button>
 
-          <button type="button" className="unit-review-collapse" onClick={() => setCollapsed((value) => !value)} aria-expanded={!collapsed} aria-label={collapsed ? "Hiện dải mã căn" : "Ẩn dải mã căn"}>
-            <span>{collapsed ? "⌃" : "⌄"}</span><strong>{collapsed ? "Dải mã căn" : "Thu gọn"}</strong>
+          <button type="button" className="unit-review-collapse" onClick={() => setCollapsed((value) => !value)} aria-expanded={!collapsed} title={collapsed ? uiText("Hiện dải mã căn") : uiText("Ẩn dải mã căn")} aria-label={collapsed ? uiText("Hiện dải mã căn") : uiText("Ẩn dải mã căn")}>
+            <span aria-hidden="true">{collapsed ? "⌃" : "⌄"}</span>
           </button>
         </div>
 
@@ -183,21 +184,21 @@ export default function UnitReviewBar() {
                 </button>
               ))}
             </div>
-            <div className="unit-review-hint"><kbd>←</kbd><kbd>→</kbd><span>chuyển căn nhanh</span></div>
+            <div className="unit-review-hint"><kbd>←</kbd><kbd>→</kbd><span>{uiText("chuyển căn nhanh")}</span></div>
           </>
         )}
       </section>
 
-      <dialog ref={allDialogRef} className="unit-review-dialog" aria-label="Danh sách căn">
+      <dialog ref={allDialogRef} className="unit-review-dialog" aria-label={uiText("Danh sách căn")}>
           <section className="unit-review-modal">
             <header className="unit-review-modal-head">
-              <h3>Danh sách căn</h3>
-              <button type="button" onClick={() => allDialogRef.current?.close()} aria-label="Đóng danh sách căn">×</button>
+              <h3>{uiText("Danh sách căn")}</h3>
+              <button type="button" onClick={() => allDialogRef.current?.close()} aria-label={uiText("Đóng danh sách căn")}>×</button>
             </header>
 
             <div className="unit-review-toolbar">
-              <label><span>⌕</span><input autoFocus aria-label="Tìm mã căn" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm mã căn..." /></label>
-              <div className="unit-review-filters" aria-label="Trạng thái khớp bản đồ">
+              <label><span>⌕</span><input autoFocus aria-label={uiText("Tìm mã căn")} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={uiText("Tìm mã căn...")} /></label>
+              <div className="unit-review-filters" aria-label={uiText("Trạng thái khớp bản đồ")}>
                 {STATUS_ORDER.map((status) => {
                   const count = status === "all" ? items.length : summary[status] || 0;
                   return <button type="button" key={status} aria-pressed={filter === status} className={filter === status ? "active" : ""} onClick={() => setFilter(status)}>{statusLabel(status)} <em>{count}</em></button>;
@@ -213,7 +214,7 @@ export default function UnitReviewBar() {
                   <em>{item.badgeText}</em>
                 </button>
               ))}
-              {!visibleItems.length && <div className="unit-review-empty">Không có căn phù hợp bộ lọc.</div>}
+              {!visibleItems.length && <div className="unit-review-empty">{uiText("Không có căn phù hợp bộ lọc.")}</div>}
             </div>
 
           </section>

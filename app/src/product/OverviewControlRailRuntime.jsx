@@ -1,10 +1,12 @@
+import { FIT_FRAME_PATH } from "../components/viewportControlIcons.js";
+import { t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewControlRailRuntime.css";
 
 // Presentation organizer only: controls may move, but functional runtimes keep behavior ownership.
 
 const ACTION_TITLES = { undo: "Undo the last change", redo: "Redo the last undone change", fit: "Fit PDF to workspace", in: "Zoom in", out: "Zoom out", png: "Export high-resolution PNG", pdf: "Export PDF" };
-const TOOL_TITLES = { select: "Select and move cards", hand: "Pan the PDF", zoom: "Zoom tool", line: "Draw line", rect: "Draw rectangle", highlight: "Draw highlight area" };
+const TOOL_TITLES = { select: "Select and move cards", hand: "Pan the PDF", zoom: "Drag to zoom (Z)", line: "Draw line", rect: "Draw rectangle", highlight: "Draw highlight area" };
 const LAYOUT_TITLES = { same: "Match size to key object", left: "Align left", hcenter: "Align horizontal center", right: "Align right", top: "Align top", vcenter: "Align vertical center", bottom: "Align bottom", "space-v": "Distribute vertically" };
 const HIGHLIGHT_OWNER_KEY = "plotflow-overview-highlight-owners-v1";
 
@@ -68,6 +70,7 @@ export default function OverviewControlRailRuntime() {
     function setInspectorObject(next) {
       if (!rail) return;
       const value = ["canvas", "card", "connector", "highlight"].includes(next) ? next : "canvas";
+      if (rail.dataset.lastInspectorObject === value) return;
       rail.dataset.inspectorObject = value;
       rail.querySelectorAll("details[open]").forEach((details) => {
         if (value === "card" && details.closest(".pf-overview-function-object")) return;
@@ -98,7 +101,8 @@ export default function OverviewControlRailRuntime() {
       }
       let summary = content.querySelector(":scope > .pf-card-selection-summary"); if (!summary) { summary = document.createElement("div"); summary.className = "pf-card-selection-summary"; content.prepend(summary); }
       summary.dataset.multi = count >= 2 ? "1" : "0";
-      summary.textContent = count >= 2 ? count + " cards selected · Align & Gap" : count === 1 ? "1 card selected" : "Card";
+      const selectionLabel = count >= 2 ? uiText("{{1}} cards selected", count) : count === 1 ? uiText("1 card selected") : uiText("Card");
+      if (summary.textContent !== selectionLabel) summary.textContent = selectionLabel;
       const precision = content.querySelector(":scope > .pf-precision-arrange");
       if (precision) { precision.dataset.multiSelection = count >= 2 ? "1" : "0"; if (count >= 2) { precision.open = true; precision.dataset.autoOpened = "1"; } else if (precision.dataset.autoOpened === "1") { precision.open = false; delete precision.dataset.autoOpened; } }
     }
@@ -108,19 +112,42 @@ export default function OverviewControlRailRuntime() {
       const lines = Array.from(stage.querySelectorAll(".pf-live-callout-lines line,.pf-callout-lines line")).filter((line) => validCodes.has(line.dataset.unitCode || ""));
       let owners = {}; try { owners = JSON.parse(localStorage.getItem(HIGHLIGHT_OWNER_KEY) || "{}") || {}; } catch { owners = {}; }
       const shapes = Array.from(stage.querySelectorAll(".pf-pen-shape,[data-pen-shape-id]")).filter((shape) => validCodes.has(owners[shape.dataset.penShapeId || ""] || ""));
-      const head = panel.querySelector(".pf-layer-panel-head"); const title = head?.querySelector("strong"); if (title) title.textContent = "Object audit";
+      const head = panel.querySelector(".pf-layer-panel-head"); const title = head?.querySelector("strong"); if (title && title.textContent !== uiText("Object audit")) title.textContent = uiText("Object audit");
       let audit = panel.querySelector(":scope > .pf-object-audit-counts"); if (!audit) { audit = document.createElement("div"); audit.className = "pf-object-audit-counts"; head?.insertAdjacentElement("afterend", audit); }
       const chip = (label, value, mismatch) => `<span class="pf-object-audit-chip${mismatch ? " is-mismatch" : ""}"><b>${label}</b><strong>${value}</strong>${mismatch ? '<i title="Count differs from cards">!</i>' : ""}</span>`;
+      const totals = `${cardList.length}:${lines.length}:${shapes.length}`;
+      if (audit.dataset.totals === totals) return;
+      audit.dataset.totals = totals;
       audit.innerHTML = chip("Cards", cardList.length, false) + chip("Connectors", lines.length, lines.length !== cardList.length) + chip("Highlights", shapes.length, shapes.length !== cardList.length);
     }
     function organizeHeaderControls(header, toolbar, guideControl) {
       if (!header || !toolbar) return;
       let bar = header.querySelector(":scope > .pf-overview-header-commandbar"); if (!bar) { bar = document.createElement("div"); bar.className = "pf-overview-header-commandbar"; header.appendChild(bar); }
       let guides = header.querySelector(":scope > .pf-overview-header-guides") || bar.querySelector(":scope > .pf-overview-header-guides");
-      if (!guides) { guides = document.createElement("details"); guides.className = "pf-overview-header-guides"; guides.innerHTML = '<summary>Guides<span aria-hidden="true">⌄</span></summary><div></div>'; }
+      if (!guides) {
+        guides = document.createElement("details");
+        guides.className = "pf-overview-header-guides";
+        guides.innerHTML = '<summary><b></b><span aria-hidden="true">⌄</span></summary><div></div>';
+        guides.addEventListener("toggle", () => {
+          if (guides.open) guides.style.setProperty("--pf-guide-menu-top", `${Math.ceil(guides.getBoundingClientRect().bottom + 7)}px`);
+        });
+      }
+      const guideLabel = guides.querySelector("summary b");
+      if (guideLabel.textContent !== uiText("Guides")) guideLabel.textContent = uiText("Guides");
+      if (guides.open) guides.style.setProperty("--pf-guide-menu-top", `${Math.ceil(guides.getBoundingClientRect().bottom + 7)}px`);
       moveTo(guideControl, guides.querySelector(":scope > div"));
+      for (const [selector, label] of [["toggle", "Guides"], ["snap", "Snap"], ["reset", "Reset"]]) {
+        const button = guideControl?.querySelector(`[data-guide-${selector}]`);
+        if (button && button.textContent !== uiText(label)) button.textContent = uiText(label);
+      }
       let view = bar.querySelector(":scope > .pf-overview-header-view");
-      if (!view) { view = document.createElement("div"); view.className = "pf-overview-header-view"; view.innerHTML = '<button type="button" data-header-view="out" aria-label="Zoom out">−</button><output>100%</output><button type="button" data-header-view="in" aria-label="Zoom in">+</button><button type="button" data-header-view="fit">Fit</button>'; view.addEventListener("click", (event) => { const action = event.target.closest?.("[data-header-view]")?.dataset?.headerView; if (action) toolbar.querySelector(`[data-action="${action}"]`)?.click(); }); }
+      if (!view) { view = document.createElement("div"); view.className = "pf-overview-header-view"; view.innerHTML = '<button type="button" data-header-view="fit"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg></button><button type="button" data-header-view="out">−</button><output>100%</output><button type="button" data-header-view="in">+</button>'; view.addEventListener("click", (event) => { const action = event.target.closest?.("[data-header-view]")?.dataset?.headerView; if (action) toolbar.querySelector(`[data-action="${action}"]`)?.click(); }); }
+      view.querySelector("svg path").setAttribute("d", FIT_FRAME_PATH);
+      for (const [action, label] of [["fit", "Fit"], ["out", "Zoom out"], ["in", "Zoom in"]]) {
+        const button = view.querySelector(`[data-header-view="${action}"]`);
+        button.title = uiText(label);
+        button.setAttribute("aria-label", uiText(label));
+      }
       const sourceOutput = toolbar.querySelector(".pf-editor-view-tools output"); const output = view.querySelector("output"); if (sourceOutput && output) output.textContent = sourceOutput.textContent || "100%";
       const tools = toolbar.querySelector(".pf-editor-tools") || header.querySelector(".pf-editor-tools");
       const arrange = ensureAutoArrangeProxy(bar);
@@ -137,15 +164,35 @@ export default function OverviewControlRailRuntime() {
       }
     }
     function applyControlHints() {
-      document.querySelectorAll(".pf-overview-control-rail button,.pf-overview-control-rail input,.pf-overview-control-rail select,.pf-overview-control-rail summary,.pf-overview-header-actions button").forEach((control) => { const label = readableLabel(control); if (!label) return; if (!control.getAttribute("title") || /^[LCRTMBS]$/.test(control.getAttribute("title") || "")) control.setAttribute("title", label); if (!control.getAttribute("aria-label") && !control.textContent?.trim()) control.setAttribute("aria-label", label); });
+      document.querySelectorAll(".pf-overview-control-rail button,.pf-overview-control-rail input,.pf-overview-control-rail select,.pf-overview-control-rail summary,.pf-overview-header-actions button").forEach((control) => { const label = uiText(readableLabel(control)); if (!label) return; if (!control.getAttribute("title") || /^[LCRTMBS]$/.test(control.getAttribute("title") || "")) control.setAttribute("title", label); if (!control.getAttribute("aria-label") && (control.dataset.tool || control.dataset.layout || !control.textContent?.trim())) control.setAttribute("aria-label", label); });
     }
     function distanceToSegment(px, py, x1, y1, x2, y2) { const dx = x2 - x1; const dy = y2 - y1; if (!dx && !dy) return Math.hypot(px - x1, py - y1); const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy))); return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy)); }
-    function screenEndpoints(line) { try { const svg = line?.ownerSVGElement; const matrix = line?.getScreenCTM?.(); if (!svg || !matrix) return null; const a = svg.createSVGPoint(); const b = svg.createSVGPoint(); a.x = line.x1.baseVal.value; a.y = line.y1.baseVal.value; b.x = line.x2.baseVal.value; b.y = line.y2.baseVal.value; const p1 = a.matrixTransform(matrix); const p2 = b.matrixTransform(matrix); return { x1:p1.x,y1:p1.y,x2:p2.x,y2:p2.y }; } catch { return null; } }
+    function screenConnectorPoints(line) {
+      const matrix = line.getScreenCTM();
+      if (!matrix || getComputedStyle(line).visibility !== "visible") return [];
+      const points = line.tagName === "polyline"
+        ? Array.from(line.points)
+        : [{ x: line.x1.baseVal.value, y: line.y1.baseVal.value }, { x: line.x2.baseVal.value, y: line.y2.baseVal.value }];
+      return points.map(({ x, y }) => new DOMPoint(x, y).matrixTransform(matrix));
+    }
     function selectConnector(line) { if (!stage || !line) return false; stage.querySelectorAll('[data-pf-connector-selected="1"]').forEach((node) => delete node.dataset.pfConnectorSelected); line.dataset.pfConnectorSelected = "1"; requestAnimationFrame(scheduleSync); return true; }
-    function nearestConnector(clientX, clientY, tolerance = 12) { if (!stage) return null; const valid = new Set(currentCards().map((card) => card.dataset.unitCode || "").filter(Boolean)); let best = null; let bestDistance = tolerance; stage.querySelectorAll(".pf-live-callout-lines line,.pf-callout-lines line").forEach((line) => { if (line.dataset.unitCode && !valid.has(line.dataset.unitCode)) return; const points = screenEndpoints(line); if (!points) return; const distance = distanceToSegment(clientX, clientY, points.x1, points.y1, points.x2, points.y2); if (distance <= bestDistance) { best = line; bestDistance = distance; } }); return best; }
+    function nearestConnector(clientX, clientY, tolerance = 12) {
+      if (!stage) return null;
+      const valid = new Set(currentCards().map(card => card.dataset.unitCode).filter(Boolean));
+      let best = null, bestDistance = tolerance;
+      stage.querySelectorAll(".pf-callout-lines :is(line,polyline)").forEach(line => {
+        if (line.dataset.unitCode && !valid.has(line.dataset.unitCode)) return;
+        const points = screenConnectorPoints(line);
+        for (let i = 1; i < points.length; i++) {
+          const distance = distanceToSegment(clientX, clientY, points[i - 1].x, points[i - 1].y, points[i].x, points[i].y);
+          if (distance <= bestDistance) { best = line; bestDistance = distance; }
+        }
+      });
+      return best;
+    }
     function onStageClick(event) {
       if (!stage || !rail) return; const card = event.target.closest?.(".pf-live-sales-callout,.pf-sales-callout"); if (card) { setInspectorObject("card"); requestAnimationFrame(scheduleSync); return; }
-      const line = event.target.closest?.(".pf-live-callout-lines line,.pf-callout-lines line"); if (line && selectConnector(line)) return;
+      const line = event.target.closest?.(".pf-callout-lines :is(line,polyline)"); if (line && selectConnector(line)) return;
       const highlight = event.target.closest?.(".pf-pen-shape,[data-pen-shape-id]"); if (highlight) { setInspectorObject("highlight"); return; }
       if (!event.target.closest?.(".pf-overview-control-rail,.pf-overview-header-actions")) { const nearby = nearestConnector(event.clientX, event.clientY); if (nearby && selectConnector(nearby)) return; setInspectorObject("canvas"); }
     }
@@ -177,10 +224,15 @@ export default function OverviewControlRailRuntime() {
         scheduleInitialSync(attempt + 1);
       });
     }
+    function onCardSelection(event) {
+      if (event.detail?.codes?.length) setInspectorObject("card");
+      scheduleSync();
+    }
     function onGroupChanged() {
       setInspectorObject("canvas");
     }
     function onHighlightsChanged(event) {
+      if (event.detail?.automatic) { scheduleSync(); return; }
       if (event.detail?.selectedId || document.querySelector(".pf-pen-tool-button.active")) setInspectorObject("highlight");
       else if (rail?.dataset.inspectorObject === "highlight") setInspectorObject("canvas");
       scheduleSync();
@@ -197,6 +249,7 @@ export default function OverviewControlRailRuntime() {
     window.addEventListener("pf-overview-camera", onCameraChanged);
     window.addEventListener("plotflow-product-view-changed", onProductViewChanged);
     window.addEventListener("pf-overview-group-changed", onGroupChanged);
+    window.addEventListener("pf-overview-card-selection-changed", onCardSelection);
     window.addEventListener("pf-overview-live-units-ready", scheduleSync);
     window.addEventListener("pf-overview-highlights-changed", onHighlightsChanged);
     window.addEventListener("pf-overview-select-highlight", onHighlightsChanged);
@@ -207,6 +260,7 @@ export default function OverviewControlRailRuntime() {
       window.removeEventListener("pf-overview-camera", onCameraChanged);
       window.removeEventListener("plotflow-product-view-changed", onProductViewChanged);
       window.removeEventListener("pf-overview-group-changed", onGroupChanged);
+      window.removeEventListener("pf-overview-card-selection-changed", onCardSelection);
       window.removeEventListener("pf-overview-live-units-ready", scheduleSync);
       window.removeEventListener("pf-overview-highlights-changed", onHighlightsChanged);
       window.removeEventListener("pf-overview-select-highlight", onHighlightsChanged);

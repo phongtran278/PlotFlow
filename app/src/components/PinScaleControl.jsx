@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { t as uiText } from "../i18n/language.js";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./PinScaleControl.css";
 
@@ -51,8 +52,8 @@ function allUnitCodes() {
 }
 
 function ensureTarget() {
-  const dock = document.querySelector(".design-assignment-dock");
-  if (!dock) return null;
+  const dock = document.querySelector(".stage-header .stage-actions");
+  if (!dock || !selectedUnitCode()) return null;
   let target = dock.querySelector(".pin-scale-control-host");
   if (!target) {
     target = document.createElement("div");
@@ -63,11 +64,14 @@ function ensureTarget() {
 }
 
 export default function PinScaleControl() {
+  const menuId = useId();
+  const trigger = useRef(null);
   const [target, setTarget] = useState(null);
   const [unitCode, setUnitCode] = useState("");
   const [unitCount, setUnitCount] = useState(0);
   const [scale, setScale] = useState(100);
   const [applied, setApplied] = useState(false);
+  const [arrangingCode, setArrangingCode] = useState("");
 
   useEffect(() => {
     function sync() {
@@ -80,13 +84,18 @@ export default function PinScaleControl() {
       setScale(scaleFromPin(pin));
     }
 
+    function syncPlacement(event) {
+      setArrangingCode(event.detail.active ? event.detail.unitCode : "");
+    }
     sync();
     const observer = new MutationObserver(sync);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     window.addEventListener("plotflow-unit-pin-updated", sync);
+    window.addEventListener("plotflow-pin-arrange-state", syncPlacement);
     return () => {
       observer.disconnect();
       window.removeEventListener("plotflow-unit-pin-updated", sync);
+      window.removeEventListener("plotflow-pin-arrange-state", syncPlacement);
     };
   }, []);
 
@@ -117,21 +126,41 @@ export default function PinScaleControl() {
   }
 
   function arrangePin() {
-    window.dispatchEvent(new CustomEvent("plotflow-open-pin-arrange", { detail: { unitCode: selectedUnitCode() || unitCode } }));
+    window.dispatchEvent(new CustomEvent("plotflow-open-pin-arrange", { detail: { unitCode: selectedUnitCode() || unitCode, toggle: true } }));
+  }
+
+  function positionMenu(event) {
+    if (event.newState !== "open" || !trigger.current) return;
+    const rect = trigger.current.getBoundingClientRect();
+    const popover = event.currentTarget;
+    const gap = 8;
+    const width = popover.offsetWidth;
+    const left = Math.max(gap, Math.min(rect.right - width, window.innerWidth - width - gap));
+    const below = rect.bottom + gap;
+    popover.style.left = `${left}px`;
+    popover.style.top = `${below + popover.offsetHeight <= window.innerHeight ? below : Math.max(gap, rect.top - popover.offsetHeight - gap)}px`;
   }
 
   if (!target) return null;
 
+  const arranging = arrangingCode === unitCode && Boolean(unitCode);
   return createPortal(
-    <section className="pin-scale-control" aria-label="3D Pin controls">
-      <div className="pin-scale-head">
-        <div><span>3D PIN</span><strong>Mặc định ON</strong></div>
-        <button type="button" onClick={arrangePin}>✥ Position</button>
-      </div>
+    <div className="pin-scale-menu">
+      <button type="button" className="pin-scale-trigger" onClick={arrangePin} aria-pressed={arranging} aria-label={uiText("Pin 3D")} title={uiText(arranging ? "Exit 3D pin placement" : "Place 3D pin")}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 20c-1.1-1.4-6-6.9-6-10a6 6 0 1 1 12 0c0 3.1-4.9 8.6-6 10Z"/><path d="M12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/>
+        </svg>
+        <span aria-hidden="true">3D</span>
+      </button>
+      <button ref={trigger} type="button" popoverTarget={menuId} className="pin-size-trigger" aria-label={uiText("3D pin size")} title={uiText("3D pin size")}>
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+      </button>
+      <section id={menuId} popover="auto" onToggle={positionMenu} className="pin-scale-control" aria-label={uiText("3D pin size")}>
+      <strong>{uiText("3D pin size")}</strong>
 
       <div className="pin-scale-row">
         <label>
-          <span>Scale</span>
+          <span>{uiText("Size")}</span>
           <div><input type="number" min={MIN_SCALE} max={MAX_SCALE} value={scale} onChange={(event) => saveCurrent(event.target.value)} /><b>%</b></div>
         </label>
         <div className="pin-scale-presets">
@@ -142,10 +171,11 @@ export default function PinScaleControl() {
       </div>
 
       <button type="button" className="pin-apply-all" onClick={applyAll}>
-        {applied ? "✓ Đã áp dụng" : `Áp dụng kích thước cho ${unitCount ? `cả ${unitCount} căn` : "mọi căn"}`}
+        {applied ? uiText("✓ Đã áp dụng") : uiText("Áp dụng kích thước cho {{1}}", unitCount ? `cả ${unitCount} căn` : "mọi căn")}
       </button>
-      <p>Áp dụng hàng loạt chỉ đổi kích thước. Vị trí ghim lưu riêng từng căn.</p>
-    </section>,
+      <p>{uiText("Áp dụng hàng loạt chỉ đổi kích thước. Vị trí ghim lưu riêng từng căn.")}</p>
+      </section>
+    </div>,
     target
   );
 }

@@ -26,9 +26,9 @@ function text(value) {
 export function canonicalHandoverGroup(value = "") {
   const raw = String(value ?? "").trim();
   const normalized = normKey(raw);
-  if (normalized.includes("HOANTHIEN")) return "Hoàn thiện";
-  if (normalized.includes("GIANXAY")) return "Giãn xây";
-  if (normalized === "THO" || normalized.includes("XAYTHO") || normalized.includes("BANGIAOTHO")) return "Xây thô";
+  if (normalized === "HT" || normalized === "TCBGHT" || normalized.includes("HOANTHIEN")) return "Hoàn thiện";
+  if (normalized === "GIAN" || normalized === "TCBGGIAN" || normalized.includes("GIANXAY")) return "Giãn xây";
+  if (normalized === "THO" || normalized === "TCBGTHO" || normalized.includes("XAYTHO") || normalized.includes("BANGIAOTHO")) return "Xây thô";
   return raw;
 }
 

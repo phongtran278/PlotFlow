@@ -1,3 +1,4 @@
+import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewInteractionRuntime.css";
 
@@ -238,7 +239,7 @@ export default function OverviewInteractionRuntime() {
           item.querySelector("[data-highlight-remove]").dataset.highlightRemove = id;
           body.appendChild(item);
         });
-        body.insertAdjacentHTML("beforeend", '<label class="pf-layer-badge-row"><span>Label</span><input type="text" data-unit-badge placeholder="VOS / Về ở sớm"></label>');
+        body.insertAdjacentHTML("beforeend", `<label class="pf-layer-badge-row"><span>Label</span><input type="text" data-unit-badge placeholder="${uiText("VOS / Về ở sớm")}"></label>`);
         const badge = body.querySelector("[data-unit-badge]");
         badge.dataset.unitBadge = code;
         badge.value = String(badges[code] || "");
@@ -292,7 +293,11 @@ export default function OverviewInteractionRuntime() {
 
     function onKeyDown(event) {
       if (event.key !== "Escape") return;
-      document.querySelectorAll(".pf-overview details[open]").forEach((node) => node.removeAttribute("open"));
+      document.querySelectorAll(".pf-overview details[open]").forEach((node) => {
+        const containsFocus = node.contains(document.activeElement);
+        node.open = false;
+        if (containsFocus) node.querySelector(":scope > summary")?.focus();
+      });
     }
 
     function onPanelClick(event) {
@@ -371,7 +376,13 @@ export default function OverviewInteractionRuntime() {
     window.addEventListener("plotflow-product-view-changed", refreshPanel);
     scheduleInstall();
 
+    const unsubscribeLanguage = subscribeLanguage(() => {
+      panel?.querySelectorAll("[data-unit-badge]").forEach((input) => {
+        input.placeholder = uiText("VOS / Về ở sớm");
+      });
+    });
     return () => {
+      unsubscribeLanguage();
       disposed = true; cancelAnimationFrame(frame);
       document.removeEventListener("pointerdown", onPointerDown, true); document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("click", onPanelClick); document.removeEventListener("dblclick", onPanelDoubleClick); document.removeEventListener("change", onPanelChange);

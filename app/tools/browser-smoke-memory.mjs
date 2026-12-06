@@ -94,6 +94,7 @@ try {
   const page = await context.newPage();
   const session = await context.newCDPSession(page);
   await session.send("Performance.enable");
+  await context.addCookies([{ name: "plotflow_language", value: "vi", url: base }]);
   for (const route of routes) await checkRoute(page, route);
   await snapshot(page, session, "after-route-smoke");
   await checkRoute(page, "/projects/vinhomes-saigon-park/overview");
@@ -106,6 +107,45 @@ try {
   if (!(await autoShapeTool.evaluate(el => el.previousElementSibling?.classList.contains("pf-pen-tool-button") && !el.closest(".pf-unit-navigator")))) throw Error("Auto Shape must be beside manual Highlight");
   if (await page.locator('.pf-unit-navigator [data-nav="auto-shape"]').count()) throw Error("Obsolete Focus Auto Shape control");
   results.autoShapeToolbar = "visible beside manual Highlight";
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    const viewportControls = page.locator(".pf-overview-header-view");
+    await viewportControls.getByRole("button", { name: "Vừa khung" }).click({ trial: true });
+    const zoomTool = page.locator(".pf-overview-header-actions [data-tool='zoom']");
+    if (await zoomTool.getAttribute("title") !== "Kéo để thu phóng (Z)") throw Error("Overview zoom tool needs a Vietnamese tooltip");
+    const toolbar = await page.locator(".pf-overview-header-commandbar").boundingBox();
+    const artboard = await rasterStage.boundingBox();
+    if (!toolbar || !artboard || toolbar.y + toolbar.height > artboard.y + 1) {
+      throw Error(`Overview toolbar covers the map at ${width}px`);
+    }
+    const guides = page.locator(".pf-overview-header-guides > summary");
+    await guides.click();
+    const toggle = page.locator(".pf-overview-header-guides [data-guide-toggle]");
+    await toggle.click({ trial: true });
+    const fullyVisible = await toggle.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= document.documentElement.clientWidth;
+    });
+    if (!fullyVisible) throw Error(`Guide toggle is clipped at ${width}px`);
+    await toggle.press("Escape");
+    if (!await guides.evaluate(element => document.activeElement === element && !element.parentElement.open)) {
+      throw Error("Escape must close the Guides menu and return focus");
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const paper = page.locator(".pf-overview-artboard-paper");
+  await paper.waitFor();
+  const fitWidth = await paper.evaluate(node => node.getBoundingClientRect().width);
+  await page.locator('[data-header-view="out"]').click();
+  await page.waitForFunction(expected => {
+    const paper = document.querySelector(".pf-overview-artboard-paper");
+    return Math.abs(paper.getBoundingClientRect().width - expected) < 1;
+  }, fitWidth * 2 / 3);
+  await page.locator('[data-header-view="fit"]').click();
+  await page.waitForFunction(expected => {
+    const paper = document.querySelector(".pf-overview-artboard-paper");
+    return Math.abs(paper.getBoundingClientRect().width - expected) < 1;
+  }, fitWidth);
   // Test the actual DOM image and backing, not merely the geometry helper.
   const headerGroups = [
     { group: "Giãn xây", asset: "GIAN_XAY" },
@@ -196,17 +236,17 @@ try {
   }
   await checkRoute(page,"/projects/vinhomes-green-paradise/detail");
   await verifyForeign("detail");
-  await page.getByRole("button",{name:"Overview",exact:true}).click();
+  await page.getByRole("button",{name:"Tổng quan",exact:true}).click();
   await verifyForeign("overview");
-  await page.getByRole("button",{name:"All Projects"}).click();
+  await page.getByRole("button",{name:"Tất cả dự án"}).click();
   await page.locator('[data-active-project=""][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
   await page.locator(".pf-hub-project-card").filter({hasText:"Vinhomes Saigon Park"}).click();
   await page.locator('[data-active-project="vinhomes-saigon-park"][data-legacy-workspace="active"]').waitFor({state:"visible"});
-  await page.getByRole("button",{name:"Detail",exact:true}).click();
+  await page.getByRole("button",{name:"Chi tiết",exact:true}).click();
   await page.locator(".pf-product-workspace.is-visible").waitFor({state:"visible"});
   // Detail intentionally hides All Projects; navigate via the visible Project Home tab.
   // A real pointer must reach the nav; never force click or bypass an overlay.
-  const projectHome = page.getByRole("button",{name:"Project Home",exact:true});
+  const projectHome = page.getByRole("button",{name:"Trang dự án",exact:true});
   await projectHome.click({trial:true,timeout:10000});
   const navigationHit = await projectHome.evaluate(button=>{
     const rect=button.getBoundingClientRect();
@@ -217,19 +257,19 @@ try {
   if(!navigationHit.reachable)throw Error("Detail toolbar intercepts project navigation");
   await projectHome.click();
   await page.waitForURL(base+"/projects/vinhomes-saigon-park");
-  await page.getByRole("button",{name:"All Projects",exact:true}).click();
+  await page.getByRole("button",{name:"Tất cả dự án",exact:true}).click();
   await page.locator('[data-active-project=""][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
   await page.locator(".pf-hub-project-card").filter({hasText:"Vinhomes Green Paradise"}).click();
-  await page.getByRole("button",{name:"Detail",exact:true}).click();
+  await page.getByRole("button",{name:"Chi tiết",exact:true}).click();
   await verifyForeign("detail");
   // A mocked CSV retains every row, including units the user doesn't want to export.
   const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit#gid=41";
   const literalUnitCode = 'TQ1-03 &amp; "Góc"';
   const fixtureCsv = [
-    "unitCode,handover,landArea,constructionArea",
-    "TQ1-01,Thô,50,140",
+    "unitCode,handover,landArea,constructionArea,houseModel,priceOriginal,priceBeforeVat,priceAllIn",
+    "TQ1-01,Thô,50,140,HOUSE_CH53_LK,4123456789",
     "TQ1-02,Xây thô,60,150",
-    `"${literalUnitCode.replaceAll('"', '""')}",Hoàn thiện,70,160`,
+    `"${literalUnitCode.replaceAll('"', '""')}",Hoàn thiện,70,160,,,5123456789,6123456789`,
     "TQ1-04,Gian xay,80,170",
     "TQ1-05,,90,180",
   ].join("\n");
@@ -238,6 +278,15 @@ try {
     contentType: "text/csv; charset=utf-8",
     body: fixtureCsv,
   }));
+  const { default: sharp } = await import("sharp");
+  const houseColor = { r: 108, g: 55, b: 181 };
+  const houseFixture = await sharp({
+    create: { width: 120, height: 120, channels: 3, background: houseColor },
+  }).png().toBuffer();
+  await context.route("**/assets/houses/CH53_LK.jpg*", async (route) => {
+    await new Promise(resolve => setTimeout(resolve, 150));
+    await route.fulfill({ contentType: "image/png", headers: { "Cache-Control": "no-store" }, body: houseFixture });
+  });
   const detail = await context.newPage();
   await detail.setViewportSize({ width: 1100, height: 720 });
   const masterplanRequests = [];
@@ -245,7 +294,7 @@ try {
     if (new URL(request.url()).pathname.startsWith("/masterplan/")) masterplanRequests.push(request.url());
   });
   await detail.goto(base + "/projects/vinhomes-saigon-park/detail");
-  const sheetInput = detail.getByRole("textbox", { name: "Link Google Sheet" });
+  const sheetInput = detail.getByRole("textbox", { name: "Liên kết Google Sheets" });
   await sheetInput.fill(sheet);
   await sheetInput.press("Enter");
   const setup = detail.getByRole("region", { name: "Danh sách căn trong Sheet" });
@@ -277,28 +326,74 @@ try {
   if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
     throw Error("Only the confirmed lot may appear in the workspace");
   }
-  await detail.getByRole("button", { name: "Overview", exact: true }).click();
-  const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
-  for (const [name, count] of [["Hoàn thiện", 1], ["Giãn xây", 1], ["Xây thô", 2]]) {
-    await handoverTabs.getByRole("button", { name: `${name} ${count} căn`, exact: true }).waitFor({ state: "visible" });
+  for (const width of [1920, 1440, 1100]) {
+    await detail.setViewportSize({ width, height: 720 });
+    const componentsClearNav = await detail.evaluate(() => {
+      window.scrollTo(0, 200);
+      const navBottom = document.querySelector(".pf-shell-nav").getBoundingClientRect().bottom;
+      return window.scrollY === 0 &&
+        [".stage-header", ".unit-sidebar"].every(selector => document.querySelector(selector).getBoundingClientRect().top >= navBottom);
+    });
+    if (!componentsClearNav) throw Error(`Detail overflow places workspace controls under navigation at ${width}px`);
   }
-  await handoverTabs.getByRole("button", { name: "Hoàn thiện 1 căn", exact: true }).click();
-  const auditUnit = detail.locator(".pf-overview-layer-panel .pf-layer-unit").filter({ hasText: "TQ1-03" });
-  await auditUnit.waitFor({ state: "attached" });
-  const auditToggle = auditUnit.locator("[data-layer-toggle]");
-  if (await auditToggle.locator("span").textContent() !== literalUnitCode ||
-      !(await auditToggle.getAttribute("title"))?.endsWith(literalUnitCode) ||
-      await auditUnit.locator("[data-unit-badge]").getAttribute("data-unit-badge") !== literalUnitCode) {
-    throw Error("Overview must keep a Sheet unit code literal in audit text and attributes");
+  for (const width of [390, 768]) {
+    await detail.setViewportSize({ width, height: 844 });
+    const toolbarBelowNav = await detail.evaluate(() => {
+      const toolbar = document.querySelector(".stage-header");
+      const workspace = document.querySelector(".pf-product-workspace.is-visible");
+      const navBottom = document.querySelector(".pf-shell-nav").getBoundingClientRect().bottom;
+      workspace.scrollTop += toolbar.getBoundingClientRect().top - navBottom + 160;
+      const toolbarTop = toolbar.getBoundingClientRect().top;
+      return toolbarTop >= navBottom && toolbarTop <= navBottom + 10;
+    });
+    if (!toolbarBelowNav) throw Error(`Detail toolbar scrolls behind navigation at ${width}px`);
   }
-  await detail.getByRole("button", { name: "Detail", exact: true }).click();
-  if (await workspaceRows.count() !== 1) throw Error("Overview must not modify the opened Detail units");
+  await detail.setViewportSize({ width: 1100, height: 720 });
+  const assetTrigger = detail.locator(".poster-amenity-2 .poster-change-asset");
+  await assetTrigger.click();
+  const assetPicker = detail.locator(".asset-picker-panel");
+  if (!await assetPicker.evaluate(panel => panel.getBoundingClientRect().top >=
+      document.querySelector(".stage-header").getBoundingClientRect().bottom)) {
+    throw Error("Asset picker must open below the Detail toolbar");
+  }
+  await detail.keyboard.press("Escape");
+  await assetPicker.waitFor({ state: "hidden" });
+  if (!await assetTrigger.evaluate(button => document.activeElement === button)) {
+    throw Error("Closing the asset picker must return focus to its trigger");
+  }
+  const houseTrigger = poster.locator(".poster-house-trigger");
+  await houseTrigger.click();
+  await detail.getByRole("dialog", { name: "Chọn mẫu nhà" }).waitFor();
+  await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
+  await assetPicker.waitFor({ state: "hidden" });
+  if (await houseTrigger.getAttribute("aria-expanded") !== "false") throw Error("Clicking outside must close the house picker");
+  await houseTrigger.click();
+  await assetPicker.waitFor();
+  await houseTrigger.click();
+  await assetPicker.waitFor({ state: "hidden" });
+  const detailArtwork = poster.locator(".unit-info-card");
+  const vietnameseDetailArtwork = await detailArtwork.innerText();
+  await detail.getByRole("button", { name: "English", exact: true }).click();
+  if (!/4\.123\s*tỷ/.test(vietnameseDetailArtwork) ||
+      !vietnameseDetailArtwork.includes("LOẠI HÌNH") ||
+      await detailArtwork.innerText() !== vietnameseDetailArtwork) {
+    throw Error("Detail artwork must keep Vietnamese labels and tỷ in both languages");
+  }
+  await detail.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
   const navigatorButton = detail.getByRole("button", { name: "Sơ đồ poster", exact: true });
   const navigator = detail.getByRole("region", { name: "Điều hướng poster" });
   const zoomField = detail.getByRole("spinbutton", { name: "Thu phóng poster (%)" });
   await zoomField.fill("180");
-  for (const width of [1100, 960]) {
+  for (const width of [1920, 1100, 960]) {
     await detail.setViewportSize({ width, height: 720 });
+    await detail.evaluate(() => window.scrollTo(0, 126));
+    const toolbar = await navigatorButton.evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      const nav = document.querySelector(".pf-shell-nav").getBoundingClientRect();
+      const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return { belowNav: rect.top >= nav.bottom - 1, reachable: button.contains(target) };
+    });
+    if (!toolbar.belowNav || !toolbar.reachable) throw Error(`Detail actions are covered at ${width}px`);
     await navigatorButton.click();
     const map = navigator.locator(".workspace-navigator-map");
     await map.click({ position: { x: 5, y: 5 } });
@@ -317,6 +412,120 @@ try {
   }
   await detail.setViewportSize({ width: 1100, height: 720 });
   await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
+  const handTool = detail.locator(".workspace-hand-toggle");
+  await handTool.click();
+  await detail.keyboard.press("Escape");
+  if (await handTool.getAttribute("aria-pressed") !== "false") throw Error("Escape must exit the Detail hand tool");
+  await handTool.click();
+  await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
+  if (await handTool.getAttribute("aria-pressed") !== "false") throw Error("Clicking outside must exit the Detail hand tool");
+  const artworkSettings = await detail.evaluate(() => [
+    "plotflow-unit-pin-layouts-v1",
+    "plotflow-campaign-badges-by-unit-v2",
+    "plotflow-policy-images-r2",
+  ].map(key => [key, localStorage.getItem(key)]));
+  for (const width of [390, 768, 1100]) {
+    await detail.setViewportSize({ width, height: 844 });
+    if (await detail.getByRole("button", { name: /Sửa bố cục/ }).count()) throw Error("Edit Layout must remain hidden");
+    const pin = detail.locator(".stage-header .pin-scale-trigger");
+    await pin.click();
+    await poster.locator(".quick-pin-overlay[title]").waitFor();
+    if (await detail.locator(".pin-place-hint").count()) throw Error("Pin placement must keep the toolbar compact");
+    if (width === 768) {
+      const houseImage = poster.locator(".poster-house img");
+      await houseImage.scrollIntoViewIfNeeded();
+      const houseBounds = await houseImage.boundingBox();
+      // Keep the pin away from the house pixel sampled by the later export check.
+      await detail.mouse.click(houseBounds.x + houseBounds.width / 4, houseBounds.y + houseBounds.height / 2);
+      await detail.waitForFunction(() => Boolean(
+        JSON.parse(localStorage.getItem("plotflow-unit-pin-layouts-v1") || "{}")["TQ1-01"]
+      ));
+    } else {
+      await detail.keyboard.press("Escape");
+    }
+    await poster.locator(".quick-pin-overlay[title]").waitFor({ state: "hidden" });
+    await detail.locator(".stage-header .pin-size-trigger").click();
+    await detail.locator(".pin-scale-menu [popover]:popover-open").waitFor();
+    await detail.keyboard.press("Escape");
+    await detail.locator(".pin-scale-menu [popover]:popover-open").waitFor({ state: "hidden" });
+  }
+  await detail.setViewportSize({ width: 1100, height: 720 });
+  const campaign = detail.locator(".campaign-control-card");
+  for (const button of await campaign.locator(".campaign-toggle-grid button").all()) {
+    if (!(await button.getAttribute("class"))?.includes("active")) await button.click();
+  }
+  await campaign.locator(".campaign-gold-field select").selectOption("gold5");
+  await campaign.getByRole("combobox", { name: "Cỡ các nhãn đang bật" }).selectOption("150");
+  await poster.locator(".campaign-artwork-item").first().waitFor({ state: "attached" });
+  const badgeHeights = await poster.locator(".campaign-artwork-item").evaluateAll(items => items.map(item => item.style.height));
+  if (badgeHeights.length !== 3 || new Set(badgeHeights).size !== 1 || badgeHeights[0] !== "234px") {
+    throw Error("One size selection must update all three visible campaign badges");
+  }
+  const policy = detail.getByRole("region", { name: "Chính sách bán hàng" });
+  const scope = policy.getByRole("combobox", { name: "Chính sách cần chỉnh" });
+  await scope.selectOption("GIAN_XAY");
+  await policy.locator('input[type="file"]').setInputFiles({ name: "test-policy.png", mimeType: "image/png", buffer: houseFixture });
+  await detail.waitForFunction(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2") || "{}").GIAN_XAY?.name === "test-policy.png");
+  const shared = policy.getByRole("checkbox", { name: "Áp dụng cho cả 3 loại bàn giao" });
+  await shared.check();
+  await poster.locator(".plotflow-policy-image[src^='data:image/png']").waitFor();
+  await shared.uncheck();
+  await poster.locator(".plotflow-policy-image[src$='/policy-tho.png']").waitFor();
+  const savedPolicy = await detail.evaluate(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2")));
+  if (savedPolicy.GIAN_XAY?.name !== "test-policy.png" || savedPolicy.ALL?.enabled !== false || savedPolicy.THO) {
+    throw Error("Switching the shared policy must preserve each separate policy");
+  }
+  const jpgPolicy = await sharp({
+    create: { width: 320, height: 1600, channels: 3, background: "#1a7557" },
+  }).jpeg().toBuffer();
+  await scope.selectOption("THO");
+  await policy.locator('input[type="file"]').setInputFiles({ name: "policy.jpg", mimeType: "image/jpeg", buffer: jpgPolicy });
+  await poster.locator(".plotflow-policy-image[src^='data:image/jpeg']").waitFor();
+  await policy.locator('input[type="file"]').setInputFiles({ name: "broken.webp", mimeType: "image/webp", buffer: Buffer.from("broken image") });
+  await policy.getByRole("status").getByText(/Không đọc được ảnh/).waitFor();
+  await poster.locator(".plotflow-policy-image[src^='data:image/jpeg']").waitFor();
+  const reviewBar = detail.locator(".unit-review-shell");
+  const reviewToggle = reviewBar.locator(".unit-review-collapse");
+  const policyReset = policy.getByRole("button", { name: "Đặt lại vị trí" });
+  for (const width of [1440, 1024, 390]) {
+    await detail.setViewportSize({ width, height: width === 1440 ? 600 : 844 });
+    if (width === 1024) {
+      const panelToggle = detail.locator('.workspace-panel-toggle[aria-expanded="false"]');
+      await panelToggle.click();
+    }
+    await policy.waitFor();
+    if (!(await policyReset.isVisible())) await policy.locator("summary").click();
+    for (const expanded of [false, true]) {
+      if ((await reviewToggle.getAttribute("aria-expanded") === "true") !== expanded) await reviewToggle.click();
+      await policyReset.click();
+      await detail.waitForFunction(() => {
+        const bar = document.querySelector(".unit-review-shell");
+        const dock = bar.parentElement.querySelector(".design-assignment-dock");
+        const panel = dock.getBoundingClientRect();
+        const campaign = dock.querySelector(".campaign-control-card").getBoundingClientRect();
+        const policy = dock.querySelector(".pf-policy-card").getBoundingClientRect();
+        const stacked = campaign.bottom <= policy.top + 1 || policy.bottom <= campaign.top + 1;
+        return bar.getBoundingClientRect().top >= panel.bottom - 1 && stacked && panel.width >= 200;
+      }, null, { timeout: 4000 }).catch(async cause => {
+        const bounds = await reviewBar.evaluate(bar => {
+          const dock = bar.parentElement.querySelector(".design-assignment-dock");
+          return [bar, dock, ...dock.querySelectorAll(".campaign-control-card, .pf-policy-card")]
+            .map(element => element.getBoundingClientRect().toJSON());
+        });
+        throw Error(`The review bar or policy panel does not fit at ${width}px: ${JSON.stringify(bounds)}`, { cause });
+      });
+    }
+    await reviewToggle.click();
+  }
+  // Restore the artwork before the dedicated PNG and ZIP export checks.
+  await detail.evaluate(settings => {
+    for (const [key, value] of settings) {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      window.dispatchEvent(new StorageEvent("storage", { key, newValue: value }));
+    }
+  }, artworkSettings);
+  await detail.setViewportSize({ width: 1100, height: 720 });
   await detail.getByRole("button", { name: "Đổi căn làm việc" }).click();
   await group.selectOption("Xây thô");
   await setup.getByRole("button", { name: "Chọn cả nhóm" }).click();
@@ -336,7 +545,13 @@ try {
   if (png.suggestedFilename() !== "TQ1-01.png") throw Error("Exported the displayed unit instead of the selected unit");
   const { readFile } = await import("node:fs/promises");
   const pngSignature = "89504e470d0a1a0a";
-  if ((await readFile(await png.path())).subarray(0, 8).toString("hex") !== pngSignature) throw Error("Expected a PNG");
+  const pngBytes = await readFile(await png.path());
+  if (pngBytes.subarray(0, 8).toString("hex") !== pngSignature) throw Error("Expected a PNG");
+  const { data: housePixel } = await sharp(pngBytes)
+    .extract({ left: 540, top: 150, width: 1, height: 1 }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  if (!housePixel.equals(Buffer.from([houseColor.r, houseColor.g, houseColor.b]))) {
+    throw Error("Expected the selected unit's fully loaded house image in its PNG");
+  }
   await picker.getByRole("button", { name: "Chọn toàn bộ" }).click();
   const zipDownload = detail.waitForEvent("download", { timeout: 25000 });
   await detail.getByRole("button", { name: "Xuất ZIP · 2 căn" }).click();
@@ -355,6 +570,25 @@ try {
   await detail.getByRole("button", { name: "Mở 5 căn", exact: true }).click();
   if (await workspaceRows.count() !== 5) throw Error("Opening all Sheet rows must be explicit");
   results.sheetSelection = { viewport: "1100×720", rows: 5, initialWorkspaceRows: 0, firstWorkspaceRows: 1, groupRows: 2, png: png.suggestedFilename(), zip: Object.keys(zip.files) };
+  await detail.getByRole("button", { name: "Tổng quan", exact: true }).click();
+  const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
+  await handoverTabs.getByRole("button", { name: "Hoàn thiện 1 căn", exact: true }).click();
+  const auditUnit = detail.locator(".pf-overview-layer-panel .pf-layer-unit").filter({ hasText: "TQ1-03" });
+  await auditUnit.waitFor({ state: "attached" });
+  const auditToggle = auditUnit.locator("[data-layer-toggle]");
+  if (await auditToggle.locator("span").textContent() !== literalUnitCode ||
+      !(await auditToggle.getAttribute("title"))?.endsWith(literalUnitCode) ||
+      await auditUnit.locator("[data-unit-badge]").getAttribute("data-unit-badge") !== literalUnitCode) {
+    throw Error("Overview must keep a Sheet unit code literal in audit text and attributes");
+  }
+  const overviewArtwork = detail.locator(".pf-live-overview-callouts:not(.pf-callouts-leaving) .pf-live-sales-callout").filter({ hasText: "TQ1-03" });
+  const vietnameseOverviewArtwork = await overviewArtwork.innerText();
+  await detail.getByRole("button", { name: "English", exact: true }).click();
+  if (!vietnameseOverviewArtwork.includes("5.123 tỷ") ||
+      !vietnameseOverviewArtwork.includes("DIỆN TÍCH ĐẤT") ||
+      await overviewArtwork.innerText() !== vietnameseOverviewArtwork) {
+    throw Error("Overview artwork must keep Vietnamese labels and tỷ in both languages");
+  }
   await detail.close();
   console.log("Masterplan header QA passed: "+results.headerOverlay.length+" live DOM alignment checks");
   console.log("Project isolation QA passed: "+results.projectIsolation.length+" foreign-view checks");

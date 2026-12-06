@@ -12,7 +12,7 @@ import "./styles/locatorWorkflowCleanup.css";
 import App from "./App.jsx";
 import HomeLanding from "./components/HomeLanding.jsx";
 import PricingPage from "./components/PricingPage.jsx";
-import UnitReviewBar from "./components/UnitReviewBar.jsx";
+import { useLanguage } from "./i18n/LanguageSwitch.jsx";
 import WorkspaceController from "./components/WorkspaceController.jsx";
 import WorkspaceScrollSurfaceFix from "./components/WorkspaceScrollSurfaceFix.jsx";
 import ProjectSettings from "./components/ProjectSettings.jsx";
@@ -142,7 +142,7 @@ function WorkspaceAuxiliaryRuntimes() {
   const overviewActive = useOverviewActive();
   const lotHighlightEditing = useLotHighlightEditing();
   if (lotHighlightEditing) return <MemoryGovernor/>;
-  return <><AutoFloorplanSource/><MemoryGovernor/><LotTileRuntime/><UnitReviewBar/><WorkspaceController/><WorkspaceScrollSurfaceFix/><ProjectSettings/><PinScaleControl/><DetailModeRecovery/>{overviewActive && <OverviewRuntimes/>}</>;
+  return <><AutoFloorplanSource/><MemoryGovernor/><LotTileRuntime/><WorkspaceController/><WorkspaceScrollSurfaceFix/><ProjectSettings/><PinScaleControl/><DetailModeRecovery/>{overviewActive && <OverviewRuntimes/>}</>;
 }
 
 function PlotFlowExperience() {
@@ -209,6 +209,7 @@ function PlotFlowExperience() {
 }
 
 function RootExperience() {
+  useLanguage();
   const params = new URLSearchParams(window.location.search);
   if (params.get("design-system") === "1") return <PlotFlowDesignSystem/>;
   return <PlotFlowExperience/>;
