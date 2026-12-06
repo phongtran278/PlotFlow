@@ -1,3 +1,4 @@
+import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewAnchorRuntime.css";
 import { useProjectContext } from "../project/ProjectContext.jsx";
@@ -241,7 +242,7 @@ export default function OverviewAnchorRuntime() {
       if (!anchor || !point) return;
       setActive(code);
       const verified = anchor.dataset?.located === "1" || Boolean(anchors[code]);
-      setStatus(point.source === "draft" ? "Đang xem điểm nối chưa lưu" : verified ? "" : code + " · needs placement");
+      setStatus(point.source === "draft" ? uiText("Đang xem điểm nối chưa lưu") : verified ? "" : code + " · needs placement");
       window.dispatchEvent(new CustomEvent("pf-overview-focus-request", { detail: { code, x: point.x, y: point.y, scale: FOCUS_SCALE, located: verified, source: point.source } }));
     }
     function editConnector(code) {
@@ -267,6 +268,20 @@ export default function OverviewAnchorRuntime() {
       setActive(next);
     }
 
+    function localizeNavigator() {
+      if (!navigator) return;
+      navigator.querySelectorAll("[data-copy]").forEach((node) => {
+        node.textContent = uiText(node.dataset.copy);
+      });
+      navigator.querySelector("[data-nav='prev']").title = uiText("Previous unit");
+      navigator.querySelector("[data-nav='next']").title = uiText("Next unit");
+      navigator.querySelector("[data-nav='adjust']").title = uiText("Move the connector endpoint on the lot");
+      navSelect.setAttribute("aria-label", uiText("Select unit code"));
+      navigator.querySelector("small").textContent = uiText("{{1}} căn", navSelect.options.length);
+    }
+
+    const unsubscribeLanguage = subscribeLanguage(localizeNavigator);
+
     function buildNavigator() {
       if (!stage) return;
       const list = codes();
@@ -279,15 +294,15 @@ export default function OverviewAnchorRuntime() {
       navigator.className = "pf-unit-navigator";
       navigator.innerHTML = `
         <span class="pf-unit-navigator-label">UNIT</span>
-        <button type="button" data-nav="prev" title="Previous unit">‹</button>
-        <select aria-label="Chọn mã căn"></select>
-        <button type="button" data-nav="next" title="Next unit">›</button>
-        <button type="button" class="pf-unit-focus-button" data-nav="focus">Đến vị trí căn</button>
-        <button type="button" class="pf-unit-adjust-button" data-nav="adjust" title="Move the connector endpoint on the lot">Edit lot point</button>
-        <button type="button" class="pf-unit-save-anchor" data-nav="save-anchor" hidden>Save position</button>
-        <button type="button" class="pf-unit-reset-anchor" data-nav="reset-anchor">Reset position</button>
-        <button type="button" class="pf-unit-cancel-anchor" data-nav="cancel-anchor" hidden>Cancel</button>
-        <small>${list.length} căn</small>
+        <button type="button" data-nav="prev">‹</button>
+        <select></select>
+        <button type="button" data-nav="next">›</button>
+        <button type="button" class="pf-unit-focus-button" data-nav="focus" data-copy="Go to unit on map"></button>
+        <button type="button" class="pf-unit-adjust-button" data-nav="adjust" data-copy="Edit lot point"></button>
+        <button type="button" class="pf-unit-save-anchor" data-nav="save-anchor" hidden data-copy="Save position"></button>
+        <button type="button" class="pf-unit-reset-anchor" data-nav="reset-anchor" data-copy="Reset position"></button>
+        <button type="button" class="pf-unit-cancel-anchor" data-nav="cancel-anchor" hidden data-copy="Cancel"></button>
+        <small></small>
         <em class="pf-unit-focus-status" hidden></em>`;
       navSelect = navigator.querySelector("select");
       navStatus = navigator.querySelector(".pf-unit-focus-status");
@@ -297,6 +312,7 @@ export default function OverviewAnchorRuntime() {
         option.textContent = code;
         navSelect.appendChild(option);
       });
+      localizeNavigator();
       if (activeCode && list.includes(activeCode)) navSelect.value = activeCode;
       navigator.addEventListener("click", (event) => {
         const button = event.target.closest("button[data-nav]");
@@ -499,6 +515,7 @@ export default function OverviewAnchorRuntime() {
     window.addEventListener("pf-overview-auto-shape-request", onAutoShapeRequest);
 
     return () => {
+      unsubscribeLanguage();
       observer?.disconnect();
       window.removeEventListener("pf-overview-camera", onCamera);
       window.removeEventListener("pf-overview-live-units-ready", onLiveUnitsReady);

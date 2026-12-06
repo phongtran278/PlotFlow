@@ -1,3 +1,4 @@
+import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 
 const DEFAULT_EXPORT_WIDTH = 4000;
@@ -19,6 +20,13 @@ export default function OverviewHeaderExportRuntime() {
       return width;
     }
 
+    function localizeMenu() {
+      menu?.querySelectorAll("[data-copy]").forEach((node) => {
+        node.textContent = uiText(node.dataset.copy);
+      });
+      menu?.querySelector(".pf-export-width-presets")?.setAttribute("aria-label", uiText("PNG width presets"));
+    }
+
     function install() {
       const toolbar = document.querySelector(".pf-overview-zoom-toolbar");
       const viewTools = toolbar?.querySelector?.(".pf-editor-view-tools");
@@ -30,26 +38,27 @@ export default function OverviewHeaderExportRuntime() {
       menu = document.createElement("details");
       menu.className = "pf-export-menu";
       menu.innerHTML = `
-        <summary>Xuất file <span aria-hidden="true">⌄</span></summary>
+        <summary><span data-copy="Export"></span> <span aria-hidden="true">⌄</span></summary>
         <div class="pf-export-popover">
-          <header><strong>Xuất bố cục nhóm đang xem</strong></header>
+          <header><strong data-copy="Export layout for current group"></strong></header>
           <section>
             <span class="pf-export-format-label">PNG</span>
-            <div class="pf-export-width-presets" role="group" aria-label="Khổ PNG có sẵn">
+            <div class="pf-export-width-presets" role="group">
               <button type="button" data-export-width-preset="2000">2000 px</button>
               <button type="button" data-export-width-preset="4000">4000 px</button>
               <button type="button" data-export-width-preset="6000">6000 px</button>
             </div>
-            <label class="pf-export-width-input"><span>Chiều rộng</span><input type="number" min="1000" max="7000" step="100" value="${DEFAULT_EXPORT_WIDTH}" data-export-width-input><b>px</b></label>
-            <button type="button" class="pf-export-primary" data-export-proxy="png">Xuất PNG</button>
+            <label class="pf-export-width-input"><span data-copy="Width"></span><input type="number" min="1000" max="7000" step="100" value="${DEFAULT_EXPORT_WIDTH}" data-export-width-input><b>px</b></label>
+            <button type="button" class="pf-export-primary" data-export-proxy="png" data-copy="Export PNG"></button>
           </section>
           <section class="pf-export-pdf-row">
-            <div><span class="pf-export-format-label">PDF</span><small>Giữ tỷ lệ bố cục</small></div>
-            <button type="button" data-export-proxy="pdf">Xuất PDF</button>
+            <div><span class="pf-export-format-label">PDF</span><small data-copy="Keep layout proportions"></small></div>
+            <button type="button" data-export-proxy="pdf" data-copy="Export PDF"></button>
           </section>
           <div role="status" data-overview-export-status></div>
         </div>`;
 
+      localizeMenu();
       menu.addEventListener("click", (event) => {
         const preset = event.target.closest?.("[data-export-width-preset]");
         if (preset) syncWidth(preset.dataset.exportWidthPreset);
@@ -71,12 +80,14 @@ export default function OverviewHeaderExportRuntime() {
     }
 
     install();
+    const unsubscribeLanguage = subscribeLanguage(localizeMenu);
     observer = new MutationObserver(() => install());
     observer.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("pf-overview-live-units-ready", install);
     window.addEventListener("pf-overview-group-changed", install);
 
     return () => {
+      unsubscribeLanguage();
       observer?.disconnect();
       window.removeEventListener("pf-overview-live-units-ready", install);
       window.removeEventListener("pf-overview-group-changed", install);

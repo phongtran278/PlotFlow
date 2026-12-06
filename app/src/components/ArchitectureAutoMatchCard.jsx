@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { createPortal } from "react-dom";
 import * as XLSX from "xlsx";
 import { houseCatalog } from "../data/assetCatalog.js";
@@ -50,19 +51,19 @@ export default function ArchitectureAutoMatchCard({ unit, target, isEditing = fa
     <section className={`architecture-auto-card ${isManual ? "is-manual" : isAuto ? "is-auto" : "is-empty"}`}>
       <div className="architecture-auto-head">
         <div>
-          <span>KIẾN TRÚC</span>
-          <strong>{match.architectureCode || "Chưa xác định"}</strong>
+          <span>{uiText("KIẾN TRÚC")}</span>
+          <strong>{match.architectureCode || uiText("Chưa xác định")}</strong>
         </div>
-        <em>{isManual ? "Chọn tay" : isAuto ? `Tự nhận diện · ${percent(match.confidence)}` : "—"}</em>
+        <em>{isManual ? uiText("Chọn tay") : isAuto ? uiText("Tự nhận diện · {{1}}", percent(match.confidence)) : "—"}</em>
       </div>
 
       <div className="architecture-auto-label">
-        {match.architectureLabel || "Chưa xác định kiến trúc"}
+        {match.architectureLabel || uiText("Chưa xác định kiến trúc")}
       </div>
 
       {(hasHouse || match.source !== "NONE") && (
         <div className={`architecture-house-status ${hasHouse ? "found" : "missing"}`}>
-          <span>{manualHouse ? "ẢNH CHỌN TAY" : sheetHouse ? "ẢNH TỪ DỮ LIỆU NHẬP" : hasHouse ? "ẢNH TỰ ĐỘNG" : "THIẾU ẢNH NHÀ"}</span>
+          <span>{manualHouse ? uiText("ẢNH CHỌN TAY") : sheetHouse ? uiText("ẢNH TỪ DỮ LIỆU NHẬP") : hasHouse ? uiText("ẢNH TỰ ĐỘNG") : uiText("THIẾU ẢNH NHÀ")}</span>
           <strong>{hasHouse ? effectiveHouse.id : (house.suggestedHouseModel || house.expectedAssetKey || match.architectureCode)}</strong>
         </div>
       )}
@@ -70,21 +71,17 @@ export default function ArchitectureAutoMatchCard({ unit, target, isEditing = fa
       {!hasHouse && (
         <div className="architecture-auto-note">
           {match.source !== "NONE"
-            ? "Chưa có ảnh khớp mã kiến trúc. Có thể chọn ảnh nhà cho căn này."
+            ? uiText("Chưa có ảnh khớp mã kiến trúc. Có thể chọn ảnh nhà cho căn này.")
             : match.unmatchedReason === "TYPE_MISMATCH"
-              ? "Loại hình trong bảng khác bản đồ kiến trúc. Kiểm tra lại loại hình hoặc bổ sung mã CH đã xác nhận."
-              : "Mã căn chưa có trong dữ liệu kiến trúc đã xác minh. Bổ sung mã CH hoặc tên kiến trúc từ nguồn đã xác nhận."}
+              ? uiText("Loại hình trong bảng khác bản đồ kiến trúc. Kiểm tra lại loại hình hoặc bổ sung mã CH đã xác nhận.")
+              : uiText("Mã căn chưa có trong dữ liệu kiến trúc đã xác minh. Bổ sung mã CH hoặc tên kiến trúc từ nguồn đã xác nhận.")}
         </div>
       )}
 
       {manualHouse && onResetHouse && (
-        <button type="button" className="architecture-export-button" onClick={onResetHouse}>
-          Dùng lại mẫu tự động
-        </button>
+        <button type="button" className="architecture-export-button" onClick={onResetHouse}>{uiText("Dùng lại mẫu tự động") + " "}</button>
       )}
-      <button type="button" className="architecture-export-button" onClick={downloadArchitectureWorkbook}>
-        Xuất Excel đối chiếu kiến trúc
-      </button>
+      <button type="button" className="architecture-export-button" onClick={downloadArchitectureWorkbook}>{uiText("Xuất Excel đối chiếu kiến trúc") + " "}</button>
     </section>,
     target
   );

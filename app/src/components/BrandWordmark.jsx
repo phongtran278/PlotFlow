@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import "./BrandWordmark.css";
 
 export default function BrandWordmark({ onClick, className = "" }) {
@@ -6,7 +7,7 @@ export default function BrandWordmark({ onClick, className = "" }) {
       type="button"
       className={`pf-brand-wordmark ${className}`.trim()}
       onClick={onClick}
-      aria-label="Back to PlotFlow home"
+      aria-label={uiText("Back to PlotFlow home")}
     >
       PlotFlow
     </button>

@@ -107,3 +107,20 @@ body.pf-product-overview .pf-overview-control-rail summary:focus-visible{outline
   body.pf-product-overview .pf-overview-function-connector .pf-connector-opacity{grid-column:1!important;grid-row:auto!important}
   body.pf-product-overview .pf-object-audit-counts{grid-template-columns:1fr}
 }
+
+@media (max-width: 760px) {
+  body.pf-product-overview .pf-overview-header-guides > div {
+    position: fixed !important;
+    top: var(--pf-guide-menu-top, 180px) !important;
+    right: 12px !important;
+    left: auto !important;
+    width: min(290px, calc(100vw - 24px));
+    min-width: 0 !important;
+    box-sizing: border-box;
+  }
+
+  body.pf-product-overview .pf-overview-header-guides .pf-overview-guide-control {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}

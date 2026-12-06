@@ -1,17 +1,16 @@
+import { applyOverviewCardCorners } from "./overviewCardCorners.js";
+import { artworkContentBounds } from "./overviewMasterplanHeader.js";
+import { routeOverviewConnectors } from "./overviewConnectorGeometry.js";
 import { useEffect } from "react";
-import { getConnectorStart } from "./overviewConnectorGeometry.js";
 import "./OverviewArrangeModesRuntime.css";
 
 const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
 const ARRANGE_UI_KEY = "plotflow-overview-arrange-preview-v1";
 const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
-const SAFE_TOP_PX = 96;
-const SAFE_BOTTOM_PX = 20;
 const EDGE_PAD_PX = 14;
 const CENTER_PAD_PX = 18;
 const LANE_GAP_PX = 16;
-const CONNECTOR_CLEARANCE_PX = 6;
-const MIN_AUTO_SCALE = 0.72;
+const MIN_AUTO_SCALE = 0.42;
 const MODES = ["smart", "balanced", "compact", "left", "right"];
 
 function clamp(value, min, max) {
@@ -36,40 +35,6 @@ function codeFor(card) {
 function scaleFor(card) {
   const value = Number(card?.dataset?.pfObjectScale || card?.style?.scale || 1);
   return Number.isFinite(value) ? clamp(value, 0.2, 2.2) : 1;
-}
-
-function orientation(a, b, c) {
-  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-}
-
-function pointOnSegment(a, b, p, epsilon = 0.00001) {
-  return Math.abs(orientation(a, b, p)) <= epsilon
-    && p.x >= Math.min(a.x, b.x) - epsilon && p.x <= Math.max(a.x, b.x) + epsilon
-    && p.y >= Math.min(a.y, b.y) - epsilon && p.y <= Math.max(a.y, b.y) + epsilon;
-}
-
-function pointSegmentDistancePx(point, a, b, bounds) {
-  const px = point.x * bounds.width;
-  const py = point.y * bounds.height;
-  const ax = a.x * bounds.width;
-  const ay = a.y * bounds.height;
-  const bx = b.x * bounds.width;
-  const by = b.y * bounds.height;
-  const dx = bx - ax;
-  const dy = by - ay;
-  const length2 = dx * dx + dy * dy;
-  if (length2 <= 0.0001) return Math.hypot(px - ax, py - ay);
-  const t = clamp(((px - ax) * dx + (py - ay) * dy) / length2, 0, 1);
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-}
-
-function segmentDistancePx(first, second, bounds) {
-  return Math.min(
-    pointSegmentDistancePx(first.a, second.a, second.b, bounds),
-    pointSegmentDistancePx(first.b, second.a, second.b, bounds),
-    pointSegmentDistancePx(second.a, first.a, first.b, bounds),
-    pointSegmentDistancePx(second.b, first.a, first.b, bounds),
-  );
 }
 
 export default function OverviewArrangeLogicRuntimeV3() {
@@ -113,8 +78,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
     }
 
     function safeArea(bounds) {
-      const topPx = clamp(SAFE_TOP_PX, 0, bounds.height * 0.18);
-      const bottomPx = clamp(SAFE_BOTTOM_PX, 0, bounds.height * 0.08);
+      const topPx = Math.max(0, artworkContentBounds(stage).y - bounds.y);
+      const bottomPx = 0;
       return {
         topPx,
         bottomPx,
@@ -133,7 +98,6 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const stageH = stage.clientHeight || 1;
       const px = Number.parseFloat(anchor.style.left || "50") / 100 * stageW;
       const py = Number.parseFloat(anchor.style.top || "50") / 100 * stageH;
-      if (!Number.isFinite(px) || !Number.isFinite(py)) return { x: 0.5, y: 0.5, resolved: false };
       return {
         x: (px - bounds.x) / bounds.width,
         y: (py - bounds.y) / bounds.height,
@@ -169,9 +133,10 @@ export default function OverviewArrangeLogicRuntimeV3() {
     }
 
     function scaleRatios() {
-      const ratios = [1, 0.94, 0.9, 0.86, 0.82, 0.78, 0.74, 0.72]
-        .filter((ratio) => items.every((item) => item.baseScale * ratio >= MIN_AUTO_SCALE - 0.001));
-      return ratios.length ? ratios : [1];
+      const smallestScale = Math.min(...items.map(item => item.baseScale));
+      const floor = Math.min(1, MIN_AUTO_SCALE / smallestScale);
+      const ratios = [1, 0.94, 0.9, 0.86, 0.82, 0.78, 0.74, 0.72, 0.66, 0.60, 0.54, 0.48, floor];
+      return [...new Set(ratios.filter(ratio => ratio >= floor - 0.001))];
     }
 
     function gapCandidates() {
@@ -254,7 +219,12 @@ export default function OverviewArrangeLogicRuntimeV3() {
         push({ left, right });
       }
       entries.sort((a, b) => a.penalty - b.penalty);
-      return entries.map((entry) => entry.groups);
+      const alternate = primarySplit(mode === "smart" ? "balanced" : "smart", ratio, gapPx);
+      const signatureFor = groups => groups.left.map(item => item.code).sort().join(",");
+      const first = [primary, alternate].filter((groups, index, both) =>
+        index === 0 || signatureFor(groups) !== signatureFor(both[0]));
+      const firstKeys = new Set(first.map(signatureFor));
+      return [...first, ...entries.map(entry => entry.groups).filter(groups => !firstKeys.has(signatureFor(groups)))];
     }
 
     function packLanes(list, ratio, bounds, gapPx) {
@@ -341,101 +311,54 @@ export default function OverviewArrangeLogicRuntimeV3() {
       });
     }
 
-    function connectorSegment(item, point, ratio, bounds) {
-      if (!item.anchor.resolved || !point) return null;
+    function cardBox(item, point, ratio, bounds) {
+      if (!point) return null;
       const size = sized(item, ratio);
-      const start = getConnectorStart({
-        left: point.x * bounds.width - size.width / 2,
-        top: point.y * bounds.height - size.height / 2,
-        ...size,
-      }, { x: item.anchor.x * bounds.width, y: item.anchor.y * bounds.height });
-      return {
+      const left = Math.round(bounds.x + point.x * bounds.width - size.width / 2) - bounds.x;
+      const top = Math.round(bounds.y + point.y * bounds.height - size.height / 2) - bounds.y;
+      return { code: item.code, x: left, y: top, ...size };
+    }
+
+    function connectorRoutes(layout, ratio, bounds, budget) {
+      const boxes = items.map(item => cardBox(item, layout[item.code], ratio, bounds)).filter(Boolean);
+      const connectors = items.filter(item => item.anchor.resolved && layout[item.code]).map(item => ({
         code: item.code,
-        a: { x: start.x / bounds.width, y: start.y / bounds.height },
-        b: { x: item.anchor.x, y: item.anchor.y },
-      };
-    }
-
-    function trimmed(segment, bounds) {
-      const ax = segment.a.x * bounds.width;
-      const ay = segment.a.y * bounds.height;
-      const bx = segment.b.x * bounds.width;
-      const by = segment.b.y * bounds.height;
-      const length = Math.hypot(bx - ax, by - ay);
-      const anchorTrimPx = clamp(Math.min(bounds.width, bounds.height) * 0.085, 28, 52);
-      const cardTrimPx = 4;
-      if (length <= cardTrimPx + anchorTrimPx + 2) return null;
-      const startT = clamp(cardTrimPx / length, 0, 0.42);
-      const endT = clamp(1 - anchorTrimPx / length, 0.58, 1);
-      if (endT <= startT) return null;
-      const at = (t) => ({
-        x: segment.a.x + (segment.b.x - segment.a.x) * t,
-        y: segment.a.y + (segment.b.y - segment.a.y) * t,
+        b: { x: item.anchor.x * bounds.width, y: item.anchor.y * bounds.height },
+      }));
+      const safe = safeArea(bounds);
+      return routeOverviewConnectors(connectors, {
+        budget, boxes, frame: { x: 0, y: safe.topPx, width: bounds.width, height: safe.heightPx },
       });
-      return { code: segment.code, a: at(startT), b: at(endT) };
-    }
-
-    function segmentsConflict(first, second, bounds) {
-      const aBody = trimmed(first, bounds);
-      const bBody = trimmed(second, bounds);
-      const { a, b } = first;
-      const { a: c, b: d } = second;
-      const o1 = orientation(a, b, c);
-      const o2 = orientation(a, b, d);
-      const o3 = orientation(c, d, a);
-      const o4 = orientation(c, d, b);
-      const epsilon = 0.00001;
-      const strictCross = ((o1 > epsilon && o2 < -epsilon) || (o1 < -epsilon && o2 > epsilon))
-        && ((o3 > epsilon && o4 < -epsilon) || (o3 < -epsilon && o4 > epsilon));
-      if (strictCross) return true;
-      const sameAnchor = Math.hypot(b.x - d.x, b.y - d.y) <= epsilon;
-      const exactOverlap = (Math.abs(o1) <= epsilon && pointOnSegment(a, b, c, epsilon))
-        || (!sameAnchor && Math.abs(o2) <= epsilon && pointOnSegment(a, b, d, epsilon))
-        || (Math.abs(o3) <= epsilon && pointOnSegment(c, d, a, epsilon))
-        || (!sameAnchor && Math.abs(o4) <= epsilon && pointOnSegment(c, d, b, epsilon));
-      if (exactOverlap) return true;
-      return Boolean(aBody && bBody && segmentDistancePx(aBody, bBody, bounds) < CONNECTOR_CLEARANCE_PX);
-    }
-
-    function connectorConflictCount(layout, ratio, bounds) {
-      const segments = items
-        .map((item) => connectorSegment(item, layout[item.code], ratio, bounds))
-        .filter(Boolean);
-      let conflicts = 0;
-      for (let i = 0; i < segments.length; i += 1) {
-        for (let j = i + 1; j < segments.length; j += 1) {
-          if (segmentsConflict(segments[i], segments[j], bounds)) conflicts += 1;
-        }
-      }
-      return conflicts;
     }
 
     function solve(mode) {
       const bounds = pdfBounds();
       if (!bounds) return { feasible: false, reason: "PDF bounds are not ready" };
       let lastReason = "No safe geometry found";
-      for (const ratio of scaleRatios()) {
-        for (const gapPx of gapCandidates()) {
-          for (const groups of candidateSplits(mode, ratio, gapPx)) {
-            const layout = {};
-            const left = placeSide(groups.left, "left", mode, ratio, gapPx, bounds, layout);
-            if (!left.feasible) { lastReason = left.reason; continue; }
-            const right = placeSide(groups.right, "right", mode, ratio, gapPx, bounds, layout);
-            if (!right.feasible) { lastReason = right.reason; continue; }
-            if (!sideContractSatisfied(mode, layout, ratio, bounds)) {
-              lastReason = `${mode === "left" ? "Left" : "Right"} side cannot contain every card safely`;
-              continue;
+      const sizes = scaleRatios();
+      const gaps = gapCandidates();
+      const quickGaps = [...new Set([gaps[0], gaps.find(gap => gap <= 8), gaps.at(-1)].filter(Number.isFinite))];
+      let routeAttempts = 0;
+      const phases = [[quickGaps, 1024, mode !== "left" && mode !== "right"], [quickGaps, 12, false], [gaps, 24, false]];
+      searchLayout: for (const [availableGaps, splitCount, singleLane] of phases) {
+        for (const ratio of sizes) {
+          for (const gapPx of availableGaps) {
+            const splits = candidateSplits(mode, ratio, gapPx);
+            for (const groups of splits.slice(0, splitCount)) {
+              const layout = {};
+              const left = placeSide(groups.left, "left", mode, ratio, gapPx, bounds, layout);
+              if (!left.feasible) { lastReason = left.reason; continue; }
+              const right = placeSide(groups.right, "right", mode, ratio, gapPx, bounds, layout);
+              if (!right.feasible) { lastReason = right.reason; continue; }
+              if (singleLane && (left.lanes > 1 || right.lanes > 1)) continue;
+              if (!sideContractSatisfied(mode, layout, ratio, bounds)) {
+                lastReason = `${mode === "left" ? "Left" : "Right"} side cannot contain every card safely`;
+                continue;
+              }
+              if (++routeAttempts > 1050) break searchLayout;
+              if (!connectorRoutes(layout, ratio, bounds, 420)) { lastReason = "Connectors touch or cross"; continue; }
+              return { feasible: true, mode, layout, ratio, gap: gapPx, lanes: left.lanes + right.lanes };
             }
-            const conflicts = connectorConflictCount(layout, ratio, bounds);
-            if (conflicts > 0) { lastReason = `${conflicts} body connector conflict${conflicts === 1 ? "" : "s"} remain`; continue; }
-            return {
-              feasible: true,
-              mode,
-              layout,
-              ratio,
-              gap: gapPx,
-              lanes: left.lanes + right.lanes,
-            };
           }
         }
       }
@@ -445,8 +368,15 @@ export default function OverviewArrangeLogicRuntimeV3() {
       return { feasible: false, mode, reason: lastReason };
     }
 
-    function solveAll() {
-      solutions = new Map(MODES.map((mode) => [mode, solve(mode)]));
+    function solutionFor(mode) {
+      if (!solutions.has(mode)) solutions.set(mode, solve(mode));
+      return solutions.get(mode);
+    }
+
+    function findSolution(preferred) {
+      solutions.clear();
+      const modes = [preferred, ...MODES.filter(mode => mode !== preferred)];
+      return modes.find(mode => solutionFor(mode)?.feasible);
     }
 
     function modeLabel(mode) {
@@ -459,14 +389,14 @@ export default function OverviewArrangeLogicRuntimeV3() {
     function syncModeButtons() {
       overlay?.querySelectorAll("[data-arrange-mode]").forEach((button) => {
         const solution = solutions.get(button.dataset.arrangeMode);
-        button.disabled = !solution?.feasible;
-        button.setAttribute("aria-disabled", solution?.feasible ? "false" : "true");
-        button.title = solution?.feasible ? "Layout available" : solution?.reason || "Layout unavailable";
+        button.disabled = solution?.feasible === false;
+        button.setAttribute("aria-disabled", String(button.disabled));
+        button.title = solution?.reason || "Preview this layout";
         const small = button.querySelector("small");
         if (small) small.dataset.baseText ||= small.textContent;
-        if (small) small.textContent = solution?.feasible
-          ? `${small.dataset.baseText}${solution.gap < ui.gap ? ` · auto gap ${solution.gap}px` : ""}`
-          : `Not feasible · ${solution?.reason || "insufficient space"}`;
+        if (small) small.textContent = !solution || solution.feasible
+          ? `${small.dataset.baseText}${solution?.gap < ui.gap ? ` · auto gap ${solution.gap}px` : ""}`
+          : `Not feasible · ${solution.reason || "insufficient space"}`;
       });
     }
 
@@ -476,7 +406,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
         .map((mode) => solutions.get(mode)?.reason)
         .filter(Boolean);
       const reason = reasons[0] || "No safe geometry found";
-      canvas.innerHTML = `<div style="height:100%;display:grid;place-items:center;padding:32px;text-align:center;color:#666;font-size:13px;line-height:1.5"><div><strong style="display:block;color:#222;margin-bottom:6px">No safe layout found</strong>${reason}. Auto Arrange kept body connector crossings at zero and ignored only the natural fan-in zone beside lot points.</div></div>`;
+      canvas.innerHTML = `<div style="height:100%;display:grid;place-items:center;padding:32px;text-align:center;color:#666;font-size:13px;line-height:1.5"><div><strong style="display:block;color:#222;margin-bottom:6px">No safe layout found</strong>${reason}. No arrangement with separate connectors fits in the area beneath the header.</div></div>`;
     }
 
     function renderSelected() {
@@ -496,6 +426,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
       svg.setAttribute("preserveAspectRatio", "none");
       canvas.appendChild(svg);
 
+      const routes = connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds);
+      const routeByCode = new Map((routes || []).map(route => [route.code, route.points]));
       items.forEach((item) => {
         const point = selectedSolution.layout[item.code];
         if (!point) return;
@@ -523,13 +455,11 @@ export default function OverviewArrangeLogicRuntimeV3() {
         });
         canvas.appendChild(chip);
 
-        const segment = connectorSegment(item, point, selectedSolution.ratio, bounds);
-        if (segment) {
-          const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-          line.setAttribute("x1", String(segment.a.x * bounds.width));
-          line.setAttribute("y1", String(segment.a.y * bounds.height));
-          line.setAttribute("x2", String(segment.b.x * bounds.width));
-          line.setAttribute("y2", String(segment.b.y * bounds.height));
+        const route = routeByCode.get(item.code);
+        if (route) {
+          const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+          line.setAttribute("points", route.map(point => `${point.x},${point.y}`).join(" "));
+          line.setAttribute("fill", "none");
           svg.appendChild(line);
         }
       });
@@ -539,16 +469,22 @@ export default function OverviewArrangeLogicRuntimeV3() {
       });
       const label = overlay.querySelector("[data-arrange-mode-label]");
       if (label) label.textContent = modeLabel(selectedMode);
+      const conflicts = !routes;
+      const sideOk = sideContractSatisfied(selectedMode, selectedSolution.layout, selectedSolution.ratio, bounds);
       const footer = overlay.querySelector("footer>span");
       const percent = Math.round((items[0]?.baseScale || 1) * selectedSolution.ratio * 100);
       const gapText = selectedSolution.gap < ui.gap ? `auto gap ${selectedSolution.gap}px` : `${selectedSolution.gap}px gap`;
-      if (footer) footer.textContent = `${items.length} cards · ${gapText} · ${selectedSolution.lanes} lane${selectedSolution.lanes === 1 ? "" : "s"}${selectedSolution.ratio < 0.999 ? ` · auto-fit ${percent}%` : ""} · 0 body connector conflicts`;
+      if (footer) footer.textContent = `${items.length} cards · ${gapText} · ${selectedSolution.lanes} lane${selectedSolution.lanes === 1 ? "" : "s"}${selectedSolution.ratio < 0.999 ? ` · auto-fit ${percent}%` : ""} · ${conflicts ? "Connectors touch or cross" : "0 connector conflicts"}`;
       const apply = overlay.querySelector("[data-arrange-apply]");
-      if (apply) { apply.disabled = false; apply.textContent = "Apply layout"; }
+      if (apply) {
+        apply.disabled = conflicts || !sideOk;
+        apply.textContent = !sideOk ? "Keep cards on selected side" : conflicts ? "Resolve connector conflict" : "Apply layout";
+      }
     }
 
     function selectMode(mode) {
-      const solution = solutions.get(mode);
+      const solution = solutionFor(mode);
+      syncModeButtons();
       if (!solution?.feasible) return;
       selectedMode = mode;
       selectedSolution = structuredClone(solution);
@@ -567,6 +503,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
         item.card.dataset.pfObjectScale = String(scale);
         item.card.style.transformOrigin = "0 0";
         item.card.style.scale = String(scale);
+        applyOverviewCardCorners(item.card, styles[group]);
       });
     }
 
@@ -575,7 +512,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const bounds = pdfBounds();
       if (!bounds) return;
       if (!sideContractSatisfied(selectedMode, selectedSolution.layout, selectedSolution.ratio, bounds)) return;
-      if (connectorConflictCount(selectedSolution.layout, selectedSolution.ratio, bounds) > 0) return;
+      if (!connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds)) return;
       const safe = safeArea(bounds);
       persistScale(selectedSolution.ratio);
       const layout = readJson(CARD_LAYOUT_KEY, {});
@@ -621,7 +558,6 @@ export default function OverviewArrangeLogicRuntimeV3() {
       if (disposed || !syncStage()) return;
       items = captureItems();
       if (!items.length) return;
-      solveAll();
       closePreview();
       overlay = document.createElement("div");
       overlay.className = "pf-arrange-preview-overlay";
@@ -632,7 +568,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
             <div class="pf-arrange-preview-map-wrap">
               <div class="pf-arrange-preview-map-head"><span>Layout preview</span><b data-arrange-mode-label>Smart L/R</b></div>
               <div class="pf-arrange-preview-map"></div>
-              <small>Auto Arrange keeps connector bodies conflict-free while allowing a small natural fan-in zone beside clustered lot points. Preferred gap is reduced automatically when needed. All left/right stay strict.</small>
+              <small>Auto Arrange keeps cards below the header and checks each connector from card to lot. Preferred gap is reduced automatically when needed. All left/right stay strict.</small>
             </div>
             <aside class="pf-arrange-preview-modes">
               <span>LAYOUT OPTIONS</span>
@@ -648,8 +584,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
         </section>`;
       document.body.appendChild(overlay);
       canvas = overlay.querySelector(".pf-arrange-preview-map");
+      const firstMode = findSolution("smart");
       syncModeButtons();
-      const firstMode = MODES.find((mode) => solutions.get(mode)?.feasible);
       if (firstMode) selectMode(firstMode);
       else {
         renderEmptyState();
@@ -671,11 +607,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
         if (!event.target.matches("[data-arrange-gap]")) return;
         ui.gap = clamp(event.target.value, 0, 120);
         localStorage.setItem(ARRANGE_UI_KEY, JSON.stringify(ui));
-        solveAll();
+        const next = findSolution(selectedMode);
         syncModeButtons();
-        const next = solutions.get(selectedMode)?.feasible
-          ? selectedMode
-          : MODES.find((mode) => solutions.get(mode)?.feasible);
         if (next) selectMode(next);
         else {
           selectedSolution = null;
@@ -703,14 +636,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const x = clamp((event.clientX - rect.left) / Math.max(1, rect.width), minX, maxX);
       const y = clamp((event.clientY - rect.top) / Math.max(1, rect.height), safe.top + halfH, 1 - safe.bottom - halfH);
       selectedSolution.layout[drag.code] = { x, y };
-      const conflicts = connectorConflictCount(selectedSolution.layout, selectedSolution.ratio, bounds);
-      const sideOk = sideContractSatisfied(selectedMode, selectedSolution.layout, selectedSolution.ratio, bounds);
       renderSelected();
-      const apply = overlay.querySelector("[data-arrange-apply]");
-      if (apply) {
-        apply.disabled = conflicts > 0 || !sideOk;
-        apply.textContent = !sideOk ? "Keep cards on selected side" : conflicts > 0 ? "Resolve connector conflict" : "Apply layout";
-      }
     }
 
     function finishDrag(event) {

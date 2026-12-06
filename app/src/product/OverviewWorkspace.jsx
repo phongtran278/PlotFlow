@@ -1,4 +1,5 @@
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
+import { t } from "../i18n/language.js";
 import GuestOverviewPreview from "./GuestOverviewPreview.jsx";
 import "./OverviewWorkspace.css";
 import "./OverviewHandoverTabs.css";
@@ -22,10 +23,13 @@ export default function OverviewWorkspace({
   visibleSellUnits,
   guest = false,
 }) {
+  const label = guest ? (text) => text : t;
   const overviewConfigured = Boolean(project?.profile?.overview?.configured && project.masterplan);
-  const countForGroup = (group) => uniqueUnitCount(
-    sellUnits.filter((item) => canonicalHandoverGroup(item.handover) === group),
-  );
+  const countForGroup = (group) => {
+    if (!sellUnits.length) return group === overviewGroup ? uniqueUnitCount(visibleSellUnits) : 0;
+    const key = canonicalHandoverGroup(group);
+    return uniqueUnitCount(sellUnits.filter((item) => canonicalHandoverGroup(item?.handover) === key));
+  };
 
   return (
     <main className={guest ? "pf-overview pf-guest-overview" : "pf-overview"}>
@@ -42,7 +46,7 @@ export default function OverviewWorkspace({
 
         {overviewConfigured && (
           <div className="pf-overview-header-tools">
-            <nav className="pf-overview-handover-tabs" aria-label="Tiêu chuẩn bàn giao">
+            <nav className="pf-overview-handover-tabs" aria-label={label("Tiêu chuẩn bàn giao")}>
               {overviewGroups.map((group) => {
                 const active = group === overviewGroup;
                 return (
@@ -53,8 +57,8 @@ export default function OverviewWorkspace({
                     aria-pressed={active}
                     onClick={() => onOverviewGroup(group)}
                   >
-                    <span>{group}</span>
-                    {!guest && <small>{countForGroup(group)} căn</small>}
+                    <span>{label(group)}</span>
+                    {!guest && <small>{countForGroup(group)} {label("căn")}</small>}
                   </button>
                 );
               })}

@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 
 const TEMPLATE_LAYOUT_KEY = "plotflow-layout-round1-v9";
@@ -46,7 +47,7 @@ function persistPin(unitCode, pin) {
   }
 }
 
-export default function QuickPinOverlay({ artboard, src, active, unitCode }) {
+export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitCode }) {
   const [pin, setPin] = useState(() => readPinLayout(unitCode));
   const gestureRef = useRef(null);
 
@@ -124,6 +125,29 @@ export default function QuickPinOverlay({ artboard, src, active, unitCode }) {
     };
   }, [active, artboard, unitCode]);
 
+  useEffect(() => {
+    if (!active || !artboard || !src) return;
+    function place(event) {
+      if (event.defaultPrevented || event.target.closest("button, .quick-pin-overlay")) return;
+      const rect = artboard.getBoundingClientRect();
+      const next = {
+        ...pin,
+        x: Math.round((event.clientX - rect.left) * ARTBOARD_W / rect.width - pin.w / 2),
+        y: Math.round((event.clientY - rect.top) * ARTBOARD_H / rect.height - pin.h),
+      };
+      setPin(next);
+      persistPin(unitCode, next);
+      onPlaced();
+      event.stopPropagation();
+    }
+    artboard.classList.add("plotflow-pin-placing");
+    artboard.addEventListener("click", place, true);
+    return () => {
+      artboard.classList.remove("plotflow-pin-placing");
+      artboard.removeEventListener("click", place, true);
+    };
+  }, [active, artboard, src, pin, unitCode, onPlaced]);
+
   if (!src) return null;
 
   function begin(type, event) {
@@ -157,29 +181,15 @@ export default function QuickPinOverlay({ artboard, src, active, unitCode }) {
         userSelect: "none",
         pointerEvents: active ? "auto" : "none",
       }}
-      title={active ? "Kéo để đặt 3D Pin" : undefined}
+      title={active ? uiText("Kéo để đặt 3D Pin") : undefined}
     >
-      <img src={src} alt="3D pin" draggable="false" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block", pointerEvents: "none" }} />
+      <img src={src} alt={uiText("3D pin")} draggable="false" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block", pointerEvents: "none" }} />
       {active && (
         <>
-          <div style={{
-            position: "absolute",
-            left: "50%",
-            top: -34,
-            transform: "translateX(-50%)",
-            whiteSpace: "nowrap",
-            background: "#141821",
-            color: "white",
-            padding: "6px 9px",
-            borderRadius: 7,
-            fontSize: 12,
-            fontWeight: 700,
-            pointerEvents: "none",
-          }}>Drag pin · scale % có thể chỉnh ở Design Assignment</div>
           <button
             type="button"
-            aria-label="Resize 3D pin"
-            title="Kéo để phóng to / thu nhỏ"
+            aria-label={uiText("Resize 3D pin")}
+            title={uiText("Kéo để phóng to / thu nhỏ")}
             onMouseDown={(event) => begin("resize", event)}
             style={{
               position: "absolute",

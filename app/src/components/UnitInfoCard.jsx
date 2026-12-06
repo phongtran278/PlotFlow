@@ -46,6 +46,11 @@ export function formatPriceBillions(value) {
   return `${integer}.${fraction}`;
 }
 
+export function formatUnitPrice(value) {
+  const price = formatPriceBillions(value);
+  return price === "—" ? price : `${price} tỷ`;
+}
+
 function normalizeText(value = "") {
   return String(value)
     .normalize("NFD")
@@ -92,21 +97,28 @@ export function composeArchitectureLabel(typeValue, labelValue) {
 export function displayUnitType(unit) {
   const source = `${unit?.type || ""} ${unit?.sourceFeature || ""}`.trim();
   if (!source) return "—";
-  const normalized = normalizeText(source);
+  const normalized = normalizeText(sourceText(source)).replace(/[^A-Z0-9]+/g, " ").trim();
   const base = canonicalUnitType(unit?.type);
-  if (/^(?:LIEN KE|LK)(?:\b|$)/.test(normalized)) {
-    if (/\b(?:CAN )?GOC\b/.test(normalized)) return "LK CĂN GÓC";
-    if (/\bSAT KE\b/.test(normalized)) return "LK SÁT KỀ";
-    if (/\bXE ?KHE\b/.test(normalized)) return "LK XẺ KHE";
-  }
+  const isTownhouse = base === "LIỀN KỀ" || /^(?:(?:NHA PHO |NHA )?LIEN ?KE|LK|K)(?: |$)/.test(normalized);
+  const shortBase = isTownhouse ? "LK" : base;
 
   if (normalized.includes("SHOPHOUSE")) return `${base} - SHOPHOUSE`;
-  if (normalized.includes("CAN GOC") || normalized.includes("GOC")) return `${base} - CĂN GÓC`;
-  if (normalized.includes("XE KHE") || normalized.includes("XEKHE")) return `${base} - XẺ KHE`;
+  if (/\bGOC\b/.test(normalized)) return `${shortBase} - CĂN GÓC`;
+  if (/\bXE\s*KHE\b/.test(normalized)) return `${shortBase} - XẺ KHE`;
   return base;
 }
 
-export default function UnitInfoCard({ unit = {} }) {
+const SHEET_PRICE_FIELDS = [
+  ["priceOriginal", "GIÁ CHƯA VAT VÀ KPBT"],
+  ["priceStandard", "GIÁ TT CHUẨN"],
+  ["priceEarly", "GIÁ TT SỚM"],
+  ["price18", "GIÁ HTLS 70% - 18TH"],
+  ["price24", "GIÁ HTLS 70% - 24TH"],
+];
+const DEMO_PRICES = ["7.358", "7.328", "6.874", "7.539", "7.872", "8.120"];
+const PRICE_NOTE = "*Lưu ý: Giá chưa bao gồm VAT & KBPT - đã trừ chiết khấu";
+
+export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0 }) {
   const [priceStyle, setPriceStyle] = useState(() => readPriceStyle(unit?.unitCode));
 
   useEffect(() => {
@@ -127,9 +139,19 @@ export default function UnitInfoCard({ unit = {} }) {
     { label: "DTXD", value: show(unit.constructionArea, "M²") },
     { label: "LỘ GIỚI", value: show(unit.roadWidth, "M") },
   ];
+  const prices = pricePreviewCount
+    ? DEMO_PRICES.slice(0, pricePreviewCount).map((value, index) => ({
+        key: index,
+        label: `PTTT ${index + 1}`,
+        value,
+      }))
+    : SHEET_PRICE_FIELDS.map(([key, label]) => ({ key, label, value: unit[key] }));
+  const priceLayout = prices.length <= 2 ? "bottom" : prices.length === 6 ? "grid" : "stack";
+  const singlePrice = prices.length === 1;
 
   return (
-    <section className="unit-info-card" style={{
+    <section className="unit-info-card" data-price-layout={priceLayout} data-single-price={singlePrice ? "" : undefined} data-price-preview={pricePreviewCount || undefined} lang="vi" style={{
+      ...(priceLayout === "bottom" && { "--pf-price-count": prices.length }),
       "--pf-price-bg": priceStyle.background,
       "--pf-price-label-color": priceStyle.labelColor,
       "--pf-price-value-color": priceStyle.valueColor,
@@ -161,7 +183,7 @@ export default function UnitInfoCard({ unit = {} }) {
 
       <div className="unit-spec-tabs" aria-label="Thông số căn">
         {specs.map(({ label, value }) => (
-          <div className="spec-tab-row" key={label}>
+          <div className="spec-tab-row" data-compact-type={label === "LOẠI HÌNH" && value.startsWith("LK - ") ? "" : undefined} key={label}>
             <span className="spec-tab-label">{label}:</span>
             <strong className="spec-tab-value">{value.toLocaleUpperCase("vi-VN")}</strong>
           </div>
@@ -169,14 +191,13 @@ export default function UnitInfoCard({ unit = {} }) {
       </div>
 
       <div className="price-grid">
-        <PriceBox label="GIÁ CHƯA VAT VÀ KPBT" value={unit.priceOriginal} />
-        <PriceBox label="GIÁ TT CHUẨN" value={unit.priceStandard} />
-        <PriceBox label="GIÁ TT SỚM" value={unit.priceEarly} />
-        <PriceBox label="GIÁ HTLS 70% - 18TH" value={unit.price18} />
-        <PriceBox label="GIÁ HTLS 70% - 24TH" value={unit.price24} />
+        {prices.map(({ key, label, value }) => <PriceBox key={key} label={label} value={value} />)}
       </div>
 
-      <div className="unit-note">*Lưu ý: Giá chưa bao gồm VAT &amp; KBPT - đã trừ chiết khấu</div>
+      <div className="unit-note">
+        {pricePreviewCount && !singlePrice ? "GIÁ MINH HỌA · DEMO BỐ CỤC" : PRICE_NOTE}
+        {singlePrice && pricePreviewCount > 0 && <strong>GIÁ MINH HỌA</strong>}
+      </div>
     </section>
   );
 }

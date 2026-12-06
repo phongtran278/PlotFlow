@@ -1,6 +1,6 @@
 const STYLE_ID = "plotflow-preview-pan-styles";
 const INTERACTIVE_SELECTOR = "button, input, select, textarea, a, [contenteditable='true'], [role='button']";
-const PAN_IGNORE_SELECTOR = ".quick-pin-overlay, .quick-pin-overlay *, [data-preview-pan-ignore='true'], [data-preview-pan-ignore='true'] *";
+const PAN_IGNORE_SELECTOR = ".plotflow-pin-placing, .quick-pin-overlay, [data-preview-pan-ignore='true']";
 
 function ensurePreviewPanStyles() {
   if (document.getElementById(STYLE_ID)) return;
