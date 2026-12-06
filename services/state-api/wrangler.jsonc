@@ -7,9 +7,15 @@
   "compatibility_flags": ["nodejs_compat"],
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "4f91b21fd1ee4e0a97f006b34000054a" }],
   "durable_objects": {
-    "bindings": [{ "name": "UNIT_PRESENCE", "class_name": "UnitPresenceRoom" }]
+    "bindings": [
+      { "name": "UNIT_PRESENCE", "class_name": "UnitPresenceRoom" },
+      { "name": "WORKSPACE_RECORDS", "class_name": "WorkspaceRecords" }
+    ]
   },
-  "migrations": [{ "tag": "unit-presence-v1", "new_sqlite_classes": ["UnitPresenceRoom"] }],
+  "migrations": [
+    { "tag": "unit-presence-v1", "new_sqlite_classes": ["UnitPresenceRoom"] },
+    { "tag": "workspace-records-v1", "new_sqlite_classes": ["WorkspaceRecords"] }
+  ],
   "observability": {
     "enabled": true
   },

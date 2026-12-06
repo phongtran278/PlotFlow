@@ -54,7 +54,7 @@ export function projectRole(env, projectId, identity) {
   }
   // Per-project, per-account explicit allowlist; no implicit public or wildcard roles.
   const role = permissions?.[projectId]?.[identity.email];
-  if (role === 'admin' || role === 'editor') return role;
+  if (role === 'admin' || role === 'editor' || role === 'sales') return role;
 
   if (projectId === 'vinhomes-saigon-park' && env.STAGING_UI_ACCESS_AUD) {
     const editors = String(env.VSP_STAGING_EDITOR_EMAILS || '').split(/[\n,]/);
