@@ -692,6 +692,21 @@ export function canEditUnitProfiles() {
   return bootstrapComplete && !writeBlocked && (cloudRole === "editor" || cloudRole === "admin");
 }
 
+// Give in-flight writes a chance to finish before clearing the Access session.
+export async function prepareWorkspaceLogout() {
+  if (!bootstrapComplete || cloudRole === "viewer") return true;
+  const deadline = Date.now() + 15000;
+  while (saving && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
+  const synced = () => storageSignature(collectStorage()) === storageSignature(scopedStorage(remoteStorage));
+  if (!saving && synced()) return true;
+  if (saving || writeBlocked) return false;
+  if (saveTimer) {
+    window.clearTimeout(saveTimer);
+    saveTimer = 0;
+  }
+  return await writeCloudState() && synced();
+}
+
 export function flushCloudProjectState() {
   return writeCloudState();
 }

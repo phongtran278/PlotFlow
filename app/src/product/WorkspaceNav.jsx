@@ -1,3 +1,5 @@
+import WorkspaceAccount from "../project/WorkspaceAccount.jsx";
+import { canUseWorkspaceRecords } from "../project/WorkspaceRecords.js";
 import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
 import { t } from "../i18n/language.js";
 import "./WorkspaceNav.css";
@@ -38,7 +40,7 @@ export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, o
       <div className="pf-shell-nav-right">
         <div className="pf-shell-nav-context">{project?.name || "Project"}</div>
         {onSignIn ? <button type="button" className="pf-global-nav-signin" onClick={onSignIn} aria-haspopup="dialog">Đăng nhập</button>
-          : <><LanguageSwitch /><ArtworkProfile projectId={project?.id} /><CloudSaveStatus compact /></>}
+          : <><LanguageSwitch />{canUseWorkspaceRecords(project?.id) ? <WorkspaceAccount /> : <ArtworkProfile projectId={project?.id} />}<CloudSaveStatus compact /></>}
       </div>
     </header>
   );
