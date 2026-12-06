@@ -1,3 +1,5 @@
+import { WORKSPACE_RECORD_ROUTE, workspaceAccess, handleWorkspaceRecord } from './workspace-records.js';
+export { WorkspaceRecords } from './workspace-records.js';
 import { PRESENCE_ROUTE, STAGING_UI_ORIGIN, updateUnitPresence } from './presence.js';
 export { UnitPresenceRoom } from './presence.js';
 
@@ -123,7 +125,8 @@ export function createApp({
     if (cursor && (origin !== url.origin || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')) {
       return reply({ error: 'websocket_required' }, 400);
     }
-    const match = presence || /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres(?:\/units)?)$/.exec(path);
+    const record = url.origin === PRODUCTION_UI_ORIGIN && WORKSPACE_RECORD_ROUTE.exec(path);
+    const match = record || presence || /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres(?:\/units)?)$/.exec(path);
     if (!match) return reply({ error: 'not_found' }, 404);
     const isUnitCheck = !presence && match[2] === 'diagnostics/postgres/units';
     if (isUnitCheck && match[1] !== VSP_PROJECT) return reply({ error: 'not_found' }, 404);
@@ -132,7 +135,7 @@ export function createApp({
     const workflow = vsp && workspaceOrigin && url.searchParams.get('workflow') === '1';
     const methods = cursor ? ['GET'] : presence ? ['POST', 'DELETE'] : isUnitCheck ? ['GET']
       : isPostgresCheck || workflow ? ['GET', 'POST'] : ['GET', 'PUT', ...(match[1] === VSP_PROJECT && usesPostgres(env, VSP_PROJECT) ? ['PATCH'] : [])];
-    if (!methods.includes(request.method)) {
+    if (!record && !methods.includes(request.method)) {
       return reply({ error: 'method_not_allowed' }, 405, { allow: methods.join(', ') });
     }
     if (workflow && request.method === 'POST'
@@ -153,14 +156,31 @@ export function createApp({
     const roleEnv = productionVsp
       ? { PROJECT_ACL_JSON: env.PRODUCTION_PROJECT_ACL_JSON }
       : env;
-    let role;
-    try { role = projectRole(roleEnv, match[1], identity); }
+    const recordsEnv = productionVsp ? { ...env, ...roleEnv } : env;
+    let access;
+    try {
+      const baseRole = projectRole(roleEnv, match[1], identity);
+      access = productionVsp
+        ? await workspaceAccess(recordsEnv, match[1], identity, baseRole)
+        : { role: baseRole };
+    }
     catch { return reply({ error: 'authorization_unavailable' }, 503); }
-    if (!role || (role === 'viewer' && (request.method === 'PUT' || request.method === 'PATCH' || (workflow && request.method === 'POST') || isPostgresCheck))) {
+    const { role } = access;
+    if (!role) return reply({ error: 'forbidden' }, 403);
+    if (record) {
+      try {
+        return await handleWorkspaceRecord(request, recordsEnv, match[1], record, identity, access, async () => {
+          const current = await readPostgres(env.HYPERDRIVE, match[1]);
+          if (current.status !== 200 || !validateState(current.state, match[1])) throw new Error('Approvals unavailable');
+          return readWorkflow(current.state.storage).units;
+        });
+      } catch { return reply({ error: 'records_unavailable' }, 503); }
+    }
+    if (role === 'sales' || (role === 'viewer' && (request.method === 'PUT' || request.method === 'PATCH' || (workflow && request.method === 'POST') || isPostgresCheck))) {
       return reply({ error: 'forbidden' }, 403);
     }
     if (presence) {
-      try { return await updateUnitPresence(request, env, identity, role, match[1], match[2], match[3]); }
+      try { return await updateUnitPresence(request, env, access.name ? { ...identity, displayName: access.name } : identity, role, match[1], match[2], match[3]); }
       catch { return reply({ error: 'presence_unavailable' }, 503); }
     }
     if (isPostgresCheck) {
