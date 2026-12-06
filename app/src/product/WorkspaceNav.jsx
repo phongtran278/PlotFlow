@@ -4,7 +4,7 @@ import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import BrandWordmark from "../components/BrandWordmark.jsx";
 import GlobalNav from "../components/GlobalNav.jsx";
 
-export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, onProjects, onMode }) {
+export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, onProjects, onMode, onSignIn }) {
   const inProject = screen === "project";
 
   if (!inProject) {
@@ -14,6 +14,7 @@ export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, o
         onProduct={onExitWorkspace}
         onProjects={onProjects}
         onOpenWorkspace={onProjects}
+        onSignIn={onSignIn}
       />
     );
   }
@@ -33,8 +34,8 @@ export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, o
       </nav>
       <div className="pf-shell-nav-right">
         <div className="pf-shell-nav-context">{project?.name || "Project"}</div>
-        <ArtworkProfile projectId={project?.id} />
-        <CloudSaveStatus compact />
+        {onSignIn ? <button type="button" className="pf-global-nav-signin" onClick={onSignIn} aria-haspopup="dialog">Đăng nhập</button>
+          : <><ArtworkProfile projectId={project?.id} /><CloudSaveStatus compact /></>}
       </div>
     </header>
   );
