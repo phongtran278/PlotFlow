@@ -67,7 +67,7 @@ const PREMIUM_ROADMAP = [
   { title: "White-label Workspace", copy: "Logo, domain và visual identity riêng cho từng agency hoặc client.", status: "Coming soon" },
 ];
 
-export default function PricingPage({ onBack, onOpenWorkspace, onSignIn }) {
+export default function PricingPage({ onBack, onOpenWorkspace, onSignIn, onProjects }) {
   return (
     <div className="pf-pricing">
       <div className="pf-pricing-sparkles" aria-hidden="true">
@@ -77,6 +77,7 @@ export default function PricingPage({ onBack, onOpenWorkspace, onSignIn }) {
         onSignIn={onSignIn}
         active="pricing"
         onProduct={onBack}
+        onProjects={onProjects}
         onOpenWorkspace={onOpenWorkspace}
       />
 
@@ -107,7 +108,7 @@ export default function PricingPage({ onBack, onOpenWorkspace, onSignIn }) {
                   </div>
                 ))}
               </div>
-              <button type="button" onClick={onOpenWorkspace}>{plan.cta}</button>
+              <button type="button" onClick={onOpenWorkspace}>{onProjects ? "Khám phá dự án" : plan.cta}</button>
             </article>
           ))}
         </section>
@@ -133,7 +134,7 @@ export default function PricingPage({ onBack, onOpenWorkspace, onSignIn }) {
           <span>THE TARGET</span>
           <h2>One setup.<br/>Every future sales update.</h2>
           <p>Đó là premium promise cốt lõi của PlotFlow: design memory tồn tại lâu hơn một file giá.</p>
-          <button type="button" onClick={onOpenWorkspace}>Continue building PlotFlow →</button>
+          <button type="button" onClick={onOpenWorkspace}>{onProjects ? "Khám phá dự án →" : "Continue building PlotFlow →"}</button>
         </section>
       </main>
     </div>

@@ -22,19 +22,17 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
   const projects = onProjects || (() => go("/projects"));
   const pricing = onPricing || (() => go("/pricing"));
   const workspace = onOpenWorkspace || projects;
+  const publicNavigation = Boolean(onSignIn);
 
   return (
-    <header className="pf-global-nav" onKeyDown={closeMenuOnEscape}>
+    <header className={`pf-global-nav${publicNavigation ? " pf-global-nav--public" : ""}`} onKeyDown={closeMenuOnEscape}>
       <div className="pf-global-nav-start">
         <BrandWordmark className="pf-global-nav-brand" onClick={product} />
-        {onSignIn && <button className="pf-global-nav-signin" type="button" onClick={onSignIn}>
-          Đăng nhập <span aria-hidden="true">↗</span>
-        </button>}
       </div>
-      <nav ref={menu} id={menuId} className="pf-global-nav-links" data-expanded={menuOpen} aria-label="PlotFlow navigation">
-        <button type="button" className={active === "product" ? "active" : ""} onClick={() => { setMenuOpen(false); product(); }}>Product</button>
-        <button type="button" className={active === "projects" ? "active" : ""} onClick={() => { setMenuOpen(false); projects(); }}>Projects</button>
-        <button type="button" className={active === "pricing" ? "active" : ""} onClick={() => { setMenuOpen(false); pricing(); }}>Pricing <i aria-hidden="true">✦</i></button>
+      <nav ref={menu} id={menuId} className="pf-global-nav-links" data-expanded={menuOpen} aria-label={publicNavigation ? "Điều hướng PlotFlow" : "PlotFlow navigation"}>
+        <button type="button" className={active === "product" ? "active" : ""} onClick={() => { setMenuOpen(false); product(); }}>{publicNavigation ? "Trang chủ" : "Product"}</button>
+        <button type="button" className={active === "projects" ? "active" : ""} onClick={() => { setMenuOpen(false); projects(); }}>{publicNavigation ? "Dự án" : "Projects"}</button>
+        <button type="button" className={active === "pricing" ? "active" : ""} onClick={() => { setMenuOpen(false); pricing(); }}>{publicNavigation ? "Gói sử dụng" : <>Pricing <i aria-hidden="true">✦</i></>}</button>
       </nav>
       <div className="pf-global-nav-actions">
         <button
@@ -43,13 +41,14 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
           className="pf-global-nav-menu"
           aria-controls={menuId}
           aria-expanded={menuOpen}
-          aria-label="Navigation menu"
+          aria-label={publicNavigation ? "Mở menu" : "Navigation menu"}
           onClick={() => {
             setMenuOpen(!menuOpen);
             if (!menuOpen) requestAnimationFrame(() => menu.current?.querySelector("button")?.focus());
           }}
         >☰</button>
-        <button type="button" className="pf-global-nav-cta" onClick={workspace}>Open workspace <span>↗</span></button>
+        {publicNavigation ? <button className="pf-global-nav-signin" type="button" onClick={onSignIn} aria-haspopup="dialog">Đăng nhập</button>
+          : <button type="button" className="pf-global-nav-cta" onClick={workspace}>Open workspace <span>↗</span></button>}
       </div>
     </header>
   );

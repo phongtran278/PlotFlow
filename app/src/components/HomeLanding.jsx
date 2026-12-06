@@ -40,14 +40,14 @@ const FLOW = [
   { key: "output", eyebrow: "OUTPUT", title: "Sales-ready design", body: "Overview + Detail", meta: "PNG · PDF · batch export" },
 ];
 
-export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn }) {
+export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, publicProjects, onViewProject }) {
   const [filter, setFilter] = useState("All");
   const [feedback, setFeedback] = useState("");
   const [openFaq, setOpenFaq] = useState(0);
   const [projectLibraryOpen, setProjectLibraryOpen] = useState(false);
   const [sendStatus, setSendStatus] = useState("idle");
   const developers = ["All", "Vinhomes", "Masterise", "Gamuda", "Nam Long"];
-  const featuredProjects = PROJECTS.filter((project) => project.featured).slice(0, 5);
+  const featuredProjects = publicProjects ?? PROJECTS.filter((project) => project.featured).slice(0, 5);
   const filtered = useMemo(() => (filter === "All" ? PROJECTS : PROJECTS.filter((project) => project.developer === filter)), [filter]);
 
   async function sendFeedback() {
@@ -92,7 +92,7 @@ export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn }) 
               <span className="pf-title-kicker">Make the</span><span className="pf-title-main">repetitive</span><em className="pf-title-accent">disappear.</em><span className="pf-title-secondary">Keep the</span><span className="pf-title-main pf-title-design">design.</span>
             </h1>
             <p>PlotFlow được xây cho một công việc rất cụ thể: đưa dữ liệu bán hàng bất động sản đi từ spreadsheet và masterplan tới artwork hoàn chỉnh — nhanh hơn, nhất quán hơn, nhưng vẫn để designer giữ quyền quyết định.</p>
-            <div className="pf-home-hero-actions"><Button variant="primary" size="lg" onClick={onOpenProject}>Open PlotFlow <span>→</span></Button><a href="#workflow">See how the system works</a></div>
+            <div className="pf-home-hero-actions"><Button variant="primary" size="lg" onClick={onOpenProject}>{publicProjects ? "Khám phá dự án" : "Open PlotFlow"} <span>→</span></Button><a href="#workflow">See how the system works</a></div>
             <div className="pf-home-proof"><span><b>01</b> One data source</span><span><b>02</b> Human-in-the-loop</span><span><b>03</b> Overview + Detail</span></div>
           </div>
           <div className="pf-home-hero-visual"><HeroOrbitDiagram /></div>
@@ -108,9 +108,9 @@ export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn }) 
         </section>
 
         <section className="pf-home-projects" id="projects">
-          <div className="pf-home-section-head compact pf-featured-project-heading"><div><span>FEATURED PROJECTS</span><h2>A few projects worth <em>watching now.</em></h2><p>Home chỉ ưu tiên những project đang active, đang được quan tâm hoặc sắp bước vào giai đoạn bán hàng. Toàn bộ library nằm trong một project space riêng để trang chủ luôn gọn.</p></div><Button variant="secondary" className="pf-view-library" onClick={() => setProjectLibraryOpen(true)}>View all projects <span>↗</span></Button></div>
+          <div className="pf-home-section-head compact pf-featured-project-heading"><div>{publicProjects ? <h2>Dự án nổi bật</h2> : <><span>FEATURED PROJECTS</span><h2>A few projects worth <em>watching now.</em></h2><p>Home chỉ ưu tiên những project đang active, đang được quan tâm hoặc sắp bước vào giai đoạn bán hàng. Toàn bộ library nằm trong một project space riêng để trang chủ luôn gọn.</p></>}</div><Button variant="secondary" className="pf-view-library" onClick={publicProjects ? onOpenProject : () => setProjectLibraryOpen(true)}>{publicProjects ? "Xem tất cả dự án" : "View all projects"} <span>↗</span></Button></div>
           <div className="pf-project-card-grid">
-            {featuredProjects.map((project, index) => <ProjectCard key={project.id} project={project} index={index} onOpenProject={onOpenProject} onOpenLibrary={() => setProjectLibraryOpen(true)} />)}
+            {featuredProjects.map((project, index) => <ProjectCard key={project.id} project={project} index={index} actionLabel={publicProjects ? "Xem dự án" : undefined} onOpenLibrary={publicProjects ? () => onViewProject(project.id) : () => setProjectLibraryOpen(true)} />)}
           </div>
         </section>
 
