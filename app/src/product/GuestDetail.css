@@ -49,11 +49,10 @@ body.pf-product-detail .pf-guest-detail .component-stage {
 
 @media (max-width: 480px) {
   body .pf-product-root:has(.pf-guest-detail, .pf-guest-overview) {
-    padding-top: 96px;
+    --pf-workspace-nav-height: 96px;
   }
 
   body .pf-product-root:has(.pf-guest-detail, .pf-guest-overview) > .pf-shell-nav {
-    height: 96px;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: 54px 42px;
   }
