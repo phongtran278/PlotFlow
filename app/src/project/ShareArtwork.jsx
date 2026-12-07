@@ -39,6 +39,7 @@ function ShareCard({ path, code, localFile, downloadUrl }) {
 
   const shareData = file ? { files: [file], text: message.trim() } : null;
   const canShare = shareData && navigator.canShare?.(shareData);
+  const pngHref = downloadUrl || (path && `/v1/projects/vinhomes-saigon-park/${path}`);
 
   async function share() {
     if (!shareData) return;
@@ -73,13 +74,13 @@ function ShareCard({ path, code, localFile, downloadUrl }) {
   }
 
   return <section className="pf-share-artwork">
-    <label className="pf-records-field">{t("Message for customer")}
+    <label className="pf-records-field">{t("Sample message for customer")}
       <textarea rows={3} value={message} onChange={event => setMessage(event.target.value)} />
     </label>
     <div className="pf-share-actions">
       <button type="button" onClick={copy} disabled={!message.trim()}>{t("Copy Zalo message")}</button>
       {canShare && <button type="button" className="pf-records-primary" onClick={share}>{t("Share PNG")}</button>}
-      <a href={downloadUrl ?? `/v1/projects/vinhomes-saigon-park/${path}`} download={`${code}.png`}>{t("Download PNG")}</a>
+      {pngHref && <a href={pngHref} download={`${code}.png`}>{t("Download PNG")}</a>}
       {!driveReady && <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener">{t("Open Google Drive")}</a>}
     </div>
     {!canShare && <p className="pf-share-note">{t("On desktop, download the PNG and paste the message into your Zalo chat.")}</p>}
