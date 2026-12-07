@@ -18,3 +18,28 @@ export function addAutoShape(shapes,shape) {
   const existing=shapes.find(s=>s.unitCode===shape.unitCode && s.autoSource==="native-masterplan");
   return existing ? {shapes,id:existing.id} : {shapes:[...shapes,shape],id:shape.id};
 }
+
+export function interiorHighlightPoint(points) {
+  if (points.length < 3 || points.some(({ x, y }) => !finite(x, y))) return null;
+  const levels = [...new Set(points.map(({ y }) => y))].sort((a, b) => a - b);
+  let best = null;
+  let bestClearance = 0;
+  for (let i = 1; i < levels.length; i += 1) {
+    const bandHeight = levels[i] - levels[i - 1];
+    const y = levels[i - 1] + bandHeight / 2;
+    const intersections = [];
+    points.forEach((a, index) => {
+      const b = points[(index + 1) % points.length];
+      if ((a.y > y) !== (b.y > y)) intersections.push(a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y));
+    });
+    intersections.sort((a, b) => a - b);
+    for (let j = 1; j < intersections.length; j += 2) {
+      const width = intersections[j] - intersections[j - 1];
+      const clearance = Math.min(width, bandHeight);
+      if (clearance <= bestClearance) continue;
+      bestClearance = clearance;
+      best = { x: intersections[j - 1] + width / 2, y };
+    }
+  }
+  return best;
+}
