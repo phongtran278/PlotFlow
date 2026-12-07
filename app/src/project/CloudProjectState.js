@@ -513,22 +513,27 @@ function archiveLocalDraft(local) {
 
 export async function useLatestCloudVersion() {
   if (!VSP_WORKSPACE || !getCloudConflictReview() || saving || refreshingCloud) return false;
-  const local = collectStorage({ strict: true });
-  const signature = storageSignature(local);
-  const snapshot = await readCloudState();
-  if (storageSignature(collectStorage({ strict: true })) !== signature) return false;
+  refreshingCloud = true;
+  try {
+    const local = collectStorage({ strict: true });
+    const signature = storageSignature(local);
+    const snapshot = await readCloudState();
+    if (storageSignature(collectStorage({ strict: true })) !== signature) return false;
 
-  archiveLocalDraft(local);
-  const latest = scopedStorage(snapshot.storage);
-  applyStorage(latest);
-  if (storageSignature(collectStorage({ strict: true })) !== storageSignature(latest)) return false;
-  rememberConfirmedCache(latest);
-  writeBlocked = false;
-  migrationReviewAvailable = false;
-  notifyState("recovery_archived");
-  window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
-  window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
-  return true;
+    archiveLocalDraft(local);
+    const latest = scopedStorage(snapshot.storage);
+    applyStorage(latest);
+    if (storageSignature(collectStorage({ strict: true })) !== storageSignature(latest)) return false;
+    rememberConfirmedCache(latest);
+    writeBlocked = false;
+    migrationReviewAvailable = false;
+    notifyState("recovery_archived");
+    window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+    window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+    return true;
+  } finally {
+    refreshingCloud = false;
+  }
 }
 
 export async function bootstrapCloudProjectState() {

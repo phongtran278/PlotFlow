@@ -24,7 +24,7 @@ function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
   const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:api,...env};
   const code=source.replace(/^import[^\n]*ProjectCloudScope\.js[^\n]*\n/m, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
   vm.runInNewContext(code,context);
-  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict};
+  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict,useLatest:context.useLatestCloudVersion,drafts:context.readCloudRecoveryDrafts};
 }
 const state={version:1,projectId:'vinhomes-saigon-park',storage:{[key]:'{}',untracked:'preserve'}};
 const get=()=>new Response(JSON.stringify(state),{headers:{'x-plotflow-state-etag':'"old"'}});
@@ -391,4 +391,39 @@ test('production patches a single versioned unit and reports a stale-unit confli
   assert.equal(h.window.__plotflowCloudStateStatus.conflicts[0].unitCode, 'TL6-23');
   assert.equal(h.data.get(key), '{"TL6-23":{"pin":2}}');
   assert.equal(h.calls.length, 2);
+});
+
+test('production can switch to a fresh cloud version while keeping its unsynced draft locally', async () => {
+  const origin = 'https://plotflow.phongtran.tech';
+  const local = '{"local":true}';
+  const latest = '{"cloud":true}';
+  const response = new Response(JSON.stringify({...state, storage: {...state.storage, [key]: latest}}), {
+    headers: {'x-plotflow-state-etag': '"latest"', 'x-plotflow-state-role': 'editor'},
+  });
+  const h = harness({
+    origin, env: {VITE_PLOTFLOW_PRIVATE_STAGING: '', VITE_PLOTFLOW_PRIVATE_PRODUCTION: '1', VITE_STATE_API_BASE_URL: origin},
+    local: {[key]: local}, responses: [get(), response],
+  });
+  await h.bootstrap();
+  assert.equal(h.window.__plotflowCloudStateStatus.status, 'manual_migration_required');
+  const switching = h.useLatest();
+  assert.equal(await h.useLatest(), false);
+  assert.equal(await switching, true);
+  assert.equal(h.data.get(key), latest);
+  assert.equal(h.drafts().at(-1).storage[key], local);
+  assert.equal(h.window.__plotflowCloudStateStatus.status, 'recovery_archived');
+  assert.deepEqual(h.calls.map(call => call.opts.method), ['GET', 'GET']);
+});
+
+test('production keeps the current draft if the cloud changes cannot be fetched', async () => {
+  const origin = 'https://plotflow.phongtran.tech';
+  const draft = '{"local":true}';
+  const h = harness({
+    origin, env: {VITE_PLOTFLOW_PRIVATE_STAGING: '', VITE_PLOTFLOW_PRIVATE_PRODUCTION: '1', VITE_STATE_API_BASE_URL: origin},
+    local: {[key]: draft}, responses: [get(), new Response('{}', {status: 503})],
+  });
+  await h.bootstrap();
+  await assert.rejects(h.useLatest());
+  assert.equal(h.data.get(key), draft);
+  assert.equal(h.window.__plotflowCloudStateStatus.status, 'manual_migration_required');
 });
