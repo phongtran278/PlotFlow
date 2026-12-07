@@ -3,11 +3,11 @@ import "./EmptyWorkspaceEnhancer.css";
 
 export default function DetailEmptyPreview({ guest = false, onConnect }) {
   return (
-    <section className="pf-empty-detail" aria-label="Detail workspace">
+    <section className="pf-empty-detail" aria-label={t("Detail workspace")}>
       <div className="pf-empty-index" aria-hidden="true">
-        <span>DETAIL / READY</span>
+        <span>{t("DETAIL / READY")}</span>
         <div className="pf-empty-gridline"><i /><i /><i /></div>
-        <strong>Your composition<br />starts here.</strong>
+        <strong>{t("Your composition")}<br />{t("starts here.")}</strong>
       </div>
       <div className="pf-empty-copy">
         <span>{t("DETAIL WORKSPACE")}</span>
@@ -24,7 +24,7 @@ export default function DetailEmptyPreview({ guest = false, onConnect }) {
         </div>
         {guest
           ? onConnect && <button className="pf-public-primary pf-guest-connect" type="button" onClick={onConnect}>{t("Kết nối Google Sheet")} <span aria-hidden="true">→</span></button>
-          : <div className="pf-empty-note"><strong>{t("Ready")}</strong><span>This preview disappears automatically as soon as live unit data is connected.</span></div>}
+          : <div className="pf-empty-note"><strong>{t("Ready")}</strong><span>{t("This preview disappears automatically as soon as live unit data is connected.")}</span></div>}
       </div>
     </section>
   );

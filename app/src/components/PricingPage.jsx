@@ -86,16 +86,16 @@ export default function PricingPage({ onBack, onOpenWorkspace, onSignIn, onProje
         <section className="pf-pricing-hero">
           <span>{t("BUILDING TOWARD A PRODUCT")}</span>
           <h1>{t("Free today.")}<br/><em>{t("Premium by design.")}</em></h1>
-          <p><b>{t("PlotFlow Premium Roadmap")}</b> {t("— nơi anh và người dùng có thể nhìn thấy sản phẩm đang đi tới đâu. Tính năng đã hoàn thiện sẽ chuyển sang")} <b>{t("Available · Đã có")}</b>{t("; phần tiếp theo vẫn hiện rõ để ai cũng hiểu giá trị mình đang xây.")}</p>
+          <p><b>{t("PlotFlow Premium Roadmap")}</b> {t("— nơi anh và người dùng có thể nhìn thấy sản phẩm đang đi tới đâu. Tính năng đã hoàn thiện sẽ chuyển sang")} <b>{t("Available")}</b>{t("; phần tiếp theo vẫn hiện rõ để ai cũng hiểu giá trị mình đang xây.")}</p>
           <div className="pf-pricing-proof"><b>{t("NO PAYMENT YET")}</b><span>{t("Đây là preview sản phẩm, không phải bảng giá đang bán chính thức.")}</span></div>
         </section>
 
-        <section className="pf-pricing-plans" aria-label="PlotFlow plan preview">
+        <section className="pf-pricing-plans" aria-label={t("PlotFlow plan preview")}>
           {PLANS.map((plan) => (
             <article key={plan.name} className={`pf-plan-card ${plan.featured ? "is-featured" : ""}`}>
               <div className="pf-plan-head">
                 <span>{t(plan.eyebrow)}</span>
-                <h2>{plan.name}</h2>
+                <h2>{t(plan.name)}</h2>
                 <strong>{t(plan.price)}</strong>
                 <small>{t(plan.cadence)}</small>
                 <p>{t(plan.description)}</p>
@@ -117,7 +117,7 @@ export default function PricingPage({ onBack, onOpenWorkspace, onSignIn, onProje
         <section className="pf-premium-roadmap">
           <div className="pf-premium-roadmap-head">
             <span>{t("PREMIUM FEATURE BOARD")}</span>
-            <h2>Turn “coming soon” into <em>available.</em></h2>
+            <h2>{t("Turn “coming soon” into")} <em>{t("available.")}</em></h2>
             <p>{t("Mỗi feature bên dưới là một cột mốc sản phẩm. Không cần làm tất cả cùng lúc; chỉ cần nhìn thấy thứ tiếp theo đáng để xây.")}</p>
           </div>
           <div className="pf-premium-roadmap-grid">

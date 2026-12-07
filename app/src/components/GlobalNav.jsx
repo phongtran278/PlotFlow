@@ -51,7 +51,7 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
         >☰</button>
         {publicNavigation && <LanguageSwitch />}
         {publicNavigation ? <button className="pf-global-nav-signin" type="button" onClick={onSignIn} aria-haspopup="dialog">{t("Sign in")}</button>
-          : <button type="button" className="pf-global-nav-cta" onClick={workspace}>Open workspace <span>↗</span></button>}
+          : <button type="button" className="pf-global-nav-cta" onClick={workspace}>{t("Open workspace")} <span>↗</span></button>}
       </div>
     </header>
   );
