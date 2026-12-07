@@ -94,6 +94,31 @@ test('disconnect clears the active Sheet while restoring a previously imported w
   assert.deepEqual(overviewSalesUnits(disconnectSalesSheet({ active: 'sheet', sheet, excel: null })), []);
 });
 
+test('each inventory keeps separate Sheet rows while common reads the existing project cache', async (context) => {
+  const { readSalesSource, writeSalesSource, disconnectSalesSheet } = await import('../src/core/sales/projectSalesSource.js');
+  const memory = new Map();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value) },
+  });
+  context.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  });
+  const project = 'vinhomes-saigon-park';
+  const common = { active: 'sheet', sheet: { url: 'common', units: [{ unitCode: 'QA-01', priceStandard: 7 }] } };
+  const exclusive = { active: 'sheet', sheet: { url: 'exclusive', units: [{ unitCode: 'QA-01', priceStandard: 9 }] } };
+  writeSalesSource(project, common);
+  assert.deepEqual(readSalesSource(project, 'common'), common);
+  assert.equal(readSalesSource(project, 'exclusive').active, null);
+  writeSalesSource(project, exclusive, 'exclusive');
+  assert.deepEqual(readSalesSource(project, 'exclusive'), exclusive);
+  writeSalesSource(project, disconnectSalesSheet(exclusive), 'exclusive');
+  assert.equal(readSalesSource(project, 'exclusive').active, null);
+  assert.deepEqual(readSalesSource(project, 'common'), common);
+});
+
 test('uses the PlotFlow tab and keeps the workbook price categories separate', async () => {
   const { normalizeProjectSalesRow } = await import('../src/core/sales/overviewRow.js');
   const workbook = XLSX.utils.book_new();

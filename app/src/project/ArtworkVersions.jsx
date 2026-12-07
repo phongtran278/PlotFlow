@@ -5,9 +5,9 @@ import ShareArtwork from "./ShareArtwork.jsx";
 import { canUseWorkspaceRecords, readWorkspaceRecord, workspaceRecord, writeWorkspaceRecord } from "./WorkspaceRecords.js";
 import "./WorkspaceRecords.css";
 
-export default function ArtworkVersions({ projectId, code, readSnapshot, capture, exporting, disabled = false }) {
+export default function ArtworkVersions({ projectId, code, readSnapshot, capture, exporting, disabled = false, allowSavedVersions = true }) {
   if (!canUseWorkspaceRecords(projectId) || !/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(code)) return null;
-  return <VersionDialog key={code} projectId={projectId} code={code} readSnapshot={readSnapshot} capture={capture} exporting={exporting} disabled={disabled} />;
+  return <VersionDialog key={code} projectId={projectId} code={code} readSnapshot={readSnapshot} capture={capture} exporting={exporting} disabled={disabled} allowSavedVersions={allowSavedVersions} />;
 }
 
 function CurrentPoster({ code, capture, disabled }) {
@@ -93,7 +93,7 @@ function CurrentPoster({ code, capture, disabled }) {
   </section>;
 }
 
-function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disabled }) {
+function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disabled, allowSavedVersions }) {
   const dialog = useRef(null);
   const titleId = useId();
   const [isOpen, setIsOpen] = useState(false);
@@ -107,7 +107,7 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disa
   const [sharing, setSharing] = useState(null);
   const [published, setPublished] = useState(null);
   const route = `units/${code}/versions`;
-  const canSave = canEditUnitProfiles();
+  const canSave = allowSavedVersions && canEditUnitProfiles();
   const date = new Intl.DateTimeFormat(getLanguage() === "vi" ? "vi-VN" : "en", {
     dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
   });
@@ -179,12 +179,12 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disa
   }
 
   return <div className="pf-artwork-profile pf-artwork-versions">
-    <button type="button" aria-haspopup="dialog" disabled={disabled || capturing} onClick={() => { setSharing(null); setIsOpen(true); dialog.current.showModal(); void load(); }}>
-      {t("Save / share")}
+    <button type="button" aria-haspopup="dialog" disabled={disabled || capturing} onClick={() => { setSharing(null); setIsOpen(true); dialog.current.showModal(); if (allowSavedVersions) void load(); }}>
+      {t(allowSavedVersions ? "Save / share" : "Share poster")}
     </button>
     <dialog className="pf-records-dialog" ref={dialog} aria-labelledby={titleId} onClose={() => setIsOpen(false)}>
       <header>
-        <h2 id={titleId}>{t("Save and share poster")} · {code}</h2>
+        <h2 id={titleId}>{t(allowSavedVersions ? "Save and share poster" : "Share poster")} · {code}</h2>
         <button className="pf-records-close" type="button" aria-label={t("Đóng")} onClick={() => dialog.current.close()} disabled={busy}>×</button>
       </header>
       {isOpen && <CurrentPoster code={code} capture={captureCurrent} disabled={busy || exporting || capturing} />}
@@ -208,7 +208,7 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disa
           </button>}
           {sharing === version.id && <ShareArtwork path={`${route}/${version.id}`} code={code} id={version.id} />}
         </li>;
-      })}</ul> : !busy && <p>{t("No saved versions yet.")}</p>}
+      })}</ul> : allowSavedVersions && !busy && <p>{t("No saved versions yet.")}</p>}
       {cursor && <button type="button" disabled={busy} onClick={() => load(cursor)}>{t("Load older versions")}</button>}
     </dialog>
   </div>;

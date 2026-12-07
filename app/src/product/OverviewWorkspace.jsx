@@ -1,5 +1,6 @@
 import { overviewUnitsForGroup } from "./overviewHandoverGroups.js";
 import { t } from "../i18n/language.js";
+import InventoryTabs from "./InventoryTabs.jsx";
 import GuestOverviewPreview from "./GuestOverviewPreview.jsx";
 import "./OverviewWorkspace.css";
 import "./OverviewHandoverTabs.css";
@@ -13,6 +14,9 @@ function uniqueUnitCount(list = []) {
 
 export default function OverviewWorkspace({
   project,
+  inventories,
+  inventoryId,
+  onInventory,
   overviewGroups,
   overviewGroup,
   onOverviewGroup,
@@ -31,7 +35,7 @@ export default function OverviewWorkspace({
 
   return (
     <main className={guest ? "pf-overview pf-guest-overview" : "pf-overview"}>
-      <header className="pf-overview-intro">
+      <header className={inventories.length > 1 ? "pf-overview-intro has-inventories" : "pf-overview-intro"}>
         <div className="pf-overview-intro-copy">
           <h1>{project.name}</h1>
           {salesSource && sellUnits.length > 0 && (
@@ -41,6 +45,8 @@ export default function OverviewWorkspace({
             </small>
           )}
         </div>
+
+        <InventoryTabs inventories={inventories} inventoryId={inventoryId} onInventory={onInventory} disabled={salesStatus === "loading"} />
 
         {!guest && overviewConfigured && (
           <div className="pf-overview-header-tools">
@@ -84,6 +90,7 @@ export default function OverviewWorkspace({
           <section className="pf-masterplan-card pf-masterplan-card-compact">
             <div
               className={`pf-masterplan-stage ${overviewConfigured ? "has-real-pdf has-callouts" : "is-project-wireframe"}`}
+              data-overview-inventory={inventoryId}
               data-overview-group={overviewConfigured ? overviewGroup : ""}
               data-overview-project-id={project?.id || ""}
               data-overview-render-mode={overviewConfigured ? OVERVIEW_RENDER_MODE : "wireframe"}
@@ -106,7 +113,7 @@ export default function OverviewWorkspace({
                 <div className="pf-overview-coming"><strong>{overviewGroup}</strong><span>Nhóm này chưa có căn. Hãy chọn nhóm khác hoặc kiểm tra nguồn dữ liệu.</span></div>
               )}
               {overviewConfigured && sellUnits.length === 0 && (
-                <div className="pf-overview-coming"><strong>{salesStatus === "loading" ? "Đang tải danh sách căn…" : "Chưa có danh sách căn"}</strong>{salesStatus !== "loading" && <span>Kết nối Google Sheet hoặc nhập Excel để xem các căn.</span>}{salesStatus !== "loading" && onManageSource && <button type="button" onClick={onManageSource}>Quản lý nguồn dữ liệu</button>}</div>
+                <div className="pf-overview-coming"><strong>{t(salesStatus === "loading" ? "Đang tải danh sách căn…" : "Chưa có danh sách căn")}</strong>{salesStatus !== "loading" && <span>{t("Kết nối Google Sheet của giỏ này để xem danh sách căn.")}</span>}{salesStatus !== "loading" && onManageSource && <button type="button" onClick={onManageSource}>{t("Quản lý nguồn dữ liệu")}</button>}</div>
               )}
             </div>
           </section>

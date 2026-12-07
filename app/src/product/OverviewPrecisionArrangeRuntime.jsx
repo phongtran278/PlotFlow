@@ -1,4 +1,4 @@
-import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey } from "./overviewHandoverGroups.js";
+import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewGroupStyleKey } from "./overviewHandoverGroups.js";
 import { applyOverviewCardCorners, DEFAULT_CARD_RADIUS, DEFAULT_PRICE_RADIUS, MAX_CARD_RADIUS, MAX_PRICE_RADIUS } from "./overviewCardCorners.js";
 import { artworkContentBounds, centeredLabelOffset } from "./overviewMasterplanHeader.js";
 import { t as uiText } from "../i18n/language.js";
@@ -7,7 +7,6 @@ import "./OverviewPrecisionArrangeRuntime.css";
 
 const UI_KEY = "plotflow-overview-precision-arrange-v3";
 const LEGACY_LAYOUT_UI_KEY = "phongflow-overview-layout-ui-v1";
-const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
 const BASE_CARD_WIDTH = 192;
 const DEFAULT_CARD_HEIGHT = 132;
 const DEFAULT_STYLE = { scale: 100, gap: 14, cardRadius: DEFAULT_CARD_RADIUS, innerRadius: DEFAULT_PRICE_RADIUS };
@@ -56,7 +55,7 @@ export default function OverviewPrecisionArrangeRuntime() {
     let frame = 0;
     let railObserver = null;
     let locked = readJson(UI_KEY, { locked: true }).locked !== false;
-    let groupStyles = readJson(GROUP_STYLE_KEY, {});
+    let groupStyles = {};
 
     const cards = () => stage ? Array.from(stage.querySelectorAll(".pf-live-sales-callout")) : [];
     const selected = () => cards().filter((card) => card.classList.contains("pf-card-selected"));
@@ -70,7 +69,7 @@ export default function OverviewPrecisionArrangeRuntime() {
       const group = currentGroup();
       const next = normalizeStyle({ ...styleForGroup(group), ...patch });
       groupStyles = { ...groupStyles, [group]: next };
-      saveJson(GROUP_STYLE_KEY, groupStyles);
+      saveJson(overviewGroupStyleKey(stage), groupStyles);
       return next;
     }
     function objectScale(card) { return clamp(card?.dataset?.pfObjectScale || 1, 0.2, 2.2); }
@@ -110,7 +109,7 @@ export default function OverviewPrecisionArrangeRuntime() {
 
     function applyGroupStyle() {
       const group = currentGroup();
-      groupStyles = readJson(GROUP_STYLE_KEY, {});
+      groupStyles = readJson(overviewGroupStyleKey(stage), {});
       const style = styleForGroup(group);
       const useAutoFit = group === ALL_OVERVIEW_GROUP && groupStyles[group]?.scale == null;
       cards().forEach((card) => setObjectScale(card, useAutoFit ? objectScale(card) : style.scale / 100, style));

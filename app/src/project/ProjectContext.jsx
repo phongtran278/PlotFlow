@@ -4,7 +4,7 @@ import { canUseLegacyProjectStorage } from "./ProjectCloudScope.js";
 
 const ProjectContext = createContext(null);
 
-export function ProjectProvider({ project, children }) {
+export function ProjectProvider({ project, inventoryId = "", onInventory, children }) {
   const projectId = project?.id || "default";
   const allowLegacyFallback = Boolean(project?.profile?.legacyStorage) && canUseLegacyProjectStorage(projectId);
   const storage = useMemo(
@@ -12,8 +12,8 @@ export function ProjectProvider({ project, children }) {
     [projectId, allowLegacyFallback],
   );
   const value = useMemo(
-    () => ({ project, projectId, profile: project?.profile || null, storage }),
-    [project, projectId, storage],
+    () => ({ project, projectId, profile: project?.profile || null, storage, inventoryId, onInventory }),
+    [project, projectId, storage, inventoryId, onInventory],
   );
 
   return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;

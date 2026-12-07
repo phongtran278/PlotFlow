@@ -109,9 +109,17 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   const [overviewGroup, setOverviewGroup] = useState(DEFAULT_OVERVIEW_GROUPS[0]);
   const legacyWorkspace = !guest && canMountLegacyWorkspace(project, screen);
   const exclusiveEditor = editorRequested && legacyWorkspace;
+  const [inventorySelection, setInventorySelection] = useState(null);
+  const inventories = project.profile?.sales?.inventories || [];
+  const inventoryId = (inventorySelection?.projectId === project.id && inventorySelection.id) || inventories[0]?.id || "";
+  function selectInventory(id) {
+    if (id !== inventoryId && inventories.some(inventory => inventory.id === id)) {
+      setInventorySelection({ projectId: project.id, id });
+    }
+  }
   const [salesView, setSalesView] = useState(null);
-  const currentSalesView = salesView?.projectId === project.id ? salesView : null;
-  const sellUnits = legacyWorkspace ? (currentSalesView?.units ?? overviewSalesUnits(readSalesSource(project.id), readUnitProfiles(project.id))) : [];
+  const currentSalesView = salesView?.projectId === project.id && salesView.inventoryId === inventoryId ? salesView : null;
+  const sellUnits = legacyWorkspace ? (currentSalesView?.units ?? overviewSalesUnits(readSalesSource(project.id, inventoryId), readUnitProfiles(project.id))) : [];
   const workspaceRef = useRef(null);
   const overviewSyncReadyRef = useRef(false);
 
@@ -200,14 +208,14 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         });
       });
     } else {
-      raf1 = window.requestAnimationFrame(() => dispatchGroup("handover-tab"));
+      raf1 = window.requestAnimationFrame(() => dispatchGroup("overview-selection"));
     }
 
     return () => {
       window.cancelAnimationFrame(raf1);
       window.cancelAnimationFrame(raf2);
     };
-  }, [screen, mode, overviewGroup, exclusiveEditor, legacyWorkspace]);
+  }, [screen, mode, overviewGroup, inventoryId, exclusiveEditor, legacyWorkspace]);
 
   const detailVisible = legacyWorkspace && screen === "project" && mode === "detail";
 
@@ -316,11 +324,14 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         <OverviewWorkspace
           project={project}
           overviewGroups={overviewGroups}
+          inventoryId={inventoryId}
+          inventories={legacyWorkspace ? inventories : []}
+          onInventory={selectInventory}
           overviewGroup={overviewGroup}
           onOverviewGroup={setOverviewGroup}
           sellUnits={legacyWorkspace ? sellUnits : []}
           salesStatus={currentSalesView?.status}
-          salesSource={legacyWorkspace ? (currentSalesView?.source ?? readSalesSource(project.id).active) : null}
+          salesSource={legacyWorkspace ? (currentSalesView?.source ?? readSalesSource(project.id, inventoryId).active) : null}
           onManageSource={canMountLegacyWorkspace(project, screen) ? () => openMode("detail") : undefined}
           guest={guest}
           visibleSellUnits={legacyWorkspace ? visibleSellUnits : []}
@@ -328,5 +339,5 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
       )}
       </div>
   );
-  return guest ? shell : <ProjectProvider project={project}>{shell}</ProjectProvider>;
+  return guest ? shell : <ProjectProvider project={project} inventoryId={inventoryId} onInventory={selectInventory}>{shell}</ProjectProvider>;
 }
