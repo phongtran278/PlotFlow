@@ -1,5 +1,7 @@
+import { isCardInOverviewGroup } from "./overviewHandoverGroups.js";
 import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
+import { useProjectContext } from "../project/ProjectContext.jsx";
 import "./OverviewInteractionRuntime.css";
 
 const HIDDEN_KEY = "plotflow-overview-hidden-layers-v1";
@@ -18,6 +20,7 @@ function codeFor(card) { return card?.dataset?.unitCode || card?.querySelector("
 function clamp(value, min, max) { return Math.max(min, Math.min(max, Number(value) || 0)); }
 
 export default function OverviewInteractionRuntime() {
+  const { storage } = useProjectContext();
   useEffect(() => {
     let disposed = false;
     let frame = 0;
@@ -27,13 +30,13 @@ export default function OverviewInteractionRuntime() {
     let openUnit = "";
     let selectedUnitCode = "";
     const hidden = readJson(HIDDEN_KEY, {});
-    const highlightOwners = readJson(HIGHLIGHT_OWNER_KEY, {});
+    const highlightOwners = storage.readJson("overview-highlight-owners", { legacyKey: HIGHLIGHT_OWNER_KEY, fallback: {} }) || {};
     let badges = readJson(BADGE_KEY, {});
 
     const cards = () => {
       if (!stage) return [];
       const group = String(stage.dataset.overviewGroup || "").trim();
-      return Array.from(stage.querySelectorAll(".pf-live-sales-callout")).filter((card) => !group || !card.dataset.handover || card.dataset.handover === group);
+      return Array.from(stage.querySelectorAll(".pf-live-sales-callout")).filter((card) => isCardInOverviewGroup(card, group));
     };
     const codes = () => Array.from(new Set(cards().map(codeFor).filter(Boolean)));
     const currentLines = () => {
@@ -80,6 +83,10 @@ export default function OverviewInteractionRuntime() {
       let changed = false;
       stage.querySelectorAll(".pf-pen-shape").forEach((shape) => {
         const id = String(shape.dataset.penShapeId || "");
+        if (id && validCodes.has(shape.dataset.unitCode) && highlightOwners[id] !== shape.dataset.unitCode) {
+          highlightOwners[id] = shape.dataset.unitCode;
+          changed = true;
+        }
         if (!id || (highlightOwners[id] && validCodes.has(highlightOwners[id]))) return;
         if (highlightOwners[id] && !validCodes.has(highlightOwners[id])) return;
         if (id === String(selectedId) && activeCode && validCodes.has(activeCode)) {
@@ -97,7 +104,7 @@ export default function OverviewInteractionRuntime() {
         });
         if (nearest && nearestDistance <= 28) { highlightOwners[id] = nearest; changed = true; }
       });
-      if (changed) saveJson(HIGHLIGHT_OWNER_KEY, highlightOwners);
+      if (changed) storage.writeJson("overview-highlight-owners", highlightOwners);
     }
 
     function syncLinkedUnitSelection() {
@@ -410,7 +417,7 @@ export default function OverviewInteractionRuntime() {
       window.removeEventListener("pf-overview-annotations-changed", refreshPanel); window.removeEventListener("pf-overview-group-changed", onGroupChanged); window.removeEventListener("plotflow-product-view-changed", refreshPanel);
       panel?.remove();
     };
-  }, []);
+  }, [storage]);
 
   return null;
 }

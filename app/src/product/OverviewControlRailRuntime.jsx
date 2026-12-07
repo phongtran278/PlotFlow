@@ -1,3 +1,4 @@
+import { isCardInOverviewGroup } from "./overviewHandoverGroups.js";
 import { FIT_FRAME_PATH } from "../components/viewportControlIcons.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
@@ -86,7 +87,7 @@ export default function OverviewControlRailRuntime() {
     function currentCards() {
       if (!stage) return [];
       const group = String(stage.dataset.overviewGroup || "").trim();
-      return Array.from(stage.querySelectorAll(".pf-live-sales-callout,.pf-sales-callout")).filter((card) => !group || !card.dataset.handover || card.dataset.handover === group);
+      return Array.from(stage.querySelectorAll(".pf-live-sales-callout,.pf-sales-callout")).filter((card) => isCardInOverviewGroup(card, group));
     }
     function ensureConnectorDraftControls(content) {
       if (!content) return;

@@ -58,7 +58,9 @@ function readShapes(storage) {
       id: shape.id || `${Date.now()}-${Math.random()}`,
       points: shape.points.map(normalizePoint),
       style: normalizeStyle(shape.style),
-      ...(shape.autoSource === "native-masterplan" && Array.isArray(shape.pagePoints) ? {autoSource:shape.autoSource, unitCode:shape.unitCode, pagePoints:shape.pagePoints} : {}),
+      ...(shape.unitCode ? { unitCode: normalizeUnitCode(shape.unitCode) } : {}),
+      ...(shape.autoSource === "native-masterplan" ? { autoSource: shape.autoSource } : {}),
+      ...(Array.isArray(shape.pagePoints) ? { pagePoints: shape.pagePoints } : {}),
     }));
 }
 
@@ -127,6 +129,10 @@ export default function OverviewPenRuntime() {
 
     function emitHighlightsChanged(automatic = false) {
       window.dispatchEvent(new CustomEvent("pf-overview-highlights-changed", { detail: { count: shapes.length, selectedId, automatic } }));
+    }
+
+    function highlightOwners() {
+      return storage.readJson("overview-highlight-owners", { legacyKey: "plotflow-overview-highlight-owners-v1", fallback: {} }) || {};
     }
 
     function cleanedDraft() {
@@ -431,9 +437,10 @@ export default function OverviewPenRuntime() {
         const group = stage.dataset.overviewGroup;
         const active = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
         if (!active || active.dataset.overviewGroup !== group) return;
+        const owners = highlightOwners();
         const next = Array.from(active.querySelectorAll(".pf-live-sales-callout"), card => normalizeUnitCode(card.dataset.unitCode))
           .find(code => code && !attemptedAutoShapes.has(`${group}:${code}`) &&
-            !shapes.some(shape => normalizeUnitCode(shape.unitCode) === code));
+            !shapes.some(shape => normalizeUnitCode(shape.unitCode || owners[shape.id]) === code));
         if (!next) return;
         attemptedAutoShapes.add(`${group}:${next}`);
         await onAutoShape({ detail: { code: next, stage, automatic: true } });
@@ -447,11 +454,13 @@ export default function OverviewPenRuntime() {
       const activeCards = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
       const codes = new Set(Array.from(activeCards?.querySelectorAll(".pf-live-sales-callout") || [],
         card => normalizeUnitCode(card.dataset.unitCode)));
-      layer.innerHTML = shapes.filter(shape => shape.autoSource !== "native-masterplan" ||
-        codes.has(normalizeUnitCode(shape.unitCode))).map((shape) => {
+      const owners = highlightOwners();
+      layer.innerHTML = shapes.map((shape) => {
+        const code = normalizeUnitCode(shape.unitCode || owners[shape.id]);
+        if (code && !codes.has(code)) return "";
         const style = normalizeStyle(shape.style);
         const selected = String(shape.id) === String(selectedId) ? " is-selected" : "";
-        return `<polygon class="pf-pen-shape${selected}" data-pen-shape-id="${escapeAttr(shape.id)}" points="${pointsAttr(shape.points)}" fill="${style.fill}" fill-opacity="${style.fillOpacity}" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-opacity="${style.outline ? style.strokeOpacity : 0}" vector-effect="non-scaling-stroke" />`;
+        return `<polygon class="pf-pen-shape${selected}" data-pen-shape-id="${escapeAttr(shape.id)}" data-unit-code="${escapeAttr(code)}" points="${pointsAttr(shape.points)}" fill="${style.fill}" fill-opacity="${style.fillOpacity}" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-opacity="${style.outline ? style.strokeOpacity : 0}" vector-effect="non-scaling-stroke" />`;
       }).join("");
       renderAnchors();
     }
@@ -466,9 +475,16 @@ export default function OverviewPenRuntime() {
     function finish() {
       const points = cleanedDraft();
       if (points.length >= 3) {
+        const selectedCode = normalizeUnitCode(stage?.dataset.pfActiveAnchor);
+        const hasSelectedUnit = Array.from(stage?.querySelectorAll(".pf-live-overview-callouts:not(.pf-callouts-leaving) .pf-live-sales-callout") || [])
+          .some(card => normalizeUnitCode(card.dataset.unitCode) === selectedCode);
+        const bounds = overviewBounds();
+        const pagePoints = bounds ? points.map(point => stageToPage(point, bounds)) : [];
         const shape = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           points: points.map((point) => ({ ...point })),
+          ...(hasSelectedUnit && selectedCode ? { unitCode: selectedCode } : {}),
+          ...(pagePoints.length && pagePoints.every(({ x, y }) => x >= 0 && x <= 1 && y >= 0 && y <= 1) ? { pagePoints } : {}),
           style: { ...currentStyle, outline: false },
         };
         shapes = [...shapes, shape];

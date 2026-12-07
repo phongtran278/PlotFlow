@@ -8,12 +8,12 @@ import "./OverviewLiveUnitsRuntime.css";
 import { overviewSalesUnits, readSalesSource, SALES_EVENT } from "../core/sales/projectSalesSource.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { useProjectContext } from "../project/ProjectContext.jsx";
-const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
+import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewUnitsForGroup } from "./overviewHandoverGroups.js";
 const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
 
-function readSavedCardLayout() {
+function readSavedCardLayout(stage) {
   try {
-    const value = JSON.parse(localStorage.getItem(CARD_LAYOUT_KEY) || "{}");
+    const value = JSON.parse(localStorage.getItem(overviewCardLayoutKey(stage)) || "{}");
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   } catch { return {}; }
 }
@@ -26,8 +26,8 @@ function readGroupScale(group) {
   } catch { return null; }
 }
 
-function saveCardLayout(value) {
-  try { localStorage.setItem(CARD_LAYOUT_KEY, JSON.stringify(value)); } catch { /* noop */ }
+function saveCardLayout(stage, value) {
+  try { localStorage.setItem(overviewCardLayoutKey(stage), JSON.stringify(value)); } catch { /* noop */ }
 }
 
 function escapeHtml(value = "") {
@@ -81,8 +81,8 @@ export default function OverviewLiveUnitsRuntime() {
     function visibleUnits() {
       const all = sourceUnits;
       const group = currentGroup();
-      if (!group || !all.some((item) => item.handover)) return all;
-      return all.filter((item) => canonicalHandoverGroup(item.handover) === group);
+      if (!group || (group !== ALL_OVERVIEW_GROUP && !all.some((item) => item.handover))) return all;
+      return overviewUnitsForGroup(all, group);
     }
 
     function syncConnectorStarts() {
@@ -90,14 +90,14 @@ export default function OverviewLiveUnitsRuntime() {
     }
 
     function clampCardsInsidePdf({ arrangeUnsaved = true } = {}) {
-      if (!stage || !layer) return false;
+      if (!stage || !layer || layer.dataset.overviewGroup !== currentGroup()) return false;
       const pdfX = Number(stage.dataset.pfPdfX);
       const pdfY = Number(stage.dataset.pfPdfY);
       const pdfWidth = Number(stage.dataset.pfPdfWidth);
       const pdfHeight = Number(stage.dataset.pfPdfHeight);
       if (![pdfX, pdfY, pdfWidth, pdfHeight].every(Number.isFinite) || pdfWidth < 2 || pdfHeight < 2) return false;
 
-      const savedLayout = readSavedCardLayout();
+      const savedLayout = readSavedCardLayout(stage);
       const cards = Array.from(layer.querySelectorAll(".pf-live-sales-callout"));
       const leftCards = cards.filter((card) => card.classList.contains("side-left"));
       const rightCards = cards.filter((card) => card.classList.contains("side-right"));
@@ -172,7 +172,7 @@ export default function OverviewLiveUnitsRuntime() {
 
       place(leftCards, "left");
       place(rightCards, "right");
-      if (layoutDirty) saveCardLayout(savedLayout);
+      if (layoutDirty) saveCardLayout(stage, savedLayout);
       syncConnectorStarts();
       return changed;
     }
@@ -222,7 +222,7 @@ export default function OverviewLiveUnitsRuntime() {
       }
 
       stage.querySelectorAll(".pf-live-overview-callouts.pf-callouts-leaving").forEach((node) => node.remove());
-      const savedLayout = readSavedCardLayout();
+      const savedLayout = readSavedCardLayout(stage);
       const groupScale = readGroupScale(group) ?? 1;
       const previousLayer = layer;
       const nextLayer = makeNode("div", "pf-callout-layer pf-live-overview-callouts");
@@ -348,6 +348,7 @@ export default function OverviewLiveUnitsRuntime() {
     const onGroup = () => {
       window.clearTimeout(timer);
       window.clearTimeout(clampTimer);
+      window.clearTimeout(integrityTimer);
       if (groupRaf) window.cancelAnimationFrame(groupRaf);
       groupRaf = window.requestAnimationFrame(() => {
         groupRaf = 0;

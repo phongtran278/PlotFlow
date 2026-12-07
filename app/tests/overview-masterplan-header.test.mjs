@@ -3,8 +3,26 @@ import assert from "node:assert/strict";
 import sharp from "sharp";
 import { fileURLToPath } from "node:url";
 import { headerAsset, coverHeader, projectHeaderRect, headerSpec, artworkContentBounds, centeredLabelOffset, MASTERPLAN_HEADER_CALIBRATION } from "../src/product/overviewMasterplanHeader.js";
+import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewUnitsForGroup } from "../src/product/overviewHandoverGroups.js";
 
 const project = "vinhomes-saigon-park";
+test("combined Overview includes all handovers and gives its cards a separate layout", () => {
+  const units = [
+    { code: "TL15-105", handover: "Thô" },
+    { code: "AS73-02", handover: "Giãn xây" },
+    { code: "TL6-23", handover: "Hoàn thiện" },
+    { code: "TL15-105", handover: "Thô" },
+    { code: "AS61-10", handover: "" },
+  ];
+  assert.deepEqual(overviewUnitsForGroup(units, ALL_OVERVIEW_GROUP), [units[0], units[1], units[2], units[4]]);
+  assert.deepEqual(overviewUnitsForGroup(units, "Giãn xây"), [units[1]]);
+  const dataset = { overviewProjectId: project, overviewGroup: ALL_OVERVIEW_GROUP, pfPdfWidth: "420", pfPdfHeight: "297.09" };
+  assert.equal(overviewCardLayoutKey({ dataset }), `plotflow:${project}:overview-combined-card-layout:v1`);
+  assert.equal(overviewCardLayoutKey({ dataset: { ...dataset, overviewGroup: "Xây thô" } }), "phongflow-overview-card-layout-v2");
+  assert.equal(headerSpec(project, ALL_OVERVIEW_GROUP), null);
+  assert.ok(artworkContentBounds({ dataset }).y > 44);
+});
+
 test("maps only supported VSP handover groups to original assets", () => {
   assert.match(headerAsset(project, "Giãn xây"), /GIAN_XAY/);
   assert.match(headerAsset(project, "Xây thô"), /XAY_THO/);

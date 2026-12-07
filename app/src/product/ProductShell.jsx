@@ -9,6 +9,7 @@ import ProjectLanding from "./ProjectLanding.jsx";
 import GuestDetail from "./GuestDetail.jsx";
 import WorkspaceNav from "./WorkspaceNav.jsx";
 import OverviewWorkspace from "./OverviewWorkspace.jsx";
+import { ALL_OVERVIEW_GROUP, overviewUnitsForGroup } from "./overviewHandoverGroups.js";
 import { PROJECTS } from "./projectCatalog.js";
 import { overviewSalesUnits, readSalesSource, SALES_EVENT } from "../core/sales/projectSalesSource.js";
 import { ProjectProvider } from "../project/ProjectContext.jsx";
@@ -160,20 +161,22 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }, [developer, query]);
 
   const overviewGroups = useMemo(() => {
-    const fromSheet = Array.from(new Set(sellUnits.map((item) => canonicalHandoverGroup(item.handover)).filter(Boolean)));
-    return fromSheet.length
+    const fromSheet = Array.from(new Set(sellUnits.map((item) => canonicalHandoverGroup(item.handover))
+      .filter(group => group && group !== ALL_OVERVIEW_GROUP)));
+    const groups = fromSheet.length
       ? DEFAULT_OVERVIEW_GROUPS.filter((group) => fromSheet.includes(group)).concat(fromSheet.filter((group) => !DEFAULT_OVERVIEW_GROUPS.includes(group)))
       : DEFAULT_OVERVIEW_GROUPS;
+    return [ALL_OVERVIEW_GROUP, ...groups];
   }, [sellUnits]);
 
   const visibleSellUnits = useMemo(
-    () => sellUnits.filter((item) => canonicalHandoverGroup(item.handover) === overviewGroup),
+    () => overviewUnitsForGroup(sellUnits, overviewGroup),
     [sellUnits, overviewGroup],
   );
 
   useEffect(() => {
     if (exclusiveEditor) return;
-    if (!overviewGroups.includes(overviewGroup)) setOverviewGroup(overviewGroups[0] || "");
+    if (!overviewGroups.includes(overviewGroup)) setOverviewGroup(overviewGroups[1] || ALL_OVERVIEW_GROUP);
   }, [overviewGroups, overviewGroup, exclusiveEditor]);
 
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
+import { overviewUnitsForGroup } from "./overviewHandoverGroups.js";
 import { t } from "../i18n/language.js";
 import GuestOverviewPreview from "./GuestOverviewPreview.jsx";
 import "./OverviewWorkspace.css";
@@ -26,8 +26,7 @@ export default function OverviewWorkspace({
   const overviewConfigured = Boolean(project?.profile?.overview?.configured && project.masterplan);
   const countForGroup = (group) => {
     if (!sellUnits.length) return group === overviewGroup ? uniqueUnitCount(visibleSellUnits) : 0;
-    const key = canonicalHandoverGroup(group);
-    return uniqueUnitCount(sellUnits.filter((item) => canonicalHandoverGroup(item?.handover) === key));
+    return uniqueUnitCount(overviewUnitsForGroup(sellUnits, group));
   };
 
   return (

@@ -1,8 +1,8 @@
+import { overviewCardLayoutKey } from "./overviewHandoverGroups.js";
 import { useEffect } from "react";
 import "./OverviewGuideRuntime.css";
 
 const GUIDE_KEY = "plotflow-overview-guides-v3";
-const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
 const SNAP_PX = 18;
 
 function clamp(value, min, max) {
@@ -56,7 +56,7 @@ export default function OverviewGuideRuntime() {
     }
 
     function persistCards(list) {
-      const layout = readJson(CARD_LAYOUT_KEY, {});
+      const layout = readJson(overviewCardLayoutKey(stage), {});
       list.forEach((card) => {
         const code = codeFor(card);
         if (!code) return;
@@ -67,7 +67,7 @@ export default function OverviewGuideRuntime() {
           height: card.offsetHeight,
         };
       });
-      localStorage.setItem(CARD_LAYOUT_KEY, JSON.stringify(layout));
+      localStorage.setItem(overviewCardLayoutKey(stage), JSON.stringify(layout));
     }
 
     function guideX() {
