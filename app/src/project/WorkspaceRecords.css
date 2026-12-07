@@ -91,6 +91,20 @@
 .pf-artwork-profile dialog .pf-version-list { list-style: none; padding: 0; }
 .pf-artwork-versions > button { white-space: nowrap; }
 
+.pf-current-poster {
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e5ece8;
+}
+.pf-current-poster-preview {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 45dvh;
+  margin: 12px auto 0;
+  border-radius: 8px;
+}
+
 .pf-share-artwork {
   flex: 1 0 100%;
   min-width: 0;

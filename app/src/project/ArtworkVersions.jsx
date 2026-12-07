@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { getLanguage, t } from "../i18n/language.js";
 import { canEditUnitProfiles } from "./CloudProjectState.js";
 import ShareArtwork from "./ShareArtwork.jsx";
@@ -10,9 +10,60 @@ export default function ArtworkVersions({ projectId, code, readSnapshot, capture
   return <VersionDialog key={code} projectId={projectId} code={code} readSnapshot={readSnapshot} capture={capture} exporting={exporting} disabled={disabled} />;
 }
 
+function CurrentPoster({ code, capture, disabled }) {
+  const panelId = useId();
+  const [mode, setMode] = useState(null);
+  const [poster, setPoster] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [url, setUrl] = useState("");
+
+  useEffect(() => {
+    if (!poster) return;
+    const nextUrl = URL.createObjectURL(poster);
+    setUrl(nextUrl);
+    return () => URL.revokeObjectURL(nextUrl);
+  }, [poster]);
+
+  async function open(nextMode) {
+    setMode(mode === nextMode ? null : nextMode);
+    if (mode === nextMode || poster) return;
+    setError("");
+    setLoading(true);
+    try {
+      const image = await capture();
+      setPoster(new File([image], `${code}.png`, { type: "image/png" }));
+    } catch {
+      setError(t("Xuất PNG thất bại."));
+      setMode(null);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return <section className="pf-current-poster">
+    <div className="pf-share-actions">
+      <button type="button" aria-expanded={mode === "preview"} aria-controls={panelId} disabled={disabled || loading} onClick={() => open("preview")}>
+        {t("Preview current PNG")}
+      </button>
+      <button type="button" aria-expanded={mode === "share"} aria-controls={panelId} disabled={disabled || loading} onClick={() => open("share")}>
+        {t("Share via Zalo or Drive")}
+      </button>
+    </div>
+    <div id={panelId}>
+      {loading && <p role="status">{t("Preparing poster PNG…")}</p>}
+      {error && <p role="alert">{error}</p>}
+      {mode === "preview" && url && <img className="pf-current-poster-preview" src={url} alt={t("Poster preview for {{1}}", code)} />}
+      {mode === "share" && url && <ShareArtwork code={code} file={poster} downloadUrl={url} />}
+    </div>
+  </section>;
+}
+
 function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disabled }) {
   const dialog = useRef(null);
   const titleId = useId();
+  const [isOpen, setIsOpen] = useState(false);
+  const [capturing, setCapturing] = useState(false);
   const [name, setName] = useState("");
   const [versions, setVersions] = useState([]);
   const [cursor, setCursor] = useState(null);
@@ -26,6 +77,15 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disa
   const date = new Intl.DateTimeFormat(getLanguage() === "vi" ? "vi-VN" : "en", {
     dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
   });
+
+  async function captureCurrent() {
+    setCapturing(true);
+    try {
+      return await capture();
+    } finally {
+      setCapturing(false);
+    }
+  }
 
   async function load(nextPage = null) {
     setBusy(true);
@@ -45,7 +105,7 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disa
   async function save(event) {
     event.preventDefault();
     const title = name.trim();
-    if (!title || exporting || !canSave) return;
+    if (!title || exporting || capturing || !canSave) return;
     setBusy(true);
     setMessage("");
     try {
@@ -85,19 +145,20 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disa
   }
 
   return <div className="pf-artwork-profile pf-artwork-versions">
-    <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => { setSharing(null); dialog.current.showModal(); void load(); }}>
+    <button type="button" aria-haspopup="dialog" disabled={disabled || capturing} onClick={() => { setSharing(null); setIsOpen(true); dialog.current.showModal(); void load(); }}>
       {t("Save / share")}
     </button>
-    <dialog className="pf-records-dialog" ref={dialog} aria-labelledby={titleId}>
+    <dialog className="pf-records-dialog" ref={dialog} aria-labelledby={titleId} onClose={() => setIsOpen(false)}>
       <header>
         <h2 id={titleId}>{t("Save and share poster")} · {code}</h2>
         <button className="pf-records-close" type="button" aria-label={t("Đóng")} onClick={() => dialog.current.close()} disabled={busy}>×</button>
       </header>
+      {isOpen && <CurrentPoster code={code} capture={captureCurrent} disabled={busy || exporting || capturing} />}
       {canSave && <form onSubmit={save}>
         <label className="pf-records-field">{t("Version name")}
           <input maxLength={80} required value={name} placeholder={t("For example, Sales team review")} onChange={event => setName(event.target.value)} />
         </label>
-        <button className="pf-records-primary" type="submit" disabled={busy || exporting || !name.trim()}>{t("Save current poster")}</button>
+        <button className="pf-records-primary" type="submit" disabled={busy || exporting || capturing || !name.trim()}>{t("Save current poster")}</button>
       </form>}
       {busy && <p role="status">{t("Đang xử lý…")}</p>}
       {message && <p role="status">{message}</p>}
@@ -113,7 +174,7 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disa
           </button>}
           {sharing === version.id && <ShareArtwork path={`${route}/${version.id}`} code={code} id={version.id} />}
         </li>;
-      })}</ul> : !busy && <p>{t("Save a poster to share its PNG.")}</p>}
+      })}</ul> : !busy && <p>{t("No saved versions yet.")}</p>}
       {cursor && <button type="button" disabled={busy} onClick={() => load(cursor)}>{t("Load older versions")}</button>}
     </dialog>
   </div>;
