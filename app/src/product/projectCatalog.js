@@ -106,6 +106,10 @@ export const PROJECTS = [
     masterplan: true,
     profile: {
       legacyStorage: true,
+      sales: { inventories: [
+        { id: "common", label: "Giỏ hàng chung" },
+        { id: "exclusive", label: "Giỏ độc quyền" },
+      ] },
       topology: { kind: "low-rise", hierarchy: ["zone", "subzone", "lot"] },
       overview: { configured: true, groups: ["Hoàn thiện", "Giãn xây", "Xây thô"] },
       detail: { template: "sales-poster-v1" },

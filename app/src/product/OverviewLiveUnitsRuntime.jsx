@@ -8,8 +8,7 @@ import "./OverviewLiveUnitsRuntime.css";
 import { overviewSalesUnits, readSalesSource, SALES_EVENT } from "../core/sales/projectSalesSource.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { useProjectContext } from "../project/ProjectContext.jsx";
-import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewUnitsForGroup } from "./overviewHandoverGroups.js";
-const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
+import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewGroupStyleKey, overviewUnitsForGroup } from "./overviewHandoverGroups.js";
 
 function readSavedCardLayout(stage) {
   try {
@@ -18,9 +17,9 @@ function readSavedCardLayout(stage) {
   } catch { return {}; }
 }
 
-function readGroupScale(group) {
+function readGroupScale(stage, group) {
   try {
-    const styles = JSON.parse(localStorage.getItem(GROUP_STYLE_KEY) || "{}") || {};
+    const styles = JSON.parse(localStorage.getItem(overviewGroupStyleKey(stage)) || "{}") || {};
     const raw = Number(styles?.[group]?.scale);
     return Number.isFinite(raw) ? clamp(raw / 100, 0.2, 2.2) : null;
   } catch { return null; }
@@ -46,11 +45,11 @@ function formatUnitPrice(value) {
   return price === "—" ? price : `${price} tỷ`;
 }
 
-function signature(units, group) { return JSON.stringify({ group, units }); }
+function signature(units, group, inventory) { return JSON.stringify({ group, inventory, units }); }
 function makeNode(tag, className = "") { const node = document.createElement(tag); if (className) node.className = className; return node; }
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
-function readGroupLayoutStyles() {
-  try { return JSON.parse(localStorage.getItem("plotflow-overview-group-style-v1") || "{}") || {}; }
+function readGroupLayoutStyles(stage) {
+  try { return JSON.parse(localStorage.getItem(overviewGroupStyleKey(stage)) || "{}") || {}; }
   catch { return {}; }
 }
 
@@ -76,10 +75,14 @@ export default function OverviewLiveUnitsRuntime() {
       return canonicalHandoverGroup(stage?.dataset?.overviewGroup || document.querySelector(".pf-overview-groups button.active")?.textContent?.trim() || "");
     }
 
-    let sourceUnits = overviewSalesUnits(readSalesSource(projectId), readUnitProfiles(projectId));
+    let salesView = null;
+    function currentInventory() { return stage?.dataset.overviewInventory || ""; }
 
     function visibleUnits() {
-      const all = sourceUnits;
+      const inventoryId = currentInventory();
+      const all = salesView?.inventoryId === inventoryId
+        ? salesView.units
+        : overviewSalesUnits(readSalesSource(projectId, inventoryId), readUnitProfiles(projectId));
       const group = currentGroup();
       if (!group || (group !== ALL_OVERVIEW_GROUP && !all.some((item) => item.handover))) return all;
       return overviewUnitsForGroup(all, group);
@@ -105,8 +108,8 @@ export default function OverviewLiveUnitsRuntime() {
       let layoutDirty = false;
       const rows = Math.max(leftCards.length, rightCards.length);
       const group = currentGroup();
-      const cornerStyle = readGroupLayoutStyles()[group];
-      const denselyPacked = rows >= 4 && readGroupScale(group) === null;
+      const cornerStyle = readGroupLayoutStyles(stage)[group];
+      const denselyPacked = rows >= 4 && readGroupScale(stage, group) === null;
       const content = artworkContentBounds(stage);
       const stackTop = content.y;
       const stackHeight = content.height;
@@ -209,7 +212,7 @@ export default function OverviewLiveUnitsRuntime() {
       if (!stage || disposed) return;
       const group = currentGroup();
       const units = visibleUnits();
-      const nextSignature = signature(units, group);
+      const nextSignature = signature(units, group, currentInventory());
       if (!force && nextSignature === lastSignature && layer?.isConnected) return;
       lastSignature = nextSignature;
 
@@ -223,7 +226,7 @@ export default function OverviewLiveUnitsRuntime() {
 
       stage.querySelectorAll(".pf-live-overview-callouts.pf-callouts-leaving").forEach((node) => node.remove());
       const savedLayout = readSavedCardLayout(stage);
-      const groupScale = readGroupScale(group) ?? 1;
+      const groupScale = readGroupScale(stage, group) ?? 1;
       const previousLayer = layer;
       const nextLayer = makeNode("div", "pf-callout-layer pf-live-overview-callouts");
       nextLayer.dataset.overviewGroup = group;
@@ -342,7 +345,7 @@ export default function OverviewLiveUnitsRuntime() {
 
     const onSell = (event) => {
       if (event.detail?.projectId !== projectId) return;
-      sourceUnits = event.detail.units;
+      salesView = event.detail;
       schedule(false);
     };
     const onGroup = () => {

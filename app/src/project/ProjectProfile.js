@@ -4,7 +4,7 @@ const DEFAULT_PROFILE = {
   schemaVersion: PROJECT_PROFILE_SCHEMA_VERSION,
   legacyStorage: false,
   topology: { kind: "unspecified", hierarchy: [] },
-  sales: { schema: "project-sales-v1", fieldMap: {} },
+  sales: { schema: "project-sales-v1", fieldMap: {}, inventories: [] },
   overview: { configured: false, groups: [] },
   detail: { template: "sales-poster-v1" },
   locator: { codeRules: {} },

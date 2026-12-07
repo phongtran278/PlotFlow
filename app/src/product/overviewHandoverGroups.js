@@ -1,3 +1,4 @@
+import { inventoryStorageDomain } from "../core/sales/projectSalesSource.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
 import { projectStorageKey } from "../project/ProjectStorage.js";
@@ -22,8 +23,19 @@ export function isCardInOverviewGroup(card, group) {
     (!group || group === ALL_OVERVIEW_GROUP || !card.dataset.handover || card.dataset.handover === group);
 }
 
+function overviewInventoryKey(stage, domain, sharedKey) {
+  const scoped = inventoryStorageDomain(domain, stage?.dataset.overviewInventory);
+  return scoped === domain && sharedKey
+    ? sharedKey
+    : projectStorageKey(stage?.dataset.overviewProjectId, scoped);
+}
+
 export function overviewCardLayoutKey(stage) {
-  return stage?.dataset.overviewGroup === ALL_OVERVIEW_GROUP
-    ? projectStorageKey(stage.dataset.overviewProjectId, "overview-combined-card-layout")
-    : "phongflow-overview-card-layout-v2";
+  const combined = stage?.dataset.overviewGroup === ALL_OVERVIEW_GROUP;
+  return overviewInventoryKey(stage, combined ? "overview-combined-card-layout" : "overview-card-layout",
+    combined ? null : "phongflow-overview-card-layout-v2");
+}
+
+export function overviewGroupStyleKey(stage) {
+  return overviewInventoryKey(stage, "overview-group-style", "plotflow-overview-group-style-v1");
 }

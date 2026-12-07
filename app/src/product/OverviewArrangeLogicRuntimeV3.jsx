@@ -1,4 +1,4 @@
-import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey } from "./overviewHandoverGroups.js";
+import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewGroupStyleKey } from "./overviewHandoverGroups.js";
 import { applyOverviewCardCorners } from "./overviewCardCorners.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { routeOverviewConnectors } from "./overviewConnectorGeometry.js";
@@ -6,7 +6,6 @@ import { useEffect } from "react";
 import "./OverviewArrangeModesRuntime.css";
 
 const ARRANGE_UI_KEY = "plotflow-overview-arrange-preview-v1";
-const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
 const EDGE_PAD_PX = 14;
 const CENTER_PAD_PX = 18;
 const LANE_GAP_PX = 16;
@@ -512,10 +511,10 @@ export default function OverviewArrangeLogicRuntimeV3() {
     function persistScale(ratio) {
       if (!items.length || (ratio >= 0.999 && currentGroup() !== ALL_OVERVIEW_GROUP)) return;
       const group = currentGroup();
-      const styles = readJson(GROUP_STYLE_KEY, {});
+      const styles = readJson(overviewGroupStyleKey(stage), {});
       const finalScale = clamp(arrangedScale(items[0], ratio), 0.2, 2.2);
       styles[group] = { ...(styles[group] || {}), scale: Math.round(finalScale * 100) };
-      localStorage.setItem(GROUP_STYLE_KEY, JSON.stringify(styles));
+      localStorage.setItem(overviewGroupStyleKey(stage), JSON.stringify(styles));
       items.forEach((item) => {
         const scale = clamp(arrangedScale(item, ratio), 0.2, 2.2);
         item.card.dataset.pfObjectScale = String(scale);
