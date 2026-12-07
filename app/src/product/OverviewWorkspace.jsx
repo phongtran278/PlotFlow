@@ -43,7 +43,7 @@ export default function OverviewWorkspace({
           )}
         </div>
 
-        {overviewConfigured && (
+        {!guest && overviewConfigured && (
           <div className="pf-overview-header-tools">
             <nav className="pf-overview-handover-tabs" aria-label={t("Tiêu chuẩn bàn giao")}>
               {overviewGroups.map((group) => {
@@ -57,12 +57,12 @@ export default function OverviewWorkspace({
                     onClick={() => onOverviewGroup(group)}
                   >
                     <span>{t(group)}</span>
-                    {!guest && <small>{countForGroup(group)} {t("căn")}</small>}
+                    <small>{countForGroup(group)} {t("căn")}</small>
                   </button>
                 );
               })}
             </nav>
-            {!guest && <div className="pf-overview-header-actions" aria-label="Overview view controls" />}
+            <div className="pf-overview-header-actions" aria-label="Overview view controls" />
           </div>
         )}
       </header>

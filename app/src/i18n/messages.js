@@ -1140,7 +1140,7 @@ export const messages = {
   "Continue with Google": {"en": "Continue with Google", "vi": "Tiếp tục với Google"},
   "Sign in with Google to connect a Sheet for {{1}}.": {"en": "Sign in with Google to connect a Sheet for {{1}}.", "vi": "Đăng nhập Google để kết nối Sheet cho {{1}}."},
   "Use an approved Google account to open the workspace.": {"en": "Use an approved Google account to open the workspace.", "vi": "Dùng tài khoản Google đã được cấp quyền để vào không gian làm việc."},
-  "Kết nối Google Sheet để xem vị trí và tình trạng các căn theo từng nhóm bàn giao.": {"en": "Connect a Google Sheet to see where units are and how they’re grouped by handover type.", "vi": "Kết nối Google Sheet để xem vị trí và tình trạng các căn theo từng nhóm bàn giao."},
+  "Kết nối Google Sheet để xem mặt bằng và thông tin các căn trong dự án.": {"en": "Connect a Google Sheet to explore the masterplan and view unit information.", "vi": "Kết nối Google Sheet để xem mặt bằng và thông tin các căn trong dự án."},
   "Dự án này chưa được cấu hình bản đồ tổng quan và nguồn dữ liệu căn.": {"en": "This project has no configured masterplan or unit data source.", "vi": "Dự án này chưa được cấu hình bản đồ tổng quan và nguồn dữ liệu căn."},
   "Dự án này chưa có nguồn Google Sheet.": {"en": "This project has no Google Sheet source.", "vi": "Dự án này chưa có nguồn Google Sheet."},
   "Đăng nhập Google để kết nối giỏ hàng.": {"en": "Sign in with Google to connect your inventory.", "vi": "Đăng nhập Google để kết nối giỏ hàng."},

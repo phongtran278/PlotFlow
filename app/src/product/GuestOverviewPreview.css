@@ -72,15 +72,3 @@ body.pf-product-overview:has(.pf-guest-overview) { overflow: auto; }
     font-size: clamp(32px, 8vw, 45px);
   }
 }
-
-.pf-guest-overview .pf-overview-handover-tabs button {
-  justify-content: center;
-}
-
-@media (max-width: 560px) {
-  .pf-guest-overview .pf-overview-handover-tabs button {
-    flex: 1 1 0;
-    min-width: 0;
-    white-space: normal;
-  }
-}

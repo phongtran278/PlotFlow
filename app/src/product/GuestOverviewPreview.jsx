@@ -13,7 +13,7 @@ export default function GuestOverviewPreview({ onManageSource }) {
         <span>{t("Overview").toUpperCase()}</span>
         <h2 id="guest-overview-title">{t("See the")} <em>{t("whole project.")}</em></h2>
         <p>{t(onManageSource
-          ? "Kết nối Google Sheet để xem vị trí và tình trạng các căn theo từng nhóm bàn giao."
+          ? "Kết nối Google Sheet để xem mặt bằng và thông tin các căn trong dự án."
           : "Dự án này chưa được cấu hình bản đồ tổng quan và nguồn dữ liệu căn.")}</p>
         {onManageSource &&
           <button className="pf-public-primary" type="button" onClick={onManageSource}>
