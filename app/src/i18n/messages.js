@@ -1157,4 +1157,8 @@ export const messages = {
   "Dán link Google Sheet": {"en": "Paste a Google Sheet link", "vi": "Dán link Google Sheet"},
   "BUILDING TOWARD A PRODUCT": {"en": "BUILDING TOWARD A PRODUCT", "vi": "LỘ TRÌNH SẢN PHẨM"},
   "THE TARGET": {"en": "THE TARGET", "vi": "MỤC TIÊU"},
+  "Preview current PNG": {"en":"Preview current PNG","vi":"Xem trước PNG"},
+  "Preparing poster PNG…": {"en":"Preparing poster PNG…","vi":"Đang tạo PNG…"},
+  "Poster preview for {{1}}": {"en":"Poster preview for {{1}}","vi":"Bản xem trước poster căn {{1}}"},
+  "No saved versions yet.": {"en":"No saved versions yet.","vi":"Chưa có phiên bản đã lưu."},
 };
