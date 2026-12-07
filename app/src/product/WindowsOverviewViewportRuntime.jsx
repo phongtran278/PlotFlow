@@ -1,8 +1,8 @@
+import { overviewCardLayoutKey } from "./overviewHandoverGroups.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "./overviewConnectorGeometry.js";
 import { useEffect } from "react";
 
-const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
 const CARD_HISTORY_LIMIT = 60;
 
 function codeForCard(card) {
@@ -19,9 +19,9 @@ function stationaryGeometry({ frame, segments, boxes }, movingCode) {
   ]);
 }
 
-function readCardLayout() {
+function readCardLayout(stage) {
   try {
-    const value = JSON.parse(localStorage.getItem(CARD_LAYOUT_KEY) || "{}");
+    const value = JSON.parse(localStorage.getItem(overviewCardLayoutKey(stage)) || "{}");
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   } catch {
     return {};
@@ -105,7 +105,7 @@ export default function WindowsOverviewViewportRuntime() {
 
     function restoreCardSnapshot(snapshot) {
       if (!snapshot || !syncStage()) return false;
-      const layout = readCardLayout();
+      const layout = readCardLayout(stage);
       let restored = false;
       overviewCards().forEach((card) => {
         const code = codeForCard(card);
@@ -123,7 +123,7 @@ export default function WindowsOverviewViewportRuntime() {
         restored = true;
       });
       if (!restored) return false;
-      localStorage.setItem(CARD_LAYOUT_KEY, JSON.stringify(layout));
+      localStorage.setItem(overviewCardLayoutKey(stage), JSON.stringify(layout));
       positionConnectorsWorld();
       syncLinkedSelection();
       lastStableSnapshot = snapshotCards();
@@ -387,7 +387,7 @@ export default function WindowsOverviewViewportRuntime() {
     function persistCard(card) {
       const code = codeForCard(card);
       if (!code) return;
-      const layout = readCardLayout();
+      const layout = readCardLayout(stage);
       layout[code] = {
         ...(layout[code] || {}),
         left: +card.offsetLeft.toFixed(2),
@@ -395,7 +395,7 @@ export default function WindowsOverviewViewportRuntime() {
       };
       delete layout[code].width;
       delete layout[code].height;
-      localStorage.setItem(CARD_LAYOUT_KEY, JSON.stringify(layout));
+      localStorage.setItem(overviewCardLayoutKey(stage), JSON.stringify(layout));
     }
 
     function onCardPointerDown(event) {

@@ -1,3 +1,4 @@
+import { overviewCardLayoutKey } from "./overviewHandoverGroups.js";
 import { artworkContentBounds, centeredLabelOffset } from "./overviewMasterplanHeader.js";
 import { useEffect } from "react";
 import { toPng } from "html-to-image";
@@ -7,7 +8,6 @@ const MIN_SCALE = 0.15;
 const MAX_SCALE = 54;
 const DEFAULT_FOCUS_SCALE = 54;
 const STORAGE_KEY = "phongflow-overview-markup-v2";
-const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
 
 function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
 function readJson(key, fallback) { try { const value = JSON.parse(localStorage.getItem(key) || "null"); return value ?? fallback; } catch { return fallback; } }
@@ -25,7 +25,11 @@ export default function OverviewZoomRuntime() {
       const groupCameras=new Map();
       if(cameraGroup)groupCameras.set(cameraGroup,{scale:1,tx:0,ty:0});
       let markup=readJson(STORAGE_KEY,[]); if(!Array.isArray(markup)) markup=[];
-      let cardLayout=readJson(CARD_LAYOUT_KEY,{}); if(!cardLayout||typeof cardLayout!=="object"||Array.isArray(cardLayout)) cardLayout={};
+      const loadCardLayout = () => {
+        const layout = readJson(overviewCardLayoutKey(stage), {});
+        return layout && typeof layout === "object" && !Array.isArray(layout) ? layout : {};
+      };
+      let cardLayout = loadCardLayout();
       let selectedCards=new Set(),keyCard=null,dragCardsStart=[],history=[],future=[];
       const toolbar=document.createElement("div"); toolbar.className="pf-overview-zoom-toolbar pf-overview-editor-toolbar";
       toolbar.innerHTML=`<div class="pf-editor-tools"><button type="button" data-tool="select" class="active">↖</button><button type="button" data-tool="hand">✋</button><button type="button" data-tool="zoom">Z</button><span class="pf-overview-zoom-divider"></span><button type="button" data-tool="line">╱</button><button type="button" data-tool="rect">▭</button><label class="pf-stroke-control"><span>Stroke</span><select><option>1</option><option>2</option><option selected>3</option><option>4</option><option>6</option><option>8</option><option>12</option></select></label><button type="button" data-action="undo" aria-label="Undo" title="Undo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.25 5.25 3.75 8.5l3.5 3.25M4.25 8.5h6.1c3.2 0 5.4 1.55 5.4 4.65" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" data-action="redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.75 5.25 3.5 3.25-3.5 3.25M15.75 8.5h-6.1c-3.2 0-5.4 1.55-5.4 4.65" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><div class="pf-editor-layout-tools"><button type="button" data-layout="same">Same</button><button type="button" data-layout="left">L</button><button type="button" data-layout="hcenter">C</button><button type="button" data-layout="right">R</button><button type="button" data-layout="top">T</button><button type="button" data-layout="vcenter">M</button><button type="button" data-layout="bottom">B</button><button type="button" data-layout="space-v">Dist V</button></div><div class="pf-editor-view-tools"><button type="button" data-action="png">PNG</button><button type="button" data-action="pdf">PDF</button><span class="pf-overview-zoom-divider"></span><button type="button" data-action="out">−</button><output>100%</output><button type="button" data-action="in">+</button><button type="button" data-action="fit">Fit</button></div>`;
@@ -33,13 +37,17 @@ export default function OverviewZoomRuntime() {
       const markupLayer=document.createElementNS("http://www.w3.org/2000/svg","svg"); markupLayer.setAttribute("class","pf-overview-markup-layer"); markupLayer.setAttribute("viewBox","0 0 1000 1000"); markupLayer.setAttribute("preserveAspectRatio","none"); stage.appendChild(markupLayer);
       const output=toolbar.querySelector("output"),strokeSelect=toolbar.querySelector("select"),editorTools=toolbar.querySelector(".pf-editor-tools");
       const transformTargets=()=>Array.from(stage.querySelectorAll(".pf-callout-layer,.pf-overview-coming,.pf-overview-markup-layer"));
-      const getCards=()=>Array.from(stage.querySelectorAll(".pf-live-sales-callout,.pf-sales-callout"));
+      const getCards=()=>{
+        const layer=stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
+        if (layer && layer.dataset.overviewGroup !== stage.dataset.overviewGroup) return [];
+        return Array.from((layer || stage).querySelectorAll(".pf-live-sales-callout,.pf-sales-callout"));
+      };
       const codeForCard=card=>card?.dataset?.unitCode||card?.querySelector(".pf-sell-card-code,header strong")?.textContent?.trim()||"";
       const getAnchor=code=>Array.from(stage.querySelectorAll(".pf-live-map-anchor,.pf-map-anchor")).find(n=>(n.dataset?.unitCode||n.textContent?.trim())===code)||null;
       const getLineForCode=code=>Array.from(stage.querySelectorAll(".pf-live-callout-lines line,.pf-callout-lines line")).find(l=>l.dataset?.unitCode===code)||null;
       const worldMetrics=card=>({left:card.offsetLeft,top:card.offsetTop,width:card.offsetWidth,height:card.offsetHeight});
       const persistCard=card=>{const code=codeForCard(card);if(!code)return;const m=worldMetrics(card);cardLayout[code]={left:+m.left.toFixed(2),top:+m.top.toFixed(2),width:+m.width.toFixed(2),height:+m.height.toFixed(2)}};
-      const saveCardLayout=()=>localStorage.setItem(CARD_LAYOUT_KEY,JSON.stringify(cardLayout));
+      const saveCardLayout=()=>localStorage.setItem(overviewCardLayoutKey(stage),JSON.stringify(cardLayout));
       function applyStoredCardLayout(){getCards().forEach(card=>{const s=cardLayout[codeForCard(card)];if(!s)return;card.style.left=`${s.left}px`;card.style.top=`${s.top}px`;card.style.right="auto";card.style.width=`${s.width}px`;card.style.height=`${s.height}px`;card.style.minHeight=`${s.height}px`});updateConnectors()}
       const snapshot=()=>{getCards().forEach(persistCard);return{markup:clone(markup),cardLayout:clone(cardLayout)}};
       function pushHistory(){history.push(snapshot());if(history.length>60)history.shift();future=[]}
@@ -97,9 +105,16 @@ export default function OverviewZoomRuntime() {
       const onKeyUp=event=>{if(event.code==="Space")spaceDown=false};
       function onToolbarClick(event){const button=event.target.closest("button");if(!button)return;if(button.dataset.tool)setTool(button.dataset.tool==="hand" && tool==="hand" ? "select" : button.dataset.tool);if(button.dataset.layout==="space-v")distributeVertical();else if(button.dataset.layout)alignSelection(button.dataset.layout);if(button.dataset.action==="fit")fit();if(button.dataset.action==="undo")undo();if(button.dataset.action==="redo")redo();if(button.dataset.action==="png")exportPng();if(button.dataset.action==="in"||button.dataset.action==="out"){const r=stage.getBoundingClientRect(),factor=button.dataset.action==="in"?1.5:1/1.5;zoomAt(r.left+r.width/2,r.top+r.height/2,scale*factor)}}
       function onRehomedToolsClick(event){if(editorTools&&toolbar.contains(editorTools))return;onToolbarClick(event)}
-      const onLiveUnitsReady=()=>requestAnimationFrame(()=>{applyStoredCardLayout();updateConnectors();apply()});
+      const onLiveUnitsReady=()=>requestAnimationFrame(()=>{cardLayout=loadCardLayout();applyStoredCardLayout();updateConnectors();apply()});
       const onFocusRequest=e=>focusToPoint(e.detail||{});
-      const onGroupChanged=e=>restoreGroupCamera(e.detail?.group);
+      const onGroupChanged=e=>{
+        cardLayout=loadCardLayout();
+        history=[];
+        future=[];
+        selectedCards.clear();
+        keyCard=null;
+        restoreGroupCamera(e.detail?.group);
+      };
       stage.addEventListener("wheel",onWheel,{passive:false});stage.addEventListener("pointerdown",onPointerDown,true);stage.addEventListener("pointermove",onPointerMove);stage.addEventListener("pointerup",onPointerUp);stage.addEventListener("pointercancel",onPointerUp);toolbar.addEventListener("click",onToolbarClick);editorTools?.addEventListener("click",onRehomedToolsClick);strokeSelect.addEventListener("change",()=>stroke=Number(strokeSelect.value)||3);window.addEventListener("keydown",onKeyDown,{passive:false});window.addEventListener("keyup",onKeyUp);window.addEventListener("pf-overview-live-units-ready",onLiveUnitsReady);window.addEventListener("pf-overview-focus-request",onFocusRequest);window.addEventListener("pf-overview-group-changed",onGroupChanged);renderMarkup();applyStoredCardLayout();apply();
       setTool("select");
       document.addEventListener("pointerdown", dismissHandOutside, true);

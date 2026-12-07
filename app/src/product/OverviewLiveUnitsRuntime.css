@@ -25,5 +25,12 @@ article.pf-live-sales-callout.pf-sell-reference-card.pf-card-key{outline:3px sol
 .pf-live-callout-lines polyline { fill: none; stroke-linejoin: round; }
 .pf-live-callout-lines line[data-routed-connector] { visibility: hidden; }
 
+.pf-live-overview-callouts[data-overview-group="Tất cả"] article.pf-live-sales-callout .pf-sell-card-specs [data-sales-handover] {
+  color: var(--pf-combined-handover, #fff) !important;
+}
+.pf-live-overview-callouts[data-overview-group="Tất cả"] [data-handover="Xây thô"] { --pf-combined-handover: #ffe0a5; }
+.pf-live-overview-callouts[data-overview-group="Tất cả"] [data-handover="Giãn xây"] { --pf-combined-handover: #c6dcff; }
+.pf-live-overview-callouts[data-overview-group="Tất cả"] [data-handover="Hoàn thiện"] { --pf-combined-handover: #bce8ce; }
+
 body.pf-product-overview .pf-masterplan-stage .pf-live-overview-callouts,
 body.pf-product-overview .pf-masterplan-stage .pf-live-sales-callout { transition: none !important; }

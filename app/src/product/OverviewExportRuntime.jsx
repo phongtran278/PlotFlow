@@ -179,7 +179,7 @@ async function captureComposite(stage, requestedWidth) {
   const header = headerSpec(projectId, group);
   const connectors = readConnectors(stage, bounds);
   const [composite, headerImage, overlay] = await Promise.all([
-    header ? renderOverviewExportBase(targetWidth) : renderSourcePdf(currentPdfSource(stage), targetWidth),
+    header || group === ALL_OVERVIEW_GROUP ? renderOverviewExportBase(targetWidth) : renderSourcePdf(currentPdfSource(stage), targetWidth),
     header ? imageFromDataUrl(header.src) : null,
     toCanvas(stage, {
       pixelRatio,
@@ -344,7 +344,8 @@ export default function OverviewExportRuntime() {
       const toolbar = currentToolbar();
       const fit = toolbar?.querySelector("[data-action='fit']");
       const targetWidth = Math.max(1000, Math.min(MAX_EXPORT_WIDTH, Number(toolbar?.querySelector("[data-png-width]")?.value || 4000)));
-      const group = String(stage.dataset.overviewGroup || "Overview").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
+      const group = stage.dataset.overviewGroup === ALL_OVERVIEW_GROUP ? "Tat-ca"
+        : String(stage.dataset.overviewGroup || "Overview").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
 
       const exportMenu = document.querySelector(".pf-export-menu");
       const status = exportMenu?.querySelector("[data-overview-export-status]");
@@ -403,3 +404,4 @@ export default function OverviewExportRuntime() {
 
   return null;
 }
+import { ALL_OVERVIEW_GROUP } from "./overviewHandoverGroups.js";

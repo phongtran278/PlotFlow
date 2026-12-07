@@ -1,3 +1,5 @@
+import { ALL_OVERVIEW_GROUP } from "./overviewHandoverGroups.js";
+
 // Shared native-coordinate geometry for Overview and Export.
 // Measured on the canonical PDF at native scale. Green edge slopes from y=4411
 // (left) to y=4252 (right); 4420 encloses the measured edge with a small margin.
@@ -144,7 +146,9 @@ export function artworkContentBounds(stage) {
   const x = hasPdf ? Number(data.pfPdfX) || 0 : 0;
   const y = hasPdf ? Number(data.pfPdfY) || 0 : 0;
   const spec = headerSpec(data.overviewProjectId, data.overviewGroup);
-  const headerBottom = spec ? Math.max(spec.rect.y + spec.rect.height, spec.backing.rect.y + spec.backing.rect.height) : 0;
+  const headerBottom = spec ? Math.max(spec.rect.y + spec.rect.height, spec.backing.rect.y + spec.backing.rect.height)
+    : data.overviewProjectId === HEADER_PROJECT_ID && data.overviewGroup === ALL_OVERVIEW_GROUP
+      ? MASTERPLAN_HEADER_CALIBRATION.height : 0;
   const reserved = height * headerBottom / MASTERPLAN_NATIVE.height;
   return { x, y: y + reserved, width, height: height - reserved };
 }

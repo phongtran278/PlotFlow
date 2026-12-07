@@ -1,8 +1,8 @@
+import { overviewCardLayoutKey } from "./overviewHandoverGroups.js";
 import { useEffect } from "react";
 import "./OverviewV2Runtime.css";
 
 const SETTINGS_KEY = "phongflow-overview-v2-settings";
-const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
 
 const DEFAULTS = {
   anchorMode: "first-letter",
@@ -107,7 +107,7 @@ export default function OverviewV2Runtime() {
 
     function persistLayout(cards) {
       let layout = {};
-      try { layout = JSON.parse(localStorage.getItem(CARD_LAYOUT_KEY) || "{}") || {}; } catch { layout = {}; }
+      try { layout = JSON.parse(localStorage.getItem(overviewCardLayoutKey(stage)) || "{}") || {}; } catch { layout = {}; }
       cards.forEach((card) => {
         const code = codeFor(card);
         if (!code) return;
@@ -119,7 +119,7 @@ export default function OverviewV2Runtime() {
         delete layout[code].width;
         delete layout[code].height;
       });
-      localStorage.setItem(CARD_LAYOUT_KEY, JSON.stringify(layout));
+      localStorage.setItem(overviewCardLayoutKey(stage), JSON.stringify(layout));
     }
 
     function updateLineStarts() {

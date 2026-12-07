@@ -1,3 +1,4 @@
+import { isCardInOverviewGroup } from "./overviewHandoverGroups.js";
 import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewAnchorRuntime.css";
@@ -46,8 +47,7 @@ export default function OverviewAnchorRuntime() {
       if (!stage) return [];
       const group = String(stage.dataset.overviewGroup || "").trim();
       return Array.from(stage.querySelectorAll(".pf-live-sales-callout,.pf-sales-callout"))
-        .filter((card) => !card.closest(".pf-callouts-leaving"))
-        .filter((card) => !group || !card.dataset.handover || card.dataset.handover === group);
+        .filter((card) => isCardInOverviewGroup(card, group));
     };
     const codeForCard = (card) => card?.dataset?.unitCode || card?.querySelector(".pf-sell-card-code,header strong")?.textContent?.trim() || "";
     const codes = () => Array.from(new Set(cards().map(codeForCard).filter(Boolean)));

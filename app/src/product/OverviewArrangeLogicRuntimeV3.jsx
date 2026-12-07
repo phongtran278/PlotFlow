@@ -1,10 +1,10 @@
+import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey } from "./overviewHandoverGroups.js";
 import { applyOverviewCardCorners } from "./overviewCardCorners.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { routeOverviewConnectors } from "./overviewConnectorGeometry.js";
 import { useEffect } from "react";
 import "./OverviewArrangeModesRuntime.css";
 
-const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
 const ARRANGE_UI_KEY = "plotflow-overview-arrange-preview-v1";
 const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
 const EDGE_PAD_PX = 14;
@@ -125,16 +125,24 @@ export default function OverviewArrangeLogicRuntimeV3() {
         .filter((item) => item.code);
     }
 
+    function arrangedScale(item, ratio) {
+      return currentGroup() === ALL_OVERVIEW_GROUP
+        ? clamp(Math.round(items[0].baseScale * ratio * 100) / 100, 0.2, 2.2)
+        : item.baseScale * ratio;
+    }
+
     function sized(item, ratio) {
+      const scale = arrangedScale(item, ratio);
       return {
-        width: item.rawWidth * item.baseScale * ratio,
-        height: item.rawHeight * item.baseScale * ratio,
+        width: item.rawWidth * scale,
+        height: item.rawHeight * scale,
       };
     }
 
     function scaleRatios() {
       const smallestScale = Math.min(...items.map(item => item.baseScale));
-      const floor = Math.min(1, MIN_AUTO_SCALE / smallestScale);
+      const minimum = currentGroup() === ALL_OVERVIEW_GROUP ? 0.26 : MIN_AUTO_SCALE;
+      const floor = Math.min(1, minimum / smallestScale);
       const ratios = [1, 0.94, 0.9, 0.86, 0.82, 0.78, 0.74, 0.72, 0.66, 0.60, 0.54, 0.48, floor];
       return [...new Set(ratios.filter(ratio => ratio >= floor - 0.001))];
     }
@@ -200,7 +208,17 @@ export default function OverviewArrangeLogicRuntimeV3() {
     function candidateSplits(mode, ratio, gapPx) {
       const primary = primarySplit(mode, ratio, gapPx);
       if (mode === "left" || mode === "right") return [primary];
-      if (items.length > 10) return [primary];
+      if (items.length > 10) {
+        if (currentGroup() !== ALL_OVERVIEW_GROUP) return [primary];
+        const byHorizontalPosition = [...items].sort((a, b) => a.anchor.x - b.anchor.x || a.anchor.y - b.anchor.y);
+        const middle = Math.ceil(items.length / 2);
+        return [primary, primarySplit(mode === "smart" ? "balanced" : "smart", ratio, gapPx),
+          ...[0, -1, 1, -2, 2].map(offset => ({
+            left: byHorizontalPosition.slice(0, middle + offset),
+            right: byHorizontalPosition.slice(middle + offset),
+          })),
+        ];
+      }
       const sorted = [...items].sort((a, b) => a.anchor.y - b.anchor.y || a.code.localeCompare(b.code));
       const entries = [];
       const seen = new Set();
@@ -492,14 +510,14 @@ export default function OverviewArrangeLogicRuntimeV3() {
     }
 
     function persistScale(ratio) {
-      if (ratio >= 0.999 || !items.length) return;
+      if (!items.length || (ratio >= 0.999 && currentGroup() !== ALL_OVERVIEW_GROUP)) return;
       const group = currentGroup();
       const styles = readJson(GROUP_STYLE_KEY, {});
-      const finalScale = clamp(items[0].baseScale * ratio, 0.2, 2.2);
+      const finalScale = clamp(arrangedScale(items[0], ratio), 0.2, 2.2);
       styles[group] = { ...(styles[group] || {}), scale: Math.round(finalScale * 100) };
       localStorage.setItem(GROUP_STYLE_KEY, JSON.stringify(styles));
       items.forEach((item) => {
-        const scale = clamp(item.baseScale * ratio, 0.2, 2.2);
+        const scale = clamp(arrangedScale(item, ratio), 0.2, 2.2);
         item.card.dataset.pfObjectScale = String(scale);
         item.card.style.transformOrigin = "0 0";
         item.card.style.scale = String(scale);
@@ -515,7 +533,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       if (!connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds)) return;
       const safe = safeArea(bounds);
       persistScale(selectedSolution.ratio);
-      const layout = readJson(CARD_LAYOUT_KEY, {});
+      const layout = readJson(overviewCardLayoutKey(stage), {});
       items.forEach((item) => {
         const point = selectedSolution.layout[item.code];
         if (!point) return;
@@ -532,7 +550,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
         delete layout[item.code].width;
         delete layout[item.code].height;
       });
-      localStorage.setItem(CARD_LAYOUT_KEY, JSON.stringify(layout));
+      localStorage.setItem(overviewCardLayoutKey(stage), JSON.stringify(layout));
       window.dispatchEvent(new CustomEvent("pf-overview-auto-arranged", {
         detail: {
           mode: selectedMode,
