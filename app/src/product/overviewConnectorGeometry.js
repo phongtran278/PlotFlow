@@ -162,23 +162,37 @@ function candidatePaths({ code, a, b }, boxes, frame, clearance) {
     + (first.segments.length - second.segments.length) * clearance);
 }
 
+function routesConflict(first, second, gap) {
+  const a = first.points.at(-1);
+  const b = second.points.at(-1);
+  const distance = Math.hypot(a.x - b.x, a.y - b.y);
+  const minimum = Math.min(gap, distance * 0.8);
+  if (minimum <= EPSILON) return true;
+  const close = (left, right, spacing) => left.some(s => right.some(t => tooClose(s, t, spacing)));
+  if (close(first.segments, second.segments, minimum)) return true;
+  return minimum < gap && (close(first.trunk, second.segments, gap) || close(first.segments, second.trunk, gap));
+}
+
+// The caller guarantees the frame, anchors and stationary cards have not moved.
+export function rerouteMovedOverviewCard(connector, previousRoutes, { boxes, frame }) {
+  const movedBox = boxes.find(box => box.code === connector.code);
+  if (!movedBox) return null;
+  const stationary = previousRoutes.filter(route => route.code !== connector.code);
+  if (stationary.some(route => route.segments.some(segment => touchesBox(segment, movedBox, CARD_GAP)))) return null;
+  const candidates = candidatePaths(connector, boxes, frame, DEFAULT_CLEARANCE);
+  for (const gap of [DEFAULT_CLEARANCE, 5, 3]) {
+    const route = candidates.find(path => stationary.every(other => !routesConflict(path, other, gap)));
+    if (route) return [...stationary, route];
+  }
+  return null;
+}
+
 export function routeOverviewConnectors(connectors, {
   clearance = DEFAULT_CLEARANCE, budget = 850, frame = null, boxes = [], partial = false,
 } = {}) {
   const choices = connectors.map(connector => candidatePaths(connector, boxes, frame, clearance));
   const allRoutable = choices.every(paths => paths.length);
   const order = connectors.map((_, index) => index).sort((a, b) => choices[a].length - choices[b].length);
-
-  function conflicts(first, second, gap) {
-    const a = first.points.at(-1);
-    const b = second.points.at(-1);
-    const distance = Math.hypot(a.x - b.x, a.y - b.y);
-    const minimum = Math.min(gap, distance * 0.8);
-    if (minimum <= EPSILON) return true;
-    const close = (left, right, spacing) => left.some(s => right.some(t => tooClose(s, t, spacing)));
-    if (close(first.segments, second.segments, minimum)) return true;
-    return minimum < gap && (close(first.trunk, second.segments, gap) || close(first.segments, second.trunk, gap));
-  }
 
   let best = [];
   const placed = [];
@@ -188,7 +202,7 @@ export function routeOverviewConnectors(connectors, {
     if (index === order.length || remaining.count <= 0) return false;
     for (const path of choices[order[index]]) {
       if (remaining.count-- <= 0) return false;
-      if (placed.some(other => conflicts(path, other, gap))) continue;
+      if (placed.some(other => routesConflict(path, other, gap))) continue;
       placed.push(path);
       if (search(index + 1, gap, remaining, allowSkipping)) return true;
       placed.pop();
