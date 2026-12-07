@@ -73,6 +73,28 @@ test("reroutes nearby parallel lines to keep a wider gap away from the lots", ()
   assert.ok(routes[0].segments.every(a => routes[1].segments.every(b => !connectorsConflict(a, b))));
 });
 
+test("live Overview keeps every connector when a complete Auto Arrange route exists", () => {
+  const cards = [
+    ["TL15-19", 267, 253, 44.4373, 40.0808],
+    ["TL15-37", 1145, 253, 44.467, 41.2959],
+    ["TL15-43", 267, 380, 44.4876, 42.1829],
+    ["TL15-45", 1145, 380, 44.4905, 42.3044],
+    ["TL15-75", 267, 508, 44.5411, 44.4368],
+    ["TL15-105", 1145, 508, 44.1673, 47.1228],
+  ];
+  const frame = { x: 267.49242653741294, y: 99, width: 950.0151469251741, height: 573 };
+  const boxes = cards.map(([code, x, y]) => ({ code, x, y, width: 176 * 0.41, height: 199 * 0.41 }));
+  const connectors = cards.map(([code, , , x, y]) => ({ code, b: { x: x / 100 * 1485, y: y / 100 * 672 } }));
+
+  assert.equal(routeOverviewConnectors(connectors, { frame, boxes }).length, cards.length);
+  const routes = routeOverviewConnectors(connectors, { frame, boxes, partial: true });
+  assert.equal(routes.length, cards.length);
+  assert.deepEqual(routes.find(route => route.code === "TL15-105").points.at(-1), connectors.at(-1).b);
+
+  const unplaced = { code: "unplaced", a: { x: 0, y: 0 }, b: { x: 1, y: 1 } };
+  assert.equal(routeOverviewConnectors([...connectors, unplaced], { frame, boxes, partial: true, budget: 10000 }).length, cards.length);
+});
+
 test("Overview PDF retains source drawing commands and adds vector label outlines and connectors", async () => {
   const source = await PDFDocument.create();
   source.addPage([600, 400]).drawLine({ start: { x: 17, y: 19 }, end: { x: 25, y: 28 } });

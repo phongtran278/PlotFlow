@@ -166,7 +166,7 @@ export function routeOverviewConnectors(connectors, {
   clearance = DEFAULT_CLEARANCE, budget = 850, frame = null, boxes = [], partial = false,
 } = {}) {
   const choices = connectors.map(connector => candidatePaths(connector, boxes, frame, clearance));
-  if (!partial && choices.some(paths => !paths.length)) return null;
+  const allRoutable = choices.every(paths => paths.length);
   const order = connectors.map((_, index) => index).sort((a, b) => choices[a].length - choices[b].length);
 
   function conflicts(first, second, gap) {
@@ -182,22 +182,31 @@ export function routeOverviewConnectors(connectors, {
 
   let best = [];
   const placed = [];
-  function search(index, gap, remaining) {
+  function search(index, gap, remaining, allowSkipping) {
     if (placed.length === connectors.length) return true;
-    if (partial && placed.length > best.length) best = [...placed];
+    if (allowSkipping && placed.length > best.length) best = [...placed];
     if (index === order.length || remaining.count <= 0) return false;
     for (const path of choices[order[index]]) {
       if (remaining.count-- <= 0) return false;
       if (placed.some(other => conflicts(path, other, gap))) continue;
       placed.push(path);
-      if (search(index + 1, gap, remaining)) return true;
+      if (search(index + 1, gap, remaining, allowSkipping)) return true;
       placed.pop();
     }
-    return partial && search(index + 1, gap, remaining);
+    return allowSkipping && search(index + 1, gap, remaining, true);
   }
 
-  for (const gap of new Set([clearance, Math.min(5, clearance), Math.min(3, clearance)])) {
-    if (search(0, gap, { count: budget })) return placed;
+  const gaps = new Set([clearance, Math.min(5, clearance), Math.min(3, clearance)]);
+  // Match the Auto Arrange preview before spending the search budget on layouts
+  // that omit connectors. A missing path must not hide an available full solution.
+  if (allRoutable) {
+    for (const gap of gaps) {
+      if (search(0, gap, { count: budget }, false)) return placed;
+    }
   }
-  return partial ? best : null;
+  if (!partial) return null;
+  for (const gap of gaps) {
+    if (search(0, gap, { count: budget }, true)) return placed;
+  }
+  return best;
 }
