@@ -36,3 +36,17 @@
   background: #f7faf8;
 }
 .pf-policy-image-tools summary { font-size: 11px; font-weight: 600; }
+
+.pf-policy-updated-at {
+  position: absolute;
+  bottom: 5px;
+  right: 26px;
+  z-index: 19;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: #123b34;
+  color: #fff;
+  font: 600 15px/1.2 var(--pf-font-ui, sans-serif);
+  white-space: nowrap;
+  pointer-events: none;
+}

@@ -753,6 +753,7 @@ export const messages = {
   "PlotFlow được xây cho một công việc rất cụ thể: đưa dữ liệu bán hàng bất động sản đi từ spreadsheet và masterplan tới artwork hoàn chỉnh — nhanh hơn, nhất quán hơn, nhưng vẫn để designer giữ quyền quyết định.": {"en":"Turn real estate sales spreadsheets and masterplans into finished artwork, with the designer in control of the final result.","vi":"PlotFlow được xây cho một công việc rất cụ thể: đưa dữ liệu bán hàng bất động sản đi từ spreadsheet và masterplan tới artwork hoàn chỉnh — nhanh hơn, nhất quán hơn, nhưng vẫn để designer giữ quyền quyết định."},
   "PlotFlow được xây để giải quyết chính xác việc gì?": {"en":"What is PlotFlow built for?","vi":"PlotFlow được xây để giải quyết chính xác việc gì?"},
   "PNG width presets": {"en":"PNG width presets","vi":"Khổ PNG có sẵn"},
+  "Policy updated {{1}}": {"en":"Policy updated {{1}}","vi":"Chính sách cập nhật {{1}}"},
   "Policy image": {"en":"Policy image","vi":"Hình chính sách"},
   "Policy image controls": {"en":"Policy image controls","vi":"Điều chỉnh hình chính sách"},
   "Policy PNG replaced.": {"en":"Policy PNG replaced.","vi":"Đã thay ảnh chính sách."},
