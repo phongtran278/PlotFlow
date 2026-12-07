@@ -1,3 +1,4 @@
+import { templateAsset } from "../data/assetCatalog.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import UnitInfoCard, { canonicalUnitType, composeArchitectureLabel } from "./UnitInfoCard";
@@ -622,7 +623,7 @@ export default function PosterCanvas({
               : { "--studio-zoom": `var(--detail-preview-zoom, ${previewZoom})` }}
           >
             <div ref={canvasRef} className={`poster-canvas ${isEditing ? "layout-editing" : ""}`}>
-              <img className="poster-template" src="/assets/template/template.png" alt="PlotFlow Template" />
+              <img className="poster-template" src={templateAsset} alt="PlotFlow Template" />
 
               {isEditing && grid.show && (
                 <div className="layout-grid-overlay" aria-hidden="true">
