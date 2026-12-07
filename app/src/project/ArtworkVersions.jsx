@@ -12,7 +12,7 @@ export default function ArtworkVersions({ projectId, code, readSnapshot, capture
 
 function CurrentPoster({ code, capture, disabled }) {
   const panelId = useId();
-  const [mode, setMode] = useState(null);
+  const [sharing, setSharing] = useState(false);
   const [poster, setPoster] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -25,36 +25,70 @@ function CurrentPoster({ code, capture, disabled }) {
     return () => URL.revokeObjectURL(nextUrl);
   }, [poster]);
 
-  async function open(nextMode) {
-    setMode(mode === nextMode ? null : nextMode);
-    if (mode === nextMode || poster) return;
+  async function prepare() {
     setError("");
+    if (poster) return poster;
     setLoading(true);
     try {
       const image = await capture();
-      setPoster(new File([image], `${code}.png`, { type: "image/png" }));
+      const file = new File([image], `${code}.png`, { type: "image/png" });
+      setPoster(file);
+      return file;
     } catch {
       setError(t("Xuất PNG thất bại."));
-      setMode(null);
+      return null;
     } finally {
       setLoading(false);
     }
   }
 
+  async function preview() {
+    // Open the tab during the click, before PNG capture can consume the user gesture.
+    const tab = window.open("", "_blank");
+    if (!tab) {
+      setError(t("Allow pop-ups to preview the PNG."));
+      return;
+    }
+    tab.opener = null;
+    const title = t("Poster preview for {{1}}", code);
+    const doc = tab.document;
+    doc.documentElement.lang = getLanguage();
+    doc.title = title;
+    doc.body.style.cssText = "margin:0; min-height:100dvh; display:grid; place-items:center; background:#202423; color:white; font:16px system-ui";
+    doc.body.textContent = t("Preparing poster PNG…");
+
+    const file = await prepare();
+    if (tab.closed || !doc.defaultView) return;
+    if (!file) {
+      doc.body.textContent = t("Xuất PNG thất bại.");
+      return;
+    }
+    // The preview tab owns this URL, so the image remains available when the dialog closes.
+    const image = doc.createElement("img");
+    image.alt = title;
+    image.style.cssText = "display:block; max-width:100%; max-height:100dvh; object-fit:contain";
+    image.src = tab.URL.createObjectURL(file);
+    doc.body.replaceChildren(image);
+  }
+
+  function toggleShare() {
+    setSharing(!sharing);
+    if (!sharing) void prepare();
+  }
+
   return <section className="pf-current-poster">
     <div className="pf-share-actions">
-      <button type="button" aria-expanded={mode === "preview"} aria-controls={panelId} disabled={disabled || loading} onClick={() => open("preview")}>
+      <button type="button" title={t("Opens in a new tab")} disabled={disabled || loading} onClick={preview}>
         {t("Preview current PNG")}
       </button>
-      <button type="button" aria-expanded={mode === "share"} aria-controls={panelId} disabled={disabled || loading} onClick={() => open("share")}>
+      <button type="button" aria-expanded={sharing} aria-controls={panelId} disabled={disabled || loading} onClick={toggleShare}>
         {t("Share via Zalo or Drive")}
       </button>
     </div>
     <div id={panelId}>
       {loading && <p role="status">{t("Preparing poster PNG…")}</p>}
       {error && <p role="alert">{error}</p>}
-      {mode === "preview" && url && <img className="pf-current-poster-preview" src={url} alt={t("Poster preview for {{1}}", code)} />}
-      {mode === "share" && url && <ShareArtwork code={code} file={poster} downloadUrl={url} />}
+      {sharing && <ShareArtwork code={code} file={poster} downloadUrl={url} />}
     </div>
   </section>;
 }
