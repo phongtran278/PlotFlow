@@ -196,6 +196,7 @@ export const pinAssets = {
 };
 
 export const templateAsset = `${A}/template/template.webp`;
+export const floorplanCompassAsset = `${A}/template/map-overlays/compass-rose.webp`;
 
 function stripDiacritics(value) {
   return String(value || "")

@@ -1,4 +1,4 @@
-import { templateAsset } from "../data/assetCatalog.js";
+import { floorplanCompassAsset, templateAsset } from "../data/assetCatalog.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import UnitInfoCard, { canonicalUnitType, composeArchitectureLabel } from "./UnitInfoCard";
@@ -727,6 +727,11 @@ export default function PosterCanvas({
                       transform: `translate(-50%, -100%) rotate(${lotOverlay.pin.rotation || 0}deg) scale(${lotOverlay.pin.scale || 1})`,
                     }}
                   />
+                )}
+                {assets.floorplanImage && (
+                  <span className="poster-floorplan-compass">
+                    <img src={floorplanCompassAsset} alt={uiText("Hoa gió")} />
+                  </span>
                 )}
                 {!isEditing && onEditFloorplan && (
                   <button

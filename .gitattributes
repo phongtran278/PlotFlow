@@ -12,3 +12,4 @@ app/src/assets/account-avatars.webp -filter -diff -merge -text
 
 # Small Detail background ships directly with the UI assets.
 assets/template/template.webp -filter -diff -merge -text
+assets/template/map-overlays/compass-rose.webp -filter -diff -merge -text
