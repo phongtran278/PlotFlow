@@ -81,5 +81,6 @@ body.pf-product-overview:has(.pf-guest-overview) { overflow: auto; }
   .pf-guest-overview .pf-overview-handover-tabs button {
     flex: 1 1 0;
     min-width: 0;
+    white-space: normal;
   }
 }
