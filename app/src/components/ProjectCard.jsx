@@ -1,3 +1,4 @@
+import { t } from "../i18n/language.js";
 import "./ProjectCard.css";
 import Button from "./Button.jsx";
 
@@ -11,7 +12,7 @@ export default function ProjectCard({ project, index, onOpenLibrary, actionLabel
       <div className="pf-project-card__content">
         {project.signal && <div className="pf-project-card__meta">
           <span className="pf-project-card__index">{String(index + 1).padStart(2, "0")}</span>
-          <span className={`pf-project-card__status pf-project-card__status--${project.status}`}>{project.signal}</span>
+          <span className={`pf-project-card__status pf-project-card__status--${project.status}`}>{t(project.signal)}</span>
         </div>}
 
         <div className="pf-project-card__copy">
@@ -21,7 +22,7 @@ export default function ProjectCard({ project, index, onOpenLibrary, actionLabel
         <div className="pf-project-card__utility">
           <small>{project.developer} · {project.location}</small>
           <Button variant="secondary" className="pf-project-card__action" onClick={onOpenLibrary}>
-            <span>{actionLabel}</span>
+            <span>{t(actionLabel)}</span>
             <b aria-hidden="true">→</b>
           </Button>
         </div>

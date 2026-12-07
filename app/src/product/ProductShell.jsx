@@ -295,7 +295,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
               <h1>{t("All projects.")}<br /><em>{t("One visual system.")}</em></h1>
               <p>{t("Move from project data and masterplan to Overview and Detail without losing context — while keeping every workspace inside the same design language.")}</p>
             </div>
-            <div className="pf-hub-stat"><strong>{PROJECTS.length}</strong><span>projects in workspace</span><small>{t("Project Home → Overview → Detail")}</small></div>
+            <div className="pf-hub-stat"><strong>{PROJECTS.length}</strong><span>{t("projects in workspace")}</span><small>{t("Project Home → Overview → Detail")}</small></div>
           </section>
           <section className="pf-hub-library">
             <div className="pf-hub-section-head"><div><span>{t("PROJECT LIBRARY")}</span><h2>{t("Your projects")}</h2></div><small>{t("{{1}} shown", filteredProjects.length)}</small></div>

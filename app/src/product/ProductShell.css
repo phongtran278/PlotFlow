@@ -66,6 +66,8 @@ body.pf-product-detail .unit-sidebar h1::before{display:none}
 body.pf-product-detail .unit-sidebar h1::after{content:"Project units";font-size:18px;font-weight:600;letter-spacing:-.02em}
 body.pf-product-detail .unit-sidebar>div:first-child p::after{content:"Select a unit to work on";color:var(--pf-muted);font-size:9px;font-weight:550}
 body.pf-product-detail .component-stage{height:calc(100dvh - var(--pf-workspace-nav-height));background:var(--pf-bg-canvas);padding:14px 14px 28px}
+html[lang="vi"] body.pf-product-detail .unit-sidebar h1::after{content:"Danh sách căn"}
+html[lang="vi"] body.pf-product-detail .unit-sidebar>div:first-child p::after{content:"Chọn căn để làm việc"}
 body.pf-product-detail .stage-header{top:8px;min-height:54px;margin-bottom:12px;padding:8px 10px 8px 14px;border:1px solid var(--pf-line);border-radius:16px;background:rgba(255,255,255,.88);box-shadow:0 8px 24px rgba(20,24,30,.05);backdrop-filter:blur(22px) saturate(155%);-webkit-backdrop-filter:blur(22px) saturate(155%)}
 body.pf-product-detail .stage-header::after{display:none}
 body.pf-product-detail .stage-header>div:first-child span{color:var(--pf-muted);font-size:8px;letter-spacing:.11em}

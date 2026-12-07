@@ -72,7 +72,7 @@ export default function ProjectSectionNav({ items }) {
             aria-hidden={!showTop}
             aria-label={t("Back to top")}
           >
-            Top <span>↑</span>
+            {t("Top")} <span>↑</span>
           </button>
         </div>
       </nav>
