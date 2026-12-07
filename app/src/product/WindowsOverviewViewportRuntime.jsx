@@ -36,6 +36,7 @@ export default function WindowsOverviewViewportRuntime() {
     let lastStableSnapshot = null;
     let routeRoot = null;
     let routeSignature = "";
+    let routedCodes = new Set();
     const hydrationTimers = new Set();
 
     function syncStage() {
@@ -244,7 +245,7 @@ export default function WindowsOverviewViewportRuntime() {
       return { ...point, side: connectorSideFor(card, anchorWorldX, anchorWorldY) };
     }
 
-    function positionConnectorsWorld() {
+    function positionConnectorsWorld(requiredRoutes = null) {
       if (!stage) return;
       const root = activeOverlayRoot();
       if (!root) return;
@@ -283,11 +284,16 @@ export default function WindowsOverviewViewportRuntime() {
 
       const frame = artworkContentBounds(stage);
       const signature = JSON.stringify([frame, segments, boxes]);
-      if (routeRoot === root && routeSignature === signature) return;
+      if (routeRoot === root && routeSignature === signature) return true;
+      const keepAll = Boolean(requiredRoutes?.size && requiredRoutes.size === segments.length);
+      const solution = routeOverviewConnectors(segments, { frame, boxes, partial: !keepAll });
+      const routes = new Map((solution || []).map(route => [route.code, route.points]));
+      if (requiredRoutes && Array.from(requiredRoutes).some(code => !routes.has(code))) return false;
+
       routeRoot = root;
       routeSignature = signature;
+      routedCodes = new Set(routes.keys());
       root.querySelectorAll(".pf-routed-connector").forEach(node => node.remove());
-      const routes = new Map((routeOverviewConnectors(segments, { frame, boxes, partial: true })).map(route => [route.code, route.points]));
       lines.forEach(line => {
         const route = routes.get(line.dataset.unitCode);
         line.setAttribute("data-routed-connector", "");
@@ -298,6 +304,7 @@ export default function WindowsOverviewViewportRuntime() {
         path.setAttribute("points", route.map(point => `${point.x / w * 100},${point.y / h * 100}`).join(" "));
         line.after(path);
       });
+      return true;
     }
 
     function syncLinkedSelection(preferredCard = null) {
@@ -380,6 +387,7 @@ export default function WindowsOverviewViewportRuntime() {
       syncLinkedSelection(card.classList.contains("pf-card-selected") ? card : null);
       if (selectionMode === "selection-only") return;
 
+      positionConnectorsWorld();
       drag = {
         card,
         pointerId: event.pointerId,
@@ -388,21 +396,34 @@ export default function WindowsOverviewViewportRuntime() {
         startLeft: card.offsetLeft,
         startTop: card.offsetTop,
         before: snapshotCards(),
+        requiredRoutes: routedCodes,
+        blocked: false,
       };
     }
 
     function onCardPointerMove(event) {
-      if (!drag || event.pointerId !== drag.pointerId) return;
+      if (!drag?.card.isConnected || event.pointerId !== drag.pointerId) return;
       event.preventDefault();
       event.stopPropagation();
       const scale = Math.max(0.0001, Number(lastCamera.scale) || 1);
       const left = drag.startLeft + (event.clientX - drag.startX) / scale;
       const top = drag.startTop + (event.clientY - drag.startY) / scale;
-      drag.card.style.left = `${left}px`;
-      drag.card.style.top = `${top}px`;
-      drag.card.style.right = "auto";
-      positionConnectorsWorld();
-      syncLinkedSelection(drag.card);
+      const { card } = drag;
+      const previous = { left: card.style.left, top: card.style.top, right: card.style.right };
+      card.style.left = `${left}px`;
+      card.style.top = `${top}px`;
+      card.style.right = "auto";
+      if (!positionConnectorsWorld(drag.requiredRoutes)) {
+        Object.assign(card.style, previous);
+        positionConnectorsWorld();
+        if (!drag.blocked) {
+          drag.blocked = true;
+          window.dispatchEvent(new Event("pf-overview-card-drag-blocked"));
+        }
+        return;
+      }
+      drag.requiredRoutes = routedCodes;
+      syncLinkedSelection(card);
     }
 
     function finishCardDrag(event) {
@@ -410,6 +431,7 @@ export default function WindowsOverviewViewportRuntime() {
       const currentDrag = drag;
       const card = currentDrag.card;
       drag = null;
+      if (!card.isConnected) return;
       const moved = Math.abs(card.offsetLeft - currentDrag.startLeft) >= 0.01
         || Math.abs(card.offsetTop - currentDrag.startTop) >= 0.01;
       if (moved) pushCardHistory(currentDrag.before);
