@@ -26,6 +26,13 @@ const TARGET_WIDTH = TARGET_RIGHT - TARGET_LEFT;
 const FOOTER_TOP = 1730;
 const FOOTER_BOTTOM = 1920;
 const FOOTER_HEIGHT = FOOTER_BOTTOM - FOOTER_TOP;
+const UPDATE_LABEL_SPACE = 30;
+const policyDateFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
 
 const ALPHA_THRESHOLD = 8;
 const STORAGE_KEY = "plotflow-policy-images-r2";
@@ -107,6 +114,8 @@ function normalizePolicyEntry(saved) {
   return {
     dataUrl: typeof saved.dataUrl === "string" ? saved.dataUrl : "",
     name: typeof saved.name === "string" ? saved.name : "",
+    updatedAt: Number.isSafeInteger(saved.updatedAt) && saved.updatedAt > 0 && saved.updatedAt <= 8.64e15
+      ? saved.updatedAt : null,
     scale: clamp(saved.scale || 100, 70, 130),
     offsetY: clamp(saved.offsetY || 0, -120, 120),
   };
@@ -164,7 +173,7 @@ function measureVisiblePixelBounds(image) {
   return bounds;
 }
 
-function layoutFromBounds(bounds, scalePercent, offsetY, fitHeight) {
+function layoutFromBounds(bounds, scalePercent, offsetY, fitHeight, footerHeight) {
   if (!bounds) return null;
 
   const visibleWidth = bounds.maxX - bounds.minX + 1;
@@ -175,11 +184,11 @@ function layoutFromBounds(bounds, scalePercent, offsetY, fitHeight) {
   // Size changes preserve the aspect ratio and horizontal alignment.
   const factor = clamp(scalePercent, 70, 130) / 100;
   const widthScale = TARGET_WIDTH / visibleWidth;
-  const scale = (fitHeight ? Math.min(widthScale, FOOTER_HEIGHT / visibleHeight) : widthScale) * factor;
+  const scale = (fitHeight ? Math.min(widthScale, footerHeight / visibleHeight) : widthScale) * factor;
   const scaledVisibleWidth = visibleWidth * scale;
   const scaledVisibleHeight = visibleHeight * scale;
   const visibleLeft = TARGET_LEFT + (TARGET_WIDTH - scaledVisibleWidth) / 2;
-  const visibleTop = FOOTER_TOP + (FOOTER_HEIGHT - scaledVisibleHeight) / 2 + clamp(offsetY, -120, 120);
+  const visibleTop = FOOTER_TOP + (footerHeight - scaledVisibleHeight) / 2 + clamp(offsetY, -120, 120);
 
   return {
     left: visibleLeft - bounds.minX * scale,
@@ -207,6 +216,8 @@ export default function PolicyImageOverlay({ handover }) {
   const src = srcFor(activeKey);
   const entry = normalizePolicyEntry(settings[activeKey]);
   const editEntry = normalizePolicyEntry(settings[editKey]);
+  const updatedAt = entry.dataUrl ? entry.updatedAt : null;
+  const editUpdatedAt = editEntry.dataUrl ? editEntry.updatedAt : null;
   const measuredBounds = useMemo(() => measuredBySrc[src] || null, [measuredBySrc, src]);
 
   useEffect(() => {
@@ -267,7 +278,7 @@ export default function PolicyImageOverlay({ handover }) {
     setStatus("");
     try {
       const dataUrl = await preparePolicyImage(file);
-      if (persist(editKey, { dataUrl, name: file.name })) {
+      if (persist(editKey, { dataUrl, name: file.name, updatedAt: Date.now() })) {
         setStatus(uiText("Policy image replaced for {{1}}.", uiText(editKey === "ALL" ? "Shared sales policy" : POLICY_LABELS[editKey])));
       }
     } catch (error) {
@@ -277,7 +288,9 @@ export default function PolicyImageOverlay({ handover }) {
     }
   }
 
-  const measuredLayout = layoutFromBounds(measuredBounds, entry.scale, entry.offsetY, Boolean(entry.dataUrl));
+  const measuredLayout = layoutFromBounds(
+    measuredBounds, entry.scale, entry.offsetY, Boolean(entry.dataUrl), FOOTER_HEIGHT - (updatedAt ? UPDATE_LABEL_SPACE : 0),
+  );
   const factor = entry.scale / 100;
   const imageStyle = measuredLayout
     ? {
@@ -314,6 +327,9 @@ export default function PolicyImageOverlay({ handover }) {
           <button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()}>{uiText(uploading ? "Preparing image…" : "Replace policy image")}</button>
           <input ref={fileInputRef} type="file" accept={POLICY_IMAGE_TYPES} hidden onChange={handleFileChange} />
         </div>
+        {editUpdatedAt && <small>
+          {uiText("Policy updated {{1}}", policyDateFormat.format(editUpdatedAt))}
+        </small>}
         <details>
           <summary>{uiText("Policy image size and position")}</summary>
           <label>{uiText("Size")} · {editEntry.scale}%
@@ -323,7 +339,7 @@ export default function PolicyImageOverlay({ handover }) {
             <input type="range" min="-120" max="120" step="2" value={editEntry.offsetY} onChange={event => persist(editKey, { offsetY: Number(event.target.value) })} />
           </label>
           <div className="pf-policy-actions">
-            {editEntry.dataUrl && <button type="button" onClick={() => persist(editKey, { dataUrl: "", name: "" })}>{uiText("Use default")}</button>}
+            {editEntry.dataUrl && <button type="button" onClick={() => persist(editKey, { dataUrl: "", name: "", updatedAt: null })}>{uiText("Use default")}</button>}
             <button type="button" onClick={() => persist(editKey, { scale: 100, offsetY: 0 })}>{uiText("Reset position")}</button>
           </div>
         </details>
@@ -354,6 +370,11 @@ export default function PolicyImageOverlay({ handover }) {
           margin: 0,
         }}
       />
+      {updatedAt && (
+        <time className="pf-policy-updated-at" dateTime={new Date(updatedAt).toISOString()}>
+          {uiText("Policy updated {{1}}", policyDateFormat.format(updatedAt))}
+        </time>
+      )}
       {editor}
     </>
   );
