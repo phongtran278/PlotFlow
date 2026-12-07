@@ -460,6 +460,7 @@ export const messages = {
   "Filter theo chủ đầu tư để tìm nhanh project cần xem. Home chỉ giữ featured projects; mọi thứ còn lại nằm ở đây.": {"en":"Filter by developer to find a project. Featured projects also appear on Home.","vi":"Filter theo chủ đầu tư để tìm nhanh project cần xem. Home chỉ giữ featured projects; mọi thứ còn lại nằm ở đây."},
   "Finish Path ·": {"en":"Finish Path ·","vi":"Hoàn thành đường vẽ ·"},
   "Fit": {"en":"Fit","vi":"Vừa khung"},
+  "Hoa gió": {"en":"Compass rose","vi":"Hoa gió"},
   "Floorplan": {"en":"Floorplan","vi":"Sơ đồ mặt bằng"},
   "FLOORPLAN": {"en":"FLOORPLAN","vi":"SƠ ĐỒ MẶT BẰNG"},
   "Floorplan chưa được render.": {"en":"The floorplan has not rendered yet.","vi":"Floorplan chưa được render."},

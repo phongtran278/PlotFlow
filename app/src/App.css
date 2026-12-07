@@ -2319,6 +2319,25 @@ button {
   pointer-events: none;
 }
 
+.poster-floorplan-compass {
+  position: absolute;
+  top: 3%;
+  right: 3%;
+  width: 15%;
+  aspect-ratio: 1;
+  z-index: 9;
+  pointer-events: none;
+}
+
+.poster-floorplan-compass > img {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 142%;
+  max-width: none;
+  height: auto;
+  transform: translate(-50%, -50%);
+}
+
 .poster-pin-2d {
   position: absolute !important;
   width: 46px !important;
