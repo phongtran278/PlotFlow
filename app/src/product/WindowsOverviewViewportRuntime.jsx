@@ -1,5 +1,5 @@
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
-import { connectorStartPoint, routeOverviewConnectors } from "./overviewConnectorGeometry.js";
+import { connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "./overviewConnectorGeometry.js";
 import { useEffect } from "react";
 
 const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
@@ -9,6 +9,14 @@ function codeForCard(card) {
   return card?.dataset?.unitCode
     || card?.querySelector(".pf-sell-card-code,header strong")?.textContent?.trim()
     || "";
+}
+
+function stationaryGeometry({ frame, segments, boxes }, movingCode) {
+  return JSON.stringify([
+    frame,
+    segments.map(({ code, b }) => [code, b]),
+    boxes.filter(box => box.code !== movingCode),
+  ]);
 }
 
 function readCardLayout() {
@@ -29,6 +37,7 @@ export default function WindowsOverviewViewportRuntime() {
   useEffect(() => {
     let stage = null;
     let drag = null;
+    let dragFrame = 0;
     let activeCode = "";
     let lastCamera = { scale: 1, tx: 0, ty: 0 };
     let cardHistory = [];
@@ -36,6 +45,7 @@ export default function WindowsOverviewViewportRuntime() {
     let lastStableSnapshot = null;
     let routeRoot = null;
     let routeSignature = "";
+    let routeLayout = null;
     let routedCodes = new Set();
     const hydrationTimers = new Set();
 
@@ -245,7 +255,7 @@ export default function WindowsOverviewViewportRuntime() {
       return { ...point, side: connectorSideFor(card, anchorWorldX, anchorWorldY) };
     }
 
-    function positionConnectorsWorld(requiredRoutes = null) {
+    function positionConnectorsWorld(requiredRoutes = null, movingCode = "") {
       if (!stage) return;
       const root = activeOverlayRoot();
       if (!root) return;
@@ -257,6 +267,7 @@ export default function WindowsOverviewViewportRuntime() {
 
       const segments = [];
       const boxes = [];
+      const endpoints = [];
       cards.forEach((card) => {
         const code = codeForCard(card);
         if (!code) return;
@@ -271,12 +282,7 @@ export default function WindowsOverviewViewportRuntime() {
         const anchorWorldY = point.y / 100 * h;
         const start = connectorStart(card, anchorWorldX, anchorWorldY);
 
-        card.dataset.pfConnectorAutoSide = start.side;
-        line.dataset.pfConnectorSide = start.side;
-        line.setAttribute("x1", String(start.x / w * 100));
-        line.setAttribute("y1", String(start.y / h * 100));
-        line.setAttribute("x2", String(point.x));
-        line.setAttribute("y2", String(point.y));
+        endpoints.push({ card, line, start, point });
         if (anchor.dataset.located === "1" || anchor.dataset.saved === "1") {
           segments.push({ code, a: start, b: { x: anchorWorldX, y: anchorWorldY } });
         }
@@ -286,24 +292,46 @@ export default function WindowsOverviewViewportRuntime() {
       const signature = JSON.stringify([frame, segments, boxes]);
       if (routeRoot === root && routeSignature === signature) return true;
       const keepAll = Boolean(requiredRoutes?.size && requiredRoutes.size === segments.length);
-      const solution = routeOverviewConnectors(segments, { frame, boxes, partial: !keepAll });
+      const geometry = { frame, segments, boxes };
+      const moving = movingCode && segments.find(segment => segment.code === movingCode);
+      const canReuse = moving && routeRoot === root && routeLayout?.solution?.length === segments.length
+        && stationaryGeometry(routeLayout, movingCode) === stationaryGeometry(geometry, movingCode);
+      const reuse = canReuse ? rerouteMovedOverviewCard(moving, routeLayout.solution, geometry) : null;
+      const solution = reuse ?? routeOverviewConnectors(segments, { frame, boxes, partial: !keepAll });
       const routes = new Map((solution || []).map(route => [route.code, route.points]));
       if (requiredRoutes && Array.from(requiredRoutes).some(code => !routes.has(code))) return false;
 
       routeRoot = root;
       routeSignature = signature;
+      routeLayout = { ...geometry, solution };
       routedCodes = new Set(routes.keys());
-      root.querySelectorAll(".pf-routed-connector").forEach(node => node.remove());
-      lines.forEach(line => {
-        const route = routes.get(line.dataset.unitCode);
-        line.setAttribute("data-routed-connector", "");
-        if (!route) return;
-        const path = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
-        path.setAttribute("class", "pf-routed-connector");
-        path.dataset.unitCode = line.dataset.unitCode;
-        path.setAttribute("points", route.map(point => `${point.x / w * 100},${point.y / h * 100}`).join(" "));
-        line.after(path);
+      endpoints.forEach(({ card, line, start, point }) => {
+        card.dataset.pfConnectorAutoSide = start.side;
+        line.dataset.pfConnectorSide = start.side;
+        line.setAttribute("x1", String(start.x / w * 100));
+        line.setAttribute("y1", String(start.y / h * 100));
+        line.setAttribute("x2", String(point.x));
+        line.setAttribute("y2", String(point.y));
       });
+      const paths = new Map(Array.from(root.querySelectorAll(".pf-routed-connector"), node => [node.dataset.unitCode, node]));
+      lines.forEach(line => {
+        const code = line.dataset.unitCode;
+        const route = routes.get(code);
+        if (!line.hasAttribute("data-routed-connector")) line.setAttribute("data-routed-connector", "");
+        if (!route) return;
+        let path = paths.get(code);
+        paths.delete(code);
+        if (!path) {
+          path = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+          path.classList.add("pf-routed-connector");
+          path.classList.toggle("pf-linked-active", code === activeCode);
+          path.dataset.unitCode = code;
+          line.after(path);
+        }
+        const points = route.map(point => `${point.x / w * 100},${point.y / h * 100}`).join(" ");
+        if (path.getAttribute("points") !== points) path.setAttribute("points", points);
+      });
+      paths.forEach(path => path.remove());
       return true;
     }
 
@@ -405,17 +433,25 @@ export default function WindowsOverviewViewportRuntime() {
       if (!drag?.card.isConnected || event.pointerId !== drag.pointerId) return;
       event.preventDefault();
       event.stopPropagation();
+      drag.point = { x: event.clientX, y: event.clientY };
+      if (!dragFrame) dragFrame = requestAnimationFrame(flushCardDrag);
+    }
+
+    function flushCardDrag() {
+      dragFrame = 0;
+      if (!drag?.card.isConnected || !drag.point) return;
+      const point = drag.point;
+      drag.point = null;
       const scale = Math.max(0.0001, Number(lastCamera.scale) || 1);
-      const left = drag.startLeft + (event.clientX - drag.startX) / scale;
-      const top = drag.startTop + (event.clientY - drag.startY) / scale;
+      const left = drag.startLeft + (point.x - drag.startX) / scale;
+      const top = drag.startTop + (point.y - drag.startY) / scale;
       const { card } = drag;
       const previous = { left: card.style.left, top: card.style.top, right: card.style.right };
       card.style.left = `${left}px`;
       card.style.top = `${top}px`;
       card.style.right = "auto";
-      if (!positionConnectorsWorld(drag.requiredRoutes)) {
+      if (!positionConnectorsWorld(drag.requiredRoutes, codeForCard(card))) {
         Object.assign(card.style, previous);
-        positionConnectorsWorld();
         if (!drag.blocked) {
           drag.blocked = true;
           window.dispatchEvent(new Event("pf-overview-card-drag-blocked"));
@@ -423,11 +459,12 @@ export default function WindowsOverviewViewportRuntime() {
         return;
       }
       drag.requiredRoutes = routedCodes;
-      syncLinkedSelection(card);
     }
 
     function finishCardDrag(event) {
       if (!drag || (event?.pointerId != null && event.pointerId !== drag.pointerId)) return;
+      cancelAnimationFrame(dragFrame);
+      flushCardDrag();
       const currentDrag = drag;
       const card = currentDrag.card;
       drag = null;
@@ -538,6 +575,8 @@ export default function WindowsOverviewViewportRuntime() {
     }
 
     function onGroupChanged() {
+      cancelAnimationFrame(dragFrame);
+      dragFrame = 0;
       activeCode = "";
       drag = null;
       cardHistory = [];
@@ -573,6 +612,7 @@ export default function WindowsOverviewViewportRuntime() {
     window.addEventListener("pf-overview-connector-geometry-request", onLayoutChanged);
 
     return () => {
+      cancelAnimationFrame(dragFrame);
       drag = null;
       hydrationTimers.forEach((timer) => window.clearTimeout(timer));
       hydrationTimers.clear();

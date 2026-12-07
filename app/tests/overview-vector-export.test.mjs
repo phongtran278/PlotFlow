@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { composeOverviewVectorPdf } from "../src/product/overviewVectorPdf.js";
-import { connectorsConflict, connectorStartPoint, routeOverviewConnectors } from "../src/product/overviewConnectorGeometry.js";
+import { connectorsConflict, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "../src/product/overviewConnectorGeometry.js";
 
 test("Auto Arrange detects crossings and overlap along the whole connector", () => {
   const line = (ax, ay, bx, by) => ({ a: { x: ax, y: ay }, b: { x: bx, y: by } });
@@ -71,6 +71,23 @@ test("reroutes nearby parallel lines to keep a wider gap away from the lots", ()
   assert.equal(routes.length, 2);
   assert.ok(routes.some(route => route.points.length > 2));
   assert.ok(routes[0].segments.every(a => routes[1].segments.every(b => !connectorsConflict(a, b))));
+});
+
+test("moving one card reuses stationary routes unless the card blocks them", () => {
+  const frame = { x: 0, y: 0, width: 120, height: 100 };
+  const boxes = [
+    { code: "A", x: 5, y: 10, width: 20, height: 20 },
+    { code: "B", x: 5, y: 65, width: 20, height: 20 },
+  ];
+  const connectors = [{ code: "A", b: { x: 106, y: 20 } }, { code: "B", b: { x: 106, y: 75 } }];
+  const previous = routeOverviewConnectors(connectors, { frame, boxes });
+  const fixed = previous.find(route => route.code === "A");
+  const moved = rerouteMovedOverviewCard(connectors[1], previous, { frame, boxes: [boxes[0], { ...boxes[1], x: 17 }] });
+  assert.equal(moved.find(route => route.code === "A"), fixed);
+  const updated = moved.find(route => route.code === "B");
+  assert.equal(updated.points[0].x, 37);
+  assert.deepEqual(updated.points.at(-1), connectors[1].b);
+  assert.equal(rerouteMovedOverviewCard(connectors[1], previous, { frame, boxes: [boxes[0], { ...boxes[1], x: 55, y: 11 }] }), null);
 });
 
 test("live Overview keeps every connector when a complete Auto Arrange route exists", () => {
