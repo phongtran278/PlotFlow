@@ -2,6 +2,7 @@ import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewAnchorRuntime.css";
 import { useProjectContext } from "../project/ProjectContext.jsx";
+import { interiorHighlightPoint } from "./overviewAutoShapeGeometry.js";
 
 const STORAGE_KEY = "phongflow-overview-anchor-layout-v2";
 const FOCUS_SCALE = 70;
@@ -69,14 +70,25 @@ export default function OverviewAnchorRuntime() {
       return { x, y, source: anchor.dataset.pfAutoDetectedSource || "prepared-manifest" };
     }
 
+    function highlightPoint(id) {
+      const shape = stage?.querySelector(`.pf-overview-pen-layer .pf-pen-shape[data-pen-shape-id="${CSS.escape(id)}"]`);
+      return shape ? interiorHighlightPoint(Array.from(shape.points, ({ x, y }) => ({ x, y }))) : null;
+    }
+
+    function savedPoint(code) {
+      const saved = anchors[code];
+      if (typeof saved?.shapeId === "string") return highlightPoint(saved.shapeId);
+      return Number.isFinite(saved?.x) && Number.isFinite(saved?.y) ? saved : null;
+    }
+
     function currentEndpointPoint(code) {
       const anchor = anchorForCode(code);
       if (!anchor) return null;
       if (pendingDraft?.code === code && Number.isFinite(pendingDraft.x) && Number.isFinite(pendingDraft.y)) {
         return { x: pendingDraft.x, y: pendingDraft.y, source: "draft" };
       }
-      const saved = anchors[code];
-      if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) return { x: saved.x, y: saved.y, source: "saved" };
+      const saved = savedPoint(code);
+      if (saved) return { x: saved.x, y: saved.y, source: "saved" };
       const auto = captureAutoAnchor(code);
       if (auto) return { ...auto, source: "auto" };
       const x = Number.parseFloat(anchor.style.left || "50");
@@ -85,8 +97,21 @@ export default function OverviewAnchorRuntime() {
     }
     function applySavedAnchor(code) {
       const anchor = anchorForCode(code);
-      const saved = anchors[code];
-      if (!anchor || !saved || pendingDraft?.code === code) return;
+      if (!anchor || pendingDraft?.code === code) return;
+      const saved = savedPoint(code);
+      if (!saved) {
+        if (anchor.dataset.pfLinkedHighlight) {
+          delete anchor.dataset.pfLinkedHighlight;
+          delete anchor.dataset.saved;
+          const auto = captureAutoAnchor(code);
+          anchor.dataset.located = auto ? "1" : "0";
+          anchor.style.left = `${auto?.x ?? 50}%`;
+          anchor.style.top = `${auto?.y ?? 50}%`;
+        }
+        return;
+      }
+      if (anchors[code].shapeId) anchor.dataset.pfLinkedHighlight = anchors[code].shapeId;
+      else delete anchor.dataset.pfLinkedHighlight;
       anchor.style.left = `${saved.x}%`;
       anchor.style.top = `${saved.y}%`;
       anchor.dataset.saved = "1";
@@ -154,27 +179,28 @@ export default function OverviewAnchorRuntime() {
         return;
       }
       const auto = captureAutoAnchor(code);
-      if (!auto) {
+      if (!auto && !anchors[code]?.shapeId) {
         setStatus("Auto-detected PDF anchor is still resolving · try again in a moment");
         return;
       }
-      const autoX = auto.x;
-      const autoY = auto.y;
+      const autoX = auto?.x ?? 50;
+      const autoY = auto?.y ?? 50;
       delete anchors[code];
       saveAnchors(storage, anchors);
       pendingDraft = null;
       setDraftUi(false);
       anchor.style.left = `${autoX}%`;
       anchor.style.top = `${autoY}%`;
-      anchor.dataset.located = "1";
-      anchor.dataset.anchorMode = "prepared-manifest";
+      anchor.dataset.located = auto ? "1" : "0";
+      anchor.dataset.anchorMode = auto ? "prepared-manifest" : "needs-placement";
       delete anchor.dataset.saved;
+      delete anchor.dataset.pfLinkedHighlight;
       delete anchor.dataset.pfAnchorDraft;
       anchor.dataset.pfCommittedX = String(autoX);
       anchor.dataset.pfCommittedY = String(autoY);
       syncLineToPoint(code, autoX, autoY);
       setActive(code);
-      setStatus("Reset to original auto-detected PDF anchor");
+      setStatus(auto ? "Reset to original auto-detected PDF anchor" : uiText("Highlight link removed."));
       window.dispatchEvent(new CustomEvent("pf-overview-anchor-changed", { detail: { code, x: autoX, y: autoY, reset: true, auto: true } }));
     }
     function saveDraft() {
@@ -185,6 +211,7 @@ export default function OverviewAnchorRuntime() {
       const anchor = anchorForCode(code);
       if (anchor) {
         anchor.dataset.saved = "1";
+        delete anchor.dataset.pfLinkedHighlight;
         anchor.dataset.pfCommittedX = String(anchors[code].x);
         anchor.dataset.pfCommittedY = String(anchors[code].y);
         delete anchor.dataset.pfAnchorDraft;
@@ -467,7 +494,32 @@ export default function OverviewAnchorRuntime() {
     }
 
     function onLiveUnitsReady() {
-      requestAnimationFrame(() => { refreshAnchorVisuals(); buildNavigator(); });
+      requestAnimationFrame(() => {
+        refreshAnchorVisuals();
+        buildNavigator();
+        window.dispatchEvent(new Event("pf-overview-connector-geometry-request"));
+      });
+    }
+
+    function onLinkHighlight(event) {
+      const { code, id } = event.detail || {};
+      if (!codes().includes(code) || typeof id !== "string" || !highlightPoint(id)) return;
+      if (pendingDraft) restoreDraftOrigin();
+      anchors[code] = { shapeId: id };
+      saveAnchors(storage, anchors);
+      setActive(code);
+      setStatus(uiText("Connector linked to highlight for {{1}}.", code));
+      window.dispatchEvent(new Event("pf-overview-connector-geometry-request"));
+    }
+
+    let highlightFrame = 0;
+    function onHighlightGeometryChanged() {
+      if (!Object.values(anchors).some(anchor => anchor?.shapeId)) return;
+      cancelAnimationFrame(highlightFrame);
+      highlightFrame = requestAnimationFrame(() => {
+        refreshAnchorVisuals();
+        window.dispatchEvent(new Event("pf-overview-connector-geometry-request"));
+      });
     }
 
     function detachStage() {
@@ -513,6 +565,9 @@ export default function OverviewAnchorRuntime() {
     window.addEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
     window.addEventListener("pf-overview-edit-endpoint-request", onEditEndpointRequest);
     window.addEventListener("pf-overview-auto-shape-request", onAutoShapeRequest);
+    window.addEventListener("pf-overview-link-highlight", onLinkHighlight);
+    window.addEventListener("pf-overview-highlights-changed", onHighlightGeometryChanged);
+    window.addEventListener("pf-overview-pdf-bounds", onHighlightGeometryChanged);
 
     return () => {
       unsubscribeLanguage();
@@ -524,6 +579,10 @@ export default function OverviewAnchorRuntime() {
       window.removeEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
       window.removeEventListener("pf-overview-edit-endpoint-request", onEditEndpointRequest);
       window.removeEventListener("pf-overview-auto-shape-request", onAutoShapeRequest);
+      window.removeEventListener("pf-overview-link-highlight", onLinkHighlight);
+      window.removeEventListener("pf-overview-highlights-changed", onHighlightGeometryChanged);
+      window.removeEventListener("pf-overview-pdf-bounds", onHighlightGeometryChanged);
+      cancelAnimationFrame(highlightFrame);
       detachStage();
     };
   }, [storage]);

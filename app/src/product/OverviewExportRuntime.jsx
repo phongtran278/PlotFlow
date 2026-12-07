@@ -131,6 +131,7 @@ function readConnectors(stage, bounds) {
       return [(screen.x - page.x) / page.width, (screen.y - page.y) / page.height];
     };
     return [{
+      code: line.dataset.unitCode,
       points: line.tagName === "polyline" ? Array.from(line.points, p => point(p.x, p.y))
         : [point(line.x1.baseVal.value, line.y1.baseVal.value), point(line.x2.baseVal.value, line.y2.baseVal.value)],
       width: width / page.width,
@@ -139,6 +140,17 @@ function readConnectors(stage, bounds) {
       cap: style.strokeLinecap,
     }];
   });
+}
+
+function connectorCoverage(stage) {
+  const visibleCards = Array.from(stage.querySelectorAll(".pf-live-sales-callout")).filter(card => {
+    if (card.closest(".pf-callouts-leaving") || !card.getClientRects().length) return false;
+    const style = getComputedStyle(card);
+    return style.visibility === "visible" && Number(style.opacity) > 0;
+  });
+  const codes = [...new Set(visibleCards.map(card => card.dataset.unitCode).filter(Boolean))];
+  const routed = new Set(readConnectors(stage, exportBounds(stage)).map(connector => connector.code));
+  return { total: codes.length, missing: codes.filter(code => !routed.has(code)) };
 }
 
 function paintConnectors(ctx, connectors) {
@@ -345,6 +357,14 @@ export default function OverviewExportRuntime() {
       try {
         fit?.click();
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const { total, missing } = connectorCoverage(stage);
+        if (missing.length) {
+          const message = uiText("{{1}}/{{2}} connectors. Missing: {{3}}. Fix the missing connectors before exporting.",
+            total - missing.length, total, missing.join(", "));
+          if (status) status.textContent = message;
+          else window.alert(message);
+          return;
+        }
         if (action === "png") {
           const composite = await captureComposite(stage, targetWidth);
           const blob = await canvasBlob(composite, "image/png");
