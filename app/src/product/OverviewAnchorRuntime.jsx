@@ -501,6 +501,10 @@ export default function OverviewAnchorRuntime() {
       });
     }
 
+    function onCardDragBlocked() {
+      setStatus(uiText("Card kept at its last position with all connectors."));
+    }
+
     function onLinkHighlight(event) {
       const { code, id } = event.detail || {};
       if (!codes().includes(code) || typeof id !== "string" || !highlightPoint(id)) return;
@@ -566,6 +570,7 @@ export default function OverviewAnchorRuntime() {
     window.addEventListener("pf-overview-edit-endpoint-request", onEditEndpointRequest);
     window.addEventListener("pf-overview-auto-shape-request", onAutoShapeRequest);
     window.addEventListener("pf-overview-link-highlight", onLinkHighlight);
+    window.addEventListener("pf-overview-card-drag-blocked", onCardDragBlocked);
     window.addEventListener("pf-overview-highlights-changed", onHighlightGeometryChanged);
     window.addEventListener("pf-overview-pdf-bounds", onHighlightGeometryChanged);
 
@@ -580,6 +585,7 @@ export default function OverviewAnchorRuntime() {
       window.removeEventListener("pf-overview-edit-endpoint-request", onEditEndpointRequest);
       window.removeEventListener("pf-overview-auto-shape-request", onAutoShapeRequest);
       window.removeEventListener("pf-overview-link-highlight", onLinkHighlight);
+      window.removeEventListener("pf-overview-card-drag-blocked", onCardDragBlocked);
       window.removeEventListener("pf-overview-highlights-changed", onHighlightGeometryChanged);
       window.removeEventListener("pf-overview-pdf-bounds", onHighlightGeometryChanged);
       cancelAnimationFrame(highlightFrame);
