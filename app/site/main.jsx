@@ -10,6 +10,8 @@ import "../src/product/DetailExperience.css";
 import "../src/styles/plotflow-tokens.css";
 import "../src/components/CommercialShell.css";
 import "./site.css";
+import { useLanguage } from "../src/i18n/LanguageSwitch.jsx";
+import { t } from "../src/i18n/language.js";
 
 const openHome = () => location.assign("/");
 const openPricing = () => location.assign("/pricing");
@@ -20,6 +22,7 @@ const featured = PROJECTS.slice(0, 3).map(project => ({
 }));
 
 function PublicSite() {
+  useLanguage();
   const login = useRef(null);
   const [target, setTarget] = useState(null);
   const connecting = useRef(false);
@@ -54,9 +57,9 @@ function PublicSite() {
     content = <>
       <GlobalNav {...nav} />
       <main className="pf-public-denied">
-        <h1>Tài khoản chưa được cấp quyền</h1>
-        <p>Vui lòng liên hệ quản trị viên PlotFlow để được cấp quyền cho tài khoản Google của bạn.</p>
-        <a className="pf-public-back" href="/du-an">Quay lại xem dự án</a>
+        <h1>{t("Account access required")}</h1>
+        <p>{t("Contact your PlotFlow administrator to request access for your Google account.")}</p>
+        <a className="pf-public-back" href="/du-an">{t("Back to projects")}</a>
       </main>
     </>;
   } else if (pathname === "/pricing") {
@@ -74,10 +77,10 @@ function PublicSite() {
     <dialog ref={login} className="pf-public-login" aria-labelledby="pf-public-login-title" onClose={() => setTarget(null)}
       onClick={event => { if (event.target === event.currentTarget) login.current.close(); }}>
       <section>
-        <button className="pf-public-login-close" type="button" aria-label="Đóng" onClick={() => login.current.close()}>×</button>
-        <h2 id="pf-public-login-title">Đăng nhập PlotFlow</h2>
-        <p>{target?.name ? `Đăng nhập Google để kết nối Sheet cho ${target.name}.` : "Dùng tài khoản Google đã được cấp quyền để vào không gian làm việc."}</p>
-        {target && <a className="pf-public-primary" href={target.path}>Tiếp tục với Google <span aria-hidden="true">↗</span></a>}
+        <button className="pf-public-login-close" type="button" aria-label={t("Close")} onClick={() => login.current.close()}>×</button>
+        <h2 id="pf-public-login-title">{t("Sign in to PlotFlow")}</h2>
+        <p>{target?.name ? t("Sign in with Google to connect a Sheet for {{1}}.", target.name) : t("Use an approved Google account to open the workspace.")}</p>
+        {target && <a className="pf-public-primary" href={target.path}>{t("Continue with Google")} <span aria-hidden="true">↗</span></a>}
       </section>
     </dialog>
   </>;

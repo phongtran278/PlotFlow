@@ -10,7 +10,6 @@ import GlobalNav from "../components/GlobalNav.jsx";
 
 export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, onProjects, onMode, onSignIn }) {
   const inProject = screen === "project";
-  const label = onSignIn ? (text) => text : t;
 
   if (!inProject) {
     return (
@@ -29,18 +28,19 @@ export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, o
       <div className="pf-shell-nav-left">
         <BrandWordmark className="pf-shell-nav-brand" onClick={onExitWorkspace} />
         <button type="button" className="pf-shell-nav-back" onClick={onProjects}>
-          <span aria-hidden="true">←</span> {label("All Projects")}
+          <span aria-hidden="true">←</span> {t("All Projects")}
         </button>
       </div>
-      <nav className="pf-shell-nav-modes" aria-label="Project navigation">
-        <button type="button" className={mode === "landing" ? "active" : ""} onClick={() => onMode("landing")}>{label("Project Home")}</button>
-        <button type="button" className={mode === "overview" ? "active" : ""} onClick={() => onMode("overview")}>{label("Overview")}</button>
-        <button type="button" className={mode === "detail" ? "active" : ""} onClick={() => onMode("detail")}>{label("Detail")}</button>
+      <nav className="pf-shell-nav-modes" aria-label={t("Project navigation")}>
+        <button type="button" className={mode === "landing" ? "active" : ""} onClick={() => onMode("landing")}>{t("Project Home")}</button>
+        <button type="button" className={mode === "overview" ? "active" : ""} onClick={() => onMode("overview")}>{t("Overview")}</button>
+        <button type="button" className={mode === "detail" ? "active" : ""} onClick={() => onMode("detail")}>{t("Detail")}</button>
       </nav>
       <div className="pf-shell-nav-right">
         <div className="pf-shell-nav-context">{project?.name || "Project"}</div>
-        {onSignIn ? <button type="button" className="pf-global-nav-signin" onClick={onSignIn} aria-haspopup="dialog">Đăng nhập</button>
-          : <><LanguageSwitch />{canUseWorkspaceRecords(project?.id) ? <WorkspaceAccount /> : <ArtworkProfile projectId={project?.id} />}<CloudSaveStatus compact /></>}
+        <LanguageSwitch />
+        {onSignIn ? <button type="button" className="pf-global-nav-signin" onClick={onSignIn} aria-haspopup="dialog">{t("Sign in")}</button>
+          : <>{canUseWorkspaceRecords(project?.id) ? <WorkspaceAccount /> : <ArtworkProfile projectId={project?.id} />}<CloudSaveStatus compact /></>}
       </div>
     </header>
   );

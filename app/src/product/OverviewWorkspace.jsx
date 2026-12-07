@@ -23,7 +23,6 @@ export default function OverviewWorkspace({
   visibleSellUnits,
   guest = false,
 }) {
-  const label = guest ? (text) => text : t;
   const overviewConfigured = Boolean(project?.profile?.overview?.configured && project.masterplan);
   const countForGroup = (group) => {
     if (!sellUnits.length) return group === overviewGroup ? uniqueUnitCount(visibleSellUnits) : 0;
@@ -46,7 +45,7 @@ export default function OverviewWorkspace({
 
         {overviewConfigured && (
           <div className="pf-overview-header-tools">
-            <nav className="pf-overview-handover-tabs" aria-label={label("Tiêu chuẩn bàn giao")}>
+            <nav className="pf-overview-handover-tabs" aria-label={t("Tiêu chuẩn bàn giao")}>
               {overviewGroups.map((group) => {
                 const active = group === overviewGroup;
                 return (
@@ -57,8 +56,8 @@ export default function OverviewWorkspace({
                     aria-pressed={active}
                     onClick={() => onOverviewGroup(group)}
                   >
-                    <span>{label(group)}</span>
-                    {!guest && <small>{countForGroup(group)} {label("căn")}</small>}
+                    <span>{t(group)}</span>
+                    {!guest && <small>{countForGroup(group)} {t("căn")}</small>}
                   </button>
                 );
               })}
