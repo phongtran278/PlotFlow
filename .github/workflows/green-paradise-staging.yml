@@ -1,0 +1,44 @@
+name: Green Paradise staging preview
+on:
+  pull_request:
+    branches: [release/direct-production-deploy]
+    paths:
+      - 'app/**'
+      - '.github/workflows/green-paradise-staging.yml'
+permissions:
+  contents: read
+concurrency:
+  group: green-paradise-staging-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  isolated-preview:
+    if: github.event.pull_request.head.ref == 'feature/green-paradise-multi-project'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npx --no-install vite build --config vite.project-preview.config.js
+      - name: Smoke-test the isolated staging bundle with synthetic data
+        run: |
+          npm install --prefix "$RUNNER_TEMP/plotflow-browser" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/plotflow-browser/node_modules/.bin/playwright" install --with-deps chromium
+          export PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/plotflow-browser/node_modules/playwright/index.mjs"
+          node tools/browser-project-preview.mjs
+      - uses: actions/upload-artifact@v6
+        with:
+          name: green-paradise-staging
+          path: app/dist-project-preview/
+          retention-days: 7

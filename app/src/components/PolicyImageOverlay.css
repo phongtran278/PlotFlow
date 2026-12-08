@@ -25,7 +25,7 @@
 .pf-policy-preview, .pf-policy-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pf-policy-preview img { width: 72px; height: 34px; border-radius: 6px; background: #f1f5f2; object-fit: contain; }
 .pf-policy-card details label, .pf-policy-actions { margin-top: 6px; }
-.pf-policy-card small { color: #465e52; overflow-wrap: anywhere; }
+.pf-policy-card :is(small, time) { color: #465e52; overflow-wrap: anywhere; }
 
 .pf-policy-image-tools {
   display: grid;
@@ -36,17 +36,3 @@
   background: #f7faf8;
 }
 .pf-policy-image-tools summary { font-size: 11px; font-weight: 600; }
-
-.pf-policy-updated-at {
-  position: absolute;
-  bottom: 5px;
-  right: 26px;
-  z-index: 19;
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: #123b34;
-  color: #fff;
-  font: 600 15px/1.2 var(--pf-font-ui, sans-serif);
-  white-space: nowrap;
-  pointer-events: none;
-}

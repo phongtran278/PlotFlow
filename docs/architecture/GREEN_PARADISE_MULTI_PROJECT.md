@@ -1,35 +1,40 @@
 # Vinhomes Green Paradise trong PlotFlow
 
-Nhánh pilot dựa trên dòng release Saigon Park. Entry preview độc lập dùng cùng catalog và sales core. Preview lưu CSV trên trình duyệt theo project ID. Các route ứng dụng và cấu hình triển khai hiện tại đi theo entry cũ.
+Pilot dùng entry và bundle staging độc lập. Sales core nhận project profile và vịnh/giỏ đã chọn. Trình duyệt lưu dữ liệu theo dự án. Entry này không gọi State API.
 
-## Hợp đồng giữa lõi và dự án
+## Cấu hình và phạm vi dữ liệu
 
-| Dùng chung | Cấu hình Cần Giờ |
+| Thành phần | Nơi quản lý |
 |---|---|
-| Chuẩn hóa dòng bán hàng, mã căn và giá cho Overview/Detail | ID, tên hiển thị, tone, ánh xạ cột và tên/thứ tự giá trong profile |
-| Kho local theo project và bộ lọc bàn giao | Tên phân khu, loại sản phẩm, nhóm bàn giao và cấu trúc giỏ sau khi có Sheet |
-| Quy tắc phiên bản media theo dự án | Mặt bằng và ảnh được duyệt dưới `/project-media/<projectId>/<revision>/` |
-| Luồng locate → highlight → compose → review → export dự kiến dùng chung | Mã lô, trang PDF, ảnh mẫu, bố cục, font, logo và chính sách theo hồ sơ Cần Giờ |
+| Đọc CSV, chuẩn hóa mã căn và dữ liệu bán hàng | `app/src/core/sales/` |
+| Cấu hình dự án, vịnh, giỏ, tên và thứ tự giá | `app/src/projects/vinhomes-green-paradise/profile.js` |
+| UI chọn vịnh và giỏ, Overview, Detail | `app/src/product/ProjectInventoryPreview.jsx` |
+| Dữ liệu căn như diện tích, loại hình, mã mẫu nhà | Project + vịnh + mã căn |
+| Danh sách căn, giá, bàn giao và mã chính sách | Project + vịnh + giỏ |
+| Ảnh mặt bằng đã duyệt | `/project-media/<projectId>/<zoneId>/<revision>/<filename>` |
 
-80/20 là hướng tái sử dụng. Preview đã dùng lại parser CSV, chuẩn hóa dòng Overview/Detail, chuẩn hóa mã căn và kho dữ liệu local. Locator, crop, pin, highlight, connector, review, export và cộng tác cần tiếp tục tách cấu hình từ các runtime còn gắn mặt bằng Saigon Park.
+| Vịnh | `zoneId` | Giỏ |
+|---|---|---|
+| Vịnh Ngọc | `vinh-ngoc` | Riêng (`private`), Chung (`common`), VIP (`vip`) |
+| Vịnh Tiên | `vinh-tien` | Riêng (`private`), Chung (`common`), VIP (`vip`) |
 
-## Chạy pilot
+Hai giỏ trong cùng vịnh dùng chung thông tin vật lý của một căn. Giá và chính sách tra từ giỏ đang mở. Mã căn trùng giữa hai vịnh được giữ riêng. Import thay danh sách của giỏ đang chọn sau khi kiểm tra toàn file. Trường thông tin căn có giá trị cập nhật hồ sơ chung của vịnh, ô trống giữ lại giá trị đã có. Xóa giỏ chỉ gỡ các căn khỏi giỏ đó. Pilot cũ chưa có vịnh/giỏ, nên cần nhập lại CSV với đủ mã phạm vi.
 
-Tại thư mục `app`, chạy `npm ci` rồi `npx vite --host 127.0.0.1`. Mở `/project-preview.html?project=vinhomes-green-paradise`. Build riêng bằng `npx vite build --config vite.project-preview.config.js`. Build này loại public assets của app chính. Để thử ảnh tổng thể đã duyệt, cấu hình `profile.assets.previewRevision` và `profile.assets.overviewPreview`, rồi đặt ảnh vào đúng đường dẫn của host preview. App chỉ dựng URL trong thư mục dự án và phiên bản tương ứng.
+## Kiểm thử staging
 
-CSV thử có dữ liệu giả:
+Tại `app`, chạy `npm ci` rồi `npx vite build --config vite.project-preview.config.js`. Mở `/project-preview.html?project=vinhomes-green-paradise` từ bundle staging. Workflow **Green Paradise staging preview** build bundle riêng, kiểm thử Chromium ở 1440 px và 390 px, rồi lưu artifact static. Cấu hình Worker staging chỉ chứa assets tĩnh, không có route của Saigon Park hay binding backend.
+
+CSV thử cho Vịnh Ngọc, giỏ Chung:
 
 ```csv
-projectId,unitCode,zone,type,handover,landArea,constructionArea,floors,priceStandard,priceEarly
-vinhomes-green-paradise,TEST-001,Khu mẫu,Liền kề,Hoàn thiện,100,250,3,12345670000,11800000000
-vinhomes-green-paradise,TEST-002,Khu mẫu,Liền kề,Xây thô,110,260,3,12700000000,12100000000
+projectId,zoneId,inventoryId,unitCode,type,handover,landArea,constructionArea,floors,priceStandard,priceEarly,policyReference
+vinhomes-green-paradise,vinh-ngoc,common,TEST-001,Liền kề,Hoàn thiện,100,250,3,12345670000,11800000000,PILOT
 ```
 
-Key dữ liệu pilot là `plotflow:<projectId>:inventory-preview:v1`. Dòng sai dự án, trùng mã sau chuẩn hóa hoặc giá không phải số nguyên VND bị từ chối trước khi thay giỏ. Entry preview không gọi State API. Dữ liệu gốc và cache giỏ nằm ngoài cloud state.
+Dùng một vịnh/giỏ cho mỗi file. CSV sai dự án, sai vịnh/giỏ, trùng mã sau chuẩn hóa hoặc giá sai định dạng bị từ chối trước khi thay giỏ. Khi có ảnh tổng thể, điền `assets.previewRevision` và `assets.overviewPreview` ở cấu hình của vịnh rồi đặt ảnh đúng đường dẫn trên host staging.
 
-## Điều kiện mở workspace thật
+## Trước khi mở workspace thật
 
-1. Chốt phiên bản Sheet, sơ đồ, bảng đối chiếu mã và bộ nhận diện. Xác nhận ý nghĩa và thứ tự giá, chính sách, nhóm giỏ và chuẩn bàn giao.
-2. Nối locator và renderer qua profile dự án. Tách cấu hình PDF và asset khỏi runtime Saigon Park trước khi bật cho Cần Giờ. Ràng buộc vị trí/crop/pin với `projectId + unitCode + masterplanRevision`. Hồ sơ căn lưu theo `projectId + unitCode`. Giỏ và giá tách theo `projectId + inventoryId`.
-3. Trên môi trường cô lập, cấu hình quyền theo dự án, đích lưu trữ riêng và kênh presence theo project/giỏ. Client chỉ tải dữ liệu của route đã được cấp quyền. Kiểm cùng một mã căn ở cả hai dự án, Viewer, cập nhật đồng thời, xung đột ETag và duyệt lại khi giá đổi. Dùng secrets, Blob, PostgreSQL và namespace realtime riêng cho pilot.
-4. Đối chiếu các mã pilot, PNG/PDF, tỷ lệ xuất và luồng chuyển dự án. Kiểm hồi quy Saigon Park với cấu hình hiện hữu. Chỉ gắn route và tài nguyên đã duyệt sau khi kiểm chứng cô lập. Thu hồi pilot bằng cách gỡ entry preview trên host thử.
+1. Chốt Sheet, PDF, bảng mã căn, bộ nhận diện và chính sách. Nối PDF, mặt bằng, locator và renderer qua cấu hình dự án. Khi làm artwork, dùng phiên bản mặt bằng trong khóa vị trí/crop/pin.
+2. Cấu hình quyền và đích lưu riêng theo project/vịnh/giỏ trước khi đưa dữ liệu thật vào cloud. Kiểm tra Viewer, xung đột cập nhật và duyệt lại khi giá thay đổi.
+3. Kiểm thử ảnh xuất và chuyển dự án bằng bộ mẫu đã duyệt. Chạy hồi quy luồng Saigon Park trước khi cân nhắc gắn workspace Cần Giờ vào ứng dụng chính.

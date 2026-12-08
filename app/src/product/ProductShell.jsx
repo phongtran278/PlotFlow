@@ -111,10 +111,19 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   const exclusiveEditor = editorRequested && legacyWorkspace;
   const [inventorySelection, setInventorySelection] = useState(null);
   const inventories = project.profile?.sales?.inventories || [];
-  const inventoryId = (inventorySelection?.projectId === project.id && inventorySelection.id) || inventories[0]?.id || "";
+  const inventoryKey = `plotflow-active-inventory:${project.id}`;
+  let storedInventory = "";
+  if (!guest && inventories.length > 1) {
+    try { storedInventory = sessionStorage.getItem(inventoryKey); }
+    catch { /* The inventory can still be selected for the current view. */ }
+  }
+  const requestedInventory = inventorySelection?.projectId === project.id ? inventorySelection.id : storedInventory;
+  const inventoryId = inventories.find(inventory => inventory.id === requestedInventory)?.id || inventories[0]?.id || "";
   function selectInventory(id) {
     if (id !== inventoryId && inventories.some(inventory => inventory.id === id)) {
       setInventorySelection({ projectId: project.id, id });
+      try { sessionStorage.setItem(inventoryKey, id); }
+      catch { /* The current selection stays available in memory. */ }
     }
   }
   const [salesView, setSalesView] = useState(null);

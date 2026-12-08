@@ -11,7 +11,9 @@ export function canMountLegacyWorkspace(project, screen) {
 }
 
 export function canOpenInventoryPreview(project) {
-  return Boolean(project?.profile?.inventoryPreview) && !canUseLegacyProjectStorage(project.id);
+  const zones = project?.profile?.inventoryPreview?.zones;
+  return Boolean(zones?.length && zones.every(zone => zone.inventories.length))
+    && !canUseLegacyProjectStorage(project.id);
 }
 
 export function projectRouteId(value) {
