@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { composeOverviewVectorPdf } from "../src/product/overviewVectorPdf.js";
-import { connectorsConflict, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "../src/product/overviewConnectorGeometry.js";
+import { alternateOverviewConnector, connectorsConflict, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "../src/product/overviewConnectorGeometry.js";
 
 test("Auto Arrange detects crossings and overlap along the whole connector", () => {
   const line = (ax, ay, bx, by) => ({ a: { x: ax, y: ay }, b: { x: bx, y: by } });
@@ -55,6 +55,24 @@ test("routes straight when aligned and keeps lines outside other price cards", (
     assert.ok(a.x === b.x || a.y === b.y);
     assert.ok(Math.max(a.x, b.x) < box.x || Math.min(a.x, b.x) > box.x + box.width
       || Math.max(a.y, b.y) < box.y || Math.min(a.y, b.y) > box.y + box.height);
+  }
+});
+
+test("manual straight routing only accepts a clear horizontal or vertical segment", () => {
+  const boxes = [{ code: "A", x: 0, y: 0, width: 40, height: 40 }];
+  const frame = { x: 0, y: 0, width: 180, height: 180 };
+  const connector = { code: "A", a: { x: 40, y: 20 }, b: { x: 110, y: 80 } };
+  const options = { boxes, frame };
+  const routes = routeOverviewConnectors([connector], options);
+  assert.ok(routes[0].segments.length > 1);
+  assert.equal(alternateOverviewConnector(connector, routes, options, "straight"), null);
+
+  for (const b of [{ x: 110, y: 25 }, { x: 25, y: 110 }]) {
+    const aligned = { ...connector, b };
+    const route = alternateOverviewConnector(aligned, routes, options, "straight");
+    assert.equal(route.segments.length, 1);
+    assert.deepEqual(route.points.at(-1), b);
+    assert.ok(route.points[0].x === b.x || route.points[0].y === b.y);
   }
 });
 
@@ -112,6 +130,27 @@ test("live Overview keeps every connector when a complete Auto Arrange route exi
   assert.equal(routeOverviewConnectors([...connectors, unplaced], { frame, boxes, partial: true, budget: 10000 }).length, cards.length);
 });
 
+test("dense opposing stacks keep routes for every lot, including adjacent lot centers", () => {
+  const frame = { x: 0, y: 0, width: 900, height: 620 };
+  const boxes = [0, 1].flatMap(side => Array.from({ length: 9 }, (_, index) => ({
+    code: `${side}-${index}`, x: side ? 820 : 10, y: 80 + index * 42, width: 70, height: 30,
+  })));
+  const connectors = boxes.map((box, index) => ({
+    code: box.code,
+    b: { x: index < 9 ? 345 + index : 528 + index, y: 253 + (index % 9) * 0.24 },
+  }));
+
+  const routes = routeOverviewConnectors(connectors, { frame, boxes });
+  assert.equal(routes.length, connectors.length);
+  for (const [index, route] of routes.entries()) {
+    assert.deepEqual(route.points.at(-1), connectors.find(connector => connector.code === route.code).b);
+    assert.ok(route.segments.every(({ a, b }) => a.x === b.x || a.y === b.y));
+    for (const other of routes.slice(0, index)) {
+      assert.ok(route.segments.every(a => other.segments.every(b => !connectorsConflict(a, b))));
+    }
+  }
+});
+
 test("Overview PDF retains source drawing commands and adds vector label outlines and connectors", async () => {
   const source = await PDFDocument.create();
   source.addPage([600, 400]).drawLine({ start: { x: 17, y: 19 }, end: { x: 25, y: 28 } });
@@ -120,7 +159,10 @@ test("Overview PDF retains source drawing commands and adds vector label outline
     shapes: [],
     connectors: [{ start: [.25, .5], end: [.5, .6], width: .001, stroke: "#c2112c", opacity: 1 }],
     cards: [{
-      boxes: [{ x: .1, y: .2, width: .25, height: .14, radius: .005, fill: "#0a4842" }],
+      boxes: [
+        { x: .1, y: .2, width: .25, height: .14, radius: .005, fill: "#0a4842" },
+        { x: .4, y: .2, width: .25, height: .14, radius: .005, verticalGradient: ["#993407", "#df6300"] },
+      ],
       text: [{ x: .11, y: .22, width: .23, height: .06, size: .028, value: "XÂY THÔ · 80 m²", color: "#ffffff" }],
     }],
   }, { regular: font, bold: font });
@@ -131,6 +173,15 @@ test("Overview PDF retains source drawing commands and adds vector label outline
     .map(ref => copy.context.lookup(ref, PDFRawStream))
     .map(stream => Buffer.from(decodePDFRawStream(stream).decode()).toString());
   assert.ok(streams.some(stream => /17 19 m/.test(stream)), "source vector survived export");
+  const shades = page.node.Resources().lookup(PDFName.of("Shading"), PDFDict);
+  const [name] = shades.keys();
+  const shade = shades.lookup(name, PDFDict);
+  assert.ok(streams.some(stream => stream.includes(`${name} sh`)), "the card uses vector shading");
+  assert.equal(String(shade.lookup(PDFName.of("Coords"), PDFArray)), "[ 0 1 0 0 ]");
+  const fn = shade.lookup(PDFName.of("Function"), PDFDict);
+  const stops = ["C0", "C1"].map(key => fn.lookup(PDFName.of(key), PDFArray).asArray()
+    .map(value => Math.round(value.asNumber() * 255)));
+  assert.deepEqual(stops, [[153, 52, 7], [223, 99, 0]]);
   assert.ok(streams.some(stream => /150 200 m/.test(stream) && /300 160 l/.test(stream)), "connector is a PDF path");
   assert.ok(streams.some(stream => (stream.match(/ m\n/g) || []).length > 8), "label has vector glyph outlines");
   assert.equal(copy.context.enumerateIndirectObjects().some(([, object]) =>

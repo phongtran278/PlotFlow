@@ -9,8 +9,8 @@ const BADGES = {
   first_pass_five: ["Qua tay là chuẩn", "5 artwork khác nhau được duyệt ngay vòng đầu"],
 };
 const ACTIONS = { get submit() { return uiText("Gửi duyệt"); }, get approve() { return uiText("Duyệt artwork"); }, get return() { return uiText("Trả về sửa"); } };
-const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
-const stamp = (actor, at) => `${actor.name} · ${date.format(new Date(at))}`;
+const formatDate = (at) => new Intl.DateTimeFormat(getLanguage() === "vi" ? "vi-VN" : "en", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(at));
+const stamp = (actor, at) => `${actor.name} · ${formatDate(at)}`;
 
 export async function artworkSnapshot(canvas) {
   if (!canvas || canvas.querySelector(".poster-house-loading")) {
@@ -84,11 +84,11 @@ export default function ArtworkProfile({ projectId, unit, canvasRef, accountLabe
       {message && <p role="status">{uiText(message)}</p>}
       {data && !code && <>
         <p className="pf-profile-person"><span aria-hidden="true">{data.actor.name.slice(0, 1).toUpperCase()}</span><strong>{data.actor.name}</strong></p>
-        <p>Vai trò · {({ editor: uiText("Chỉnh sửa"), admin: uiText("Quản trị"), viewer: uiText("Chỉ xem") })[data.actor.role]}</p>
+        <p>{uiText("Vai trò")} · {({ editor: uiText("Chỉnh sửa"), admin: uiText("Quản trị"), viewer: uiText("Chỉ xem") })[data.actor.role]}</p>
         <h3>{uiText("Badge")}</h3>
-        {data.badges.length ? <ul>{data.badges.map(id => <li key={id}><strong>{BADGES[id]?.[0]}</strong> · {BADGES[id]?.[1]}</li>)}</ul> : <p>{uiText("Badge sẽ xuất hiện khi artwork của bạn được đồng đội duyệt.")}</p>}
+        {data.badges.length ? <ul>{data.badges.map(id => <li key={id}><strong>{uiText(BADGES[id]?.[0])}</strong> · {uiText(BADGES[id]?.[1])}</li>)}</ul> : <p>{uiText("Badge sẽ xuất hiện khi artwork của bạn được đồng đội duyệt.")}</p>}
         <h3>{uiText("Đóng góp gần đây")}</h3>
-        {data.contributions.length ? <ul>{data.contributions.map((entry, i) => <li key={i}>{ACTIONS[entry.action]} · {entry.unit} · {date.format(new Date(entry.at))}</li>)}</ul> : <p>{uiText("Chưa có lượt gửi hoặc duyệt artwork.")}</p>}
+        {data.contributions.length ? <ul>{data.contributions.map((entry, i) => <li key={i}>{ACTIONS[entry.action]} · {entry.unit} · {formatDate(entry.at)}</li>)}</ul> : <p>{uiText("Chưa có lượt gửi hoặc duyệt artwork.")}</p>}
       </>}
       {data && code && <>
         <p><strong>{readyToReview ? uiText("Đang chờ duyệt") : changed ? (priceChanged ? uiText("Cần duyệt lại · Giá đã thay đổi") : uiText("Cần duyệt lại · Artwork đã thay đổi")) : sent ? uiText("Bản gửi duyệt khác bản đang xem") : returned && !approved ? uiText("Đã trả về sửa") : approved ? uiText("Đã duyệt") : uiText("Chưa duyệt")}</strong></p>

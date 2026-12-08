@@ -1,4 +1,4 @@
-import { overviewCardLayoutKey } from "./overviewHandoverGroups.js";
+import { localizeRuntime } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewGuideRuntime.css";
 
@@ -18,10 +18,6 @@ function readJson(key, fallback) {
   }
 }
 
-function codeFor(card) {
-  return card?.dataset?.unitCode || card?.querySelector(".pf-sell-card-code")?.textContent?.trim() || "";
-}
-
 export default function OverviewGuideRuntime() {
   useEffect(() => {
     let disposed = false;
@@ -33,13 +29,11 @@ export default function OverviewGuideRuntime() {
     let drag = null;
     let state = {
       visible: true,
-      snap: true,
+      snap: false,
       x: 0.08,
       y: 0.08,
       ...readJson(GUIDE_KEY, {}),
     };
-
-    const cards = () => stage ? Array.from(stage.querySelectorAll(".pf-live-sales-callout")) : [];
 
     function pdfBounds() {
       if (!stage) return null;
@@ -55,20 +49,6 @@ export default function OverviewGuideRuntime() {
       localStorage.setItem(GUIDE_KEY, JSON.stringify(state));
     }
 
-    function persistCards(list) {
-      const layout = readJson(overviewCardLayoutKey(stage), {});
-      list.forEach((card) => {
-        const code = codeFor(card);
-        if (!code) return;
-        layout[code] = {
-          left: card.offsetLeft,
-          top: card.offsetTop,
-          width: card.offsetWidth,
-          height: card.offsetHeight,
-        };
-      });
-      localStorage.setItem(overviewCardLayoutKey(stage), JSON.stringify(layout));
-    }
 
     function guideX() {
       const bounds = pdfBounds();
@@ -86,14 +66,14 @@ export default function OverviewGuideRuntime() {
         verticalGuide = document.createElement("div");
         verticalGuide.className = "pf-overview-guide-line is-vertical";
         verticalGuide.dataset.guideAxis = "x";
-        verticalGuide.innerHTML = '<span title="Drag vertical guide">↔</span>';
+        verticalGuide.innerHTML = '<span data-ui-title="Drag vertical guide">↔</span>';
         stage.appendChild(verticalGuide);
       }
       if (!horizontalGuide?.isConnected) {
         horizontalGuide = document.createElement("div");
         horizontalGuide.className = "pf-overview-guide-line is-horizontal";
         horizontalGuide.dataset.guideAxis = "y";
-        horizontalGuide.innerHTML = '<span title="Drag horizontal guide">↕</span>';
+        horizontalGuide.innerHTML = '<span data-ui-title="Drag horizontal guide">↕</span>';
         stage.appendChild(horizontalGuide);
       }
     }
@@ -105,6 +85,8 @@ export default function OverviewGuideRuntime() {
       const y = guideY();
       if (!bounds || !Number.isFinite(x) || !Number.isFinite(y)) return;
       ensureGuides();
+      localizeRuntime(verticalGuide);
+      localizeRuntime(horizontalGuide);
 
       verticalGuide.hidden = !state.visible;
       verticalGuide.style.left = `${x}px`;
@@ -153,50 +135,26 @@ export default function OverviewGuideRuntime() {
       saveState();
     }
 
-    function snapCardsAfterDrag(event) {
+    function suggestCardSnap(event) {
       if (!stage || !state.visible || !state.snap) return;
-      const target = event.target.closest?.(".pf-live-sales-callout");
+      const target = event.detail?.card;
       if (!target || !stage.contains(target)) return;
       const x = guideX();
       const y = guideY();
       const bounds = pdfBounds();
       if (!Number.isFinite(x) || !Number.isFinite(y) || !bounds) return;
 
-      const dxCandidates = [
-        x - target.offsetLeft,
-        x - (target.offsetLeft + target.offsetWidth / 2),
-        x - (target.offsetLeft + target.offsetWidth),
-      ];
-      const dyCandidates = [
-        y - target.offsetTop,
-        y - (target.offsetTop + target.offsetHeight / 2),
-        y - (target.offsetTop + target.offsetHeight),
-      ];
-      const dx = dxCandidates.sort((a, b) => Math.abs(a) - Math.abs(b))[0];
-      const dy = dyCandidates.sort((a, b) => Math.abs(a) - Math.abs(b))[0];
-      const snapX = Math.abs(dx) <= SNAP_PX;
-      const snapY = Math.abs(dy) <= SNAP_PX;
-      if (!snapX && !snapY) return;
-
-      const selected = cards().filter((card) => card.classList.contains("pf-card-selected"));
-      const list = selected.length ? selected : [target];
-      list.forEach((card) => {
-        if (snapX) {
-          const nextLeft = clamp(card.offsetLeft + dx, bounds.x, bounds.x + bounds.width - card.offsetWidth);
-          card.style.left = `${nextLeft}px`;
-          card.style.right = "auto";
-        }
-        if (snapY) {
-          const nextTop = clamp(card.offsetTop + dy, bounds.y, bounds.y + bounds.height - card.offsetHeight);
-          card.style.top = `${nextTop}px`;
-        }
-      });
-      persistCards(list);
-      window.dispatchEvent(new CustomEvent("pf-overview-auto-arranged", { detail: { mode: "guide-snap", axes: { x: snapX, y: snapY } } }));
+      const scale = Number(target.dataset.pfObjectScale) || 1;
+      const nearest = (guide, start, size) => [guide - start, guide - (start + size / 2), guide - (start + size)]
+        .sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+      const dx = nearest(x, target.offsetLeft, target.offsetWidth * scale);
+      const dy = nearest(y, target.offsetTop, target.offsetHeight * scale);
+      event.detail.dx = Math.abs(dx) <= SNAP_PX ? dx : 0;
+      event.detail.dy = Math.abs(dy) <= SNAP_PX ? dy : 0;
     }
 
     function resetGuide() {
-      state = { visible: true, snap: true, x: 0.08, y: 0.08 };
+      state = { visible: true, snap: false, x: 0.08, y: 0.08 };
       saveState();
       renderGuides();
     }
@@ -208,9 +166,9 @@ export default function OverviewGuideRuntime() {
         panel = document.createElement("div");
         panel.className = "pf-overview-guide-control";
         panel.innerHTML = `
-          <button type="button" data-guide-toggle title="Show or hide vertical and horizontal guides">Guides</button>
-          <button type="button" data-guide-snap title="Snap cards to either guide">Snap</button>
-          <button type="button" data-guide-reset title="Reset both guide positions">Reset</button>`;
+          <button type="button" data-guide-toggle data-ui-title="Show or hide vertical and horizontal guides">Guides</button>
+          <button type="button" data-guide-snap data-ui-title="Snap cards to either guide">Snap</button>
+          <button type="button" data-guide-reset data-ui-title="Reset both guide positions">Reset</button>`;
         panel.querySelector("[data-guide-toggle]").addEventListener("click", () => {
           state.visible = !state.visible;
           saveState();
@@ -222,6 +180,7 @@ export default function OverviewGuideRuntime() {
           renderGuides();
         });
         panel.querySelector("[data-guide-reset]").addEventListener("click", resetGuide);
+        localizeRuntime(panel);
         rail.appendChild(panel);
       }
       renderGuides();
@@ -233,7 +192,7 @@ export default function OverviewGuideRuntime() {
       stage.removeEventListener("pointermove", onGuidePointerMove, true);
       stage.removeEventListener("pointerup", finishGuideDrag, true);
       stage.removeEventListener("pointercancel", finishGuideDrag, true);
-      stage.removeEventListener("pointerup", snapCardsAfterDrag);
+      window.removeEventListener("pf-overview-card-snap-request", suggestCardSnap);
       verticalGuide?.remove();
       horizontalGuide?.remove();
       verticalGuide = null;
@@ -249,7 +208,7 @@ export default function OverviewGuideRuntime() {
       stage.addEventListener("pointermove", onGuidePointerMove, true);
       stage.addEventListener("pointerup", finishGuideDrag, true);
       stage.addEventListener("pointercancel", finishGuideDrag, true);
-      stage.addEventListener("pointerup", snapCardsAfterDrag);
+      window.addEventListener("pf-overview-card-snap-request", suggestCardSnap);
       renderGuides();
     }
 

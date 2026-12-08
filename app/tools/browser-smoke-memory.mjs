@@ -98,11 +98,35 @@ try {
   for (const route of routes) await checkRoute(page, route);
   await snapshot(page, session, "after-route-smoke");
   await checkRoute(page, "/projects/vinhomes-saigon-park/overview");
+  const routeTabs = page.locator(".pf-overview-handover-tabs");
+  const finished = routeTabs.getByRole("button", { name: /^Hoàn thiện/ });
+  const shell = routeTabs.getByRole("button", { name: /^Xây thô/ });
+  const waitForGroup = (tab) => tab.and(routeTabs.locator('[aria-pressed="true"]')).waitFor();
+  await finished.click();
+  await shell.click();
+  const overviewUrl = page.url();
+  await page.reload();
+  await waitForGroup(shell);
+  if (page.url() !== overviewUrl) throw Error("Overview reload changed the current URL");
+  await page.goBack();
+  await waitForGroup(finished);
+  await page.goForward();
+  await waitForGroup(shell);
+  await page.getByRole("navigation", { name: "Điều hướng dự án" }).getByRole("button", { name: "Chi tiết", exact: true }).click();
+  await page.reload();
+  await page.locator("body.pf-product-detail .component-stage").waitFor({ state: "visible" });
+  if (new URL(page.url()).pathname !== "/projects/vinhomes-saigon-park/detail") throw Error("Detail reload lost the project route");
+  await page.goBack();
+  await waitForGroup(shell);
   const rasterStage=page.locator('[data-overview-render-mode="raster"]').first();
   await rasterStage.waitFor({state:"visible",timeout:20000});
   await page.waitForFunction(()=>{const s=window.__plotflowOverviewRuntime;return s?.activeTiles>0&&s.pendingTiles===0;},null,{timeout:20000});
-  const autoShapeTool = page.getByRole("button", { name: "Auto Shape", exact: true });
+  const autoShapeTool = page.getByRole("button", { name: "Tự tô lô", exact: true });
   await autoShapeTool.waitFor({ state:"visible", timeout:15000 });
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByRole("button", { name: "Auto Shape", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
+  await autoShapeTool.waitFor();
   if (await autoShapeTool.count() !== 1) throw Error("Duplicate Auto Shape toolbar controls");
   if (!(await autoShapeTool.evaluate(el => el.previousElementSibling?.classList.contains("pf-pen-tool-button") && !el.closest(".pf-unit-navigator")))) throw Error("Auto Shape must be beside manual Highlight");
   if (await page.locator('.pf-unit-navigator [data-nav="auto-shape"]').count()) throw Error("Obsolete Focus Auto Shape control");
@@ -606,6 +630,13 @@ try {
   await detail.getByRole("button", { name: "Tổng quan", exact: true }).click();
   const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
   await handoverTabs.getByRole("button", { name: "Hoàn thiện 1 căn", exact: true }).click();
+  const artworkCoverage = detail.locator(".pf-overview-coverage").getByRole("status");
+  await artworkCoverage.getByText("Kiểm tra bản vẽ", { exact: true }).waitFor();
+  const metrics = artworkCoverage.locator(".pf-overview-coverage-metric");
+  if (await metrics.locator("dt").allTextContents().then(labels => labels.join("|")) !== "Thẻ|Vùng tô|Dây nối" ||
+      await metrics.first().locator("dd").textContent() !== "1/1") {
+    throw Error("Overview coverage must display separate counters for cards, highlights, and connectors");
+  }
   const auditUnit = detail.locator(".pf-overview-layer-panel .pf-layer-unit").filter({ hasText: "TQ1-03" });
   await auditUnit.waitFor({ state: "attached" });
   const auditToggle = auditUnit.locator("[data-layer-toggle]");

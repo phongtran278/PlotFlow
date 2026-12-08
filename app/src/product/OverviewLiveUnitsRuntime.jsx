@@ -166,7 +166,7 @@ export default function OverviewLiveUnitsRuntime() {
           card.style.right = "auto";
           card.style.top = `${nextTop}px`;
 
-          if (code && !saved && !denselyPacked) {
+          if (code && !saved && !denselyPacked && group !== ALL_OVERVIEW_GROUP) {
             savedLayout[code] = { left: nextLeft, top: nextTop };
             layoutDirty = true;
           }
@@ -230,6 +230,7 @@ export default function OverviewLiveUnitsRuntime() {
       const previousLayer = layer;
       const nextLayer = makeNode("div", "pf-callout-layer pf-live-overview-callouts");
       nextLayer.dataset.overviewGroup = group;
+      nextLayer.dataset.overviewInventory = currentInventory();
       nextLayer.style.visibility = "hidden";
       nextLayer.setAttribute("aria-label", `Overview sell cards · ${group || "all"}`);
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -268,6 +269,8 @@ export default function OverviewLiveUnitsRuntime() {
         card.lang = "vi";
         const saved = savedLayout[unit.code];
         card.dataset.unitCode = unit.code;
+        const codeScale = Math.min(1, 7 / String(unit.code).length);
+        card.style.setProperty("--pf-card-code-scale", String(codeScale));
         card.dataset.handover = canonicalHandoverGroup(unit.handover || "");
         card.dataset.pfObjectScale = String(groupScale);
         card.style.transformOrigin = "0 0";
@@ -360,10 +363,18 @@ export default function OverviewLiveUnitsRuntime() {
       });
     };
     const onPdfBounds = () => enforcePdfBoundsSoon();
+    function onShowCard(event) {
+      const code = event.detail?.code;
+      if (!visibleUnits().some(unit => unit.code === code)) return;
+      const card = layer?.querySelector(`.pf-live-sales-callout[data-unit-code="${CSS.escape(code)}"]`);
+      if (!card) render(true);
+    }
+
 
     window.addEventListener(SALES_EVENT, onSell);
     window.addEventListener("pf-overview-group-changed", onGroup);
     window.addEventListener("pf-overview-pdf-bounds", onPdfBounds);
+    window.addEventListener("pf-overview-show-card", onShowCard);
 
     observer = new MutationObserver((records) => {
       const relevant = records.some((record) => {
@@ -382,6 +393,7 @@ export default function OverviewLiveUnitsRuntime() {
       window.removeEventListener(SALES_EVENT, onSell);
       window.removeEventListener("pf-overview-group-changed", onGroup);
       window.removeEventListener("pf-overview-pdf-bounds", onPdfBounds);
+      window.removeEventListener("pf-overview-show-card", onShowCard);
       window.clearTimeout(timer);
       window.clearTimeout(clampTimer);
       window.clearTimeout(integrityTimer);

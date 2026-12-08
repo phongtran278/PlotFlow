@@ -66,18 +66,18 @@ export default function OverviewSimplifiedRuntime() {
         control.className = "pf-connector-control";
         control.innerHTML = `
           <div class="pf-card-layout-control">
-            <button type="button" data-card-action="arrange" title="Preview and arrange cards">Arrange</button>
+            <button type="button" data-card-action="arrange" data-ui-title="Preview and arrange cards" data-ui-text="Arrange"></button>
           </div>
           <div class="pf-connector-style-control">
-            <span>All connectors</span>
+            <span data-ui-text="All connectors"></span>
             <div class="pf-connector-style-fields">
-              <label title="Connector thickness"><select data-connector="width">
+              <label data-ui-title="Connector thickness"><select data-connector="width">
                 <option value="0.25">0.25</option><option value="0.5">0.5</option><option value="0.75">0.75</option>
                 <option value="1">1</option><option value="1.25">1.25</option><option value="1.5">1.5</option><option value="2">2</option><option value="3">3</option>
                 <option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option>
               </select></label>
-              <label class="pf-connector-color" title="Connector color"><span class="pf-connector-color-label">Color</span><span class="pf-connector-color-swatch" data-connector-color-swatch></span><input data-connector="color" type="color" aria-label="Connector color"><code data-connector-color-value>#E00000</code></label>
-              <label class="pf-connector-opacity" title="Connector opacity"><span>Opacity</span><input data-connector="opacity" type="range" min="0.1" max="1" step="0.05"></label>
+              <label class="pf-connector-color" data-ui-title="Connector color"><span class="pf-connector-color-label" data-ui-text="Color"></span><span class="pf-connector-color-swatch" data-connector-color-swatch></span><input data-connector="color" type="color" data-ui-label="Connector color"><code data-connector-color-value>#E00000</code></label>
+              <label class="pf-connector-opacity" data-ui-title="Connector opacity"><span data-ui-text="Opacity"></span><input data-connector="opacity" type="range" min="0.1" max="1" step="0.05"></label>
             </div>
           </div>`;
 

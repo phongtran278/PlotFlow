@@ -1,6 +1,6 @@
-import { overviewCardLayoutKey } from "./overviewHandoverGroups.js";
+import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey } from "./overviewHandoverGroups.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
-import { connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "./overviewConnectorGeometry.js";
+import { alternateOverviewConnector, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "./overviewConnectorGeometry.js";
 import { useEffect } from "react";
 
 const CARD_HISTORY_LIMIT = 60;
@@ -46,7 +46,6 @@ export default function WindowsOverviewViewportRuntime() {
     let routeRoot = null;
     let routeSignature = "";
     let routeLayout = null;
-    let routedCodes = new Set();
     const hydrationTimers = new Set();
 
     function syncStage() {
@@ -255,7 +254,12 @@ export default function WindowsOverviewViewportRuntime() {
       return { ...point, side: connectorSideFor(card, anchorWorldX, anchorWorldY) };
     }
 
-    function positionConnectorsWorld(requiredRoutes = null, movingCode = "") {
+    function readRoutePreferences() {
+      try { return JSON.parse(localStorage.getItem(`${overviewCardLayoutKey(stage)}:connector-routes`)) || {}; }
+      catch { return {}; }
+    }
+
+    function positionConnectorsWorld(movingCode = "") {
       if (!stage) return;
       const root = activeOverlayRoot();
       if (!root) return;
@@ -289,22 +293,36 @@ export default function WindowsOverviewViewportRuntime() {
       });
 
       const frame = artworkContentBounds(stage);
-      const signature = JSON.stringify([frame, segments, boxes]);
-      if (routeRoot === root && routeSignature === signature) return true;
-      const keepAll = Boolean(requiredRoutes?.size && requiredRoutes.size === segments.length);
+      const preferences = readRoutePreferences();
+      const signature = JSON.stringify([frame, segments, boxes, preferences]);
+      if (routeRoot === root && routeSignature === signature) return;
       const geometry = { frame, segments, boxes };
       const moving = movingCode && segments.find(segment => segment.code === movingCode);
       const canReuse = moving && routeRoot === root && routeLayout?.solution?.length === segments.length
         && stationaryGeometry(routeLayout, movingCode) === stationaryGeometry(geometry, movingCode);
       const reuse = canReuse ? rerouteMovedOverviewCard(moving, routeLayout.solution, geometry) : null;
-      const solution = reuse ?? routeOverviewConnectors(segments, { frame, boxes, partial: !keepAll });
+      let solution = reuse ?? routeOverviewConnectors(segments, { frame, boxes, partial: true });
+      if (!drag && (solution?.length ?? 0) < segments.length) {
+        const expanded = routeOverviewConnectors(segments, {
+          frame, boxes, partial: true, detours: true, budget: 2200,
+        });
+        if ((expanded?.length ?? 0) > (solution?.length ?? 0)) solution = expanded;
+      }
+      if (solution && Object.keys(preferences).length) {
+        solution = [...solution];
+        for (const [index, route] of solution.entries()) {
+          const preference = preferences[route.code];
+          if (!preference) continue;
+          const segment = segments.find(segment => segment.code === route.code);
+          const alternate = alternateOverviewConnector(segment, solution, geometry, preference.mode, preference.variant);
+          if (alternate) solution[index] = alternate;
+        }
+      }
       const routes = new Map((solution || []).map(route => [route.code, route.points]));
-      if (requiredRoutes && Array.from(requiredRoutes).some(code => !routes.has(code))) return false;
 
       routeRoot = root;
       routeSignature = signature;
       routeLayout = { ...geometry, solution };
-      routedCodes = new Set(routes.keys());
       endpoints.forEach(({ card, line, start, point }) => {
         card.dataset.pfConnectorAutoSide = start.side;
         line.dataset.pfConnectorSide = start.side;
@@ -332,7 +350,34 @@ export default function WindowsOverviewViewportRuntime() {
         if (path.getAttribute("points") !== points) path.setAttribute("points", points);
       });
       paths.forEach(path => path.remove());
-      return true;
+      if (drag) return;
+      const layout = readCardLayout(stage);
+      const manual = cards.some(card => layout[codeForCard(card)]?.manuallyPlaced);
+      const missing = manual ? segments.filter(({ code }) => !routes.has(code)).map(({ code }) => code).join(", ") : "";
+      if (stage.dataset.pfManualConnectorConflicts !== missing) stage.dataset.pfManualConnectorConflicts = missing;
+      if (!manual && stage.dataset.overviewGroup === ALL_OVERVIEW_GROUP && segments.length === cards.length
+        && routes.size < segments.length) {
+        window.dispatchEvent(new CustomEvent("pf-overview-arrange-unrouted", { detail: { layer: root } }));
+      }
+    }
+
+    function onConnectorRouteChoice(event) {
+      const { code, mode, status } = event.detail || {};
+      if (!syncStage()) return;
+      positionConnectorsWorld();
+      const segment = routeLayout?.segments.find(item => item.code === code);
+      if (!segment || !routeLayout.solution) { status?.(false); return; }
+      const preferences = readRoutePreferences();
+      const variant = mode === "elbow" && preferences[code]?.mode === mode ? preferences[code].variant + 1 : 0;
+      if (mode !== "auto" && !alternateOverviewConnector(segment, routeLayout.solution, routeLayout, mode, variant)) {
+        status?.(false);
+        return;
+      }
+      if (mode === "auto") delete preferences[code];
+      else preferences[code] = { mode, variant };
+      localStorage.setItem(`${overviewCardLayoutKey(stage)}:connector-routes`, JSON.stringify(preferences));
+      positionConnectorsWorld();
+      status?.(true);
     }
 
     function syncLinkedSelection(preferredCard = null) {
@@ -367,9 +412,11 @@ export default function WindowsOverviewViewportRuntime() {
     function clearCardSelection() {
       if (!syncStage()) return;
       activeCode = "";
-      overviewCards().forEach((card) => card.classList.remove("pf-card-selected", "pf-card-key"));
+      overviewCards().forEach((card) => card.classList.remove("pf-card-selected", "pf-card-key", "pf-focus-card-active"));
+      stage.querySelectorAll("[data-pf-connector-selected]").forEach(node => delete node.dataset.pfConnectorSelected);
       syncLinkedSelection();
       emitSelectionChanged();
+      window.dispatchEvent(new Event("pf-overview-selection-cleared"));
     }
 
     function selectUnitByCode(code) {
@@ -384,48 +431,40 @@ export default function WindowsOverviewViewportRuntime() {
       return true;
     }
 
-    function persistCard(card) {
-      const code = codeForCard(card);
-      if (!code) return;
+    function persistCards(cards) {
       const layout = readCardLayout(stage);
-      layout[code] = {
-        ...(layout[code] || {}),
-        left: +card.offsetLeft.toFixed(2),
-        top: +card.offsetTop.toFixed(2),
-      };
-      delete layout[code].width;
-      delete layout[code].height;
+      for (const card of cards) {
+        const code = codeForCard(card);
+        layout[code] = { ...(layout[code] || {}), left: card.offsetLeft, top: card.offsetTop, manuallyPlaced: true };
+        delete layout[code].width;
+        delete layout[code].height;
+      }
       localStorage.setItem(overviewCardLayoutKey(stage), JSON.stringify(layout));
     }
 
     function onCardPointerDown(event) {
-      if (event.button !== 0) return;
-      if (!syncStage()) return;
-      if ((stage.dataset.overviewTool || "select") !== "select") return;
+      if (event.button !== 0 || !syncStage()) return;
       const card = event.target?.closest?.(".pf-live-sales-callout,.pf-sales-callout");
       if (!card || !stage.contains(card)) {
-        if (stage.contains(event.target)) clearCardSelection();
+        if (!event.target.closest?.(".pf-overview-control-rail,.pf-overview-header-actions,.pf-arrange-preview-overlay,[role='dialog'],.pf-overview-guide-line,.pf-live-map-anchor,.pf-pen-screen-anchor-layer,.pf-pen-shape")) clearCardSelection();
         return;
       }
-
+      if ((stage.dataset.overviewTool || "select") !== "select") return;
       event.preventDefault();
       event.stopPropagation();
       const selectionMode = updateCardSelection(card, event);
-      activeCode = codeForCard(card);
       syncLinkedSelection(card.classList.contains("pf-card-selected") ? card : null);
       if (selectionMode === "selection-only") return;
 
       positionConnectorsWorld();
       drag = {
         card,
+        entries: selectedCards().map(node => ({ node, left: node.offsetLeft, top: node.offsetTop })),
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
-        startLeft: card.offsetLeft,
-        startTop: card.offsetTop,
         before: snapshotCards(),
-        requiredRoutes: routedCodes,
-        blocked: false,
+        moved: false,
       };
     }
 
@@ -433,8 +472,32 @@ export default function WindowsOverviewViewportRuntime() {
       if (!drag?.card.isConnected || event.pointerId !== drag.pointerId) return;
       event.preventDefault();
       event.stopPropagation();
+      if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) return;
       drag.point = { x: event.clientX, y: event.clientY };
       if (!dragFrame) dragFrame = requestAnimationFrame(flushCardDrag);
+    }
+
+    function moveDragEntries(entries, dx, dy, fromCurrent = false) {
+      const frame = artworkContentBounds(stage);
+      const positions = entries.map(({ node, left, top }) => ({
+        node, x: fromCurrent ? node.offsetLeft : left, y: fromCurrent ? node.offsetTop : top,
+        w: node.offsetWidth * objectScale(node), h: node.offsetHeight * objectScale(node),
+      }));
+      const minX = Math.ceil(frame.x) - Math.min(...positions.map(({ x }) => x));
+      const maxX = Math.floor(frame.x + frame.width - Math.max(...positions.map(({ x, w }) => x + w)));
+      const minY = Math.ceil(frame.y) - Math.min(...positions.map(({ y }) => y));
+      const maxY = Math.floor(frame.y + frame.height - Math.max(...positions.map(({ y, h }) => y + h)));
+      if (minX > maxX || minY > maxY) return false;
+      const xDelta = Math.min(maxX, Math.max(minX, Math.round(dx)));
+      const yDelta = Math.min(maxY, Math.max(minY, Math.round(dy)));
+      if (positions.every(({ node, x, y }) => node.offsetLeft === x + xDelta && node.offsetTop === y + yDelta)) return false;
+      for (const { node, x, y } of positions) {
+        node.style.left = `${x + xDelta}px`;
+        node.style.top = `${y + yDelta}px`;
+        node.style.right = "auto";
+      }
+      positionConnectorsWorld(entries.length === 1 ? codeForCard(entries[0].node) : "");
+      return true;
     }
 
     function flushCardDrag() {
@@ -443,42 +506,30 @@ export default function WindowsOverviewViewportRuntime() {
       const point = drag.point;
       drag.point = null;
       const scale = Math.max(0.0001, Number(lastCamera.scale) || 1);
-      const left = drag.startLeft + (point.x - drag.startX) / scale;
-      const top = drag.startTop + (point.y - drag.startY) / scale;
-      const { card } = drag;
-      const previous = { left: card.style.left, top: card.style.top, right: card.style.right };
-      card.style.left = `${left}px`;
-      card.style.top = `${top}px`;
-      card.style.right = "auto";
-      if (!positionConnectorsWorld(drag.requiredRoutes, codeForCard(card))) {
-        Object.assign(card.style, previous);
-        if (!drag.blocked) {
-          drag.blocked = true;
-          window.dispatchEvent(new Event("pf-overview-card-drag-blocked"));
-        }
-        return;
-      }
-      drag.requiredRoutes = routedCodes;
+      if (moveDragEntries(drag.entries, (point.x - drag.startX) / scale, (point.y - drag.startY) / scale)) drag.moved = true;
     }
 
     function finishCardDrag(event) {
       if (!drag || (event?.pointerId != null && event.pointerId !== drag.pointerId)) return;
       cancelAnimationFrame(dragFrame);
       flushCardDrag();
-      const currentDrag = drag;
-      const card = currentDrag.card;
+      const { card, before, entries, moved } = drag;
+      if (moved && card.isConnected) {
+        const snap = { card, dx: 0, dy: 0 };
+        window.dispatchEvent(new CustomEvent("pf-overview-card-snap-request", { detail: snap }));
+        if (snap.dx || snap.dy) moveDragEntries(entries, snap.dx, snap.dy, true);
+        pushCardHistory(before);
+        persistCards(entries.map(({ node }) => node));
+        lastStableSnapshot = snapshotCards();
+        window.dispatchEvent(new CustomEvent("pf-overview-card-position-changed", {
+          detail: { code: codeForCard(card), left: card.offsetLeft, top: card.offsetTop },
+        }));
+      }
       drag = null;
-      if (!card.isConnected) return;
-      const moved = Math.abs(card.offsetLeft - currentDrag.startLeft) >= 0.01
-        || Math.abs(card.offsetTop - currentDrag.startTop) >= 0.01;
-      if (moved) pushCardHistory(currentDrag.before);
-      persistCard(card);
-      positionConnectorsWorld();
-      syncLinkedSelection(card);
-      lastStableSnapshot = snapshotCards();
-      window.dispatchEvent(new CustomEvent("pf-overview-card-position-changed", {
-        detail: { code: codeForCard(card), left: card.offsetLeft, top: card.offsetTop },
-      }));
+      if (moved) {
+        routeSignature = "";
+        positionConnectorsWorld();
+      }
     }
 
     function onHistoryControl(event) {
@@ -566,19 +617,12 @@ export default function WindowsOverviewViewportRuntime() {
       window.requestAnimationFrame(() => syncLinkedSelection());
     }
 
-    function onPointerUpSelection(event) {
-      const card = event.target?.closest?.(".pf-live-sales-callout,.pf-sales-callout");
-      if (card && stage?.contains(card)) {
-        activeCode = codeForCard(card);
-        window.requestAnimationFrame(() => syncLinkedSelection(card));
-      }
-    }
-
     function onGroupChanged() {
       cancelAnimationFrame(dragFrame);
       dragFrame = 0;
       activeCode = "";
       drag = null;
+      if (stage) stage.dataset.pfManualConnectorConflicts = "";
       cardHistory = [];
       cardFuture = [];
       lastStableSnapshot = null;
@@ -596,7 +640,6 @@ export default function WindowsOverviewViewportRuntime() {
     syncLinkedSelection();
     lastStableSnapshot = snapshotCards();
     document.addEventListener("pointerdown", onCardPointerDown, true);
-    document.addEventListener("pointerup", onPointerUpSelection, true);
     document.addEventListener("click", onHistoryControl, true);
     window.addEventListener("keydown", onHistoryKey, true);
     window.addEventListener("pointermove", onCardPointerMove, true);
@@ -609,7 +652,9 @@ export default function WindowsOverviewViewportRuntime() {
     window.addEventListener("pf-overview-live-units-ready", hydrateEntryGeometry);
     window.addEventListener("pf-overview-group-changed", onGroupChanged);
     window.addEventListener("pf-overview-select-unit-request", onSelectUnitRequest);
+    window.addEventListener("pf-overview-clear-selection-request", clearCardSelection);
     window.addEventListener("pf-overview-connector-geometry-request", onLayoutChanged);
+    window.addEventListener("pf-overview-connector-route-choice", onConnectorRouteChoice);
 
     return () => {
       cancelAnimationFrame(dragFrame);
@@ -617,7 +662,6 @@ export default function WindowsOverviewViewportRuntime() {
       hydrationTimers.forEach((timer) => window.clearTimeout(timer));
       hydrationTimers.clear();
       document.removeEventListener("pointerdown", onCardPointerDown, true);
-      document.removeEventListener("pointerup", onPointerUpSelection, true);
       document.removeEventListener("click", onHistoryControl, true);
       window.removeEventListener("keydown", onHistoryKey, true);
       window.removeEventListener("pointermove", onCardPointerMove, true);
@@ -630,7 +674,9 @@ export default function WindowsOverviewViewportRuntime() {
       window.removeEventListener("pf-overview-live-units-ready", hydrateEntryGeometry);
       window.removeEventListener("pf-overview-group-changed", onGroupChanged);
       window.removeEventListener("pf-overview-select-unit-request", onSelectUnitRequest);
+      window.removeEventListener("pf-overview-clear-selection-request", clearCardSelection);
       window.removeEventListener("pf-overview-connector-geometry-request", onLayoutChanged);
+      window.removeEventListener("pf-overview-connector-route-choice", onConnectorRouteChoice);
     };
   }, []);
 

@@ -47,7 +47,7 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
 
       <section className="pf-project-landing-facts" aria-label={t("Project facts")}>
         {FACTS.map(([label, getValue]) => (
-          <article key={t(label)}><span>{t(label)}</span><strong>{t(getValue(project))}</strong></article>
+          <article key={label}><span>{t(label)}</span><strong>{t(getValue(project))}</strong></article>
         ))}
       </section>
 
@@ -130,7 +130,7 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
         <div className="pf-project-landing-trust-proof">
           {landing.trust.proof.map((item, index) => (
             <div className="pf-project-landing-trust-item" key={`${t(item)}-${index}`}>
-              <span>{t(["TRACK RECORD", "PROJECT FACT", "CURRENT STATUS"][index] || "PROJECT FACT")}</span>
+              <span>{index < 3 ? t(["TRACK RECORD", "PROJECT FACT", "CURRENT STATUS"][index]) : t("PROOF {{1}}", String(index + 1).padStart(2, "0"))}</span>
               <strong>{t(item)}</strong>
             </div>
           ))}

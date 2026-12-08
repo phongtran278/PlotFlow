@@ -1,4 +1,8 @@
-import { LineCapStyle, PDFDocument, rgb } from "pdf-lib";
+import {
+  LineCapStyle, PDFDict, PDFDocument, PDFName, PDFOperator, PDFOperatorNames,
+  appendBezierCurve, clip, closePath, concatTransformationMatrix, endPath,
+  lineTo, moveTo, popGraphicsState, pushGraphicsState, rgb,
+} from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { MASTERPLAN_NATIVE, MASTERPLAN_HEADER_SOURCE_SHA256 } from "./overviewMasterplanHeader.js";
 
@@ -72,6 +76,54 @@ function pathForRoundedRect(width, height, radius) {
   const r = Math.min(radius, width / 2, height / 2);
   return `M ${r} 0 H ${width - r} Q ${width} 0 ${width} ${r} V ${height - r} Q ${width} ${height} ${width - r} ${height}
     H ${r} Q 0 ${height} 0 ${height - r} V ${r} Q 0 0 ${r} 0 Z`;
+}
+
+function registerVerticalShading(page, [topColor, bottomColor]) {
+  const { context } = page.doc;
+  const { Resources: resources } = page.node.normalizedEntries();
+  const shadingKey = PDFName.of("Shading");
+  let shadings = resources.lookupMaybe(shadingKey, PDFDict);
+  if (!shadings) {
+    shadings = context.obj({});
+    resources.set(shadingKey, shadings);
+  }
+  const name = shadings.uniqueKey("PlotFlowCard");
+  const components = value => {
+    const { red, green, blue } = pdfColor(value);
+    return [red, green, blue];
+  };
+  shadings.set(name, context.register(context.obj({
+    ShadingType: 2,
+    ColorSpace: "DeviceRGB",
+    Coords: [0, 1, 0, 0],
+    Function: { FunctionType: 2, Domain: [0, 1], C0: components(topColor), C1: components(bottomColor), N: 1 },
+    Extend: [true, true],
+  })));
+  return name;
+}
+
+function drawGradientBox(page, shading, left, top, width, height, radius) {
+  const right = left + width;
+  const bottom = top - height;
+  const r = Math.min(radius, width / 2, height / 2);
+  // Match the quadratic corners of pathForRoundedRect using cubic controls.
+  const c = r / 3;
+  page.pushOperators(
+    pushGraphicsState(),
+    moveTo(left + r, top),
+    lineTo(right - r, top),
+    appendBezierCurve(right - c, top, right, top - c, right, top - r),
+    lineTo(right, bottom + r),
+    appendBezierCurve(right, bottom + c, right - c, bottom, right - r, bottom),
+    lineTo(left + r, bottom),
+    appendBezierCurve(left + c, bottom, left, bottom + c, left, bottom + r),
+    lineTo(left, top - r),
+    appendBezierCurve(left, top - c, left + c, top, left + r, top),
+    closePath(), clip(), endPath(),
+    concatTransformationMatrix(width, 0, 0, height, left, bottom),
+    PDFOperator.of(PDFOperatorNames.ShadingFill, [shading]),
+    popGraphicsState(),
+  );
 }
 
 function labelOutline(font, value, targetSize, maxWidth) {
@@ -151,8 +203,15 @@ export async function composeOverviewVectorPdf(source, snapshot, assets) {
   if (snapshot.cards.length) {
     const regular = fontkit.create(assets.regular);
     const bold = fontkit.create(assets.bold);
+    const gradientResources = new Map();
     for (const card of snapshot.cards) {
       for (const box of card.boxes) {
+        if (box.verticalGradient) {
+          const key = box.verticalGradient.join(":");
+          if (!gradientResources.has(key)) gradientResources.set(key, registerVerticalShading(page, box.verticalGradient));
+          drawGradientBox(page, gradientResources.get(key), x(box.x), y(box.y), box.width * width, box.height * height, box.radius * width);
+          continue;
+        }
         page.drawSvgPath(pathForRoundedRect(box.width * width, box.height * height, box.radius * width), {
           x: x(box.x), y: y(box.y), color: pdfColor(box.fill),
         });

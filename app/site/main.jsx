@@ -50,7 +50,13 @@ function PublicSite() {
     setTarget({ path, name: project.name });
   }
 
-  const signIn = () => setTarget({ path: "/projects" });
+  const signIn = () => {
+    const current = new URL(location.href);
+    const path = current.pathname.replace(/\/$/, "");
+    setTarget({ path: /^\/du-an(?:\/|$)/.test(path)
+      ? `/projects${path.slice("/du-an".length)}${current.search}${current.hash}`
+      : "/projects" });
+  };
   const nav = { onSignIn: signIn, onProjects: openProjects, onProduct: openHome, onPricing: openPricing };
   let content;
   if (pathname === "/access-denied") {

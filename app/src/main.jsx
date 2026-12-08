@@ -147,24 +147,21 @@ function WorkspaceAuxiliaryRuntimes() {
   return <><AutoFloorplanSource/><MemoryGovernor/><LotTileRuntime/><WorkspaceController/><WorkspaceScrollSurfaceFix/><ProjectSettings/><PinScaleControl/><DetailModeRecovery/>{overviewActive && <OverviewRuntimes/>}</>;
 }
 
+function readPlotFlowView() {
+  const { pathname, search } = window.location;
+  if (pathname === "/pricing" || pathname === "/pricing/") return "pricing";
+  if (/^\/projects(?:\/|$)/.test(pathname)) return "workspace";
+  const params = new URLSearchParams(search);
+  return params.get("workspace") === "1" || params.get("project") ? "workspace" : "home";
+}
+
 function PlotFlowExperience() {
-  const [view, setView] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (window.location.pathname === "/pricing") return "pricing";
-    return window.location.pathname.startsWith("/projects")
-      || params.get("workspace") === "1"
-      || params.get("project")
-      ? "workspace"
-      : "home";
-  });
+  const [view, setView] = useState(readPlotFlowView);
   const floorplanEditing = useExclusiveFloorplanEditing();
   const lotHighlightEditing = useLotHighlightEditing();
 
   useEffect(() => {
-    function onPopState() {
-      if (window.location.pathname === "/pricing") setView("pricing");
-      else setView(window.location.pathname.startsWith("/projects") ? "workspace" : "home");
-    }
+    const onPopState = () => setView(readPlotFlowView());
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
@@ -180,6 +177,10 @@ function PlotFlowExperience() {
   }
 
   function exitWorkspace() {
+    if (import.meta.env.VITE_PLOTFLOW_PRIVATE_PRODUCTION === "1") {
+      window.location.assign("/");
+      return;
+    }
     const url = new URL(window.location.href);
     url.pathname = "/";
     url.searchParams.delete("workspace");
