@@ -572,7 +572,6 @@ export default function OverviewArrangeLogicRuntimeV3() {
       window.clearTimeout(autoArrangeTimer);
       autoArrangeTimer = window.setTimeout(() => {
         if (overlay || disposed || !syncStage() || activeLayer() !== layer || currentGroup() !== ALL_OVERVIEW_GROUP) return;
-        if (Object.keys(readJson(overviewCardLayoutKey(stage), {})).length) return;
         items = captureItems();
         if (!items.length || items.some(item => !item.anchor.resolved)
           || layer.querySelectorAll(".pf-routed-connector").length >= items.length) return;

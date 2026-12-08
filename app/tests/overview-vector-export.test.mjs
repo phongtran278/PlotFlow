@@ -112,6 +112,27 @@ test("live Overview keeps every connector when a complete Auto Arrange route exi
   assert.equal(routeOverviewConnectors([...connectors, unplaced], { frame, boxes, partial: true, budget: 10000 }).length, cards.length);
 });
 
+test("dense opposing stacks keep routes for every lot, including adjacent lot centers", () => {
+  const frame = { x: 0, y: 0, width: 900, height: 620 };
+  const boxes = [0, 1].flatMap(side => Array.from({ length: 9 }, (_, index) => ({
+    code: `${side}-${index}`, x: side ? 820 : 10, y: 80 + index * 42, width: 70, height: 30,
+  })));
+  const connectors = boxes.map((box, index) => ({
+    code: box.code,
+    b: { x: index < 9 ? 345 + index : 528 + index, y: 253 + (index % 9) * 0.24 },
+  }));
+
+  const routes = routeOverviewConnectors(connectors, { frame, boxes });
+  assert.equal(routes.length, connectors.length);
+  for (const [index, route] of routes.entries()) {
+    assert.deepEqual(route.points.at(-1), connectors.find(connector => connector.code === route.code).b);
+    assert.ok(route.segments.every(({ a, b }) => a.x === b.x || a.y === b.y));
+    for (const other of routes.slice(0, index)) {
+      assert.ok(route.segments.every(a => other.segments.every(b => !connectorsConflict(a, b))));
+    }
+  }
+});
+
 test("Overview PDF retains source drawing commands and adds vector label outlines and connectors", async () => {
   const source = await PDFDocument.create();
   source.addPage([600, 400]).drawLine({ start: { x: 17, y: 19 }, end: { x: 25, y: 28 } });
