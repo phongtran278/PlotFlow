@@ -3558,7 +3558,7 @@ button {
   display: inline-flex !important;
   align-items: flex-start !important;
   justify-content: center !important;
-  gap: 6px !important;
+  gap: 2px !important;
   white-space: nowrap !important;
 }
 
@@ -3741,7 +3741,7 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
   text-align:var(--pf-price-align,center)!important;
 }
 .poster-unit-info .price-value{
-  width:100%;gap:var(--pf-price-gap,6px)!important;
+  width:100%;gap:var(--pf-price-gap,2px)!important;
   justify-content:var(--pf-price-align,center)!important;
 }
 .poster-unit-info .price-value strong{
