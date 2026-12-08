@@ -527,6 +527,19 @@ export default function OverviewPenRuntime() {
       syncDoneButton();
     }
 
+    function onStartDrawing(event) {
+      if (!stage?.isConnected) return;
+      if (draft.length || vertexDrag || transformDrag) {
+        event.detail?.status?.("Finish current highlight edit first");
+        return;
+      }
+      selectShape(null);
+      setActive(true);
+      if (!stage.hasAttribute("tabindex")) stage.tabIndex = -1;
+      stage.focus({ preventScroll: true });
+      event.detail?.status?.("Draw the lot boundary on the map");
+    }
+
     function selectShape(id) {
       selectedId = id || null;
       render();
@@ -893,6 +906,7 @@ export default function OverviewPenRuntime() {
     window.addEventListener("plotflow-product-view-changed", syncWithRetry);
     window.addEventListener("pf-overview-camera", onCamera);
     window.addEventListener("pf-overview-auto-shape", onAutoShape);
+    window.addEventListener("pf-overview-start-highlight-drawing", onStartDrawing);
     window.addEventListener("pf-overview-pdf-bounds", reprojectAutoShapes);
     window.addEventListener("pf-overview-clear-highlights", onClearHighlights);
     window.addEventListener("pf-overview-select-highlight", onSelectHighlight);
@@ -910,6 +924,7 @@ export default function OverviewPenRuntime() {
       window.removeEventListener("plotflow-product-view-changed", syncWithRetry);
       window.removeEventListener("pf-overview-camera", onCamera);
       window.removeEventListener("pf-overview-auto-shape", onAutoShape);
+      window.removeEventListener("pf-overview-start-highlight-drawing", onStartDrawing);
       window.removeEventListener("pf-overview-pdf-bounds", reprojectAutoShapes);
       window.removeEventListener("pf-overview-clear-highlights", onClearHighlights);
       window.removeEventListener("pf-overview-select-highlight", onSelectHighlight);

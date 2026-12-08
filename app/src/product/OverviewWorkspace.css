@@ -100,29 +100,36 @@ body.pf-product-overview{overflow:hidden;background:var(--pf-bg-canvas)}
 .pf-overview-coverage-issue > strong { font-size: 11px; }
 .pf-overview-coverage-issue > strong > span { color: #77460e; }
 .pf-overview-coverage-issue ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  display: grid;
+  gap: 3px;
   margin: 4px 0 0;
   padding: 0;
   list-style: none;
 }
 .pf-overview-coverage-issue li {
-  padding: 2px 5px;
-  border-radius: 4px;
-  background: #fff1db;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  padding: 3px 5px;
+  border-radius: 5px;
+  background: #f8f7f3;
   color: #77460e;
   font-size: 11px;
   font-weight: 650;
   overflow-wrap: anywhere;
 }
-.pf-overview-coverage-arrange {
-  justify-self: start;
-  padding: 5px 8px;
+.pf-overview-coverage-actions { display: flex; flex-wrap: wrap; gap: 3px; }
+.pf-overview-coverage-actions button, .pf-overview-coverage-arrange {
+  padding: 3px 6px;
+  min-height: 26px;
   border: 1px solid var(--pf-line);
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--pf-surface-raised);
   color: #285744;
-  font: inherit;
+  font: 650 11px/1.25 var(--pf-font-ui);
   cursor: pointer;
 }
+.pf-overview-coverage-arrange { margin-inline-start: 6px; }
+.pf-overview-coverage-feedback { color: #53615a; font-size: 11px; }

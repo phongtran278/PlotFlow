@@ -10,6 +10,7 @@ const PARTS = [
 
 export default function OverviewArtworkCoverage({ stageRef, units }) {
   const [result, setResult] = useState(null);
+  const [feedback, setFeedback] = useState(null);
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage || !units.length) return undefined;
@@ -38,6 +39,29 @@ export default function OverviewArtworkCoverage({ stageRef, units }) {
       cancelAnimationFrame(frame);
     };
   }, [stageRef, units]);
+
+  function resolveIssue(kind, code, manual = false) {
+    const actions = {
+      cards: "pf-overview-show-card",
+      highlights: manual ? "pf-overview-draw-highlight-request" : "pf-overview-auto-shape-request",
+      connectors: "pf-overview-edit-endpoint-request",
+    };
+    setFeedback(null);
+    const status = message => {
+      const key = {
+        "Detecting shape…": "Finding lot boundary…",
+        "Existing highlight selected": "Selected existing highlight",
+        "Auto Shape ready · drag corners to refine": "Highlight created",
+        "Auto Shape already running": "Highlight detection is already running",
+        "Save or cancel the connector edit first": "Save or cancel the connector edit first",
+        "Finish current highlight edit first": "Finish current highlight edit first",
+        "Drag the lot point, then save its position": "Drag the lot point, then save its position",
+        "Draw the lot boundary on the map": "Draw the lot boundary on the map",
+      }[message] || "Try drawing this highlight manually";
+      setFeedback({ code, key });
+    };
+    window.dispatchEvent(new CustomEvent(actions[kind], { detail: { code, status } }));
+  }
 
   if (!units.length || !result) return null;
   const { coverage } = result;
@@ -78,17 +102,35 @@ export default function OverviewArtworkCoverage({ stageRef, units }) {
             {missing.map(([kind, label]) => (
               <div key={kind} className="pf-overview-coverage-issue">
                 <strong>{t(label)} <span>({coverage[kind].length})</span></strong>
+                {kind === "connectors" && (
+                  <button type="button" className="pf-overview-coverage-arrange"
+                    onClick={() => window.dispatchEvent(new Event("pf-overview-arrange-preview-request"))}>
+                    {t("Rearrange connectors")}
+                  </button>
+                )}
                 <ul aria-label={t(label)}>
-                  {coverage[kind].map(code => <li key={code}>{code}</li>)}
+                  {coverage[kind].map(code => {
+                    const primary = kind === "cards" ? "Show card" : kind === "highlights" ? "Auto highlight" : "Edit connector endpoint";
+                    return (
+                      <li key={code}>
+                        <span>{code}</span>
+                        <div className="pf-overview-coverage-actions">
+                          <button type="button" aria-label={`${t(primary)} · ${code}`}
+                            onClick={() => resolveIssue(kind, code)}>
+                            {t(primary)}
+                          </button>
+                          {kind === "highlights" && (
+                            <button type="button" aria-label={`${t("Draw manually")} · ${code}`}
+                              onClick={() => resolveIssue(kind, code, true)}>{t("Draw manually")}</button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ))}
-            {coverage.connectors.length > 0 && (
-              <button type="button" className="pf-overview-coverage-arrange"
-                onClick={() => window.dispatchEvent(new Event("pf-overview-arrange-preview-request"))}>
-                {t("Auto Arrange")}
-              </button>
-            )}
+            {feedback && <small className="pf-overview-coverage-feedback" role="status">{feedback.code} · {t(feedback.key)}</small>}
           </div>
         </details>
       )}

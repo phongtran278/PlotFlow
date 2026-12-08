@@ -361,10 +361,18 @@ export default function OverviewLiveUnitsRuntime() {
       });
     };
     const onPdfBounds = () => enforcePdfBoundsSoon();
+    function onShowCard(event) {
+      const code = event.detail?.code;
+      if (!visibleUnits().some(unit => unit.code === code)) return;
+      const card = layer?.querySelector(`.pf-live-sales-callout[data-unit-code="${CSS.escape(code)}"]`);
+      if (!card) render(true);
+    }
+
 
     window.addEventListener(SALES_EVENT, onSell);
     window.addEventListener("pf-overview-group-changed", onGroup);
     window.addEventListener("pf-overview-pdf-bounds", onPdfBounds);
+    window.addEventListener("pf-overview-show-card", onShowCard);
 
     observer = new MutationObserver((records) => {
       const relevant = records.some((record) => {
@@ -383,6 +391,7 @@ export default function OverviewLiveUnitsRuntime() {
       window.removeEventListener(SALES_EVENT, onSell);
       window.removeEventListener("pf-overview-group-changed", onGroup);
       window.removeEventListener("pf-overview-pdf-bounds", onPdfBounds);
+      window.removeEventListener("pf-overview-show-card", onShowCard);
       window.clearTimeout(timer);
       window.clearTimeout(clampTimer);
       window.clearTimeout(integrityTimer);
