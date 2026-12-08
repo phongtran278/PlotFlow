@@ -195,7 +195,7 @@ export const pinAssets = {
   pin2D: "/assets/ui/pin_2d.png",
 };
 
-export const templateAsset = `${A}/template/template.webp`;
+export const templateAsset = `${A}/template/template.png`;
 export const floorplanCompassAsset = `${A}/template/map-overlays/compass-rose.webp`;
 
 function stripDiacritics(value) {
