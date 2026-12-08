@@ -174,6 +174,14 @@ export const amenityCatalog = [
   { id: "AMENITY_UNIVERSITY", name: "University", fileName: "uni.jpg", src: `${A}/amenities/uni.jpg`, group: "Education" },
   { id: "AMENITY_SCHOOL", name: "School", fileName: "school.jpg", src: `${A}/amenities/school.jpg`, group: "Education" },
   { id: "AMENITY_CULTURE", name: "Culture", fileName: "culture.jpg", src: `${A}/amenities/culture.jpg`, group: "Culture" },
+  { id: "AMENITY_VSP_CONG_VIEN_TRI_THUC", name: "Công viên Tri Thức", fileName: "vsp-cong-vien-tri-thuc.webp", src: `${A}/amenities/vsp-cong-vien-tri-thuc.webp`, group: "Education" },
+  { id: "AMENITY_VSP_CAU_ANH_SAO_BAN_DEM", name: "Cầu Ánh Sao ban đêm", fileName: "vsp-cau-anh-sao-ban-dem.webp", src: `${A}/amenities/vsp-cau-anh-sao-ban-dem.webp`, group: "Lifestyle" },
+  { id: "AMENITY_VSP_CHEERS_TOWN", name: "Làng ẩm thực Cheers Town", fileName: "vsp-cheers-town.webp", src: `${A}/amenities/vsp-cheers-town.webp`, group: "Lifestyle" },
+  { id: "AMENITY_VSP_LANG_NHAT_BAN", name: "Làng cổ văn hóa và ẩm thực Nhật Bản", fileName: "vsp-lang-nhat-ban.webp", src: `${A}/amenities/vsp-lang-nhat-ban.webp`, group: "Culture" },
+  { id: "AMENITY_VSP_LANG_KHOI_NGHIEP", name: "Làng khởi nghiệp", fileName: "vsp-lang-khoi-nghiep.webp", src: `${A}/amenities/vsp-lang-khoi-nghiep.webp`, group: "Culture" },
+  { id: "AMENITY_VSP_FASHION_TOWN", name: "Làng thời trang Fashion Town", fileName: "vsp-fashion-town.webp", src: `${A}/amenities/vsp-fashion-town.webp`, group: "Retail" },
+  { id: "AMENITY_VSP_LITTLE_HONG_KONG", name: "Phố thương mại Little Hong Kong", fileName: "vsp-little-hong-kong.webp", src: `${A}/amenities/vsp-little-hong-kong.webp`, group: "Retail" },
+  { id: "AMENITY_VSP_GLOBAL_VILLAGE", name: "Trung tâm ẩm thực quốc tế Global Village", fileName: "vsp-global-village.webp", src: `${A}/amenities/vsp-global-village.webp`, group: "Lifestyle" },
 ];
 
 export const logoCatalog = [
