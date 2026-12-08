@@ -115,7 +115,24 @@ export const PROJECTS = [
       detail: { template: "sales-poster-v1" },
     },
   }, VINHOMES_SAIGON_PARK_LANDING),
-  withLanding({ id: "vinhomes-green-paradise", code: "VGP", name: "Vinhomes Green Paradise", developer: "Vinhomes", location: "Cần Giờ, TP.HCM", status: "Active", tone: "sea" }),
+  withLanding({
+    id: "vinhomes-green-paradise",
+    code: "VGP",
+    name: "Vinhomes Green Paradise",
+    developer: "Vinhomes",
+    location: "Cần Giờ, TP.HCM",
+    status: "Active",
+    tone: "sea",
+    profile: {
+      inventoryPreview: {
+        priceUnit: "VND",
+        priceFields: [
+          { field: "priceStandard", label: "Thanh toán chuẩn" },
+          { field: "priceEarly", label: "Thanh toán sớm" },
+        ],
+      },
+    },
+  }),
   withLanding({ id: "vinhomes-grand-park", code: "VGP2", name: "Vinhomes Grand Park", developer: "Vinhomes", location: "TP. Thủ Đức, TP.HCM", status: "Active", tone: "sky" }),
   withLanding({ id: "the-global-city", code: "TGC", name: "The Global City", developer: "Masterise Homes", location: "TP. Thủ Đức, TP.HCM", status: "Active", tone: "sand" }),
   withLanding({ id: "lumiere-riverside", code: "LR", name: "Lumière Riverside", developer: "Masterise Homes", location: "TP. Thủ Đức, TP.HCM", status: "Active", tone: "mist" }),
