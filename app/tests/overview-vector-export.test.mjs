@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { composeOverviewVectorPdf } from "../src/product/overviewVectorPdf.js";
 import { connectorsConflict, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "../src/product/overviewConnectorGeometry.js";
 
@@ -141,7 +141,10 @@ test("Overview PDF retains source drawing commands and adds vector label outline
     shapes: [],
     connectors: [{ start: [.25, .5], end: [.5, .6], width: .001, stroke: "#c2112c", opacity: 1 }],
     cards: [{
-      boxes: [{ x: .1, y: .2, width: .25, height: .14, radius: .005, fill: "#0a4842" }],
+      boxes: [
+        { x: .1, y: .2, width: .25, height: .14, radius: .005, fill: "#0a4842" },
+        { x: .4, y: .2, width: .25, height: .14, radius: .005, verticalGradient: ["#993407", "#df6300"] },
+      ],
       text: [{ x: .11, y: .22, width: .23, height: .06, size: .028, value: "XÂY THÔ · 80 m²", color: "#ffffff" }],
     }],
   }, { regular: font, bold: font });
@@ -152,6 +155,15 @@ test("Overview PDF retains source drawing commands and adds vector label outline
     .map(ref => copy.context.lookup(ref, PDFRawStream))
     .map(stream => Buffer.from(decodePDFRawStream(stream).decode()).toString());
   assert.ok(streams.some(stream => /17 19 m/.test(stream)), "source vector survived export");
+  const shades = page.node.Resources().lookup(PDFName.of("Shading"), PDFDict);
+  const [name] = shades.keys();
+  const shade = shades.lookup(name, PDFDict);
+  assert.ok(streams.some(stream => stream.includes(`${name} sh`)), "the card uses vector shading");
+  assert.equal(String(shade.lookup(PDFName.of("Coords"), PDFArray)), "[ 0 1 0 0 ]");
+  const fn = shade.lookup(PDFName.of("Function"), PDFDict);
+  const stops = ["C0", "C1"].map(key => fn.lookup(PDFName.of(key), PDFArray).asArray()
+    .map(value => Math.round(value.asNumber() * 255)));
+  assert.deepEqual(stops, [[153, 52, 7], [223, 99, 0]]);
   assert.ok(streams.some(stream => /150 200 m/.test(stream) && /300 160 l/.test(stream)), "connector is a PDF path");
   assert.ok(streams.some(stream => (stream.match(/ m\n/g) || []).length > 8), "label has vector glyph outlines");
   assert.equal(copy.context.enumerateIndirectObjects().some(([, object]) =>
