@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useState } from "react";
 import { readPriceStyle } from "./priceDesignSettings.js";
 
@@ -118,7 +119,8 @@ const SHEET_PRICE_FIELDS = [
 const DEMO_PRICES = ["7.358", "7.328", "6.874", "7.539", "7.872", "8.120"];
 const PRICE_NOTE = "*Lưu ý: Giá chưa bao gồm VAT & KBPT - đã trừ chiết khấu";
 
-export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0 }) {
+export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChangeFloors = null }) {
+  const [floorError, setFloorError] = useState("");
   const [priceStyle, setPriceStyle] = useState(() => readPriceStyle(unit?.unitCode));
 
   useEffect(() => {
@@ -131,6 +133,16 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0 }) {
       window.removeEventListener("storage", sync);
     };
   }, [unit?.unitCode]);
+  const floorValue = String(unit.floors ?? "").trim();
+  const floorOptions = [...new Set(["", ...Array.from({ length: 10 }, (_, index) => String(index + 1)), floorValue])];
+  function updateFloors(event) {
+    try {
+      onChangeFloors(event.target.value);
+      setFloorError("");
+    } catch (error) {
+      setFloorError(error.message || uiText("Không lưu được hồ sơ trên trình duyệt. Vui lòng thử lại."));
+    }
+  }
   const specs = [
     { label: "LOẠI HÌNH", value: displayUnitType(unit) },
     { label: "SỐ TẦNG", value: show(unit.floors) },
@@ -185,7 +197,16 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0 }) {
         {specs.map(({ label, value }) => (
           <div className="spec-tab-row" data-compact-type={label === "LOẠI HÌNH" && value.startsWith("LK - ") ? "" : undefined} key={label}>
             <span className="spec-tab-label">{label}:</span>
-            <strong className="spec-tab-value">{value.toLocaleUpperCase("vi-VN")}</strong>
+            {label === "SỐ TẦNG" && onChangeFloors ? (
+              <span className="spec-floor-picker">
+                <select className="spec-tab-value" aria-label={uiText("Số tầng")} value={floorValue}
+                  onPointerDown={event => event.stopPropagation()} onChange={updateFloors}>
+                  {floorOptions.map(option => <option key={option} value={option} disabled={!option}>{option || "—"}</option>)}
+                </select>
+                <span aria-hidden="true">⌄</span>
+                {floorError && <small role="alert">{floorError}</small>}
+              </span>
+            ) : <strong className="spec-tab-value">{value.toLocaleUpperCase("vi-VN")}</strong>}
           </div>
         ))}
       </div>

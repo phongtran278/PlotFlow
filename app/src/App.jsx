@@ -30,7 +30,7 @@ import { getMemoryProfile } from "./runtime/memoryProfile";
 import InventoryTabs from "./product/InventoryTabs.jsx";
 import { useProjectContext } from "./project/ProjectContext.jsx";
 import { canEditUnitProfiles, canEditWorkspaceDrafts, watchCloudProjectState } from "./project/CloudProjectState.js";
-import { readUnitProfiles, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
+import { readUnitProfiles, saveUnitMapField, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
 import { normalizeProjectSalesRow } from "./core/sales/overviewRow.js";
 import {
   activeSalesDataset, disconnectSalesSheet, inventoryStorageDomain, isSalesSourceInitialized,
@@ -331,7 +331,11 @@ function InventoryWorkspace() {
   const [compassControlsTarget, setCompassControlsTarget] = useState(null);
   const [profileError, setProfileError] = useState("");
   const [reviewedProfileCode, setReviewedProfileCode] = useState(null);
-  const sheetUnits = useMemo(() => sourceUnits.map(unit => withUnitProfile(unit, unitProfiles)), [sourceUnits, unitProfiles]);
+  const sheetUnits = useMemo(() => sourceUnits.map(unit => {
+    const resolved = withUnitProfile(unit, unitProfiles);
+    return projectId === "vinhomes-saigon-park" && !String(resolved.floors ?? "").trim()
+      ? { ...resolved, floors: "4" } : resolved;
+  }), [sourceUnits, unitProfiles, projectId]);
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [restoredWorkspace] = useState(() => readDetailWorkspace(workspaceKey));
   const [selectedUnitCode, setSelectedUnitCode] = useState(restoredWorkspace.selected);
@@ -455,6 +459,19 @@ function InventoryWorkspace() {
       setProfileError(uiText("Không lưu được hồ sơ trên trình duyệt. Vui lòng thử lại."));
     }
   }
+  function canEditMapFields(code) {
+    return profileWritable && sourceUnits.filter(unit => normalizeUnitCode(unit.unitCode) === code).length === 1;
+  }
+
+  function saveMapField(code, key, value) {
+    if (!canEditMapFields(code) || !canEditUnitProfiles()) {
+      throw new Error(uiText("Không thể chỉnh hồ sơ của căn này."));
+    }
+    const nextProfiles = saveUnitMapField(projectId, code, key, value);
+    if (!nextProfiles) throw new Error(uiText("Thông số chưa hợp lệ."));
+    setUnitProfiles(nextProfiles);
+  }
+
   const selectedLocator = selectedCode ? locatorResults[selectedCode] || null : null;
   const selectedAssignment = useMemo(
     () => selectedUnit ? resolveDesignAssignment(selectedUnit, designAssignments) : EMPTY_ASSIGNMENT,
@@ -1024,7 +1041,7 @@ function InventoryWorkspace() {
     return loadFineTuneCandidate(code, index, manual);
   }
 
-  async function saveFineTune(view, overlay) {
+  async function saveFineTune(view, overlay, { roadWidth } = {}) {
     const code = fineTuneUnitCode;
     const match = locatorResults[code]?.matches[fineTuneCandidateIndex];
     if (!match || !fineTunePageRender) return;
@@ -1037,6 +1054,7 @@ function InventoryWorkspace() {
     await decodeFloorplanPreview(hq.dataUrl);
     if (request !== fineTuneRequestRef.current) return;
     const signature = cropSignature(match, fineTuneCandidateIndex, view);
+    if (roadWidth) saveMapField(code, "roadWidth", roadWidth);
     const nextOverrides = { ...loadOverrides(), [code]: { selectedMatchIndex: fineTuneCandidateIndex, view } };
     const nextLots = { ...loadLocalJson("plotflow-lot-overlays-r1-v9", {}), [code]: { ...overlay, cropSignature: signature, stale: false } };
     previewGenerationRef.current += 1;
@@ -1459,6 +1477,7 @@ function InventoryWorkspace() {
               unit={fineTuneUnit} locatorResult={fineTuneResult} pageRender={fineTunePageRender}
               initialView={fineTuneInitialView}
               initialOverlay={editingSavedCandidate ? lotOverlayForCrop(fineTuneUnitCode) : null}
+              canEditRoadWidth={canEditMapFields(fineTuneUnitCode)}
               onCancel={closeFineTune} onSave={saveFineTune}
               onCandidateChange={(index) => loadFineTuneCandidate(fineTuneUnitCode, index, fineTuneManual)}
               onRenderVectorPreview={renderFineTuneVectorPreview}
@@ -1502,6 +1521,8 @@ function InventoryWorkspace() {
                 key={selectedCode}
                 projectId={projectId}
                 canAdjustCompass={draftWritable && !isExporting}
+                onChangeFloors={selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting
+                  ? value => saveMapField(selectedCode, "floors", value) : null}
                 compassControlsTarget={compassControlsTarget}
                 compassLocalOnly={!profileWritable}
                 unit={previewUnit}

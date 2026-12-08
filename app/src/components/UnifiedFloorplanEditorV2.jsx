@@ -1,3 +1,5 @@
+import { parseUnitRoadWidth } from "../core/sales/unitProfiles.js";
+import { readQuickTextOverride } from "./QuickTextOverride.jsx";
 import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
 import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import { t as uiText } from "../i18n/language.js";
@@ -135,6 +137,7 @@ export default function UnifiedFloorplanEditorV2({
   pinSrc,
   onCancel,
   onSave,
+  canEditRoadWidth = false,
   onCandidateChange,
   onRenderVectorPreview,
   onBoundaryResult,
@@ -144,6 +147,12 @@ export default function UnifiedFloorplanEditorV2({
   presence,
   onPresenceDetail,
 }) {
+  const originalRoadWidth = String(unit?.profileFields?.includes("roadWidth")
+    ? unit.roadWidth : readQuickTextOverride(unit?.unitCode).roadWidth ?? unit?.roadWidth ?? "");
+  const [roadInput, setRoadInput] = useState(null);
+  const roadWidth = roadInput ?? originalRoadWidth;
+  const roadEdited = roadInput !== null && roadInput.trim() !== originalRoadWidth.trim();
+  const parsedRoadWidth = parseUnitRoadWidth(roadWidth);
   const stageRef = useRef(null);
   const renderSequence = useRef(0);
   const detectionSequence = useRef(0);
@@ -598,9 +607,15 @@ export default function UnifiedFloorplanEditorV2({
 
   async function saveAndDone() {
     if (!crop || !canSave) return;
+    if (canEditRoadWidth && roadEdited && !parsedRoadWidth) {
+      setSaveState({ pending: false, error: uiText("Nhập lộ giới bằng số mét lớn hơn 0.") });
+      return;
+    }
     setSaveState({ pending: true, error: "" });
     try {
-      await onSave?.(view, { ...overlayToCropSpace(pageOverlay, crop), stale: false });
+      await onSave?.(view, { ...overlayToCropSpace(pageOverlay, crop), stale: false }, {
+        roadWidth: canEditRoadWidth && roadEdited ? parsedRoadWidth : undefined,
+      });
       setSaveState({ pending: false, error: "" });
     } catch (error) {
       setSaveState({ pending: false, error: error.message || uiText("Không lưu được bản đồ.") });
@@ -638,6 +653,15 @@ export default function UnifiedFloorplanEditorV2({
         <div className="unified-topbar-actions"><LanguageSwitch /><button type="button" className="unified-save" onClick={saveAndDone} disabled={!canSave}>{saveState.pending ? uiText("Đang lưu…") : uiText("Save & Done")}</button></div>
       </header>
       <div className="unified-auto-toolbar" role="group" aria-label={uiText("Lot map controls")}>
+        {canEditRoadWidth && (
+          <label className="unified-road-width">
+            <span>{uiText("Lộ giới")}</span>
+            <input inputMode="decimal" value={roadWidth} placeholder="—" disabled={saveState.pending}
+              aria-invalid={roadEdited && !parsedRoadWidth}
+              onChange={event => setRoadInput(event.target.value)} />
+            <span aria-hidden="true">m</span>
+          </label>
+        )}
         <div className="unified-map-tools" role="group" aria-label={uiText("Công cụ vẽ")}>
           {[
             ["select", "↖", uiText("Select"), "V"],

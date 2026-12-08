@@ -87,3 +87,21 @@ export function saveUnitProfile(projectId, unit, changes) {
   window.localStorage.setItem(createProjectStorage(projectId).key(DOMAIN), JSON.stringify(next));
   return next;
 }
+
+export function parseUnitRoadWidth(value) {
+  const text = fieldValue(value);
+  if (!/^\d+(?:[.,]\d+)?$/.test(text)) return null;
+  const width = Number(text.replace(",", "."));
+  return Number.isFinite(width) && width > 0 ? String(width) : null;
+}
+
+export function saveUnitMapField(projectId, unitCode, key, value) {
+  const code = normalizeUnitCode(unitCode);
+  const parsed = key === "roadWidth" ? parseUnitRoadWidth(value)
+    : key === "floors" && /^[1-9]\d?$/.test(fieldValue(value)) ? fieldValue(value) : null;
+  if (!code || !parsed) return null;
+  const profiles = readUnitProfiles(projectId);
+  const next = { ...profiles, [code]: { ...profiles[code], [key]: parsed } };
+  window.localStorage.setItem(createProjectStorage(projectId).key(DOMAIN), JSON.stringify(next));
+  return next;
+}
