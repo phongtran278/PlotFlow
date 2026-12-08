@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { floorplanCompassAsset } from "../data/assetCatalog.js";
 import { normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
 import { t } from "../i18n/language.js";
@@ -26,7 +27,7 @@ function relativePosition(frame, compass, left, top) {
   };
 }
 
-export default function FloorplanCompass({ projectId, unitCode, editable }) {
+export default function FloorplanCompass({ projectId, unitCode, editable, controlsTarget, localOnly }) {
   const code = normalizeUnitCode(unitCode);
   const key = projectId && code ? projectStorageKey(projectId, `floorplan-compass-${code.toLowerCase()}`) : null;
   const [position, setPosition] = useState(() => readPosition(key));
@@ -151,7 +152,7 @@ export default function FloorplanCompass({ projectId, unitCode, editable }) {
       >
         <img src={floorplanCompassAsset} alt={t("Hoa gió")} draggable="false" />
       </span>
-      {editable && key && (
+      {editable && key && controlsTarget && createPortal(
         <div className="pf-compass-controls" data-preview-pan-ignore="true" onKeyDown={event => {
           if (active && event.key === "Escape") { event.stopPropagation(); finishEditing(); }
         }}>
@@ -163,11 +164,16 @@ export default function FloorplanCompass({ projectId, unitCode, editable }) {
           ) : (
             <button ref={editRef} type="button" onClick={() => {
               setEditing(true);
-              requestAnimationFrame(() => compassRef.current?.focus({ preventScroll: true }));
+              requestAnimationFrame(() => {
+                compassRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+                compassRef.current?.focus({ preventScroll: true });
+              });
             }}>{t("Adjust compass position")}</button>
           )}
           {saveError && <small role="alert">{t("Could not save compass position")}</small>}
-        </div>
+          {active && localOnly && !saveError && <small>{t("Compass changes are saved on this browser while cloud sync is paused.")}</small>}
+        </div>,
+        controlsTarget,
       )}
     </>
   );

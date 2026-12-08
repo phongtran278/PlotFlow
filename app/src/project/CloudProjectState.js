@@ -692,9 +692,13 @@ export async function saveArtworkAction(projectId, payload) {
   }
 }
 
-export function canEditUnitProfiles() {
+export function canEditWorkspaceDrafts() {
   if (!API_MODE) return !privateWorkspace && !productionBuild && !stagingBuild;
-  return bootstrapComplete && !writeBlocked && (cloudRole === "editor" || cloudRole === "admin");
+  return bootstrapComplete && (cloudRole === "editor" || cloudRole === "admin");
+}
+
+export function canEditUnitProfiles() {
+  return canEditWorkspaceDrafts() && (!API_MODE || !writeBlocked);
 }
 
 // Give in-flight writes a chance to finish before clearing the Access session.

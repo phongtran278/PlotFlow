@@ -464,6 +464,7 @@ export const messages = {
   "Reset compass position": {"en":"Reset compass position","vi":"Về mặc định"},
   "Done positioning compass": {"en":"Done","vi":"Xong"},
   "Drag the compass or use arrow keys": {"en":"Drag the compass or use arrow keys","vi":"Kéo hoa gió hoặc dùng phím mũi tên"},
+  "Compass changes are saved on this browser while cloud sync is paused.": {"en":"Compass changes are saved on this browser while cloud sync is paused.","vi":"Đồng bộ cloud đang tạm dừng. Vị trí hoa gió được lưu trên trình duyệt này."},
   "Could not save compass position": {"en":"Could not save compass position","vi":"Không lưu được vị trí hoa gió"},
   "Hoa gió": {"en":"Compass rose","vi":"Hoa gió"},
   "Floorplan": {"en":"Floorplan","vi":"Sơ đồ mặt bằng"},

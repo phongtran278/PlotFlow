@@ -39,6 +39,8 @@ export default function PosterCanvas({
   assets,
   projectId,
   canAdjustCompass = false,
+  compassControlsTarget = null,
+  compassLocalOnly = false,
   isEditing = false,
   onEditFloorplan = null,
   onChooseAsset = null,
@@ -737,6 +739,8 @@ export default function PosterCanvas({
                     projectId={projectId}
                     unitCode={unit?.unitCode}
                     editable={canAdjustCompass && !isEditing && !exportMode}
+                    controlsTarget={exportMode ? null : compassControlsTarget}
+                    localOnly={compassLocalOnly}
                   />
                 )}
                 {!isEditing && onEditFloorplan && (
