@@ -607,7 +607,12 @@ try {
   const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
   await handoverTabs.getByRole("button", { name: "Hoàn thiện 1 căn", exact: true }).click();
   const artworkCoverage = detail.locator(".pf-overview-coverage").getByRole("status");
-  await artworkCoverage.getByText(/1\/1 thẻ · [01]\/1 vùng tô · [01]\/1 dây nối/).waitFor();
+  await artworkCoverage.getByText("Kiểm tra bản vẽ", { exact: true }).waitFor();
+  const metrics = artworkCoverage.locator(".pf-overview-coverage-metric");
+  if (await metrics.locator("dt").allTextContents().then(labels => labels.join("|")) !== "Thẻ|Vùng tô|Dây nối" ||
+      await metrics.first().locator("dd").textContent() !== "1/1") {
+    throw Error("Overview coverage must display separate counters for cards, highlights, and connectors");
+  }
   const auditUnit = detail.locator(".pf-overview-layer-panel .pf-layer-unit").filter({ hasText: "TQ1-03" });
   await auditUnit.waitFor({ state: "attached" });
   const auditToggle = auditUnit.locator("[data-layer-toggle]");

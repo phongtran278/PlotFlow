@@ -43,12 +43,86 @@ body.pf-product-overview{overflow:hidden;background:var(--pf-bg-canvas)}
 }
 
 .pf-overview-coverage {
-  align-self: start;
-  margin: 4px 0 6px;
-  color: #7d4b12;
+  flex: none;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--pf-line);
+  border-radius: 12px;
+  background: var(--pf-surface-raised);
+  color: var(--pf-ink);
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.35;
 }
-.pf-overview-coverage[data-complete="true"] { color: #246550; }
-.pf-overview-coverage summary { width: fit-content; cursor: pointer; }
-.pf-overview-coverage ul { margin: 4px 0; padding-inline-start: 24px; overflow-wrap: anywhere; }
+.pf-overview-coverage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+}
+.pf-overview-coverage-header > strong { font-size: 13px; }
+.pf-overview-coverage-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #fff1db;
+  color: #77460e;
+  font-size: 11px;
+  font-weight: 700;
+}
+.pf-overview-coverage-status[data-complete="true"] { background: #e5f3ea; color: #23573e; }
+.pf-overview-coverage-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0 0;
+}
+.pf-overview-coverage-metric {
+  min-width: 0;
+  padding: 7px;
+  border-radius: 7px;
+  background: var(--pf-bg-canvas);
+  color: #53615a;
+}
+.pf-overview-coverage-metric dt { font-size: 11px; font-weight: 650; overflow-wrap: anywhere; }
+.pf-overview-coverage-metric dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.pf-overview-coverage-metric dd strong { color: var(--pf-ink); font-size: 17px; }
+.pf-overview-coverage-metric[data-complete="false"] dd strong { color: #77460e; }
+.pf-overview-coverage-track { display: block; margin-top: 4px; background: #dde5df; }
+.pf-overview-coverage-track, .pf-overview-coverage-track > span { height: 3px; border-radius: 2px; }
+.pf-overview-coverage-track > span { display: block; background: #986620; }
+.pf-overview-coverage-metric[data-complete="true"] .pf-overview-coverage-track > span { background: #367659; }
+.pf-overview-coverage-details { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--pf-line); }
+.pf-overview-coverage-details summary { width: fit-content; cursor: pointer; color: #285744; font-weight: 700; }
+.pf-overview-coverage-issues { display: grid; gap: 8px; max-height: 180px; overflow: auto; margin-top: 8px; }
+.pf-overview-coverage-issue > strong { font-size: 11px; }
+.pf-overview-coverage-issue > strong > span { color: #77460e; }
+.pf-overview-coverage-issue ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pf-overview-coverage-issue li {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #fff1db;
+  color: #77460e;
+  font-size: 11px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.pf-overview-coverage-arrange {
+  justify-self: start;
+  padding: 5px 8px;
+  border: 1px solid var(--pf-line);
+  border-radius: 6px;
+  background: var(--pf-surface-raised);
+  color: #285744;
+  font: inherit;
+  cursor: pointer;
+}
