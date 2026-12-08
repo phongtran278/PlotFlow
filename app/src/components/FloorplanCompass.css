@@ -12,25 +12,26 @@
 .poster-floorplan-compass.is-adjusting:active { cursor: grabbing; }
 .poster-floorplan-compass.is-adjusting > img { pointer-events: none; }
 
+.pf-compass-control-slot:empty { display: none; }
+
 .pf-compass-controls {
-  position: absolute;
-  bottom: 12px;
-  left: 12px;
-  z-index: 30;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
-.pf-compass-controls button,
-.pf-compass-controls small {
-  padding: 6px 8px;
-  border: 1px solid #ffffffc7;
-  border-radius: 6px;
-  background: #1d2737e8;
-  color: white;
-  font: 650 11px/1.15 var(--pf-font-ui, sans-serif);
+.pf-compass-controls button {
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid #c5dcd1;
+  border-radius: 8px;
+  background: #e5f1eb;
+  color: #174f41;
+  font: 650 12px/1.2 var(--pf-font-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.pf-compass-controls button { cursor: pointer; }
-.pf-compass-controls button:focus-visible { outline: 2px solid white; }
+.pf-compass-controls button:focus-visible { outline: 2px solid #155fb4; }
+.pf-compass-controls small { max-width: 220px; font-size: 11px; }

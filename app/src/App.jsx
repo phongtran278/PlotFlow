@@ -29,7 +29,7 @@ import { brandFont, buildBrandFontCss } from "./data/brandConfig";
 import { getMemoryProfile } from "./runtime/memoryProfile";
 import InventoryTabs from "./product/InventoryTabs.jsx";
 import { useProjectContext } from "./project/ProjectContext.jsx";
-import { canEditUnitProfiles, watchCloudProjectState } from "./project/CloudProjectState.js";
+import { canEditUnitProfiles, canEditWorkspaceDrafts, watchCloudProjectState } from "./project/CloudProjectState.js";
 import { readUnitProfiles, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
 import { normalizeProjectSalesRow } from "./core/sales/overviewRow.js";
 import {
@@ -323,6 +323,8 @@ function InventoryWorkspace() {
   const sourceUnits = activeDataset?.units ?? EMPTY_UNITS;
   const [unitProfiles, setUnitProfiles] = useState(() => readUnitProfiles(projectId));
   const [profileWritable, setProfileWritable] = useState(canEditUnitProfiles);
+  const [draftWritable, setDraftWritable] = useState(canEditWorkspaceDrafts);
+  const [compassControlsTarget, setCompassControlsTarget] = useState(null);
   const [profileError, setProfileError] = useState("");
   const [reviewedProfileCode, setReviewedProfileCode] = useState(null);
   const sheetUnits = useMemo(() => sourceUnits.map(unit => withUnitProfile(unit, unitProfiles)), [sourceUnits, unitProfiles]);
@@ -498,6 +500,7 @@ function InventoryWorkspace() {
     }
     function refreshPermissions() {
       setProfileWritable(canEditUnitProfiles());
+      setDraftWritable(canEditWorkspaceDrafts());
     }
     setUnitProfiles(readUnitProfiles(projectId));
     window.addEventListener("storage", syncProfiles);
@@ -1475,6 +1478,7 @@ function InventoryWorkspace() {
                     <button type="button" onClick={() => setDetailPreviewZoom(1)}>100%</button>
                   </div>
                 )}
+                {!isLayoutEditing && <div ref={setCompassControlsTarget} className="pf-compass-control-slot" />}
                 {selectedLocator?.matches?.length > 0 && !isLayoutEditing && <button className="edit-floorplan-top lot-button" onClick={() => openFineTune()}>{uiText("Mở bản đồ lô")}</button>}
               </div>
             </header>
@@ -1486,7 +1490,9 @@ function InventoryWorkspace() {
               <PosterCanvas
                 key={selectedCode}
                 projectId={projectId}
-                canAdjustCompass={profileWritable && !isExporting}
+                canAdjustCompass={draftWritable && !isExporting}
+                compassControlsTarget={compassControlsTarget}
+                compassLocalOnly={!profileWritable}
                 unit={previewUnit}
                 assets={selectedAssets}
                 isEditing={isLayoutEditing}
