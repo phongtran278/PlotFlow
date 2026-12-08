@@ -1,6 +1,7 @@
-import { floorplanCompassAsset, templateAsset } from "../data/assetCatalog.js";
+import { templateAsset } from "../data/assetCatalog.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import FloorplanCompass from "./FloorplanCompass.jsx";
 import UnitInfoCard, { canonicalUnitType, composeArchitectureLabel } from "./UnitInfoCard";
 
 const BASE = {
@@ -36,6 +37,8 @@ const LABELS = {
 export default function PosterCanvas({
   unit,
   assets,
+  projectId,
+  canAdjustCompass = false,
   isEditing = false,
   onEditFloorplan = null,
   onChooseAsset = null,
@@ -729,9 +732,12 @@ export default function PosterCanvas({
                   />
                 )}
                 {assets.floorplanImage && (
-                  <span className="poster-floorplan-compass">
-                    <img src={floorplanCompassAsset} alt={uiText("Hoa gió")} />
-                  </span>
+                  <FloorplanCompass
+                    key={unit?.unitCode}
+                    projectId={projectId}
+                    unitCode={unit?.unitCode}
+                    editable={canAdjustCompass && !isEditing && !exportMode}
+                  />
                 )}
                 {!isEditing && onEditFloorplan && (
                   <button

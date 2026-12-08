@@ -191,7 +191,7 @@ function encodeDetailPng(canvas) {
   });
 }
 
-async function renderUnitToCanvas(unit, floorplanImages, assignment, lotOverlay, exportScale, reusable) {
+async function renderUnitToCanvas(projectId, unit, floorplanImages, assignment, lotOverlay, exportScale, reusable) {
   const { toCanvas, getFontEmbedCSS } = await import("html-to-image");
   const exportHost = document.createElement("div");
   Object.assign(exportHost.style, {
@@ -204,6 +204,7 @@ async function renderUnitToCanvas(unit, floorplanImages, assignment, lotOverlay,
   try {
     root.render(
       <PosterCanvas
+        projectId={projectId}
         unit={unit}
         assets={getAssetsForUnit(unit, floorplanImages, assignment)}
         lotOverlay={lotOverlay}
@@ -1179,7 +1180,7 @@ function InventoryWorkspace() {
   async function renderArtworkVersion(unit) {
     const assignment = resolveDesignAssignment(unit, designAssignments);
     const { images, overlay } = await floorplanForExport(unit, 3);
-    const canvas = await renderUnitToCanvas(unit, images, assignment, overlay, 3, {});
+    const canvas = await renderUnitToCanvas(projectId, unit, images, assignment, overlay, 3, {});
     let smaller;
     try {
       let blob = await encodeDetailPng(canvas);
@@ -1218,7 +1219,7 @@ function InventoryWorkspace() {
         const assignment = resolveDesignAssignment(unit, designAssignments);
         const { images, overlay } = await floorplanForExport(unit, exportScale);
         const filename = `${unit.unitCode}.png`;
-        const canvas = await renderUnitToCanvas(unit, images, assignment, overlay, exportScale, reusable);
+        const canvas = await renderUnitToCanvas(projectId, unit, images, assignment, overlay, exportScale, reusable);
         const blob = await encodeDetailPng(canvas).finally(() => { canvas.width = 0; });
         if (zip) zip.file(filename, blob);
         else {
@@ -1484,6 +1485,8 @@ function InventoryWorkspace() {
             >
               <PosterCanvas
                 key={selectedCode}
+                projectId={projectId}
+                canAdjustCompass={profileWritable && !isExporting}
                 unit={previewUnit}
                 assets={selectedAssets}
                 isEditing={isLayoutEditing}
