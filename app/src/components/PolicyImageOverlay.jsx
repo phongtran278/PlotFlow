@@ -20,7 +20,7 @@ const TARGET_WIDTH = TARGET_RIGHT - TARGET_LEFT;
 const FOOTER_TOP = 1730;
 const FOOTER_BOTTOM = 1920;
 const FOOTER_HEIGHT = FOOTER_BOTTOM - FOOTER_TOP;
-const UPDATE_LABEL_SPACE = 30;
+const FOOTER_BOTTOM_INSET = 30;
 const policyDateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Ho_Chi_Minh",
   day: "2-digit",
@@ -115,7 +115,7 @@ function normalizePolicyEntry(saved) {
 function policyFrame(aspect, scalePercent, offsetY) {
   // Fit the entire authored canvas, including transparent padding, so matching
   // source dimensions always produce matching position and size.
-  const availableHeight = FOOTER_HEIGHT - UPDATE_LABEL_SPACE;
+  const availableHeight = FOOTER_HEIGHT - FOOTER_BOTTOM_INSET;
   const fittedWidth = Math.min(TARGET_WIDTH, availableHeight * aspect);
   const width = fittedWidth * scalePercent / 100;
   const height = width / aspect;
@@ -147,7 +147,7 @@ export default function PolicyImageOverlay({ handover }) {
   const editEntry = normalizePolicyEntry(settings[editKey]);
   const updatedAt = entry.dataUrl ? entry.updatedAt : null;
   const editUpdatedAt = editEntry.dataUrl ? editEntry.updatedAt : null;
-  const aspect = entry.aspect || (loadedAspect?.src === src ? loadedAspect?.value : null) || TARGET_WIDTH / (FOOTER_HEIGHT - UPDATE_LABEL_SPACE);
+  const aspect = entry.aspect || (loadedAspect?.src === src ? loadedAspect?.value : null) || TARGET_WIDTH / (FOOTER_HEIGHT - FOOTER_BOTTOM_INSET);
   const frame = policyFrame(aspect, entry.scale, entry.offsetY);
 
   useEffect(() => {
@@ -247,15 +247,20 @@ export default function PolicyImageOverlay({ handover }) {
         </select>
       </label>
       <small>{uiText("Policy on this poster: {{1}}", uiText(commonEnabled ? "Shared sales policy" : POLICY_LABELS[policyKey]))}</small>
+      {updatedAt && (
+        <time dateTime={new Date(updatedAt).toISOString()}>
+          {uiText("Policy updated {{1}}", policyDateFormat.format(updatedAt))}
+        </time>
+      )}
       <div className="pf-policy-image-tools">
         <div className="pf-policy-preview">
           {editEntry.dataUrl ? <img src={editEntry.dataUrl} alt="" /> : <small>{uiText("No policy image uploaded")}</small>}
           <button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()}>{uiText(uploading ? "Preparing image…" : editEntry.dataUrl ? "Replace policy image" : "Upload policy image")}</button>
           <input ref={fileInputRef} type="file" accept={POLICY_IMAGE_TYPES} hidden onChange={handleFileChange} />
         </div>
-        {editUpdatedAt && <small>
+        {editKey !== activeKey && editUpdatedAt && <time dateTime={new Date(editUpdatedAt).toISOString()}>
           {uiText("Policy updated {{1}}", policyDateFormat.format(editUpdatedAt))}
-        </small>}
+        </time>}
         <details>
           <summary>{uiText("Policy image size and position")}</summary>
           <label>{uiText("Size")} · {editEntry.scale}%
@@ -299,11 +304,6 @@ export default function PolicyImageOverlay({ handover }) {
           margin: 0,
         }}
       />}
-      {updatedAt && (
-        <time className="pf-policy-updated-at" dateTime={new Date(updatedAt).toISOString()}>
-          {uiText("Policy updated {{1}}", policyDateFormat.format(updatedAt))}
-        </time>
-      )}
       {editor}
     </>
   );
