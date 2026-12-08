@@ -301,9 +301,13 @@ function readDetailWorkspace(workspaceKey) {
   try {
     const saved = JSON.parse(sessionStorage.getItem(workspaceKey));
     const codes = Array.isArray(saved?.codes) ? saved.codes.filter(code => typeof code === "string") : [];
-    return { codes, selected: codes.includes(saved?.selected) ? saved.selected : "" };
+    return {
+      codes,
+      selected: codes.includes(saved?.selected) ? saved.selected : "",
+      sheetUrl: typeof saved?.sheetUrl === "string" ? saved.sheetUrl : "",
+    };
   } catch {
-    return { codes: [], selected: "" };
+    return { codes: [], selected: "", sheetUrl: "" };
   }
 }
 
@@ -428,10 +432,10 @@ function InventoryWorkspace() {
     if (!selectedUnit) return;
     try {
       sessionStorage.setItem(workspaceKey, JSON.stringify({
-        codes: [...workspaceUnitCodes], selected: selectedUnit.unitCode,
+        codes: [...workspaceUnitCodes], selected: selectedUnit.unitCode, sheetUrl: connectedSheetUrl,
       }));
     } catch { /* Browser session storage can be unavailable. */ }
-  }, [workspaceKey, workspaceUnitCodes, selectedUnit]);
+  }, [workspaceKey, workspaceUnitCodes, selectedUnit, connectedSheetUrl]);
   const watchingCloud = !choosingWorkspace && Boolean(selectedCode);
   useEffect(() => {
     if (watchingCloud) return watchCloudProjectState(projectId);
@@ -519,7 +523,7 @@ function InventoryWorkspace() {
     if (autoConnectSheetRef.current) return;
     if (!usesProjectArtwork) {
       const assignedUrl = storage.readJson(inventoryLinkDomain);
-      const targetUrl = typeof assignedUrl === "string" ? assignedUrl : connectedSheetUrl;
+      const targetUrl = typeof assignedUrl === "string" ? assignedUrl : connectedSheetUrl || restoredWorkspace.sheetUrl;
       if (!targetUrl) return;
       autoConnectSheetRef.current = true;
       void connectGoogleSheet(targetUrl, { restore: true, refresh: targetUrl === connectedSheetUrl });
@@ -530,10 +534,12 @@ function InventoryWorkspace() {
       void connectGoogleSheet(connectedSheetUrl, { restore: true, refresh: true });
       return;
     }
-    if (!sheetHistory.length || isSalesSourceInitialized(projectId, inventoryId)) return;
+    if (isSalesSourceInitialized(projectId, inventoryId)) return;
+    const targetUrl = restoredWorkspace.sheetUrl || sheetHistory[0]?.url;
+    if (!targetUrl) return;
     autoConnectSheetRef.current = true;
-    void connectGoogleSheet(sheetHistory[0].url, { restore: true });
-  }, [connectedSheetUrl, sheetHistory, projectId, inventoryId, usesProjectArtwork, storage, inventoryLinkDomain]);
+    void connectGoogleSheet(targetUrl, { restore: true });
+  }, [connectedSheetUrl, restoredWorkspace, sheetHistory, projectId, inventoryId, usesProjectArtwork, storage, inventoryLinkDomain]);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(SALES_EVENT, {
@@ -718,7 +724,10 @@ function InventoryWorkspace() {
         saveSheetHistoryEntry(targetUrl, displayName);
         if (!usesProjectArtwork) storage.writeJson(inventoryLinkDomain, targetUrl);
       }
-      if (!refresh) {
+      const restoringSelection = restore && (
+        !restoredWorkspace.sheetUrl || restoredWorkspace.sheetUrl === targetUrl
+      );
+      if (!refresh && !restoringSelection) {
         resetWorkspaceSelection();
       } else {
         const importedCodes = new Set(importedUnits.map((unit) => unit.unitCode));
@@ -1148,6 +1157,8 @@ function InventoryWorkspace() {
   }
 
   function resetWorkspaceSelection() {
+    try { sessionStorage.removeItem(workspaceKey); }
+    catch { /* Browser session storage can be unavailable. */ }
     setWorkspaceUnitCodes(new Set());
     setDraftUnitCodes(null);
     setExportUnitCodes(new Set());

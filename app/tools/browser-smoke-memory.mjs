@@ -326,6 +326,12 @@ try {
   if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
     throw Error("Only the confirmed lot may appear in the workspace");
   }
+  await detail.evaluate(() => localStorage.removeItem("plotflow-sales-source-v1:vinhomes-saigon-park"));
+  await detail.reload();
+  await poster.waitFor({ state: "visible" });
+  if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
+    throw Error("Detail must reopen the same lot after a reload without cached Sheet rows");
+  }
   for (const width of [1920, 1440, 1100]) {
     await detail.setViewportSize({ width, height: 720 });
     const componentsClearNav = await detail.evaluate(() => {
