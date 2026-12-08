@@ -3,6 +3,8 @@ import { applyOverviewCardCorners } from "./overviewCardCorners.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { routeOverviewConnectors } from "./overviewConnectorGeometry.js";
 import { useEffect } from "react";
+import { t } from "../i18n/language.js";
+import { readArtworkCoverage } from "./overviewArtworkCoverage.js";
 import "./OverviewArrangeModesRuntime.css";
 
 const ARRANGE_UI_KEY = "plotflow-overview-arrange-preview-v1";
@@ -46,6 +48,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
     let solutions = new Map();
     let selectedMode = "smart";
     let selectedSolution = null;
+    let scope = "all";
+    let previewLayer = null;
     let drag = null;
     let autoArrangeTimer = 0;
     const attemptedAutoLayouts = new WeakSet();
@@ -128,6 +132,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
     }
 
     function arrangedScale(item, ratio) {
+      if (ratio === null) return item.baseScale;
       return currentGroup() === ALL_OVERVIEW_GROUP
         ? clamp(Math.round(items[0].baseScale * ratio * 100) / 100, 0.2, 2.2)
         : item.baseScale * ratio;
@@ -346,12 +351,19 @@ export default function OverviewArrangeLogicRuntimeV3() {
         b: { x: item.anchor.x * bounds.width, y: item.anchor.y * bounds.height },
       }));
       const safe = safeArea(bounds);
+      if (boxes.length !== items.length || boxes.some((box, index) => (
+        box.x < -0.5 || box.y < safe.topPx - 0.5
+        || box.x + box.width > bounds.width + 0.5 || box.y + box.height > bounds.height + 0.5
+        || boxes.slice(0, index).some(other =>
+          box.x < other.x + other.width && box.x + box.width > other.x
+          && box.y < other.y + other.height && box.y + box.height > other.y)
+      ))) return null;
       return routeOverviewConnectors(connectors, {
         budget, boxes, frame: { x: 0, y: safe.topPx, width: bounds.width, height: safe.heightPx },
       });
     }
 
-    function solve(mode) {
+    function solve(mode, attemptLimit = 1050) {
       const bounds = pdfBounds();
       if (!bounds) return { feasible: false, reason: "PDF bounds are not ready" };
       let lastReason = "No safe geometry found";
@@ -359,6 +371,9 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const gaps = gapCandidates();
       const quickGaps = [...new Set([gaps[0], gaps.find(gap => gap <= 8), gaps.at(-1)].filter(Number.isFinite))];
       let routeAttempts = 0;
+      let best = null;
+      let firstFeasibleAttempt = 0;
+      const visited = new Set();
       const phases = [[quickGaps, 1024, mode !== "left" && mode !== "right"], [quickGaps, 12, false], [gaps, 24, false]];
       searchLayout: for (const [availableGaps, splitCount, singleLane] of phases) {
         for (const ratio of sizes) {
@@ -375,13 +390,21 @@ export default function OverviewArrangeLogicRuntimeV3() {
                 lastReason = `${mode === "left" ? "Left" : "Right"} side cannot contain every card safely`;
                 continue;
               }
-              if (++routeAttempts > 1050) break searchLayout;
-              if (!connectorRoutes(layout, ratio, bounds, 420)) { lastReason = "Connectors touch or cross"; continue; }
-              return { feasible: true, mode, layout, ratio, gap: gapPx, lanes: left.lanes + right.lanes };
+              const signature = JSON.stringify([ratio, items.map(item => layout[item.code])]);
+              if (visited.has(signature)) continue;
+              visited.add(signature);
+              if (++routeAttempts > attemptLimit || (best && routeAttempts > firstFeasibleAttempt + 16)) break searchLayout;
+              const routes = connectorRoutes(layout, ratio, bounds, 420);
+              if (!routes) { lastReason = "Connectors touch or cross"; continue; }
+              const lanes = left.lanes + right.lanes;
+              const score = layoutScore(routes, bounds, ratio, gapPx, lanes, Math.abs(groups.left.length - groups.right.length));
+              if (!best) firstFeasibleAttempt = routeAttempts;
+              if (!best || score < best.score) best = { feasible: true, mode, layout, ratio, gap: gapPx, lanes, score };
             }
           }
         }
       }
+      if (best) return best;
       if (mode === "left" || mode === "right") {
         return { feasible: false, mode, reason: `${items.length} cards cannot fit entirely on the ${mode} safely` };
       }
@@ -393,10 +416,71 @@ export default function OverviewArrangeLogicRuntimeV3() {
       return solutions.get(mode);
     }
 
+    function layoutScore(routes, bounds, ratio, gap, lanes, imbalance) {
+      const wireCost = routes.reduce((total, route) => total + route.segments.reduce(
+        (length, { a, b }) => length + Math.abs(a.x - b.x) + Math.abs(a.y - b.y), 0)
+        + Math.max(0, route.segments.length - 1) * 24, 0);
+      return wireCost / Math.max(routes.length, 1) / bounds.width
+        + (1 - (ratio ?? 1)) * 0.9 + (ui.gap - gap) / 180 + lanes * 0.12 + imbalance * 0.018;
+    }
+
     function findSolution(preferred) {
       solutions.clear();
       const modes = [preferred, ...MODES.filter(mode => mode !== preferred)];
-      return modes.find(mode => solutionFor(mode)?.feasible);
+      const first = modes.find(mode => solutionFor(mode)?.feasible);
+      if (!first) return undefined;
+      let best = first;
+      for (const mode of MODES.slice(0, 3)) {
+        if (solutions.has(mode)) continue;
+        const candidate = solve(mode, 42);
+        if (candidate.feasible) {
+          solutions.set(mode, candidate);
+          if (candidate.score < solutions.get(best).score) best = mode;
+        }
+      }
+      return best;
+    }
+
+    function solveAffected() {
+      const bounds = pdfBounds();
+      const affected = new Set([
+        ...readArtworkCoverage(stage).connectors,
+        ...items.filter(item => item.card.classList.contains("pf-card-selected")).map(item => item.code),
+      ]);
+      if (!bounds || !affected.size) return { reason: "Select a card or fix a missing connector to rearrange this area" };
+      if (items.some(item => affected.has(item.code) && !item.anchor.resolved)) {
+        return { reason: "Place the missing connector endpoints first" };
+      }
+
+      const original = Object.fromEntries(items.map(item => {
+        const { width, height } = sized(item, null);
+        return [item.code, {
+          x: (item.card.offsetLeft + width / 2 - bounds.x) / bounds.width,
+          y: (item.card.offsetTop + height / 2 - bounds.y) / bounds.height,
+        }];
+      }));
+      const step = Math.max(8, ui.gap);
+      const offsets = [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0], [0, -2], [0, 2], [-2, 0], [2, 0], [-1, -1], [1, 1], [-1, 1], [1, -1]];
+      const targets = [...affected].filter(code => Object.hasOwn(original, code));
+      const groups = targets.length === 1 ? [targets] : [...targets.map(code => [code]), targets];
+      let best = null;
+      let attempts = 0;
+      searchLocal: for (const [dx, dy] of offsets) {
+        for (const codes of dx || dy ? groups : [[]]) {
+          if (++attempts > 65) break searchLocal;
+          const layout = { ...original };
+          for (const code of codes) {
+            const { x, y } = original[code];
+            layout[code] = { x: x + dx * step / bounds.width, y: y + dy * step / bounds.height };
+          }
+          const routes = connectorRoutes(layout, null, bounds, 500);
+          if (!routes) continue;
+          const movement = Math.hypot(dx, dy) * step * codes.length;
+          const score = layoutScore(routes, bounds, null, ui.gap, 0, 0) + movement / bounds.width;
+          if (!best || score < best.score) best = { feasible: true, mode: "smart", layout, ratio: null, affected, score };
+        }
+      }
+      return best || { reason: "No safe local layout. Try rearranging all cards." };
     }
 
     function modeLabel(mode) {
@@ -425,8 +509,9 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const reasons = MODES
         .map((mode) => solutions.get(mode)?.reason)
         .filter(Boolean);
-      const reason = reasons[0] || "No safe geometry found";
-      canvas.innerHTML = `<div style="height:100%;display:grid;place-items:center;padding:32px;text-align:center;color:#666;font-size:13px;line-height:1.5"><div><strong style="display:block;color:#222;margin-bottom:6px">No safe layout found</strong>${reason}. No arrangement with separate connectors fits in the area beneath the header.</div></div>`;
+      const reason = selectedSolution?.reason || reasons[0] || "No safe geometry found";
+      canvas.innerHTML = `<div style="height:100%;display:grid;place-items:center;padding:32px;text-align:center;color:#666;font-size:13px;line-height:1.5"><div><strong style="display:block;color:#222;margin-bottom:6px">${t("No safe layout found")}</strong><span data-arrange-reason></span></div></div>`;
+      canvas.querySelector("[data-arrange-reason]").textContent = t(reason);
     }
 
     function renderSelected() {
@@ -463,12 +548,13 @@ export default function OverviewArrangeLogicRuntimeV3() {
         chip.className = "pf-arrange-preview-chip";
         chip.dataset.code = item.code;
         chip.textContent = item.code;
+        chip.disabled = Boolean(selectedSolution.affected && !selectedSolution.affected.has(item.code));
         chip.style.left = `${point.x * 100}%`;
         chip.style.top = `${point.y * 100}%`;
         chip.style.setProperty("--pf-preview-card-w", `${clamp(size.width / bounds.width * 100, 4, 20)}%`);
         chip.style.setProperty("--pf-preview-card-h", `${clamp(size.height / bounds.height * 100, 3.5, 20)}%`);
         chip.addEventListener("pointerdown", (event) => {
-          if (event.button !== 0) return;
+          if (event.button !== 0 || chip.disabled) return;
           event.preventDefault();
           drag = { code: item.code, pointerId: event.pointerId, node: chip };
           chip.setPointerCapture?.(event.pointerId);
@@ -480,6 +566,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
           const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
           line.setAttribute("points", route.map(point => `${point.x},${point.y}`).join(" "));
           line.setAttribute("fill", "none");
+          line.dataset.unitCode = item.code;
           svg.appendChild(line);
         }
       });
@@ -488,13 +575,18 @@ export default function OverviewArrangeLogicRuntimeV3() {
         button.classList.toggle("active", button.dataset.arrangeMode === selectedMode);
       });
       const label = overlay.querySelector("[data-arrange-mode-label]");
-      if (label) label.textContent = modeLabel(selectedMode);
+      if (label) label.textContent = selectedSolution.affected ? t("Affected area") : modeLabel(selectedMode);
       const conflicts = !routes;
       const sideOk = sideContractSatisfied(selectedMode, selectedSolution.layout, selectedSolution.ratio, bounds);
       const footer = overlay.querySelector("footer>span");
       const percent = Math.round((items[0]?.baseScale || 1) * selectedSolution.ratio * 100);
       const gapText = selectedSolution.gap < ui.gap ? `auto gap ${selectedSolution.gap}px` : `${selectedSolution.gap}px gap`;
-      if (footer) footer.textContent = `${items.length} cards · ${gapText} · ${selectedSolution.lanes} lane${selectedSolution.lanes === 1 ? "" : "s"}${selectedSolution.ratio < 0.999 ? ` · auto-fit ${percent}%` : ""} · ${conflicts ? "Connectors touch or cross" : "0 connector conflicts"}`;
+      if (footer) {
+        const coverage = t("{{1}}/{{2}} preview connectors", routes?.length || 0, items.length);
+        footer.textContent = selectedSolution.affected
+          ? `${coverage} · ${t("{{1}} cards can move", selectedSolution.affected.size)}`
+          : `${coverage} · ${gapText} · ${selectedSolution.lanes} lane${selectedSolution.lanes === 1 ? "" : "s"}${selectedSolution.ratio < 0.999 ? ` · auto-fit ${percent}%` : ""}`;
+      }
       const apply = overlay.querySelector("[data-arrange-apply]");
       if (apply) {
         apply.disabled = conflicts || !sideOk;
@@ -528,17 +620,17 @@ export default function OverviewArrangeLogicRuntimeV3() {
     }
 
     function applySelected() {
-      if (!selectedSolution?.feasible) return;
+      if (!selectedSolution?.feasible || (overlay && activeLayer() !== previewLayer)) return;
       const bounds = pdfBounds();
       if (!bounds) return;
       if (!sideContractSatisfied(selectedMode, selectedSolution.layout, selectedSolution.ratio, bounds)) return;
       if (!connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds)) return;
       const safe = safeArea(bounds);
-      persistScale(selectedSolution.ratio);
+      if (selectedSolution.ratio !== null) persistScale(selectedSolution.ratio);
       const layout = readJson(overviewCardLayoutKey(stage), {});
       items.forEach((item) => {
         const point = selectedSolution.layout[item.code];
-        if (!point) return;
+        if (!point || (selectedSolution.affected && !selectedSolution.affected.has(item.code))) return;
         const size = sized(item, selectedSolution.ratio);
         const minTop = bounds.y + safe.topPx;
         const maxTop = bounds.y + bounds.height - safe.bottomPx - size.height;
@@ -588,6 +680,29 @@ export default function OverviewArrangeLogicRuntimeV3() {
       overlay = null;
       canvas = null;
       selectedSolution = null;
+      previewLayer = null;
+    }
+
+    function updatePreview() {
+      overlay.querySelectorAll("[data-arrange-scope]").forEach(button => {
+        button.setAttribute("aria-pressed", String(button.dataset.arrangeScope === scope));
+      });
+      overlay.querySelector("[data-arrange-full-options]").hidden = scope === "affected";
+      if (scope === "affected") {
+        selectedMode = "smart";
+        selectedSolution = solveAffected();
+        if (selectedSolution.feasible) { renderSelected(); return; }
+      } else {
+        const mode = findSolution("smart");
+        syncModeButtons();
+        if (mode) { selectMode(mode); return; }
+        selectedSolution = null;
+      }
+      renderEmptyState();
+      overlay.querySelector("footer>span").textContent = "";
+      const apply = overlay.querySelector("[data-arrange-apply]");
+      apply.disabled = true;
+      apply.textContent = t("No feasible layout");
     }
 
     function openPreview() {
@@ -595,6 +710,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
       items = captureItems();
       if (!items.length) return;
       closePreview();
+      scope = "all";
+      previewLayer = activeLayer();
       overlay = document.createElement("div");
       overlay.className = "pf-arrange-preview-overlay";
       overlay.innerHTML = `
@@ -607,31 +724,33 @@ export default function OverviewArrangeLogicRuntimeV3() {
               <small>Auto Arrange keeps cards below the header and checks each connector from card to lot. Preferred gap is reduced automatically when needed. All left/right stay strict.</small>
             </div>
             <aside class="pf-arrange-preview-modes">
-              <span>LAYOUT OPTIONS</span>
+              <div class="pf-arrange-scope" role="group" aria-label="${t("Arrange scope")}">
+                <button type="button" data-arrange-scope="affected">${t("Rearrange affected area")}</button>
+                <button type="button" data-arrange-scope="all">${t("Rearrange all")}</button>
+              </div>
+              <div class="pf-arrange-full-options" data-arrange-full-options>
               <label class="pf-arrange-gap-control"><span>Preferred gap</span><input data-arrange-gap type="number" min="0" max="120" step="1" value="${ui.gap}"><b>px</b></label>
               <button type="button" data-arrange-mode="smart"><strong>Smart L/R</strong><small>Follow lot side first, then solve conflicts</small></button>
               <button type="button" data-arrange-mode="balanced"><strong>Balanced</strong><small>Balance visual load across both sides</small></button>
               <button type="button" data-arrange-mode="compact"><strong>Compact</strong><small>Balanced with tighter lane spacing</small></button>
               <button type="button" data-arrange-mode="left"><strong>All left</strong><small>Every card must stay completely on the left</small></button>
               <button type="button" data-arrange-mode="right"><strong>All right</strong><small>Every card must stay completely on the right</small></button>
+              </div>
             </aside>
           </div>
           <footer><span>${items.length} cards · finding solutions</span><div><button type="button" data-arrange-cancel>Cancel</button><button type="button" class="primary" data-arrange-apply>Apply layout</button></div></footer>
         </section>`;
       document.body.appendChild(overlay);
       canvas = overlay.querySelector(".pf-arrange-preview-map");
-      const firstMode = findSolution("smart");
-      syncModeButtons();
-      if (firstMode) selectMode(firstMode);
-      else {
-        renderEmptyState();
-        const apply = overlay.querySelector("[data-arrange-apply]");
-        if (apply) { apply.disabled = true; apply.textContent = "No feasible layout"; }
-        const footer = overlay.querySelector("footer>span");
-        if (footer) footer.textContent = `${items.length} cards · no safe layout after automatic side/gap/size search`;
-      }
+      updatePreview();
 
       overlay.addEventListener("click", (event) => {
+        const scopeButton = event.target.closest("[data-arrange-scope]");
+        if (scopeButton && scope !== scopeButton.dataset.arrangeScope) {
+          scope = scopeButton.dataset.arrangeScope;
+          updatePreview();
+          return;
+        }
         const button = event.target.closest("[data-arrange-mode]");
         if (button && !button.disabled) { selectMode(button.dataset.arrangeMode); return; }
         if (event.target.closest("[data-arrange-apply]")) { applySelected(); return; }
@@ -643,15 +762,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
         if (!event.target.matches("[data-arrange-gap]")) return;
         ui.gap = clamp(event.target.value, 0, 120);
         localStorage.setItem(ARRANGE_UI_KEY, JSON.stringify(ui));
-        const next = findSolution(selectedMode);
-        syncModeButtons();
-        if (next) selectMode(next);
-        else {
-          selectedSolution = null;
-          renderEmptyState();
-          const apply = overlay.querySelector("[data-arrange-apply]");
-          if (apply) { apply.disabled = true; apply.textContent = "No feasible layout"; }
-        }
+        updatePreview();
       });
     }
 
