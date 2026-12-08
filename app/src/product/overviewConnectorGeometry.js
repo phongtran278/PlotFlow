@@ -183,6 +183,51 @@ function routesConflict(first, second, gap) {
   return minimum < gap && (close(first.trunk, second.segments, gap) || close(first.segments, second.trunk, gap));
 }
 
+// In dense single-lane layouts, route the two stacks independently. A turn
+// corridor outside the lots lets adjacent wires bend in order, without crossing.
+function routeCardStacks(connectors, boxes, frame) {
+  if (!frame || connectors.length < 2 || boxes.length !== connectors.length) return null;
+  const middle = frame.x + frame.width / 2;
+  const byCode = new Map(connectors.map(connector => [connector.code, connector]));
+  if (boxes.some(box => !byCode.has(box.code))) return null;
+  const left = boxes.filter(box => box.x + box.width / 2 <= middle);
+  const right = boxes.filter(box => box.x + box.width / 2 > middle);
+  if (left.length && right.length &&
+    Math.max(...left.map(box => byCode.get(box.code).b.x)) >= Math.min(...right.map(box => byCode.get(box.code).b.x))) return null;
+
+  const routes = [];
+  for (const [stack, direction] of [[left, 1], [right, -1]]) {
+    if (!stack.length) continue;
+    const entries = stack.map(box => {
+      const { b } = byCode.get(box.code);
+      return { box, b, x: direction === 1 ? box.x + box.width : box.x, y: box.y + box.height / 2 };
+    }).sort((a, b) => a.y - b.y);
+    if (entries.some((entry, index) => index && entry.b.y <= entries[index - 1].b.y)) return null;
+
+    const start = Math.max(...entries.map(entry => entry.x * direction)) + CARD_GAP + 1;
+    const end = Math.min(...entries.map(entry => entry.b.x * direction)) - CARD_GAP - 1;
+    const pitch = Math.min(DEFAULT_CLEARANCE, (end - start) / (entries.length + 1));
+    if (pitch < 0.8) return null;
+
+    for (const [index, { box, b, x, y }] of entries.entries()) {
+      const turn = (start + pitch * (y < b.y ? entries.length - index : index + 1)) * direction;
+      const points = [{ x, y }, { x: turn, y }, { x: turn, y: b.y }, b];
+      const segments = connectorPathSegments(points);
+      if (!segments.length || points.some(point => point.x < frame.x - EPSILON || point.y < frame.y - EPSILON
+        || point.x > frame.x + frame.width + EPSILON || point.y > frame.y + frame.height + EPSILON)
+        || segments.some(segment => boxes.some(other => other !== box && touchesBox(segment, other, CARD_GAP))
+          || routes.some(route => {
+            const end = route.points.at(-1);
+            const minimum = Math.max(EPSILON, Math.min(0.75, Math.abs(end.y - b.y) * 0.8));
+            return route.segments.some(previous => tooClose(segment, previous, minimum));
+          }))) return null;
+      const vertices = [segments[0].a, ...segments.map(segment => segment.b)];
+      routes.push({ code: box.code, points: vertices, segments, trunk: withoutTip(segments, DEFAULT_CLEARANCE * 2) });
+    }
+  }
+  return routes;
+}
+
 // The caller guarantees the frame, anchors and stationary cards have not moved.
 export function rerouteMovedOverviewCard(connector, previousRoutes, { boxes, frame }) {
   const movedBox = boxes.find(box => box.code === connector.code);
@@ -200,6 +245,8 @@ export function rerouteMovedOverviewCard(connector, previousRoutes, { boxes, fra
 export function routeOverviewConnectors(connectors, {
   clearance = DEFAULT_CLEARANCE, budget = 850, frame = null, boxes = [], partial = false, detours = false,
 } = {}) {
+  const orderedStacks = routeCardStacks(connectors, boxes, frame);
+  if (orderedStacks) return orderedStacks;
   const choices = connectors.map(connector => candidatePaths(connector, boxes, frame, clearance, detours));
   const allRoutable = choices.every(paths => paths.length);
   const order = connectors.map((_, index) => index).sort((a, b) => choices[a].length - choices[b].length);
