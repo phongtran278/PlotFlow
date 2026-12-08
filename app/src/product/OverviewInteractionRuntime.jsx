@@ -180,6 +180,13 @@ export default function OverviewInteractionRuntime() {
       renderPanel();
     }
 
+    function onShowCard(event) {
+      const code = event.detail?.code;
+      if (!codes().includes(code)) return;
+      setLayerVisible(code, "card", true);
+      window.dispatchEvent(new Event("pf-overview-connector-geometry-request"));
+    }
+
     function row(label, type, visible = true) {
       return `<div class="pf-layer-row" data-layer-row="${type}"><button type="button" class="pf-layer-eye ${visible ? "is-visible" : ""}" data-layer-eye="${type}" title="${visible ? "Hide" : "Show"} ${label}">${visible ? "◉" : "○"}</button><button type="button" class="pf-layer-name" data-layer-focus="${type}" title="Double-click to zoom">${label}</button><button type="button" class="pf-layer-remove" data-layer-remove="${type}" title="Hide ${label}">×</button></div>`;
     }
@@ -392,6 +399,7 @@ export default function OverviewInteractionRuntime() {
     document.addEventListener("dblclick", onPanelDoubleClick);
     document.addEventListener("change", onPanelChange);
     window.addEventListener("pf-overview-live-units-ready", refreshPanel);
+    window.addEventListener("pf-overview-show-card", onShowCard);
     window.addEventListener("pf-overview-highlights-changed", onHighlightsChanged);
     window.addEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
     window.addEventListener("pf-overview-annotations-changed", refreshPanel);
@@ -412,6 +420,7 @@ export default function OverviewInteractionRuntime() {
       disposed = true; cancelAnimationFrame(frame);
       document.removeEventListener("pointerdown", onPointerDown, true); document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("click", onPanelClick); document.removeEventListener("dblclick", onPanelDoubleClick); document.removeEventListener("change", onPanelChange);
+      window.removeEventListener("pf-overview-show-card", onShowCard);
       window.removeEventListener("pf-overview-live-units-ready", refreshPanel); window.removeEventListener("pf-overview-highlights-changed", onHighlightsChanged);
       window.removeEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
       window.removeEventListener("pf-overview-annotations-changed", refreshPanel); window.removeEventListener("pf-overview-group-changed", onGroupChanged); window.removeEventListener("plotflow-product-view-changed", refreshPanel);

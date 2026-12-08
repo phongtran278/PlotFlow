@@ -492,7 +492,7 @@ export default function OverviewAnchorRuntime() {
       if (!stage?.isConnected) return;
       if (pendingDraft) { status?.("Save or cancel the connector edit first"); return; }
       const list = codes();
-      const code = navSelect?.value || activeCode;
+      const code = event.detail?.code || navSelect?.value || activeCode;
       if (!code || !list.includes(code)) { status?.("Select a unit first"); return; }
       focusCode(code);
       setActive(code);
@@ -500,6 +500,16 @@ export default function OverviewAnchorRuntime() {
         detail: { code, stage, status: message => { if (activeCode === code) status?.(message); } },
       }));
     }
+    function onDrawHighlightRequest(event) {
+      const { code, status } = event.detail || {};
+      if (!codes().includes(code)) return;
+      if (pendingDraft) { status?.("Save or cancel the connector edit first"); return; }
+      const anchor = anchorForCode(code);
+      if (anchor?.dataset.located === "1" || anchor?.dataset.saved === "1") focusCode(code);
+      else setActive(code);
+      window.dispatchEvent(new CustomEvent("pf-overview-start-highlight-drawing", { detail: { status } }));
+    }
+
     function onEditEndpointRequest(event) {
       const requested = String(event.detail?.code || "");
       const code = requested || navSelect?.value || activeCode || codes()[0] || "";
@@ -509,6 +519,7 @@ export default function OverviewAnchorRuntime() {
       }
       if (navSelect && Array.from(navSelect.options).some((option) => option.value === code)) navSelect.value = code;
       editConnector(code);
+      if (anchorForCode(code)) event.detail?.status?.("Drag the lot point, then save its position");
     }
 
     function onLiveUnitsReady() {
@@ -586,6 +597,7 @@ export default function OverviewAnchorRuntime() {
     window.addEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
     window.addEventListener("pf-overview-edit-endpoint-request", onEditEndpointRequest);
     window.addEventListener("pf-overview-auto-shape-request", onAutoShapeRequest);
+    window.addEventListener("pf-overview-draw-highlight-request", onDrawHighlightRequest);
     window.addEventListener("pf-overview-link-highlight", onLinkHighlight);
     window.addEventListener("pf-overview-card-drag-blocked", onCardDragBlocked);
     window.addEventListener("pf-overview-highlights-changed", onHighlightGeometryChanged);
@@ -601,6 +613,7 @@ export default function OverviewAnchorRuntime() {
       window.removeEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
       window.removeEventListener("pf-overview-edit-endpoint-request", onEditEndpointRequest);
       window.removeEventListener("pf-overview-auto-shape-request", onAutoShapeRequest);
+      window.removeEventListener("pf-overview-draw-highlight-request", onDrawHighlightRequest);
       window.removeEventListener("pf-overview-link-highlight", onLinkHighlight);
       window.removeEventListener("pf-overview-card-drag-blocked", onCardDragBlocked);
       window.removeEventListener("pf-overview-highlights-changed", onHighlightGeometryChanged);
