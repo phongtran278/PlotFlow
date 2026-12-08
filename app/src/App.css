@@ -4153,11 +4153,33 @@ body.pf-product-detail .component-stage.detail-workspace-setup-mode { overflow: 
 .poster-unit-info .spec-floor-picker > span { position: absolute; right: 1px; pointer-events: none; color: #fff; font-size: 11px; }
 .poster-unit-info .spec-floor-picker > small { position: absolute; z-index: 1; top: 100%; width: 175px; background: white; color: #692725; padding: 4px; white-space: normal; }
 
-.poster-architecture-picker {
-  color: inherit; background: transparent; appearance: none; border: 0; padding: 0 6px 0 0;
-  font: inherit; max-width: min(550px, 100%); cursor: pointer; text-transform: inherit;
+/* The stripe stays part of the poster. Its menu lives at viewport scale. */
+.poster-architecture-label:has(.poster-architecture-trigger) { padding: 0; }
+.poster-architecture-trigger {
+  display: inline-flex; align-items: center; gap: 18px; min-height: 56px;
+  padding: 11px 42px 11px 22px; width: 100%; color: inherit; background: transparent;
+  border: 0; font: inherit; text-transform: inherit; text-align: left; cursor: pointer;
 }
-.poster-architecture-picker:focus-visible { outline: 1px solid white; }
-.poster-architecture-picker option { color: #162722; background: white; }
-.poster-architecture-label:has(.poster-architecture-picker) span[aria-hidden="true"] { font-size: 0.8em; }
-.poster-architecture-label [role="alert"] { position: absolute; bottom: 100%; left: 0; font-size: 16px; background: #841726; }
+.poster-architecture-trigger svg { flex: none; opacity: .84; }
+.poster-architecture-trigger:hover { background: linear-gradient(90deg, #fff2, transparent); }
+.poster-architecture-trigger:focus-visible { outline: 2px solid white; outline-offset: -3px; }
+
+.poster-architecture-dialog {
+  width: min(420px, calc(100vw - 24px)); max-height: min(590px, calc(100dvh - 24px));
+  margin: auto; padding: 0; overflow: hidden; border: 1px solid #dfe5e0;
+  border-radius: 16px; background: #fff; color: #20342b; box-shadow: 0 18px 60px #12281b36;
+}
+.poster-architecture-dialog::backdrop { background: #1a25205c; }
+.poster-architecture-panel { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 12px; max-height: min(580px, calc(100dvh - 28px)); padding: 16px; }
+.poster-architecture-panel header { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.poster-architecture-panel header small { color: #52695e; font-weight: 650; }
+.poster-architecture-panel h2 { margin: 2px 0 0; font-size: 17px; }
+.poster-architecture-close { min-width: 38px; min-height: 38px; border: 1px solid #dce5df; border-radius: 8px; background: #fff; color: inherit; font-size: 20px; cursor: pointer; }
+.poster-architecture-panel input { min-height: 42px; min-width: 0; width: 100%; background: #f8faf9; border: 1px solid #dce5df; border-radius: 8px; padding: 8px 10px; color: inherit; font: inherit; }
+.poster-architecture-options { display: grid; gap: 4px; min-height: 0; overflow: auto; }
+.poster-architecture-options button { display: flex; align-items: center; gap: 9px; min-height: 44px; width: 100%; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; background: #fff; color: inherit; text-align: left; cursor: pointer; }
+.poster-architecture-options button:hover, .poster-architecture-options button[aria-pressed="true"] { background: #ebf5ef; border-color: #d2e6da; }
+.poster-architecture-options button > span:first-child { flex: 1; font-size: 13px; font-weight: 650; }
+.poster-architecture-options button small { flex: none; color: #527162; }
+.poster-architecture-panel :focus-visible { outline: 2px solid #27744f; outline-offset: -2px; }
+.poster-architecture-panel [role="alert"] { margin: 0; color: #a32e33; }

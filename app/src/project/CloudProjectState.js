@@ -170,9 +170,9 @@ function scopedStorage(storage) {
 }
 
 function reconcileCloudStorage(base, local, cloud, { live = false } = {}) {
-  const options = { live, designFields: stagingHost };
+  const options = { live, designFields: VSP_WORKSPACE };
   if (!unitRevisions) return reconcileProjectStorage(base, local, cloud, options);
-  const result = reconcileProjectStorage(base, local, cloud, { ...options, preferSavedAmenities: true });
+  const result = reconcileProjectStorage(base, local, cloud, { ...options, preferSavedAmenities: stagingHost });
   if (result.storage && result.archiveDraft) {
     try {
       archiveLocalDraft(local);
@@ -230,8 +230,11 @@ async function saveCloudUnitChanges(changes, localAtSend, retryBase) {
     cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000),
   });
   if (response.status === 412) {
-    if (retryBase) return await recoverUnitEdits(retryBase, { live: false }) ? "retry" : false;
-    const { unitCodes } = await response.json();
+    const { unitCodes } = await response.json().catch(() => ({}));
+    if (retryBase) {
+      try { return await recoverUnitEdits(retryBase, { live: false }) ? "retry" : false; }
+      catch { /* Preserve the server's conflict report if the newer version is unavailable. */ }
+    }
     pauseForUnitConflict(Array.isArray(unitCodes) ? unitCodes : changes.map(change => change.code));
     return false;
   }
@@ -291,7 +294,7 @@ async function writeCloudState() {
       const local = collectStorage({ strict: API_MODE && privateWorkspace });
       const unitChanges = unitRevisions && collectVspUnitChanges(base, local, unitRevisions);
       if (unitChanges?.length) {
-        const outcome = await saveCloudUnitChanges(unitChanges, local, attempt === 0 && stagingHost ? base : null);
+        const outcome = await saveCloudUnitChanges(unitChanges, local, attempt === 0 && VSP_WORKSPACE ? base : null);
         if (outcome === "retry") continue;
         return outcome;
       }
@@ -566,17 +569,27 @@ export async function useLatestCloudVersion() {
   try {
     const local = collectStorage({ strict: true });
     const signature = storageSignature(local);
+    const confirmed = readConfirmedCache();
     const snapshot = await readCloudState();
     if (storageSignature(collectStorage({ strict: true })) !== signature) return false;
 
     archiveLocalDraft(local);
     const latest = scopedStorage(snapshot.storage);
-    applyStorage(latest);
-    if (storageSignature(collectStorage({ strict: true })) !== storageSignature(latest)) return false;
+    // Keep independent edits when we know what this browser previously saved.
+    const merged = confirmed
+      ? reconcileProjectStorage(confirmed, local, latest, { designFields: true, archiveConflicts: true }).storage || latest
+      : latest;
+    applyStorage(merged);
+    if (storageSignature(collectStorage({ strict: true })) !== storageSignature(merged)) return false;
     rememberConfirmedCache(latest);
     writeBlocked = false;
     migrationReviewAvailable = false;
-    notifyState("recovery_archived");
+    if (storageSignature(merged) !== storageSignature(latest)) {
+      notifyState("recovering");
+      scheduleCloudSave();
+    } else {
+      notifyState("recovery_archived");
+    }
     window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
     window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
     return true;

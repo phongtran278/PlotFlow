@@ -379,6 +379,8 @@ test('production patches a single versioned unit and reports a stale-unit confli
     responses: [
       new Response(JSON.stringify(current), {headers: {'x-plotflow-state-etag': '"pg-unit-confirmed"', 'x-plotflow-state-role': 'editor'}}),
       new Response(JSON.stringify({error: 'unit_conflict', unitCodes: ['TL6-23']}), {status: 412}),
+      new Response(JSON.stringify({ ...current, storage: { ...current.storage, [key]: '{"TL6-23":{"pin":3}}' } }),
+        { headers: { 'x-plotflow-state-etag': '"pg-unit-newer"', 'x-plotflow-state-role': 'editor' } }),
     ],
   });
   await h.bootstrap();
@@ -390,7 +392,7 @@ test('production patches a single versioned unit and reports a stale-unit confli
   });
   assert.equal(h.window.__plotflowCloudStateStatus.conflicts[0].unitCode, 'TL6-23');
   assert.equal(h.data.get(key), '{"TL6-23":{"pin":2}}');
-  assert.equal(h.calls.length, 2);
+  assert.deepEqual(h.calls.map(call => call.opts.method), ['GET', 'PATCH', 'GET']);
 });
 
 test('production can switch to a fresh cloud version while keeping its unsynced draft locally', async () => {
