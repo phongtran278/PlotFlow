@@ -1311,7 +1311,7 @@ function InventoryWorkspace() {
             <label htmlFor="detail-sheet-url">{uiText("Link Google Sheet")}</label>
             <div className="sheet-connect-row">
               <input id="detail-sheet-url" ref={sheetInputRef} type="url" value={sheetUrl}
-                onChange={(event) => setSheetUrl(event.target.value)} placeholder="Dán link Google Sheet"
+                onChange={(event) => setSheetUrl(event.target.value)} placeholder={uiText("Dán link Google Sheet")}
                 disabled={sourceClass === "loading" || isExporting} required />
               <button type="submit" disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting}>{uiText("Kết nối")}</button>
             </div>
@@ -1340,7 +1340,7 @@ function InventoryWorkspace() {
           <div className={`connection-status ${sourceClass}`} role="status">
             <div className="status-line"><span className="status-dot" /><strong>{connectionLabel}</strong></div>
             {activeDataset && <p>{activeDataset.label} · {selectableUnits.length}{" " + uiText("căn")}</p>}
-            {!activeDataset && <p>{message || NO_SALES_SOURCE_MESSAGE}</p>}
+            {!activeDataset && <p>{message || uiText(NO_SALES_SOURCE_MESSAGE)}</p>}
             {message && activeDataset && <small>{message}</small>}
             {activeDataset?.updatedAt && <small>{uiText("Lần tải thành công:") + " "}{formatTime(new Date(activeDataset.updatedAt))}</small>}
           </div>
@@ -1370,12 +1370,12 @@ function InventoryWorkspace() {
 
         </>}
         <div className="locator-card" hidden={choosingWorkspace}>
-          <div className="unit-list-header"><span>{uiText("FLOORPLAN LOCATOR")}</span><strong>ON DEMAND</strong></div>
+          <div className="unit-list-header"><span>{uiText("FLOORPLAN LOCATOR")}</span><strong>{uiText("ON DEMAND")}</strong></div>
           <button type="button" className="review-issues-button" onClick={connectBundledMasterplan} disabled={!units.length || locatorState === "indexing"}>{locatorState === "indexing" ? "Indexing..." : "Use Bundled Masterplan"}</button>
 
           <div className="pdf-source-tabs">
-            <button type="button" className={locatorSourceMode === "link" ? "active" : ""} onClick={() => setLocatorSourceMode("link")} disabled={locatorState === "indexing"}>Link</button>
-            <button type="button" className={locatorSourceMode === "upload" ? "active" : ""} onClick={() => setLocatorSourceMode("upload")} disabled={locatorState === "indexing"}>Upload</button>
+            <button type="button" className={locatorSourceMode === "link" ? "active" : ""} onClick={() => setLocatorSourceMode("link")} disabled={locatorState === "indexing"}>{uiText("Link")}</button>
+            <button type="button" className={locatorSourceMode === "upload" ? "active" : ""} onClick={() => setLocatorSourceMode("upload")} disabled={locatorState === "indexing"}>{uiText("Upload")}</button>
           </div>
 
           {locatorSourceMode === "link" ? (
@@ -1413,7 +1413,7 @@ function InventoryWorkspace() {
           <button type="button" className="review-issues-button" data-issue-count={issues.length} aria-haspopup="dialog" onClick={() => issuesDialogRef.current?.showModal()} disabled={!issues.length || isExporting}>{uiText("Vấn đề bản đồ")}</button>
         </div>
 
-        <div className="unit-list-header"><span>UNITS</span><strong>{units.length}</strong></div>
+        <div className="unit-list-header"><span>{uiText("UNITS")}</span><strong>{units.length}</strong></div>
         <div className="unit-selector">
           {units.map((unit) => {
             const code = normalizeUnitCode(unit.unitCode);
@@ -1533,14 +1533,14 @@ function InventoryWorkspace() {
                     {ambiguousProfile ? <p>{uiText("Kiểm tra các dòng trùng mã trước khi chốt hồ sơ.")}</p> : <>
                       {profileChanges.length > 0 && <ul>
                         {profileChanges.map(({ key, label, inProfile, fromList }) => (
-                          <li key={key}><strong>{label}</strong>{inProfile ? <>{" " + uiText("· Hồ sơ") + " "}{inProfile}{" " + uiText("· Bảng") + " "}{fromList}</> : <>{" " + uiText("· Bảng") + " "}{fromList}</>}</li>
+                          <li key={key}><strong>{uiText(label)}</strong>{inProfile ? <>{" " + uiText("· Hồ sơ") + " "}{inProfile}{" " + uiText("· Bảng") + " "}{fromList}</> : <>{" " + uiText("· Bảng") + " "}{fromList}</>}</li>
                         ))}
                       </ul>}
                       {profileOpen && <>
                         <ul aria-label={uiText("Nguồn thông số đang dùng")}>
                           {profileReview.map(({ key, label, value, saved }) => {
                             const edited = !saved && Object.hasOwn(posterText, key);
-                            return <li key={key}><strong>{label}</strong> · {edited
+                            return <li key={key}><strong>{uiText(label)}</strong> · {edited
                               ? uiText("{{1}} (chữ đã chỉnh trên poster)", posterText[key] || "Để trống")
                               : value ? `${value} (${saved ? uiText("hồ sơ") : uiText("bảng hiện tại")})` : uiText("Chưa có trong hồ sơ hoặc bảng")}</li>;
                           })}

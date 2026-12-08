@@ -1,4 +1,5 @@
 import { overviewCardLayoutKey } from "./overviewHandoverGroups.js";
+import { localizeRuntime } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewGuideRuntime.css";
 
@@ -86,14 +87,14 @@ export default function OverviewGuideRuntime() {
         verticalGuide = document.createElement("div");
         verticalGuide.className = "pf-overview-guide-line is-vertical";
         verticalGuide.dataset.guideAxis = "x";
-        verticalGuide.innerHTML = '<span title="Drag vertical guide">↔</span>';
+        verticalGuide.innerHTML = '<span data-ui-title="Drag vertical guide">↔</span>';
         stage.appendChild(verticalGuide);
       }
       if (!horizontalGuide?.isConnected) {
         horizontalGuide = document.createElement("div");
         horizontalGuide.className = "pf-overview-guide-line is-horizontal";
         horizontalGuide.dataset.guideAxis = "y";
-        horizontalGuide.innerHTML = '<span title="Drag horizontal guide">↕</span>';
+        horizontalGuide.innerHTML = '<span data-ui-title="Drag horizontal guide">↕</span>';
         stage.appendChild(horizontalGuide);
       }
     }
@@ -105,6 +106,8 @@ export default function OverviewGuideRuntime() {
       const y = guideY();
       if (!bounds || !Number.isFinite(x) || !Number.isFinite(y)) return;
       ensureGuides();
+      localizeRuntime(verticalGuide);
+      localizeRuntime(horizontalGuide);
 
       verticalGuide.hidden = !state.visible;
       verticalGuide.style.left = `${x}px`;
@@ -208,9 +211,9 @@ export default function OverviewGuideRuntime() {
         panel = document.createElement("div");
         panel.className = "pf-overview-guide-control";
         panel.innerHTML = `
-          <button type="button" data-guide-toggle title="Show or hide vertical and horizontal guides">Guides</button>
-          <button type="button" data-guide-snap title="Snap cards to either guide">Snap</button>
-          <button type="button" data-guide-reset title="Reset both guide positions">Reset</button>`;
+          <button type="button" data-guide-toggle data-ui-title="Show or hide vertical and horizontal guides">Guides</button>
+          <button type="button" data-guide-snap data-ui-title="Snap cards to either guide">Snap</button>
+          <button type="button" data-guide-reset data-ui-title="Reset both guide positions">Reset</button>`;
         panel.querySelector("[data-guide-toggle]").addEventListener("click", () => {
           state.visible = !state.visible;
           saveState();
@@ -222,6 +225,7 @@ export default function OverviewGuideRuntime() {
           renderGuides();
         });
         panel.querySelector("[data-guide-reset]").addEventListener("click", resetGuide);
+        localizeRuntime(panel);
         rail.appendChild(panel);
       }
       renderGuides();

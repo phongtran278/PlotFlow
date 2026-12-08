@@ -443,7 +443,7 @@ export default function LotHighlightEditor({
 
       <div className="lot-editor-layout">
         <aside className="lot-tools">
-          <span className="section-label">TOOLS</span>
+          <span className="section-label">{uiText("TOOLS")}</span>
           {[
             ["hand", "✋ Pan View"],
             ["direct", "◈ Direct Select"],
@@ -456,7 +456,7 @@ export default function LotHighlightEditor({
           <button type="button" onClick={() => setOverlay((prev) => ({ ...prev, pin: { ...(prev.pin || {}), visible: !prev.pin?.visible } }))}>⌖ {overlay.pin?.visible ? "Hide Pin" : "Show Pin"}</button>
           <button type="button" className="auto-tool" onClick={runAutoDetect} disabled={autoDetectState.state === "scanning"}>{autoDetectState.state === "scanning" ? "… Detecting Shape" : "✨ Auto Detect Shape"}</button>
           <p><b>{uiText("Auto Shape:")}</b>{" " + uiText("tìm boundary khép kín gần mã lô. Confidence thấp sẽ không tự tô.")}</p>
-          <p><b>View only:</b>{" " + uiText("zoom/pan ở editor không đổi shape đã lưu. Giữ Space + drag để pan.")}</p>
+          <p><b>{uiText("View only:")}</b>{" " + uiText("zoom/pan ở editor không đổi shape đã lưu. Giữ Space + drag để pan.")}</p>
           <p>{uiText("Polygon/Pen: click từng đỉnh, click lại điểm đầu hoặc Enter để đóng path.")}</p>
           {autoDetectState.message && <p><b>{uiText("Detector:")}</b> {autoDetectState.message}</p>}
         </aside>
@@ -494,7 +494,7 @@ export default function LotHighlightEditor({
               {!hasShape && (
                 <i
                   aria-hidden="true"
-                  title="Unit locator"
+                  title={uiText("Unit locator")}
                   style={{
                     position: "absolute",
                     left: `${clamp01(autoAnchor.x) * 100}%`,
@@ -553,7 +553,7 @@ export default function LotHighlightEditor({
           <span className="section-label">{uiText("STYLE")}</span>
           <label><span>{uiText("Fill")}</span><input type="color" value={style.fill} onChange={(e) => setStyle("fill", e.target.value)} /></label>
           <label><span>{uiText("Opacity")}</span><input type="range" min="0" max="0.8" step="0.01" value={style.opacity} onChange={(e) => setStyle("opacity", Number(e.target.value))} /><b>{Math.round(style.opacity * 100)}%</b></label>
-          <label><span>{uiText("Blend")}</span><select value={style.blendMode} onChange={(e) => setStyle("blendMode", e.target.value)}><option value="multiply">{uiText("Multiply")}</option><option value="normal">{uiText("Normal")}</option><option value="screen">Screen</option><option value="overlay">{uiText("Overlay")}</option></select></label>
+          <label><span>{uiText("Blend")}</span><select value={style.blendMode} onChange={(e) => setStyle("blendMode", e.target.value)}><option value="multiply">{uiText("Multiply")}</option><option value="normal">{uiText("Normal")}</option><option value="screen">{uiText("Screen")}</option><option value="overlay">{uiText("Overlay")}</option></select></label>
 
           <div className="pin-scale-control">
             <span>{uiText("2D PIN SIZE")}</span>
@@ -573,7 +573,7 @@ export default function LotHighlightEditor({
               <button type="button" onClick={() => setPinRotation((overlay.pin?.rotation || 0) + 15)}>15° ↷</button>
             </div>
             <input type="range" min="0" max="360" step="1" value={overlay.pin?.rotation || 0} onChange={(e) => setPinRotation(Number(e.target.value), false)} onMouseUp={(e) => setPinRotation(Number(e.currentTarget.value), true)} />
-            <button className="pin-rotation-reset" type="button" onClick={() => setPinRotation(0)}>Reset 0°</button>
+            <button className="pin-rotation-reset" type="button" onClick={() => setPinRotation(0)}>{uiText("Reset 0°")}</button>
           </div>
 
           <div className={`lot-status ${overlay.status || "locator"}`}>

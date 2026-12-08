@@ -101,8 +101,12 @@ try {
   const rasterStage=page.locator('[data-overview-render-mode="raster"]').first();
   await rasterStage.waitFor({state:"visible",timeout:20000});
   await page.waitForFunction(()=>{const s=window.__plotflowOverviewRuntime;return s?.activeTiles>0&&s.pendingTiles===0;},null,{timeout:20000});
-  const autoShapeTool = page.getByRole("button", { name: "Auto Shape", exact: true });
+  const autoShapeTool = page.getByRole("button", { name: "Tự tô lô", exact: true });
   await autoShapeTool.waitFor({ state:"visible", timeout:15000 });
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByRole("button", { name: "Auto Shape", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
+  await autoShapeTool.waitFor();
   if (await autoShapeTool.count() !== 1) throw Error("Duplicate Auto Shape toolbar controls");
   if (!(await autoShapeTool.evaluate(el => el.previousElementSibling?.classList.contains("pf-pen-tool-button") && !el.closest(".pf-unit-navigator")))) throw Error("Auto Shape must be beside manual Highlight");
   if (await page.locator('.pf-unit-navigator [data-nav="auto-shape"]').count()) throw Error("Obsolete Focus Auto Shape control");

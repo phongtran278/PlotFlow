@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import "./PriceDesignControl.css";
@@ -104,8 +105,8 @@ export default function PriceDesignControl({ unit, target, isEditing = false }) 
   return createPortal(
     <details className="price-design-card">
       <summary>
-        <span>PRICE DESIGN</span>
-        <strong>Visual controls · {unit.unitCode}</strong>
+        <span>{uiText("PRICE DESIGN")}</span>
+        <strong>{uiText("Visual controls")} · {unit.unitCode}</strong>
       </summary>
 
       <div className="price-design-intro">
@@ -121,27 +122,27 @@ export default function PriceDesignControl({ unit, target, isEditing = false }) 
             ["valueColor", "Price"],
             ["suffixColor", "Suffix"],
           ].map(([key, label]) => (
-            <label key={key}><span>{label}</span><input type="color" value={style[key]} onChange={(event) => patch(key, event.target.value)} /></label>
+            <label key={key}><span>{uiText(label)}</span><input type="color" value={style[key]} onChange={(event) => patch(key, event.target.value)} /></label>
           ))}
         </div>
       </div>
 
       <div className="price-design-section">
-        <span>TYPE & SHAPE</span>
+        <span>{uiText("TYPE & SHAPE")}</span>
         <div className="price-design-fields">
           {NUMBER_FIELDS.map(([key, label, min, max, step]) => (
             <label key={key}>
-              <span>{label}</span>
+              <span>{uiText(label)}</span>
               <input type="number" min={min} max={max} step={step} value={style[key]} onChange={(event) => patch(key, event.target.value)} />
             </label>
           ))}
-          <label><span>Label weight</span><select value={style.labelWeight} onChange={(event) => patch("labelWeight", event.target.value)}><option value="600">600</option><option value="700">700</option><option value="800">800</option><option value="850">850</option><option value="900">900</option></select></label>
-          <label><span>Price weight</span><select value={style.valueWeight} onChange={(event) => patch("valueWeight", event.target.value)}><option value="600">600</option><option value="700">700</option><option value="800">800</option><option value="850">850</option><option value="900">900</option></select></label>
-          <label><span>Suffix weight</span><select value={style.suffixWeight} onChange={(event) => patch("suffixWeight", event.target.value)}><option value="600">600</option><option value="700">700</option><option value="800">800</option><option value="850">850</option><option value="900">900</option></select></label>
-          <label><span>Alignment</span><select value={style.align} onChange={(event) => patch("align", event.target.value)}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
-          <label><span>Label italic</span><input type="checkbox" checked={Boolean(style.labelItalic)} onChange={(event) => patch("labelItalic", event.target.checked)} /></label>
-          <label><span>Price italic</span><input type="checkbox" checked={Boolean(style.valueItalic)} onChange={(event) => patch("valueItalic", event.target.checked)} /></label>
-          <label><span>Suffix italic</span><input type="checkbox" checked={Boolean(style.suffixItalic)} onChange={(event) => patch("suffixItalic", event.target.checked)} /></label>
+          <label><span>{uiText("Label weight")}</span><select value={style.labelWeight} onChange={(event) => patch("labelWeight", event.target.value)}><option value="600">600</option><option value="700">700</option><option value="800">800</option><option value="850">850</option><option value="900">900</option></select></label>
+          <label><span>{uiText("Price weight")}</span><select value={style.valueWeight} onChange={(event) => patch("valueWeight", event.target.value)}><option value="600">600</option><option value="700">700</option><option value="800">800</option><option value="850">850</option><option value="900">900</option></select></label>
+          <label><span>{uiText("Suffix weight")}</span><select value={style.suffixWeight} onChange={(event) => patch("suffixWeight", event.target.value)}><option value="600">600</option><option value="700">700</option><option value="800">800</option><option value="850">850</option><option value="900">900</option></select></label>
+          <label><span>{uiText("Alignment")}</span><select value={style.align} onChange={(event) => patch("align", event.target.value)}><option value="left">{uiText("Left")}</option><option value="center">{uiText("Center")}</option><option value="right">{uiText("Right")}</option></select></label>
+          <label><span>{uiText("Label italic")}</span><input type="checkbox" checked={Boolean(style.labelItalic)} onChange={(event) => patch("labelItalic", event.target.checked)} /></label>
+          <label><span>{uiText("Price italic")}</span><input type="checkbox" checked={Boolean(style.valueItalic)} onChange={(event) => patch("valueItalic", event.target.checked)} /></label>
+          <label><span>{uiText("Suffix italic")}</span><input type="checkbox" checked={Boolean(style.suffixItalic)} onChange={(event) => patch("suffixItalic", event.target.checked)} /></label>
         </div>
       </div>
 
@@ -150,7 +151,7 @@ export default function PriceDesignControl({ unit, target, isEditing = false }) 
         <button type="button" onClick={resetUnit}>Reset unit</button>
         <button type="button" onClick={resetAll}>Reset all</button>
       </div>
-      <small className="price-design-status">{status || "Changes save automatically for the current unit."}</small>
+      <small className="price-design-status">{uiText(status || "Changes save automatically for the current unit.")}</small>
     </details>,
     target
   );
