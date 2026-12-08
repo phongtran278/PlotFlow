@@ -42,6 +42,17 @@ test('only known marketing assets use the public fallback', async () => {
   }
 });
 
+test('legacy workspace bookmarks resume on the matching public project and view', async () => {
+  const env = { ASSETS: { fetch: request => new Response(new URL(request.url).pathname) } };
+  const legacy = await worker.fetch(new Request(origin + '/?workspace=1&project=vinhomes-saigon-park&mode=detail&lang=vi'), env);
+  assert.equal(legacy.status, 302);
+  assert.equal(legacy.headers.get('location'), origin + '/du-an/vinhomes-saigon-park/detail?lang=vi');
+  const hub = await worker.fetch(new Request(origin + '/?workspace=1'), env);
+  assert.equal(hub.headers.get('location'), origin + '/du-an');
+  const unknown = await worker.fetch(new Request(origin + '/?project=https://example.test'), env);
+  assert.equal(await unknown.text(), '/site/index.html');
+});
+
 test('a production state request reaches the binding with its original authentication and ETag', async () => {
   const request = new Request(origin + '/v1/projects/vinhomes-saigon-park/state', {
     method: 'PUT',

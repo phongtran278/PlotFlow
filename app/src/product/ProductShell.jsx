@@ -27,29 +27,33 @@ function productPath(screen, project, mode, basePath) {
 
 function readProductRoute(basePath) {
   const parts = window.location.pathname.split("/").filter(Boolean);
+  const params = new URLSearchParams(window.location.search);
+  const handover = params.get("handover") || "";
   if (`/${parts[0]}` === basePath) {
     const projectId = projectRouteId(parts[1]);
     const project = PROJECTS.find((item) => item.id === projectId) || PROJECTS[0];
     const mode = VALID_MODES.has(parts[2]) ? parts[2] : "landing";
     const screen = projectId && PROJECTS.some((item) => item.id === projectId) ? "project" : "home";
-    return { screen, project, mode, legacy: false };
+    return { screen, project, mode, handover, legacy: false };
   }
 
   // Compatibility for the short-lived query-param routes shipped before slugs.
-  const params = new URLSearchParams(window.location.search);
   const projectId = params.get("project") || "";
   const project = PROJECTS.find((item) => item.id === projectId) || PROJECTS[0];
   const mode = VALID_MODES.has(params.get("mode")) ? params.get("mode") : "landing";
   const screen = projectId && PROJECTS.some(item => item.id === projectId) ? "project" : "home";
-  return { screen, project, mode, legacy: Boolean(params.get("workspace") || projectId || params.get("mode")) };
+  return { screen, project, mode, handover, legacy: Boolean(params.get("workspace") || projectId || params.get("mode")) };
 }
 
-function writeProductRoute(screen, project, mode, { replace = false, basePath } = {}) {
+function writeProductRoute(screen, project, mode, { replace = false, basePath, handover = "" } = {}) {
   const url = new URL(window.location.href);
   url.pathname = productPath(screen, project, mode, basePath);
   url.searchParams.delete("workspace");
   url.searchParams.delete("project");
   url.searchParams.delete("mode");
+  if (screen === "project" && mode === "overview" && handover) url.searchParams.set("handover", handover);
+  else url.searchParams.delete("handover");
+  if (url.href === window.location.href) return;
   const state = { plotflow: true, screen, projectId: project?.id || "", mode };
   window.history[replace ? "replaceState" : "pushState"](state, "", url);
 }
@@ -106,7 +110,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   const [mode, setMode] = useState(initialRouteRef.current.mode);
   const [developer, setDeveloper] = useState("All");
   const [query, setQuery] = useState("");
-  const [overviewGroup, setOverviewGroup] = useState(DEFAULT_OVERVIEW_GROUPS[0]);
+  const [requestedGroup, setRequestedGroup] = useState(initialRouteRef.current.handover);
   const legacyWorkspace = !guest && canMountLegacyWorkspace(project, screen);
   const exclusiveEditor = editorRequested && legacyWorkspace;
   const [inventorySelection, setInventorySelection] = useState(null);
@@ -135,7 +139,8 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   useEffect(() => {
     if (exclusiveEditor) return undefined;
     if (initialRouteRef.current?.legacy) {
-      writeProductRoute(screen, project, mode, { replace: true, basePath });
+      const route = initialRouteRef.current;
+      writeProductRoute(route.screen, route.project, route.mode, { replace: true, basePath, handover: route.handover });
       initialRouteRef.current = { ...initialRouteRef.current, legacy: false };
     }
     function onPopState() {
@@ -143,6 +148,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
       setProject(next.project);
       setScreen(next.screen);
       setMode(next.mode);
+      setRequestedGroup(next.mode === "overview" ? next.handover : "");
     }
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -186,15 +192,11 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
     return [ALL_OVERVIEW_GROUP, ...groups];
   }, [sellUnits]);
 
+  const overviewGroup = overviewGroups.includes(requestedGroup) ? requestedGroup : overviewGroups[1] || ALL_OVERVIEW_GROUP;
   const visibleSellUnits = useMemo(
     () => overviewUnitsForGroup(sellUnits, overviewGroup),
     [sellUnits, overviewGroup],
   );
-
-  useEffect(() => {
-    if (exclusiveEditor) return;
-    if (!overviewGroups.includes(overviewGroup)) setOverviewGroup(overviewGroups[1] || ALL_OVERVIEW_GROUP);
-  }, [overviewGroups, overviewGroup, exclusiveEditor]);
 
   useEffect(() => {
     if (exclusiveEditor) return undefined;
@@ -259,19 +261,26 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
     setProject(next);
     setScreen("project");
     setMode("landing");
+    setRequestedGroup("");
   }
 
   function openProjects() {
     writeProductRoute("home", project, "landing", { basePath });
     setScreen("home");
     setMode("landing");
+    setRequestedGroup("");
   }
 
   function openMode(nextMode) {
     const safeMode = VALID_MODES.has(nextMode) ? nextMode : "landing";
-    writeProductRoute("project", project, safeMode, { basePath });
+    writeProductRoute("project", project, safeMode, { basePath, handover: requestedGroup });
     setScreen("project");
     setMode(safeMode);
+  }
+
+  function selectOverviewGroup(group) {
+    writeProductRoute("project", project, "overview", { basePath, handover: group });
+    setRequestedGroup(group);
   }
 
   const shell = (
@@ -337,7 +346,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
           inventories={legacyWorkspace ? inventories : []}
           onInventory={selectInventory}
           overviewGroup={overviewGroup}
-          onOverviewGroup={setOverviewGroup}
+          onOverviewGroup={selectOverviewGroup}
           sellUnits={legacyWorkspace ? sellUnits : []}
           salesStatus={currentSalesView?.status}
           salesSource={legacyWorkspace ? (currentSalesView?.source ?? readSalesSource(project.id, inventoryId).active) : null}

@@ -12,6 +12,16 @@ async function publicEntry(request, assets) {
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
   }
   if (legacyLogin.has(url.pathname)) return Response.redirect(new URL("/", url), 308);
+  if (url.pathname === "/") {
+    const project = PROJECTS.find(({ id }) => id === url.searchParams.get("project"));
+    const mode = url.searchParams.get("mode");
+    if (project || url.searchParams.get("workspace") === "1") {
+      const suffix = mode === "overview" || mode === "detail" ? `/${mode}` : "";
+      url.pathname = project ? `/du-an/${project.id}${suffix}` : "/du-an";
+      for (const key of ["workspace", "project", "mode"]) url.searchParams.delete(key);
+      return Response.redirect(url, 302);
+    }
+  }
   const page = await assets.fetch(new Request(new URL("/site/index.html", url), request));
   const response = new Response(page.body, page);
   response.headers.set("Cache-Control", "no-store");
