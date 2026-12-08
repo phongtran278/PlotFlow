@@ -50,3 +50,5 @@ app/.plotflow_backups/
 app/_backup_before_recovery_*/
 app/_patch_backups/
 backups/
+
+app/dist-project-preview/

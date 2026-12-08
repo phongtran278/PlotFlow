@@ -50,9 +50,9 @@ export function normalizeRow(row) {
   };
 }
 
-export async function parseCSV(text, mapRow = normalizeRow) {
+export async function parseCSV(text, mapRow = normalizeRow, { raw = false } = {}) {
   const XLSX = await import("xlsx");
-  const workbook = XLSX.read(text, { type: "string" });
+  const workbook = XLSX.read(text, { type: "string", raw });
   const worksheet = workbook.Sheets[workbook.SheetNames[0]];
   return XLSX.utils.sheet_to_json(worksheet, { defval: "" }).map(mapRow).filter((unit) => unit.unitCode);
 }

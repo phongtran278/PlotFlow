@@ -8,7 +8,7 @@ const DEFAULT_PROFILE = {
   overview: { configured: false, groups: [] },
   detail: { template: "sales-poster-v1" },
   locator: { codeRules: {} },
-  assets: { roles: [] },
+  assets: { roles: [], previewRevision: null, overviewPreview: null },
 };
 
 function mergeObject(base, value) {

@@ -10,6 +10,12 @@ export function canMountLegacyWorkspace(project, screen) {
     && project?.profile?.overview?.configured === true;
 }
 
+export function canOpenInventoryPreview(project) {
+  const zones = project?.profile?.inventoryPreview?.zones;
+  return Boolean(zones?.length && zones.every(zone => zone.inventories.length))
+    && !canUseLegacyProjectStorage(project.id);
+}
+
 export function projectRouteId(value) {
   try { return decodeURIComponent(value || ""); } catch { return ""; }
 }

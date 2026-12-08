@@ -28,8 +28,10 @@ export default function OverviewWorkspace({
   onManageSource,
   visibleSellUnits,
   guest = false,
+  preview,
 }) {
   const stageRef = useRef(null);
+  const previewMode = Boolean(preview);
   const overviewConfigured = Boolean(project?.profile?.overview?.configured && project.masterplan);
   const countForGroup = (group) => {
     if (!sellUnits.length) return group === overviewGroup ? uniqueUnitCount(visibleSellUnits) : 0;
@@ -37,10 +39,11 @@ export default function OverviewWorkspace({
   };
 
   return (
-    <main className={guest ? "pf-overview pf-guest-overview" : "pf-overview"}>
+    <main className={guest || previewMode ? "pf-overview pf-guest-overview" : "pf-overview"}>
       <header className={inventories.length > 1 ? "pf-overview-intro has-inventories" : "pf-overview-intro"}>
         <div className="pf-overview-intro-copy">
           <h1>{project.name}</h1>
+          {preview?.context && <small className="pf-overview-source">{preview.context}</small>}
           {salesSource && sellUnits.length > 0 && (
             <small className="pf-overview-source" role="status">
               {salesStatus === "error" && "Đang dùng bản đã lưu · "}
@@ -51,7 +54,7 @@ export default function OverviewWorkspace({
 
         <InventoryTabs inventories={inventories} inventoryId={inventoryId} onInventory={onInventory} disabled={salesStatus === "loading"} />
 
-        {!guest && overviewConfigured && (
+        {((!guest && overviewConfigured) || (previewMode && overviewGroups.length > 1)) && (
           <div className="pf-overview-header-tools">
             <nav className="pf-overview-handover-tabs" aria-label={t("Tiêu chuẩn bàn giao")}>
               {overviewGroups.map((group) => {
@@ -75,7 +78,8 @@ export default function OverviewWorkspace({
         )}
       </header>
 
-      {guest ? <GuestOverviewPreview onManageSource={onManageSource} /> : (
+      {guest || previewMode ? <GuestOverviewPreview onManageSource={onManageSource}
+        mapUrl={preview?.mapUrl} mapLabel={preview?.mapLabel} summary={preview?.summary} actionLabel={preview?.actionLabel} /> : (
       <div className={`pf-overview-editor-shell ${overviewConfigured ? "" : "is-wireframe"}`}>
         {overviewConfigured && (
           <aside className="pf-overview-control-rail" aria-label="Overview editor controls">

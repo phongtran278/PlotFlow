@@ -1,0 +1,50 @@
+.pf-project-staging .pf-preview-zone {
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--pf-line);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-surface-raised);
+  color: var(--pf-ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+.pf-project-staging .pf-preview-sidebar-content {
+  display: grid;
+  gap: 12px;
+}
+
+.pf-project-staging .pf-preview-sidebar-content input {
+  width: 100%;
+  min-width: 0;
+}
+
+body.pf-product-detail .pf-project-staging .component-stage {
+  overflow: auto !important;
+}
+
+.pf-preview-unit dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(122px, 1fr));
+  gap: 12px;
+}
+
+.pf-preview-unit dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.pf-preview-unavailable {
+  padding: 24px;
+}
+
+.pf-preview-sidebar-content input[type="file"]::file-selector-button {
+  margin-inline-end: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--pf-brand-accent);
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
