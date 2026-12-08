@@ -470,7 +470,8 @@ try {
   await shared.check();
   await poster.locator(".plotflow-policy-image[src^='data:image/png']").waitFor();
   await shared.uncheck();
-  await poster.locator(".plotflow-policy-image[src$='/policy-tho.png']").waitFor();
+  await poster.locator(".plotflow-policy-image").waitFor({ state: "detached" });
+  await policy.getByText("Chưa tải ảnh chính sách", { exact: true }).waitFor();
   const savedPolicy = await detail.evaluate(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2")));
   if (savedPolicy.GIAN_XAY?.name !== "test-policy.png" || savedPolicy.ALL?.enabled !== false || savedPolicy.THO) {
     throw Error("Switching the shared policy must preserve each separate policy");
@@ -484,6 +485,28 @@ try {
   await policy.locator('input[type="file"]').setInputFiles({ name: "broken.webp", mimeType: "image/webp", buffer: Buffer.from("broken image") });
   await policy.getByRole("status").getByText(/Không đọc được ảnh/).waitFor();
   await poster.locator(".plotflow-policy-image[src^='data:image/jpeg']").waitFor();
+  await scope.selectOption("HOAN_THIEN");
+  await policy.locator('input[type="file"]').setInputFiles({ name: "finished-policy.png", mimeType: "image/png", buffer: houseFixture });
+  await detail.waitForFunction(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2")).HOAN_THIEN?.name === "finished-policy.png");
+  await scope.selectOption("THO");
+  await policy.locator("summary").click();
+  const [sizeControl, offsetControl] = await policy.getByRole("slider").all();
+  await sizeControl.press("ArrowRight");
+  await offsetControl.press("ArrowRight");
+  const policyBeforeLayout = await detail.evaluate(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2")));
+  await policy.getByRole("button", { name: "Áp dụng kích thước và vị trí cho tất cả" }).click();
+  await policy.getByRole("status").getByText(/Đã áp dụng kích thước và vị trí/).waitFor();
+  const policyAfterLayout = await detail.evaluate(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2")));
+  if (policyBeforeLayout.THO.scale !== 101 || policyBeforeLayout.THO.offsetY !== 2) {
+    throw Error("The policy geometry controls did not update");
+  }
+  for (const key of ["THO", "GIAN_XAY", "HOAN_THIEN"]) {
+    if (policyAfterLayout[key]?.scale !== 101 || policyAfterLayout[key]?.offsetY !== 2
+        || policyAfterLayout[key]?.dataUrl !== policyBeforeLayout[key]?.dataUrl
+        || policyAfterLayout[key]?.updatedAt !== policyBeforeLayout[key]?.updatedAt) {
+      throw Error("Applying the policy geometry must preserve each handover image and date");
+    }
+  }
   const reviewBar = detail.locator(".unit-review-shell");
   const reviewToggle = reviewBar.locator(".unit-review-collapse");
   const policyReset = policy.getByRole("button", { name: "Đặt lại vị trí" });
