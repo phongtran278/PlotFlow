@@ -1,3 +1,4 @@
+import { architectureChoices } from "../data/architectureAutoMatch.js";
 import { templateAsset } from "../data/assetCatalog.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -44,6 +45,7 @@ export default function PosterCanvas({
   isEditing = false,
   onEditFloorplan = null,
   onChangeFloors = null,
+  onChangeArchitecture = null,
   onChooseAsset = null,
   assetPickerType = null,
   lotOverlay = null,
@@ -51,6 +53,7 @@ export default function PosterCanvas({
   exportMode = false,
   pricePreviewCount = 0,
 }) {
+  const [architectureError, setArchitectureError] = useState("");
   const [layout, setLayout] = useState(BASE);
   const [layersOpen, setLayersOpen] = useState(false);
   const layersId = useId();
@@ -161,6 +164,20 @@ export default function PosterCanvas({
 
   const unitType = canonicalUnitType(unit.type || "");
   const architectureLabel = composeArchitectureLabel(unit.type || "", unit.architectureLabel || "");
+  const selectableArchitecture = !exportMode && !isEditing && onChangeArchitecture;
+  const models = selectableArchitecture ? architectureChoices(unit.type) : [];
+  const selectedModel = models.find(model => model.code === unit.architectureCode && model.label === unit.architectureLabel);
+  function selectArchitecture(event) {
+    const chosen = models.find(model => model.label + "|" + model.code === event.target.value);
+    if (!chosen) return;
+    try {
+      onChangeArchitecture(chosen);
+      setArchitectureError("");
+    } catch (error) {
+      setArchitectureError(error.message);
+    }
+  }
+
 
   function selectSlot(key, e) {
     if (!isEditing) return;
@@ -696,7 +713,21 @@ export default function PosterCanvas({
                   : assets.houseImage
                     ? <div className="poster-house-loading" aria-live="polite">{uiText("Đang tải mẫu nhà…")}</div>
                     : null}
-                <div className="poster-architecture-label">{architectureLabel}</div>
+                <div className="poster-architecture-label">
+                  {selectableArchitecture ? <>
+                    <select className="poster-architecture-picker" aria-label={uiText("Chọn kiến trúc")}
+                      value={selectedModel ? selectedModel.label + "|" + selectedModel.code : ""}
+                      onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
+                      onChange={selectArchitecture}>
+                      <option value="" disabled>{unit.architectureLabel ? architectureLabel : uiText("Chọn kiến trúc")}</option>
+                      {models.map(model => <option key={model.label + model.code} value={model.label + "|" + model.code}>
+                        {model === selectedModel ? architectureLabel : `${model.label} · ${model.code}`}
+                      </option>)}
+                    </select>
+                    <span aria-hidden="true">⌄</span>
+                    {architectureError && <span role="alert">{architectureError}</span>}
+                  </> : architectureLabel}
+                </div>
                 {!isEditing && onChooseAsset && (
                   <button type="button" className="poster-change-asset poster-house-trigger" data-asset-picker-trigger aria-haspopup="dialog" aria-expanded={assetPickerType === "house"} onClick={(e) => { e.stopPropagation(); onChooseAsset("house"); }}>{uiText("Choose House Model")}</button>
                 )}
