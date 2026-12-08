@@ -466,11 +466,17 @@ export default function OverviewAnchorRuntime() {
     }
 
     function onCardClick(event) {
+      if (event.detail !== 0) return;
       const card = event.target.closest?.(".pf-live-sales-callout,.pf-sales-callout");
       if (!card || !stage?.contains(card)) return;
       const code = codeForCard(card);
       if (code && navSelect) navSelect.value = code;
       if (code) setActive(code);
+    }
+
+    function onSelectionCleared() {
+      setActive("");
+      setStatus("");
     }
 
     function onSelectionRequest(event) {
@@ -594,6 +600,7 @@ export default function OverviewAnchorRuntime() {
     window.addEventListener("pf-overview-live-units-ready", onLiveUnitsReady);
     window.addEventListener("pf-overview-group-changed", onLiveUnitsReady);
     window.addEventListener("pf-overview-select-unit-request", onSelectionRequest);
+    window.addEventListener("pf-overview-selection-cleared", onSelectionCleared);
     window.addEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
     window.addEventListener("pf-overview-edit-endpoint-request", onEditEndpointRequest);
     window.addEventListener("pf-overview-auto-shape-request", onAutoShapeRequest);
@@ -610,6 +617,7 @@ export default function OverviewAnchorRuntime() {
       window.removeEventListener("pf-overview-live-units-ready", onLiveUnitsReady);
       window.removeEventListener("pf-overview-group-changed", onLiveUnitsReady);
       window.removeEventListener("pf-overview-select-unit-request", onSelectionRequest);
+      window.removeEventListener("pf-overview-selection-cleared", onSelectionCleared);
       window.removeEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
       window.removeEventListener("pf-overview-edit-endpoint-request", onEditEndpointRequest);
       window.removeEventListener("pf-overview-auto-shape-request", onAutoShapeRequest);

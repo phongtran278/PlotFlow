@@ -900,6 +900,7 @@ export default function OverviewPenRuntime() {
     }
 
     syncWithRetry();
+    function onSelectionCleared() { if (selectedId && !active && !vertexDrag && !transformDrag) selectShape(null); }
     function onAutoBatch() { if (layer?.isConnected) render(); scheduleDefaultAutoShapes(); }
     domObserver = new MutationObserver(() => {
       if (!button?.isConnected || !autoButton?.isConnected || !autoStatus?.isConnected || !styleMenu?.isConnected || !layer?.isConnected) syncWithRetry();
@@ -915,6 +916,7 @@ export default function OverviewPenRuntime() {
     window.addEventListener("pf-overview-pdf-bounds", reprojectAutoShapes);
     window.addEventListener("pf-overview-clear-highlights", onClearHighlights);
     window.addEventListener("pf-overview-select-highlight", onSelectHighlight);
+    window.addEventListener("pf-overview-selection-cleared", onSelectionCleared);
     window.addEventListener("pf-overview-delete-highlight", onDeleteHighlight);
     window.addEventListener("keydown", onKeyDown, true);
 
@@ -933,6 +935,7 @@ export default function OverviewPenRuntime() {
       window.removeEventListener("pf-overview-pdf-bounds", reprojectAutoShapes);
       window.removeEventListener("pf-overview-clear-highlights", onClearHighlights);
       window.removeEventListener("pf-overview-select-highlight", onSelectHighlight);
+      window.removeEventListener("pf-overview-selection-cleared", onSelectionCleared);
       window.removeEventListener("pf-overview-delete-highlight", onDeleteHighlight);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pointermove", onTransformPointerMove, true);

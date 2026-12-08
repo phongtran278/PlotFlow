@@ -124,3 +124,30 @@ body.pf-product-overview .pf-overview-control-rail summary:focus-visible{outline
     flex-wrap: wrap;
   }
 }
+
+.pf-connector-route-actions:not([hidden]) {
+  display: grid;
+  gap: var(--pf-space-2);
+  margin-bottom: var(--pf-space-2);
+  padding: var(--pf-space-2);
+  border: 1px solid var(--pf-line);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-surface-soft);
+}
+.pf-connector-route-actions > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.pf-connector-route-actions button {
+  min-height: 30px;
+  padding-inline: 8px;
+  border: 1px solid var(--pf-line);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-surface);
+  color: var(--pf-ink);
+}
+.pf-connector-route-actions small:empty { display: none; }
+.pf-masterplan-stage [data-pf-connector-selected="1"] {
+  stroke: #2563eb !important;
+  opacity: 1 !important;
+}
+.pf-masterplan-stage.is-exporting-overview .pf-live-sales-callout {
+  outline: none !important;
+}

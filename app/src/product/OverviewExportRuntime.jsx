@@ -103,7 +103,7 @@ function isBackgroundNode(node) {
   const element = node instanceof Element ? node : null;
   if (!element) return false;
   return Boolean(element.closest(
-    ".pf-overview-masterplan-header,.pf-overview-windows-fixed-bitmap-canvas,.pf-overview-pdf-canvas,.pf-masterplan-pdf,.pf-overview-raster-viewport,.pf-overview-raster-tile-layer,.pf-overview-pdf-trim-frame,.pf-overview-guide-line,.pf-live-callout-lines,.pf-overview-artboard-paper,.pf-callouts-leaving"
+    ".pf-overview-masterplan-header,.pf-overview-windows-fixed-bitmap-canvas,.pf-overview-pdf-canvas,.pf-masterplan-pdf,.pf-overview-raster-viewport,.pf-overview-raster-tile-layer,.pf-overview-pdf-trim-frame,.pf-overview-guide-line,.pf-pen-screen-anchor-layer,.pf-live-callout-lines,.pf-overview-artboard-paper,.pf-callouts-leaving"
   ));
 }
 
@@ -349,6 +349,7 @@ export default function OverviewExportRuntime() {
       controls?.forEach((control) => { control.disabled = true; });
       if (status) status.textContent = uiText("Đang xuất {{1}}…", format);
       button.disabled = true;
+      window.dispatchEvent(new Event("pf-overview-clear-selection-request"));
       stage.classList.add("is-exporting-overview");
       try {
         fit?.click();
