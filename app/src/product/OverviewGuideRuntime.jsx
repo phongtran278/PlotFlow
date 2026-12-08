@@ -29,7 +29,7 @@ export default function OverviewGuideRuntime() {
     let drag = null;
     let state = {
       visible: true,
-      snap: true,
+      snap: false,
       x: 0.08,
       y: 0.08,
       ...readJson(GUIDE_KEY, {}),
@@ -154,7 +154,7 @@ export default function OverviewGuideRuntime() {
     }
 
     function resetGuide() {
-      state = { visible: true, snap: true, x: 0.08, y: 0.08 };
+      state = { visible: true, snap: false, x: 0.08, y: 0.08 };
       saveState();
       renderGuides();
     }

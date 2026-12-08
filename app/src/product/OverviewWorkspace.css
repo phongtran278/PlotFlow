@@ -133,3 +133,5 @@ body.pf-product-overview{overflow:hidden;background:var(--pf-bg-canvas)}
 }
 .pf-overview-coverage-arrange { margin-inline-start: 6px; }
 .pf-overview-coverage-feedback { color: #53615a; font-size: 11px; }
+
+.pf-overview-coverage-warning { margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; background: #fff6df; color: #6c4615; font-size: 11px; line-height: 1.4; }

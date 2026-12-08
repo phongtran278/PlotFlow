@@ -19,8 +19,9 @@ export default function OverviewArtworkCoverage({ stageRef, units }) {
     const update = () => {
       frame = 0;
       const coverage = readArtworkCoverage(stage, codes);
-      const encoded = JSON.stringify(coverage);
-      setResult(previous => previous?.encoded === encoded ? previous : { encoded, coverage });
+      const connectorConflicts = stage.dataset.pfManualConnectorConflicts || "";
+      const encoded = JSON.stringify([coverage, connectorConflicts]);
+      setResult(previous => previous?.encoded === encoded ? previous : { encoded, coverage, connectorConflicts });
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
@@ -31,7 +32,7 @@ export default function OverviewArtworkCoverage({ stageRef, units }) {
     });
     observer.observe(stage, {
       childList: true, subtree: true, attributes: true,
-      attributeFilter: ["class", "style", "points", "data-unit-code", "data-routed-connector"],
+      attributeFilter: ["class", "style", "points", "data-unit-code", "data-routed-connector", "data-pf-manual-connector-conflicts"],
     });
     schedule();
     return () => {
@@ -64,7 +65,7 @@ export default function OverviewArtworkCoverage({ stageRef, units }) {
   }
 
   if (!units.length || !result) return null;
-  const { coverage } = result;
+  const { coverage, connectorConflicts } = result;
   const missing = PARTS.filter(([kind]) => coverage[kind].length);
   const complete = missing.length === 0;
 
@@ -95,6 +96,11 @@ export default function OverviewArtworkCoverage({ stageRef, units }) {
           })}
         </dl>
       </div>
+      {connectorConflicts && (
+        <p className="pf-overview-coverage-warning" role="status">
+          {t("Layout kept. No clear connector path for {{1}}.", connectorConflicts)}
+        </p>
+      )}
       {!complete && (
         <details className="pf-overview-coverage-details">
           <summary>{t("Show missing units")}</summary>
