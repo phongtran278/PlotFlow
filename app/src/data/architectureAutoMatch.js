@@ -95,6 +95,11 @@ function canonicalPropertyType(value = "") {
   return "";
 }
 
+export function architectureChoices(type) {
+  const canonical = canonicalPropertyType(type);
+  return ARCHITECTURE_MODELS.filter(model => !canonical || model.type === canonical);
+}
+
 function architectureStyleKey(value = "") {
   let key = normalizeText(value);
   key = key

@@ -203,3 +203,72 @@ export function collectVspUnitChanges(base, local, revisions) {
   }
   return changes.length > 100 ? null : changes;
 }
+
+const POLICY_KEY = "plotflow-policy-images-r2";
+const POLICIES = ["THO", "GIAN_XAY", "HOAN_THIEN", "ALL"];
+
+function readPolicyMap(value) {
+  try {
+    const entries = JSON.parse(value ?? "{}");
+    return entries && typeof entries === "object" && !Array.isArray(entries) ? entries : null;
+  } catch {
+    return null;
+  }
+}
+
+export function recoverMissingProjectDraft(draft, saved) {
+  const storage = { ...saved };
+  const restored = [];
+  const conflicts = [];
+  for (const { label, keys } of UNIT_SECTIONS) {
+    const archived = keys.map(key => parseUnitMap(draft[key]));
+    const current = keys.map(key => parseUnitMap(saved[key]));
+    if (archived.includes(null) || current.includes(null)) continue;
+    const modified = new Set();
+    for (const code of new Set(archived.flatMap(map => Object.keys(map)))) {
+      const fromDraft = archived.map(map => map[code]);
+      const fromCloud = current.map(map => map[code]);
+      if (fromCloud.some(value => value !== undefined)) {
+        if (JSON.stringify(fromDraft) !== JSON.stringify(fromCloud)) conflicts.push({ code, label });
+        continue;
+      }
+      fromDraft.forEach((value, index) => {
+        if (value === undefined) return;
+        current[index][code] = value;
+        modified.add(index);
+      });
+      restored.push({ code, label });
+    }
+    for (const index of modified) storage[keys[index]] = JSON.stringify(current[index]);
+  }
+
+  const archivedPolicies = readPolicyMap(draft[POLICY_KEY]);
+  const savedPolicies = readPolicyMap(saved[POLICY_KEY]);
+  if (archivedPolicies && savedPolicies) {
+    const label = "Ảnh chính sách bán hàng";
+    const hasCloudImages = POLICIES.some(key => savedPolicies[key]?.dataUrl);
+    let changed = false;
+    for (const code of POLICIES) {
+      const original = archivedPolicies[code];
+      if (typeof original?.dataUrl !== "string" || !/^data:image\/(?:png|jpeg|webp);base64,/.test(original.dataUrl)) continue;
+      const current = savedPolicies[code];
+      if (current?.dataUrl) {
+        if (current.dataUrl !== original.dataUrl) conflicts.push({ code, label });
+        continue;
+      }
+      savedPolicies[code] = {
+        ...original,
+        ...current,
+        dataUrl: original.dataUrl,
+        name: original.name,
+        aspect: original.aspect,
+        updatedAt: original.updatedAt,
+        ...(code === "ALL" && { enabled: current?.enabled ?? (!hasCloudImages && original.enabled === true) }),
+      };
+      changed = true;
+      restored.push({ code, label });
+    }
+    if (changed) storage[POLICY_KEY] = JSON.stringify(savedPolicies);
+  }
+  return { storage, restored, conflicts };
+}

@@ -95,6 +95,15 @@ export function parseUnitRoadWidth(value) {
   return Number.isFinite(width) && width > 0 ? String(width) : null;
 }
 
+export function saveUnitArchitecture(projectId, unitCode, { code: architectureCode, label: architectureLabel }) {
+  const code = normalizeUnitCode(unitCode);
+  if (!code || !architectureCode || !architectureLabel) return null;
+  const profiles = readUnitProfiles(projectId);
+  const next = { ...profiles, [code]: { ...profiles[code], architectureCode, architectureLabel } };
+  window.localStorage.setItem(createProjectStorage(projectId).key(DOMAIN), JSON.stringify(next));
+  return next;
+}
+
 export function saveUnitMapField(projectId, unitCode, key, value) {
   const code = normalizeUnitCode(unitCode);
   const parsed = key === "roadWidth" ? parseUnitRoadWidth(value)

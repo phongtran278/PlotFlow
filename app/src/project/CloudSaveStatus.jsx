@@ -1,7 +1,7 @@
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 import "./CloudSaveStatus.css";
-import { canUseArtworkWorkflow, getCloudConflictReview, resetLocalCloudConflict, readCloudRecoveryDrafts, useLatestCloudVersion } from "./CloudProjectState.js";
+import { canUseArtworkWorkflow, getCloudConflictReview, resetLocalCloudConflict, readCloudRecoveryDrafts, useLatestCloudVersion, previewLatestDraftRecovery, recoverLatestDraft } from "./CloudProjectState.js";
 
 const messages = {
   saved: { get label() { return uiText("Đã lưu"); }, get title() { return uiText("Đã lưu lên máy chủ"); }, get detail() { return uiText("Máy chủ đã xác nhận lưu phiên bản mới."); } },
@@ -88,6 +88,8 @@ export default function CloudSaveStatus({ compact = false }) {
   const dialog = useRef(null);
   const [state, setState] = useState(null);
   const [review, setReview] = useState(null);
+  const [draftReview, setDraftReview] = useState(null);
+  const [draftMessage, setDraftMessage] = useState("");
   const [backupMessage, setBackupMessage] = useState("");
   const [switching, setSwitching] = useState(false);
   const backedUpLocal = useRef(null);
@@ -176,6 +178,37 @@ export default function CloudSaveStatus({ compact = false }) {
     }
   }
 
+  function reviewRecoveryDraft() {
+    try {
+      const plan = previewLatestDraftRecovery();
+      setDraftReview(plan);
+      setDraftMessage(plan ? "" : uiText("Mở lại quyền lưu cloud để khôi phục bản nháp."));
+    } catch {
+      setDraftMessage(uiText("Chưa đọc được bản nháp. Hãy giữ bản sao lưu."));
+    }
+  }
+
+  async function restoreMissingDraftEntries() {
+    if (switching || !draftReview?.restored.length) return;
+    setSwitching(true);
+    try {
+      const outcome = await recoverLatestDraft(draftReview);
+      if (outcome === "saved") {
+        setDraftReview(previewLatestDraftRecovery());
+        setDraftMessage(uiText("Đã khôi phục {{1}} mục và lưu lên cloud.", draftReview.restored.length));
+      } else {
+        setDraftReview(null);
+        setDraftMessage(uiText(outcome === "local" ? "Đã khôi phục trên máy. Cloud chưa xác nhận lưu."
+          : outcome === "too-large" ? "Dữ liệu khôi phục vượt dung lượng bản lưu cloud."
+            : "Bản đang dùng vừa thay đổi. Hãy xem lại bản nháp trước khi khôi phục."));
+      }
+    } catch {
+      setDraftMessage(uiText("Chưa khôi phục được. Hãy giữ bản sao lưu."));
+    } finally {
+      setSwitching(false);
+    }
+  }
+
   function downloadRecoveryDrafts() {
     const drafts = readCloudRecoveryDrafts();
     if (!drafts.length) return;
@@ -228,7 +261,24 @@ export default function CloudSaveStatus({ compact = false }) {
       {!canSwitchInPlace && backedUpLocal.current && <button className="cloud-conflict-replace" type="button" onClick={resetLocal}>{uiText("Dùng bản đã lưu trên hệ thống")}</button>}
     </div>}
     {hasRecoveryDrafts && <div className="cloud-conflict-actions">
-      <button type="button" onClick={downloadRecoveryDrafts}>{uiText("Tải bản nháp đã giữ")}</button>
+      <div className="cloud-conflict-buttons">
+        <button type="button" disabled={switching} onClick={reviewRecoveryDraft}>{uiText("Xem mục có thể khôi phục")}</button>
+        <button type="button" onClick={downloadRecoveryDrafts}>{uiText("Tải bản nháp đã giữ")}</button>
+      </div>
+      {draftReview && <section aria-label={uiText("Đối chiếu bản nháp đã giữ")}>
+        <p>{uiText("Có thể khôi phục {{1}} mục còn thiếu.", draftReview.restored.length)}</p>
+        {draftReview.restored.length > 0 && <>
+          <ul className="cloud-conflict-items">{draftReview.restored.map(({ code, label }) =>
+            <li key={code + label}><strong>{code}</strong> · {uiText(label)}</li>)}</ul>
+          <button type="button" disabled={switching} onClick={restoreMissingDraftEntries}>{uiText("Khôi phục các mục còn thiếu")}</button>
+        </>}
+        {draftReview.conflicts.length > 0 && <details>
+          <summary>{uiText("{{1}} mục đã có bản cloud khác", draftReview.conflicts.length)}</summary>
+          <ul className="cloud-conflict-items">{draftReview.conflicts.map(({ code, label }) =>
+            <li key={code + label}><strong>{code}</strong> · {uiText(label)}</li>)}</ul>
+        </details>}
+      </section>}
+      {draftMessage && <p role="status">{draftMessage}</p>}
     </div>}
   </div>;
   if (!compact) return details;

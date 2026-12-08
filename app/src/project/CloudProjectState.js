@@ -1,4 +1,4 @@
-import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges } from "./ProjectCloudScope.js";
+import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges, recoverMissingProjectDraft } from "./ProjectCloudScope.js";
 
 const CLOUD_STATE_URL = import.meta.env.VITE_PROJECT_STATE_URL || "";
 const CLOUD_PROJECT_ID = import.meta.env.VITE_CLOUD_PROJECT_ID || "vinhomes-saigon-park";
@@ -496,6 +496,55 @@ export function readCloudRecoveryDrafts() {
   } catch {
     return [];
   }
+}
+
+export function previewLatestDraftRecovery() {
+  const latest = readCloudRecoveryDrafts().at(-1);
+  if (!latest?.storage || !canEditUnitProfiles()) return null;
+  const plan = recoverMissingProjectDraft(scopedStorage(latest.storage), collectStorage({ strict: true }));
+  return { capturedAt: latest.capturedAt, restored: plan.restored, conflicts: plan.conflicts };
+}
+
+export async function recoverLatestDraft(expected) {
+  const latest = readCloudRecoveryDrafts().at(-1);
+  if (!latest?.storage || !expected || latest.capturedAt !== expected.capturedAt
+      || !canEditUnitProfiles() || saving || refreshingCloud || saveTimer) return "stale";
+  const local = collectStorage({ strict: true });
+  const signature = storageSignature(local);
+  if (signature !== storageSignature(scopedStorage(remoteStorage))) return "stale";
+
+  refreshingCloud = true;
+  const previousRemote = { storage: remoteStorage, etag: remoteEtag, revisions: unitRevisions, role: cloudRole };
+  let plan;
+  try {
+    const snapshot = await readCloudState();
+    if (signature !== storageSignature(collectStorage({ strict: true }))
+        || signature !== storageSignature(scopedStorage(snapshot.storage)) || !canEditUnitProfiles()) {
+      remoteStorage = previousRemote.storage;
+      remoteEtag = previousRemote.etag;
+      unitRevisions = previousRemote.revisions;
+      cloudRole = previousRemote.role;
+      return "stale";
+    }
+    plan = recoverMissingProjectDraft(scopedStorage(latest.storage), local);
+    if (JSON.stringify(plan.restored) !== JSON.stringify(expected.restored)) return "stale";
+    if (!plan.restored.length) return "empty";
+    const payload = { version: 1, projectId: CLOUD_PROJECT_ID, updatedAt: new Date().toISOString(),
+      storage: mergeProjectCloudStorage(CLOUD_PROJECT_ID, snapshot.storage, plan.storage) };
+    if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > 256 * 1024) return "too-large";
+    applyStorage(plan.storage);
+    if (storageSignature(collectStorage({ strict: true })) !== storageSignature(plan.storage)) {
+      applyStorage(local);
+      return "stale";
+    }
+  } finally {
+    refreshingCloud = false;
+  }
+
+  window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+  window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+  if (!await writeCloudState()) return "local";
+  return "saved";
 }
 
 function archiveLocalDraft(local) {

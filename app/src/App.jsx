@@ -30,7 +30,7 @@ import { getMemoryProfile } from "./runtime/memoryProfile";
 import InventoryTabs from "./product/InventoryTabs.jsx";
 import { useProjectContext } from "./project/ProjectContext.jsx";
 import { canEditUnitProfiles, canEditWorkspaceDrafts, watchCloudProjectState } from "./project/CloudProjectState.js";
-import { readUnitProfiles, saveUnitMapField, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
+import { readUnitProfiles, saveUnitArchitecture, saveUnitMapField, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
 import { normalizeProjectSalesRow } from "./core/sales/overviewRow.js";
 import {
   activeSalesDataset, disconnectSalesSheet, inventoryStorageDomain, isSalesSourceInitialized,
@@ -470,6 +470,15 @@ function InventoryWorkspace() {
     const nextProfiles = saveUnitMapField(projectId, code, key, value);
     if (!nextProfiles) throw new Error(uiText("Thông số chưa hợp lệ."));
     setUnitProfiles(nextProfiles);
+  }
+
+  function saveSelectedArchitecture(model) {
+    if (!canEditMapFields(selectedCode) || !canEditUnitProfiles()) {
+      throw new Error(uiText("Không thể chỉnh hồ sơ của căn này."));
+    }
+    const next = saveUnitArchitecture(projectId, selectedCode, model);
+    if (!next) throw new Error(uiText("Thông số chưa hợp lệ."));
+    setUnitProfiles(next);
   }
 
   const selectedLocator = selectedCode ? locatorResults[selectedCode] || null : null;
@@ -1523,6 +1532,8 @@ function InventoryWorkspace() {
                 canAdjustCompass={draftWritable && !isExporting}
                 onChangeFloors={selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting
                   ? value => saveMapField(selectedCode, "floors", value) : null}
+                onChangeArchitecture={projectId === "vinhomes-saigon-park" && selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting
+                  ? saveSelectedArchitecture : null}
                 compassControlsTarget={compassControlsTarget}
                 compassLocalOnly={!profileWritable}
                 unit={previewUnit}
