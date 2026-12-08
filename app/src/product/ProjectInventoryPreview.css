@@ -1,164 +1,50 @@
-body:has(.pf-inventory-preview) {
-  margin: 0;
-  background: var(--pf-bg-canvas);
-}
-
-.pf-inventory-preview {
-  max-width: var(--pf-content-max);
-  margin: auto;
-  padding: clamp(var(--pf-space-4), 4vw, var(--pf-space-12));
-  color: var(--pf-ink);
-  font: var(--pf-text-body)/var(--pf-leading-body) var(--pf-font-ui);
-}
-
-.pf-inventory-preview > header {
-  border-bottom: 2px solid var(--pf-brand-accent);
-  margin-bottom: var(--pf-space-6);
-  padding-bottom: var(--pf-space-3);
-}
-
-.pf-inventory-preview[data-tone="sea"] {
-  --pf-brand-accent: #1d6478;
-  --pf-brand-accent-soft: #e4f0f3;
-}
-
-.pf-inventory-preview h1 {
-  margin: var(--pf-space-2) 0;
-  font-size: clamp(var(--pf-type-title-1), 5vw, var(--pf-type-display));
-  line-height: var(--pf-leading-heading);
-  letter-spacing: var(--pf-tracking-display);
-}
-
-.pf-inventory-preview h2 {
-  margin: 0;
-  font-size: var(--pf-type-title-3);
-}
-
-.pf-inventory-preview header p {
-  margin: var(--pf-space-2) 0;
-  color: var(--pf-ink-2);
-}
-
-.pf-inventory-panel {
-  margin-bottom: var(--pf-space-4);
-  padding: var(--pf-space-4);
-  background: var(--pf-surface-raised);
-  border: 1px solid var(--pf-line);
-  border-radius: var(--pf-radius-card);
-}
-
-.pf-inventory-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--pf-space-3);
-  margin-bottom: var(--pf-space-3);
-}
-
-.pf-inventory-row h2 {
-  flex: 1 1 220px;
-}
-
-.pf-inventory-row label {
-  display: grid;
-}
-
-.pf-inventory-preview input,
-.pf-inventory-preview select,
-.pf-inventory-preview button {
-  font: inherit;
-  color: inherit;
-  max-width: 100%;
-}
-
-.pf-inventory-preview input[type="search"],
-.pf-inventory-preview select,
-.pf-inventory-preview button {
-  min-height: var(--pf-control-h-comfortable);
-  padding: var(--pf-space-1) var(--pf-space-2);
+.pf-project-staging .pf-preview-zone {
+  min-width: 0;
+  padding: 4px 8px;
   border: 1px solid var(--pf-line);
   border-radius: var(--pf-radius-control);
-  background: var(--pf-surface);
+  background: var(--pf-surface-raised);
+  color: var(--pf-ink);
+  font: inherit;
+  font-size: 12px;
 }
 
-.pf-inventory-preview button {
-  cursor: pointer;
-}
-
-.pf-inventory-preview button[aria-pressed="true"] {
-  border-color: var(--pf-brand-accent);
-  background: var(--pf-brand-accent-soft);
-}
-
-.pf-inventory-preview a,
-.pf-inventory-table button {
-  color: var(--pf-brand-accent);
-  font-weight: 600;
-}
-
-.pf-inventory-preview [role="alert"] {
-  color: var(--pf-danger);
-}
-
-.pf-inventory-table {
-  max-height: 50vh;
-  overflow: auto;
-}
-
-.pf-inventory-table table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.pf-inventory-table th,
-.pf-inventory-table td {
-  padding: var(--pf-space-1-5) var(--pf-space-3);
-  text-align: left;
-  white-space: nowrap;
-  border-bottom: 1px solid var(--pf-line);
-}
-
-.pf-inventory-table thead {
-  position: sticky;
-  top: 0;
-  background: var(--pf-surface-soft);
-}
-
-.pf-inventory-panel dl {
+.pf-project-staging .pf-preview-sidebar-content {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
-  gap: var(--pf-space-4);
+  gap: 12px;
 }
 
-.pf-inventory-panel dt {
-  color: var(--pf-ink-2);
+.pf-project-staging .pf-preview-sidebar-content input {
+  width: 100%;
+  min-width: 0;
 }
 
-.pf-inventory-panel dd {
+body.pf-product-detail .pf-project-staging .component-stage {
+  overflow: auto !important;
+}
+
+.pf-preview-unit dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(122px, 1fr));
+  gap: 12px;
+}
+
+.pf-preview-unit dd {
   margin: 0;
   font-weight: 600;
 }
 
-.pf-inventory-masterplan {
-  display: block;
-  max-width: 100%;
-  max-height: 50vh;
-  margin: var(--pf-space-3) auto;
-  object-fit: contain;
+.pf-preview-unavailable {
+  padding: 24px;
 }
 
-.pf-inventory-navigation,
-.pf-inventory-navigation > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--pf-space-2);
-}
-
-.pf-inventory-navigation {
-  justify-content: space-between;
-  row-gap: var(--pf-space-3);
-}
-
-.pf-inventory-preview code {
-  overflow-wrap: anywhere;
+.pf-preview-sidebar-content input[type="file"]::file-selector-button {
+  margin-inline-end: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--pf-brand-accent);
+  color: white;
+  font: inherit;
+  cursor: pointer;
 }

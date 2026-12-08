@@ -49,21 +49,26 @@ try {
       localStorage.setItem(oldPreviewKey, JSON.stringify({ projectId: "vinhomes-green-paradise", units: [{ unitCode: "UNSCOPED" }] }));
     }, { legacyKey, oldPreviewKey });
     await page.reload();
+    await page.locator(".pf-shell-nav").waitFor();
+    await page.locator(".pf-guest-overview-preview").waitFor();
     assert.equal(await page.getByText("UNSCOPED").count(), 0);
+    await page.getByRole("button", { name: "Detail", exact: true }).click();
+    await page.locator(".plotflow-shell .unit-sidebar").waitFor();
+    await page.locator(".component-stage .pf-empty-detail").waitFor();
     const upload = (zone, inventory, price, area) => page.getByLabel("Chọn CSV").setInputFiles({
       name: "synthetic.csv", mimeType: "text/csv",
       buffer: Buffer.from("projectId,zoneId,inventoryId,unitCode,landArea,priceStandard,policyReference\n"
         + `${projectId},${zone},${inventory},001,${area},${price},Policy-${zone}-${inventory}`),
     });
-    for (const [zoneIndex, [zone, zoneLabel]] of zones.entries()) {
-      await page.getByRole("button", { name: zoneLabel, exact: true }).click();
+    for (const [zoneIndex, [zone]] of zones.entries()) {
+      await page.locator(".pf-preview-zone").selectOption(zone);
       for (const [index, [inventory, label]] of inventories.entries()) {
         await page.getByRole("button", { name: label, exact: true }).click();
-        assert.equal(await page.getByRole("button", { name: "001", exact: true }).count(), 0);
+        assert.equal(await page.getByRole("button", { name: /^001(?: |$)/ }).count(), 0);
         await upload(zone, inventory, 100 + 100 * zoneIndex + index, 80 + zoneIndex);
         await page.getByRole("status").getByText(`Đã nạp 1 căn vào Giỏ ${label}.`).waitFor();
-        await page.getByRole("button", { name: "001", exact: true }).click();
-        await page.getByRole("heading", { name: "Detail · 001" }).waitFor();
+        await page.getByRole("button", { name: /^001(?: |$)/ }).click();
+        await page.getByRole("heading", { name: "001", exact: true }).waitFor();
         await page.getByText(`Policy-${zone}-${inventory}`, { exact: true }).waitFor();
         assert.equal(await page.getByText(`${100 + 100 * zoneIndex + index} VND`, { exact: true }).count(), 2);
       }
@@ -74,15 +79,22 @@ try {
     assert.equal(await page.getByText("999 VND").count(), 0);
 
     await page.reload();
+    await page.getByText("202 VND", { exact: true }).waitFor();
+    assert.equal(await page.locator(".pf-preview-zone").inputValue(), "vinh-tien");
+    await page.locator(".pf-preview-zone").selectOption("vinh-ngoc");
     await page.getByText("100 VND", { exact: true }).waitFor();
     await page.getByRole("button", { name: "VIP", exact: true }).click();
     await page.getByText("102 VND", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Xóa dữ liệu giỏ này" }).click();
     await page.getByRole("status").getByText("Đã xóa các căn khỏi giỏ này.").waitFor();
-    await page.getByRole("button", { name: "Vịnh Tiên", exact: true }).click();
+    await page.locator(".pf-preview-zone").selectOption("vinh-tien");
     await page.getByRole("button", { name: "VIP", exact: true }).click();
     await page.getByText("202 VND", { exact: true }).waitFor();
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await page.locator(".pf-overview").getByText("Vịnh Tiên · Giỏ VIP", { exact: true }).waitFor();
+    await page.reload();
+    await page.locator(".pf-guest-overview-preview").waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     assert.equal(await page.evaluate(key => localStorage.getItem(key), legacyKey), "saigon-park-sentinel");
     await page.goto(origin + previewPath + vspId);
     await page.getByText("Dự án này chưa có preview giỏ hàng.").waitFor();

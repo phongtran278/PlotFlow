@@ -2,12 +2,12 @@ import { t } from "../i18n/language.js";
 import DetailEmptyPreview from "./DetailEmptyPreview.jsx";
 import "./GuestDetail.css";
 
-export default function GuestDetail({ onConnect }) {
+export default function GuestDetail({ onConnect, sidebar, children }) {
   return (
     <div className="plotflow-shell pf-guest-detail">
       <aside className="unit-sidebar">
         <div><h1>PlotFlow</h1><p>{t("Đời lắm Phong Trần · Plot smarter.")}</p></div>
-        <div className="sheet-connect">
+        {sidebar ?? <div className="sheet-connect">
           <div className="sheet-connect-form">
             <label htmlFor="guest-sheet-url">{t("Link Google Sheet")}</label>
             <div className="sheet-connect-row">
@@ -30,10 +30,10 @@ export default function GuestDetail({ onConnect }) {
             <div className="status-line"><span className="status-dot" /><strong>{t("Chưa có nguồn dữ liệu")}</strong></div>
             <p>{t(onConnect ? "Đăng nhập Google để kết nối giỏ hàng." : "Dự án này chưa có nguồn Google Sheet.")}</p>
           </div>
-        </div>
+        </div>}
       </aside>
       <main className="component-stage">
-        <DetailEmptyPreview guest onConnect={onConnect} />
+        {children ?? <DetailEmptyPreview guest onConnect={onConnect} />}
       </main>
     </div>
   );
