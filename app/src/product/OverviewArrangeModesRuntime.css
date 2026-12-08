@@ -25,3 +25,8 @@
 
 .pf-arrange-preview-modes button:disabled{cursor:not-allowed;opacity:.38;background:var(--pf-surface-soft,#eeefeb);border-color:var(--pf-line);color:var(--pf-muted);box-shadow:none}
 .pf-arrange-preview-modes button:disabled:hover{background:var(--pf-surface-soft,#eeefeb);border-color:var(--pf-line);box-shadow:none}
+
+.pf-arrange-scope, .pf-arrange-full-options { display: grid; gap: 5px; grid-column: 1 / -1; }
+.pf-arrange-full-options[hidden] { display: none; }
+.pf-arrange-scope button[aria-pressed="true"] { border-color: #367659; background: #e5f3ea; color: #23573e; font-weight: 750; }
+.pf-arrange-preview-chip:disabled { cursor: default; opacity: .66; }
