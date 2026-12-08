@@ -269,6 +269,8 @@ export default function OverviewLiveUnitsRuntime() {
         card.lang = "vi";
         const saved = savedLayout[unit.code];
         card.dataset.unitCode = unit.code;
+        const codeScale = Math.min(1, 7 / String(unit.code).length);
+        card.style.setProperty("--pf-card-code-scale", String(codeScale));
         card.dataset.handover = canonicalHandoverGroup(unit.handover || "");
         card.dataset.pfObjectScale = String(groupScale);
         card.style.transformOrigin = "0 0";
