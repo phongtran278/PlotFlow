@@ -102,7 +102,7 @@ function cardPorts(a, b, card) {
 const DEFAULT_CLEARANCE = 7;
 const CARD_GAP = 3;
 
-function candidatePaths({ code, a, b }, boxes, frame, clearance) {
+function candidatePaths({ code, a, b }, boxes, frame, clearance, detours = false) {
   const card = boxes.find(box => box.code === code);
   const obstacles = boxes.filter(box => box !== card);
   const choices = [];
@@ -157,6 +157,16 @@ function candidatePaths({ code, a, b }, boxes, frame, clearance) {
     for (const y of ys) {
       if (y !== port.y && y !== b.y && port.x !== b.x) push([port, { x: port.x, y }, { x: b.x, y }, b]);
     }
+    if (detours) {
+      const lanesX = [...xs].sort((x, y) => Math.abs(x - b.x) - Math.abs(y - b.x)).slice(0, 8);
+      const lanesY = [...ys].sort((x, y) => Math.abs(x - b.y) - Math.abs(y - b.y)).slice(0, 8);
+      for (const x of lanesX) {
+        for (const y of lanesY) {
+          push([port, { x, y: port.y }, { x, y }, { x: b.x, y }, b]);
+          push([port, { x: port.x, y }, { x, y }, { x, y: b.y }, b]);
+        }
+      }
+    }
   }
   return choices.sort((first, second) => first.length - second.length
     + (first.segments.length - second.segments.length) * clearance);
@@ -188,9 +198,9 @@ export function rerouteMovedOverviewCard(connector, previousRoutes, { boxes, fra
 }
 
 export function routeOverviewConnectors(connectors, {
-  clearance = DEFAULT_CLEARANCE, budget = 850, frame = null, boxes = [], partial = false,
+  clearance = DEFAULT_CLEARANCE, budget = 850, frame = null, boxes = [], partial = false, detours = false,
 } = {}) {
-  const choices = connectors.map(connector => candidatePaths(connector, boxes, frame, clearance));
+  const choices = connectors.map(connector => candidatePaths(connector, boxes, frame, clearance, detours));
   const allRoutable = choices.every(paths => paths.length);
   const order = connectors.map((_, index) => index).sort((a, b) => choices[a].length - choices[b].length);
 

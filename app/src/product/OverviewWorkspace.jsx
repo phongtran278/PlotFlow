@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import OverviewArtworkCoverage from "./OverviewArtworkCoverage.jsx";
 import { overviewUnitsForGroup } from "./overviewHandoverGroups.js";
 import { t } from "../i18n/language.js";
 import InventoryTabs from "./InventoryTabs.jsx";
@@ -27,6 +29,7 @@ export default function OverviewWorkspace({
   visibleSellUnits,
   guest = false,
 }) {
+  const stageRef = useRef(null);
   const overviewConfigured = Boolean(project?.profile?.overview?.configured && project.masterplan);
   const countForGroup = (group) => {
     if (!sellUnits.length) return group === overviewGroup ? uniqueUnitCount(visibleSellUnits) : 0;
@@ -82,6 +85,8 @@ export default function OverviewWorkspace({
             <div className="pf-overview-control-row pf-overview-control-row-canvas" data-overview-control-row="canvas">
               <div className="pf-overview-canvas-tools" data-overview-canvas-tools />
             </div>
+            <OverviewArtworkCoverage key={`${project.id}:${inventoryId}:${overviewGroup}`}
+              stageRef={stageRef} units={visibleSellUnits} />
             <div className="pf-overview-side" aria-label="Overview layers" />
           </aside>
         )}
@@ -89,6 +94,7 @@ export default function OverviewWorkspace({
         <div className="pf-overview-layout pf-overview-layout-wide">
           <section className="pf-masterplan-card pf-masterplan-card-compact">
             <div
+              ref={stageRef}
               className={`pf-masterplan-stage ${overviewConfigured ? "has-real-pdf has-callouts" : "is-project-wireframe"}`}
               data-overview-inventory={inventoryId}
               data-overview-group={overviewConfigured ? overviewGroup : ""}

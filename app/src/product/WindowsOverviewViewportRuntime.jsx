@@ -1,4 +1,4 @@
-import { overviewCardLayoutKey } from "./overviewHandoverGroups.js";
+import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey } from "./overviewHandoverGroups.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "./overviewConnectorGeometry.js";
 import { useEffect } from "react";
@@ -297,7 +297,13 @@ export default function WindowsOverviewViewportRuntime() {
       const canReuse = moving && routeRoot === root && routeLayout?.solution?.length === segments.length
         && stationaryGeometry(routeLayout, movingCode) === stationaryGeometry(geometry, movingCode);
       const reuse = canReuse ? rerouteMovedOverviewCard(moving, routeLayout.solution, geometry) : null;
-      const solution = reuse ?? routeOverviewConnectors(segments, { frame, boxes, partial: !keepAll });
+      let solution = reuse ?? routeOverviewConnectors(segments, { frame, boxes, partial: !keepAll });
+      if (!moving && (solution?.length ?? 0) < segments.length) {
+        const expanded = routeOverviewConnectors(segments, {
+          frame, boxes, partial: !keepAll, detours: true, budget: 2200,
+        });
+        if ((expanded?.length ?? 0) > (solution?.length ?? 0)) solution = expanded;
+      }
       const routes = new Map((solution || []).map(route => [route.code, route.points]));
       if (requiredRoutes && Array.from(requiredRoutes).some(code => !routes.has(code))) return false;
 
@@ -332,6 +338,10 @@ export default function WindowsOverviewViewportRuntime() {
         if (path.getAttribute("points") !== points) path.setAttribute("points", points);
       });
       paths.forEach(path => path.remove());
+      if (!requiredRoutes && stage.dataset.overviewGroup === ALL_OVERVIEW_GROUP && segments.length === cards.length
+        && routes.size < segments.length) {
+        window.dispatchEvent(new CustomEvent("pf-overview-arrange-unrouted", { detail: { layer: root } }));
+      }
       return true;
     }
 

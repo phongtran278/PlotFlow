@@ -166,7 +166,7 @@ export default function OverviewLiveUnitsRuntime() {
           card.style.right = "auto";
           card.style.top = `${nextTop}px`;
 
-          if (code && !saved && !denselyPacked) {
+          if (code && !saved && !denselyPacked && group !== ALL_OVERVIEW_GROUP) {
             savedLayout[code] = { left: nextLeft, top: nextTop };
             layoutDirty = true;
           }
@@ -230,6 +230,7 @@ export default function OverviewLiveUnitsRuntime() {
       const previousLayer = layer;
       const nextLayer = makeNode("div", "pf-callout-layer pf-live-overview-callouts");
       nextLayer.dataset.overviewGroup = group;
+      nextLayer.dataset.overviewInventory = currentInventory();
       nextLayer.style.visibility = "hidden";
       nextLayer.setAttribute("aria-label", `Overview sell cards · ${group || "all"}`);
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
