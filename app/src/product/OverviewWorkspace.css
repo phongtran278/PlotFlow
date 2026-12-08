@@ -41,3 +41,14 @@ body.pf-product-overview{overflow:hidden;background:var(--pf-bg-canvas)}
   transform-origin: 0 0;
   pointer-events: none;
 }
+
+.pf-overview-coverage {
+  align-self: start;
+  margin: 4px 0 6px;
+  color: #7d4b12;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.pf-overview-coverage[data-complete="true"] { color: #246550; }
+.pf-overview-coverage summary { width: fit-content; cursor: pointer; }
+.pf-overview-coverage ul { margin: 4px 0; padding-inline-start: 24px; overflow-wrap: anywhere; }

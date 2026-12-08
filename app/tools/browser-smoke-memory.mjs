@@ -606,6 +606,8 @@ try {
   await detail.getByRole("button", { name: "Tổng quan", exact: true }).click();
   const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
   await handoverTabs.getByRole("button", { name: "Hoàn thiện 1 căn", exact: true }).click();
+  const artworkCoverage = detail.locator(".pf-overview-coverage").getByRole("status");
+  await artworkCoverage.getByText(/1\/1 thẻ · [01]\/1 vùng tô · [01]\/1 dây nối/).waitFor();
   const auditUnit = detail.locator(".pf-overview-layer-panel .pf-layer-unit").filter({ hasText: "TQ1-03" });
   await auditUnit.waitFor({ state: "attached" });
   const auditToggle = auditUnit.locator("[data-layer-toggle]");

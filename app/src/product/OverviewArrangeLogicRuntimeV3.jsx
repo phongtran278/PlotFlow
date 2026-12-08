@@ -47,6 +47,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
     let selectedMode = "smart";
     let selectedSolution = null;
     let drag = null;
+    let autoArrangeTimer = 0;
+    const attemptedAutoLayouts = new WeakSet();
     const ui = { gap: clamp(readJson(ARRANGE_UI_KEY, {}).gap ?? 14, 0, 120) };
 
     function currentGroup() {
@@ -63,7 +65,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const group = currentGroup();
       const layers = Array.from(stage.querySelectorAll(".pf-live-overview-callouts:not(.pf-callouts-leaving)"));
       if (!group) return layers[0] || stage.querySelector(".pf-live-overview-callouts");
-      return layers.find((node) => String(node.dataset.overviewGroup || "").trim() === group) || null;
+      return layers.find(node => node.dataset.overviewGroup === group
+        && node.dataset.overviewInventory === stage.dataset.overviewInventory) || null;
     }
 
     function pdfBounds() {
@@ -563,6 +566,23 @@ export default function OverviewArrangeLogicRuntimeV3() {
       closePreview();
     }
 
+    function onUnroutedOverview(event) {
+      const layer = event.detail?.layer;
+      if (!layer || attemptedAutoLayouts.has(layer)) return;
+      window.clearTimeout(autoArrangeTimer);
+      autoArrangeTimer = window.setTimeout(() => {
+        if (overlay || disposed || !syncStage() || activeLayer() !== layer || currentGroup() !== ALL_OVERVIEW_GROUP) return;
+        if (Object.keys(readJson(overviewCardLayoutKey(stage), {})).length) return;
+        items = captureItems();
+        if (!items.length || items.some(item => !item.anchor.resolved)
+          || layer.querySelectorAll(".pf-routed-connector").length >= items.length) return;
+        attemptedAutoLayouts.add(layer);
+        selectedMode = "smart";
+        selectedSolution = solve(selectedMode);
+        applySelected();
+      }, 120);
+    }
+
     function closePreview() {
       drag = null;
       overlay?.remove();
@@ -673,6 +693,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
 
     syncStage();
     window.addEventListener("pf-overview-arrange-preview-request", openPreview);
+    window.addEventListener("pf-overview-arrange-unrouted", onUnroutedOverview);
     window.addEventListener("pf-overview-group-changed", onGroupChanged);
     window.addEventListener("pointermove", onPointerMove, true);
     window.addEventListener("pointerup", finishDrag, true);
@@ -682,6 +703,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
       disposed = true;
       closePreview();
       window.removeEventListener("pf-overview-arrange-preview-request", openPreview);
+      window.removeEventListener("pf-overview-arrange-unrouted", onUnroutedOverview);
+      window.clearTimeout(autoArrangeTimer);
       window.removeEventListener("pf-overview-group-changed", onGroupChanged);
       window.removeEventListener("pointermove", onPointerMove, true);
       window.removeEventListener("pointerup", finishDrag, true);

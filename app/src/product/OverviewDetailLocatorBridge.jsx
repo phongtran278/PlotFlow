@@ -29,7 +29,7 @@ function lineFor(stage, code) {
 
 function markUnresolved(anchor, line, rawCode) {
   if (!anchor) return;
-  if (anchor.dataset.saved === "1") return;
+  if (anchor.dataset.saved === "1" || anchor.dataset.pfShapeFallback) return;
   anchor.dataset.located = "0";
   anchor.dataset.anchorMode = "needs-placement";
   anchor.title = `${rawCode} · Needs placement`;
@@ -66,19 +66,24 @@ export default function OverviewDetailLocatorBridge() {
       if (disposed) return;
       const stage = document.querySelector(".pf-masterplan-stage.has-real-pdf.has-callouts");
       if (!stage) return;
-      const codes = codesFromStage(stage);
+      const layer = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
+      if (!layer || layer.dataset.overviewInventory !== stage.dataset.overviewInventory
+        || layer.dataset.overviewGroup !== stage.dataset.overviewGroup) return;
+      const codes = codesFromStage(layer);
       if (!codes.length) return;
 
       const overrides = readJson(FLOORPLAN_OVERRIDE_KEY, {});
       const signature = JSON.stringify({
         group: stage.dataset.overviewGroup || "",
+        inventory: stage.dataset.overviewInventory || "",
         codes: codes.map((code) => [normalizeUnitCode(code), overrides[normalizeUnitCode(code)]?.selectedMatchIndex ?? 0]),
       });
       if (!force && signature === lastSignature && stage.dataset.pfDetailLocatorBridge === "1") return;
 
       try {
         const manifest = await loadManifest();
-        if (disposed) return;
+        if (disposed || !layer.isConnected || layer.dataset.overviewGroup !== stage.dataset.overviewGroup
+          || layer.dataset.overviewInventory !== stage.dataset.overviewInventory) return;
         const page = manifest?.pages?.["1"] || manifest?.pages?.[1];
         const pageWidth = Number(page?.width || 0);
         const pageHeight = Number(page?.height || 0);
@@ -98,8 +103,8 @@ export default function OverviewDetailLocatorBridge() {
           const requestedIndex = Math.max(0, Number(override.selectedMatchIndex) || 0);
           const selectedIndex = matches.length ? Math.min(requestedIndex, matches.length - 1) : -1;
           const match = selectedIndex >= 0 ? matches[selectedIndex] : null;
-          const anchor = anchorFor(stage, rawCode);
-          const line = lineFor(stage, rawCode);
+          const anchor = anchorFor(layer, rawCode);
+          const line = lineFor(layer, rawCode);
 
           if (!anchor || !match) {
             markUnresolved(anchor, line, rawCode);
@@ -142,6 +147,7 @@ export default function OverviewDetailLocatorBridge() {
             continue;
           }
 
+          delete anchor.dataset.pfShapeFallback;
           anchor.style.left = `${x}%`;
           anchor.style.top = `${y}%`;
           anchor.dataset.located = "1";

@@ -1,3 +1,4 @@
+import { OVERVIEW_CONNECTORS, readArtworkCoverage, visibleOverviewConnector } from "./overviewArtworkCoverage.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import { headerSpec, MASTERPLAN_NATIVE } from "./overviewMasterplanHeader.js";
@@ -119,13 +120,12 @@ function readConnectors(stage, bounds) {
     width: bounds.width * scaleX,
     height: bounds.height * scaleY,
   };
-  return [...stage.querySelectorAll(".pf-live-callout-lines :is(line,polyline)")].flatMap(line => {
-    if (line.closest(".pf-callouts-leaving")) return [];
-    const style = getComputedStyle(line);
+  return [...stage.querySelectorAll(OVERVIEW_CONNECTORS)].flatMap(line => {
+    const style = visibleOverviewConnector(line);
     const matrix = line.getScreenCTM();
+    if (!style || !matrix) return [];
     const width = parseFloat(style.strokeWidth);
     const opacity = Number(style.opacity) * Number(style.strokeOpacity);
-    if (!matrix || !width || opacity <= 0 || style.visibility !== "visible" || style.display === "none" || style.stroke === "none") return [];
     const point = (x, y) => {
       const screen = new DOMPoint(x, y).matrixTransform(matrix);
       return [(screen.x - page.x) / page.width, (screen.y - page.y) / page.height];
@@ -140,17 +140,6 @@ function readConnectors(stage, bounds) {
       cap: style.strokeLinecap,
     }];
   });
-}
-
-function connectorCoverage(stage) {
-  const visibleCards = Array.from(stage.querySelectorAll(".pf-live-sales-callout")).filter(card => {
-    if (card.closest(".pf-callouts-leaving") || !card.getClientRects().length) return false;
-    const style = getComputedStyle(card);
-    return style.visibility === "visible" && Number(style.opacity) > 0;
-  });
-  const codes = [...new Set(visibleCards.map(card => card.dataset.unitCode).filter(Boolean))];
-  const routed = new Set(readConnectors(stage, exportBounds(stage)).map(connector => connector.code));
-  return { total: codes.length, missing: codes.filter(code => !routed.has(code)) };
 }
 
 function paintConnectors(ctx, connectors) {
@@ -358,7 +347,7 @@ export default function OverviewExportRuntime() {
       try {
         fit?.click();
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const { total, missing } = connectorCoverage(stage);
+        const { total, connectors: missing } = readArtworkCoverage(stage);
         if (missing.length) {
           const message = uiText("{{1}}/{{2}} connectors. Missing: {{3}}. Fix the missing connectors before exporting.",
             total - missing.length, total, missing.join(", "));
