@@ -411,10 +411,11 @@ function InventoryWorkspace() {
       setLotOverlays(loadLocalJson("plotflow-lot-overlays-r1-v9", {}));
       setOverrides(loadOverrides());
       setManuallyLocated(loadManuallyLocated());
+      setUnitProfiles(readUnitProfiles(projectId));
     }
     window.addEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
     return () => window.removeEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
-  }, []);
+  }, [projectId]);
   const [manualLocateRequest, setManualLocateRequest] = useState(null);
   const issuesDialogRef = useRef(null);
   const [boundaryFailures, setBoundaryFailures] = useState({});

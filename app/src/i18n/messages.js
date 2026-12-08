@@ -994,6 +994,8 @@ export const messages = {
   "Tìm mã căn": {"en":"Find a unit code","vi":"Tìm mã căn"},
   "Tìm mã căn...": {"en":"Search unit codes…","vi":"Tìm mã căn..."},
   "Tại sao không chỉ dùng template rồi copy từng căn?": {"en": "Why use PlotFlow instead of duplicating a template?", "vi": "Vì sao nên dùng PlotFlow thay vì nhân bản mẫu cho từng căn?"},
+  "Tìm kiểu kiến trúc": {"en":"Search architectural styles","vi":"Tìm kiểu kiến trúc"},
+  "Không tìm thấy kiểu kiến trúc.": {"en":"No matching styles.","vi":"Không tìm thấy kiểu kiến trúc."},
   "Chọn kiến trúc": {"en":"Choose architecture","vi":"Chọn kiến trúc"},
   "Xem mục có thể khôi phục": {"en":"Review recoverable items","vi":"Xem mục có thể khôi phục"},
   "Đối chiếu bản nháp đã giữ": {"en":"Compare retained draft","vi":"Đối chiếu bản nháp đã giữ"},
