@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { composeOverviewVectorPdf } from "../src/product/overviewVectorPdf.js";
-import { connectorsConflict, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "../src/product/overviewConnectorGeometry.js";
+import { alternateOverviewConnector, connectorsConflict, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "../src/product/overviewConnectorGeometry.js";
 
 test("Auto Arrange detects crossings and overlap along the whole connector", () => {
   const line = (ax, ay, bx, by) => ({ a: { x: ax, y: ay }, b: { x: bx, y: by } });
@@ -55,6 +55,24 @@ test("routes straight when aligned and keeps lines outside other price cards", (
     assert.ok(a.x === b.x || a.y === b.y);
     assert.ok(Math.max(a.x, b.x) < box.x || Math.min(a.x, b.x) > box.x + box.width
       || Math.max(a.y, b.y) < box.y || Math.min(a.y, b.y) > box.y + box.height);
+  }
+});
+
+test("manual straight routing only accepts a clear horizontal or vertical segment", () => {
+  const boxes = [{ code: "A", x: 0, y: 0, width: 40, height: 40 }];
+  const frame = { x: 0, y: 0, width: 180, height: 180 };
+  const connector = { code: "A", a: { x: 40, y: 20 }, b: { x: 110, y: 80 } };
+  const options = { boxes, frame };
+  const routes = routeOverviewConnectors([connector], options);
+  assert.ok(routes[0].segments.length > 1);
+  assert.equal(alternateOverviewConnector(connector, routes, options, "straight"), null);
+
+  for (const b of [{ x: 110, y: 25 }, { x: 25, y: 110 }]) {
+    const aligned = { ...connector, b };
+    const route = alternateOverviewConnector(aligned, routes, options, "straight");
+    assert.equal(route.segments.length, 1);
+    assert.deepEqual(route.points.at(-1), b);
+    assert.ok(route.points[0].x === b.x || route.points[0].y === b.y);
   }
 });
 
