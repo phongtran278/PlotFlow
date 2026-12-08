@@ -482,6 +482,10 @@ try {
   await scope.selectOption("THO");
   await policy.locator('input[type="file"]').setInputFiles({ name: "policy.jpg", mimeType: "image/jpeg", buffer: jpgPolicy });
   await poster.locator(".plotflow-policy-image[src^='data:image/jpeg']").waitFor();
+  await policy.locator("time").filter({ hasText: "Chính sách cập nhật" }).waitFor();
+  if (await poster.getByText(/Chính sách cập nhật/).count()) {
+    throw Error("The sales policy date must stay outside the artwork");
+  }
   await policy.locator('input[type="file"]').setInputFiles({ name: "broken.webp", mimeType: "image/webp", buffer: Buffer.from("broken image") });
   await policy.getByRole("status").getByText(/Không đọc được ảnh/).waitFor();
   await poster.locator(".plotflow-policy-image[src^='data:image/jpeg']").waitFor();
