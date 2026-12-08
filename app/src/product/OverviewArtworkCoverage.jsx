@@ -3,9 +3,9 @@ import { t } from "../i18n/language.js";
 import { readArtworkCoverage } from "./overviewArtworkCoverage.js";
 
 const PARTS = [
-  ["cards", "{{1}}/{{2}} cards"],
-  ["highlights", "{{1}}/{{2}} highlights"],
-  ["connectors", "{{1}}/{{2}} connectors"],
+  ["cards", "Overview coverage cards"],
+  ["highlights", "Overview coverage highlights"],
+  ["connectors", "Overview coverage connectors"],
 ];
 
 export default function OverviewArtworkCoverage({ stageRef, units }) {
@@ -42,27 +42,56 @@ export default function OverviewArtworkCoverage({ stageRef, units }) {
   if (!units.length || !result) return null;
   const { coverage } = result;
   const missing = PARTS.filter(([kind]) => coverage[kind].length);
-  const counts = PARTS.map(([kind, label]) => t(label, coverage.total - coverage[kind].length, coverage.total)).join(" · ");
-  if (!missing.length) {
-    return <div className="pf-overview-coverage" data-complete="true" role="status">{counts} · {t("Artwork complete")}</div>;
-  }
+  const complete = missing.length === 0;
+
   return (
-    <details className="pf-overview-coverage" data-complete="false">
-      <summary>
-        <span role="status">
-          {counts} · {t("Incomplete artwork")}
-        </span>
-      </summary>
-      <ul>
-        {missing.map(([kind, label]) => (
-          <li key={kind}>{t(label, coverage.total - coverage[kind].length, coverage.total)} · {coverage[kind].join(", ")}</li>
-        ))}
-      </ul>
-      {coverage.connectors.length > 0 && (
-        <button type="button" onClick={() => window.dispatchEvent(new Event("pf-overview-arrange-preview-request"))}>
-          {t("Auto Arrange")}
-        </button>
+    <section className="pf-overview-coverage" aria-label={t("Artwork check")}>
+      <div className="pf-overview-coverage-summary" role="status" aria-atomic="true">
+        <div className="pf-overview-coverage-header">
+          <strong>{t("Artwork check")}</strong>
+          <span className="pf-overview-coverage-status" data-complete={complete}>
+            <span aria-hidden="true">{complete ? "✓" : "!"}</span>
+            {t(complete ? "Artwork complete" : "Incomplete artwork")}
+          </span>
+        </div>
+        <dl className="pf-overview-coverage-metrics">
+          {PARTS.map(([kind, label]) => {
+            const count = coverage.total - coverage[kind].length;
+            return (
+              <div key={kind} className="pf-overview-coverage-metric" data-complete={count === coverage.total}>
+                <dt>{t(label)}</dt>
+                <dd>
+                  <strong>{count}</strong><span>/{coverage.total}</span>
+                  <span className="pf-overview-coverage-track" aria-hidden="true">
+                    <span style={{ width: `${coverage.total ? count / coverage.total * 100 : 0}%` }} />
+                  </span>
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      </div>
+      {!complete && (
+        <details className="pf-overview-coverage-details">
+          <summary>{t("Show missing units")}</summary>
+          <div className="pf-overview-coverage-issues">
+            {missing.map(([kind, label]) => (
+              <div key={kind} className="pf-overview-coverage-issue">
+                <strong>{t(label)} <span>({coverage[kind].length})</span></strong>
+                <ul aria-label={t(label)}>
+                  {coverage[kind].map(code => <li key={code}>{code}</li>)}
+                </ul>
+              </div>
+            ))}
+            {coverage.connectors.length > 0 && (
+              <button type="button" className="pf-overview-coverage-arrange"
+                onClick={() => window.dispatchEvent(new Event("pf-overview-arrange-preview-request"))}>
+                {t("Auto Arrange")}
+              </button>
+            )}
+          </div>
+        </details>
       )}
-    </details>
+    </section>
   );
 }
