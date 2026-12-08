@@ -15,3 +15,6 @@ assets/template/map-overlays/compass-rose.webp -filter -diff -merge -text
 
 # Preserve the original Detail background as a regular binary asset.
 assets/template/template.png -filter -diff -merge -text
+
+# Optimized Saigon Park amenity images ship with the UI.
+assets/amenities/vsp-*.webp -filter -diff -merge -text
