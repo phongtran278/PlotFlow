@@ -39,3 +39,10 @@ article.pf-live-sales-callout.pf-sell-reference-card[data-handover="Xây thô"] 
   --pf-sell-card-color: #a21e22;
   --pf-sell-card-bottom-shadow: #711416;
 }
+
+article.pf-live-sales-callout.pf-sell-reference-card[data-handover="Hoàn thiện"] {
+  --pf-sell-card-gradient-top: #993407;
+  --pf-sell-card-gradient-bottom: #df6300;
+  --pf-sell-card-color: linear-gradient(to bottom, var(--pf-sell-card-gradient-top), var(--pf-sell-card-gradient-bottom));
+  --pf-sell-card-bottom-shadow: #7c2905;
+}

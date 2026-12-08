@@ -231,9 +231,13 @@ function readVectorSnapshot(stage) {
       fill,
     });
     const price = card.querySelector(".pf-sell-card-pricebox");
-    const cardColor = style.getPropertyValue("--pf-sell-card-color").trim()
+    const gradientTop = style.getPropertyValue("--pf-sell-card-gradient-top").trim();
+    const gradientBottom = style.getPropertyValue("--pf-sell-card-gradient-bottom").trim();
+    const cardColor = gradientTop || style.getPropertyValue("--pf-sell-card-color").trim()
       || style.getPropertyValue("--pf-v2-card-a").trim() || "#0a4842";
-    const boxes = [box(card, style, cardColor)];
+    const cardBox = box(card, style, cardColor);
+    if (gradientTop && gradientBottom) cardBox.verticalGradient = [gradientTop, gradientBottom];
+    const boxes = [cardBox];
     if (price && hasArea(price.getBoundingClientRect())) boxes.push(box(price, getComputedStyle(price), "#f7e4d3"));
     const labels = card.querySelectorAll(".pf-sell-card-code, .pf-sell-card-specs > *, .pf-sell-card-pricebox > *");
     const text = [...labels].flatMap(element => {
