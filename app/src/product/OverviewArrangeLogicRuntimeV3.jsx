@@ -310,7 +310,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
         const totalHeight = loadOf(lane, ratio, gapPx);
         if (totalHeight > safe.heightPx + 0.5) return { feasible: false, reason: "Cards exceed usable PDF height" };
         const anchorMean = lane.reduce((sum, item) => sum + item.anchor.y, 0) / Math.max(1, lane.length);
-        const targetCenterPx = mode === "smart" ? anchorMean * bounds.height : safe.topPx + safe.heightPx / 2;
+        const center = safe.topPx + safe.heightPx / 2;
+        const targetCenterPx = mode === "smart" ? (anchorMean * bounds.height + center) / 2 : center;
         const minStart = safe.topPx;
         const maxStart = Math.max(minStart, bounds.height - safe.bottomPx - totalHeight);
         let cursor = clamp(targetCenterPx - totalHeight / 2, minStart, maxStart);
@@ -359,7 +360,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
           && box.y < other.y + other.height && box.y + box.height > other.y)
       ))) return null;
       return routeOverviewConnectors(connectors, {
-        budget, boxes, frame: { x: 0, y: safe.topPx, width: bounds.width, height: safe.heightPx },
+        budget, boxes, straight: true, frame: { x: 0, y: safe.topPx, width: bounds.width, height: safe.heightPx },
       });
     }
 
@@ -369,7 +370,11 @@ export default function OverviewArrangeLogicRuntimeV3() {
       let lastReason = "No safe geometry found";
       const sizes = scaleRatios();
       const gaps = gapCandidates();
-      const quickGaps = [...new Set([gaps[0], gaps.find(gap => gap <= 8), gaps.at(-1)].filter(Number.isFinite))];
+      const airyGap = Math.min(120, Math.max(gaps[0] + 8, 30));
+      const quickGaps = [...new Set([
+        mode === "compact" ? gaps[0] : airyGap,
+        gaps[0], gaps.find(gap => gap <= 24), gaps.find(gap => gap <= 16), gaps.find(gap => gap <= 8), gaps.at(-1),
+      ].filter(Number.isFinite))];
       let routeAttempts = 0;
       let best = null;
       let firstFeasibleAttempt = 0;
@@ -393,7 +398,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
               const signature = JSON.stringify([ratio, items.map(item => layout[item.code])]);
               if (visited.has(signature)) continue;
               visited.add(signature);
-              if (++routeAttempts > attemptLimit || (best && routeAttempts > firstFeasibleAttempt + 16)) break searchLayout;
+              const extraAttempts = items.length <= 10 && mode !== "compact" && best?.gap < ui.gap ? 56 : 16;
+              if (++routeAttempts > attemptLimit || (best && routeAttempts > firstFeasibleAttempt + extraAttempts)) break searchLayout;
               const routes = connectorRoutes(layout, ratio, bounds, 420);
               if (!routes) { lastReason = "Connectors touch or cross"; continue; }
               const lanes = left.lanes + right.lanes;
@@ -418,10 +424,10 @@ export default function OverviewArrangeLogicRuntimeV3() {
 
     function layoutScore(routes, bounds, ratio, gap, lanes, imbalance) {
       const wireCost = routes.reduce((total, route) => total + route.segments.reduce(
-        (length, { a, b }) => length + Math.abs(a.x - b.x) + Math.abs(a.y - b.y), 0)
+        (length, { a, b }) => length + Math.hypot(a.x - b.x, a.y - b.y), 0)
         + Math.max(0, route.segments.length - 1) * 24, 0);
       return wireCost / Math.max(routes.length, 1) / bounds.width
-        + (1 - (ratio ?? 1)) * 0.9 + (ui.gap - gap) / 180 + lanes * 0.12 + imbalance * 0.018;
+        + (1 - (ratio ?? 1)) * 0.9 + Math.max(0, ui.gap - gap) / 180 - Math.min(22, Math.max(0, gap - ui.gap)) / 260 + lanes * 0.12 + imbalance * 0.018;
     }
 
     function findSolution(preferred) {

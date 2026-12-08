@@ -67,6 +67,7 @@ function ensureAutoArrangeProxy(destination) {
 export default function OverviewControlRailRuntime() {
   useEffect(() => {
     let frame = 0; let startupFrame = 0; let rail = null; let stage = null;
+    let selectedConnectorCode = "";
 
     function setInspectorObject(next) {
       if (!rail) return;
@@ -91,7 +92,40 @@ export default function OverviewControlRailRuntime() {
     }
     function ensureConnectorDraftControls(content) {
       if (!content) return;
-      content.querySelector(":scope > .pf-connector-endpoint-actions")?.remove();
+      let controls = content.querySelector(":scope > .pf-connector-route-actions");
+      if (!controls) {
+        controls = document.createElement("div");
+        controls.className = "pf-connector-route-actions";
+        controls.innerHTML = `<strong></strong><div>
+          <button type="button" data-route="straight" data-ui-text="Straight line"></button>
+          <button type="button" data-route="elbow" data-ui-text="Try another elbow"></button>
+          <button type="button" data-route="auto" data-ui-text="Automatic route"></button>
+        </div><small role="status"></small>`;
+        controls.addEventListener("click", (event) => {
+          const mode = event.target.closest("button[data-route]")?.dataset.route;
+          if (!mode || !selectedConnectorCode) return;
+          window.dispatchEvent(new CustomEvent("pf-overview-connector-route-choice", {
+            detail: {
+              code: selectedConnectorCode,
+              mode,
+              status: (success) => {
+                const message = controls.querySelector("[role=status]");
+                message.dataset.uiText = success ? "Route updated" : "No collision-free route for this option";
+                localizeRuntime(controls);
+              },
+            },
+          }));
+        });
+        content.prepend(controls);
+      }
+      controls.hidden = !selectedConnectorCode;
+      const label = controls.querySelector("strong");
+      if (label.textContent !== selectedConnectorCode) {
+        label.textContent = selectedConnectorCode;
+        const message = controls.querySelector("[role=status]");
+        delete message.dataset.uiText;
+        message.textContent = "";
+      }
     }
     function syncCardSelectionSummary(content) {
       if (!content) return;
@@ -179,7 +213,20 @@ export default function OverviewControlRailRuntime() {
         : [{ x: line.x1.baseVal.value, y: line.y1.baseVal.value }, { x: line.x2.baseVal.value, y: line.y2.baseVal.value }];
       return points.map(({ x, y }) => new DOMPoint(x, y).matrixTransform(matrix));
     }
-    function selectConnector(line) { if (!stage || !line) return false; stage.querySelectorAll('[data-pf-connector-selected="1"]').forEach((node) => delete node.dataset.pfConnectorSelected); line.dataset.pfConnectorSelected = "1"; requestAnimationFrame(scheduleSync); return true; }
+    function selectConnector(line) {
+      if (!stage || !line?.dataset.unitCode) return false;
+      stage.querySelectorAll("[data-pf-connector-selected]").forEach((node) => delete node.dataset.pfConnectorSelected);
+      selectedConnectorCode = line.dataset.unitCode;
+      line.dataset.pfConnectorSelected = "1";
+      setInspectorObject("connector");
+      scheduleSync();
+      return true;
+    }
+    function clearConnectorSelection() {
+      selectedConnectorCode = "";
+      setInspectorObject("canvas");
+      scheduleSync();
+    }
     function nearestConnector(clientX, clientY, tolerance = 12) {
       if (!stage) return null;
       const valid = new Set(currentCards().map(card => card.dataset.unitCode).filter(Boolean));
@@ -229,11 +276,12 @@ export default function OverviewControlRailRuntime() {
       });
     }
     function onCardSelection(event) {
-      if (event.detail?.codes?.length) setInspectorObject("card");
+      if (event.detail?.codes?.length) {
+        selectedConnectorCode = "";
+        stage?.querySelectorAll("[data-pf-connector-selected]").forEach((node) => delete node.dataset.pfConnectorSelected);
+        setInspectorObject("card");
+      }
       scheduleSync();
-    }
-    function onGroupChanged() {
-      setInspectorObject("canvas");
     }
     function onHighlightsChanged(event) {
       if (event.detail?.automatic) { scheduleSync(); return; }
@@ -252,7 +300,8 @@ export default function OverviewControlRailRuntime() {
     function onProductViewChanged() { scheduleInitialSync(); }
     window.addEventListener("pf-overview-camera", onCameraChanged);
     window.addEventListener("plotflow-product-view-changed", onProductViewChanged);
-    window.addEventListener("pf-overview-group-changed", onGroupChanged);
+    window.addEventListener("pf-overview-group-changed", clearConnectorSelection);
+    window.addEventListener("pf-overview-selection-cleared", clearConnectorSelection);
     window.addEventListener("pf-overview-card-selection-changed", onCardSelection);
     window.addEventListener("pf-overview-live-units-ready", scheduleSync);
     window.addEventListener("pf-overview-highlights-changed", onHighlightsChanged);
@@ -265,7 +314,8 @@ export default function OverviewControlRailRuntime() {
       cancelAnimationFrame(frame); cancelAnimationFrame(startupFrame); stage?.removeEventListener("click", onStageClick);
       window.removeEventListener("pf-overview-camera", onCameraChanged);
       window.removeEventListener("plotflow-product-view-changed", onProductViewChanged);
-      window.removeEventListener("pf-overview-group-changed", onGroupChanged);
+      window.removeEventListener("pf-overview-group-changed", clearConnectorSelection);
+      window.removeEventListener("pf-overview-selection-cleared", clearConnectorSelection);
       window.removeEventListener("pf-overview-card-selection-changed", onCardSelection);
       window.removeEventListener("pf-overview-live-units-ready", scheduleSync);
       window.removeEventListener("pf-overview-highlights-changed", onHighlightsChanged);
