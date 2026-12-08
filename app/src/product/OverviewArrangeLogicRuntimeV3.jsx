@@ -1,5 +1,6 @@
 import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewGroupStyleKey } from "./overviewHandoverGroups.js";
 import { applyOverviewCardCorners } from "./overviewCardCorners.js";
+import { overviewProtectedMapAreas, overlapsOverviewArea } from "./overviewProtectedMapAreas.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { routeOverviewConnectors } from "./overviewConnectorGeometry.js";
 import { useEffect } from "react";
@@ -299,6 +300,32 @@ export default function OverviewArrangeLogicRuntimeV3() {
       return positions;
     }
 
+    function placeColumn(column, x, ratio, gap, bounds, minTop, maxBottom, targetCenter, layout) {
+      let height = 0;
+      const cards = column.map(item => {
+        const size = sized(item, ratio);
+        const box = { item, ...size, x: x * bounds.width - size.width / 2, y: height };
+        height += size.height + gap;
+        return box;
+      });
+      if (!cards.length) return true;
+      height -= gap;
+      const maxStart = maxBottom - height;
+      if (maxStart < minTop) return false;
+      const preferred = clamp(targetCenter - height / 2, minTop, maxStart);
+      const blocked = overviewProtectedMapAreas(stage.dataset.overviewProjectId, bounds).flatMap(area =>
+        cards.filter(card => card.x < area.x + area.width + 1 && card.x + card.width > area.x - 1)
+          .map(card => [area.y - card.y - card.height - 1, area.y + area.height - card.y + 1]));
+      const starts = [preferred, ...blocked.flat()]
+        .filter(start => start >= minTop && start <= maxStart && !blocked.some(([a, b]) => start > a && start < b))
+        .sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred));
+      if (!starts.length) return false;
+      for (const card of cards) {
+        layout[card.item.code] = { x, y: (starts[0] + card.y + card.height / 2) / bounds.height };
+      }
+      return true;
+    }
+
     function placeSide(list, side, mode, ratio, gapPx, bounds, layout) {
       if (!list.length) return { feasible: true, lanes: 0 };
       const safe = safeArea(bounds);
@@ -312,14 +339,9 @@ export default function OverviewArrangeLogicRuntimeV3() {
         const anchorMean = lane.reduce((sum, item) => sum + item.anchor.y, 0) / Math.max(1, lane.length);
         const center = safe.topPx + safe.heightPx / 2;
         const targetCenterPx = mode === "smart" ? (anchorMean * bounds.height + center) / 2 : center;
-        const minStart = safe.topPx;
-        const maxStart = Math.max(minStart, bounds.height - safe.bottomPx - totalHeight);
-        let cursor = clamp(targetCenterPx - totalHeight / 2, minStart, maxStart);
-        lane.forEach((item) => {
-          const size = sized(item, ratio);
-          layout[item.code] = { x: xs[laneIndex], y: (cursor + size.height / 2) / bounds.height };
-          cursor += size.height + gapPx;
-        });
+        if (!placeColumn(lane, xs[laneIndex], ratio, gapPx, bounds, safe.topPx, bounds.height - safe.bottomPx, targetCenterPx, layout)) {
+          return { feasible: false, reason: "Keep map information visible" };
+        }
       }
       return { feasible: true, lanes: lanes.length };
     }
@@ -352,12 +374,12 @@ export default function OverviewArrangeLogicRuntimeV3() {
         b: { x: item.anchor.x * bounds.width, y: item.anchor.y * bounds.height },
       }));
       const safe = safeArea(bounds);
+      const protectedAreas = overviewProtectedMapAreas(stage.dataset.overviewProjectId, bounds);
       if (boxes.length !== items.length || boxes.some((box, index) => (
         box.x < -0.5 || box.y < safe.topPx - 0.5
         || box.x + box.width > bounds.width + 0.5 || box.y + box.height > bounds.height + 0.5
-        || boxes.slice(0, index).some(other =>
-          box.x < other.x + other.width && box.x + box.width > other.x
-          && box.y < other.y + other.height && box.y + box.height > other.y)
+        || protectedAreas.some(area => overlapsOverviewArea(box, area))
+        || boxes.slice(0, index).some(other => overlapsOverviewArea(box, other))
       ))) return null;
       return routeOverviewConnectors(connectors, {
         budget, boxes, frame: { x: 0, y: safe.topPx, width: bounds.width, height: safe.heightPx },
@@ -417,8 +439,65 @@ export default function OverviewArrangeLogicRuntimeV3() {
       return { feasible: false, mode, reason: lastReason };
     }
 
+    function supportsCorners() {
+      const bounds = pdfBounds();
+      return bounds && items.length >= 5 && items.length <= 12
+        && overviewProtectedMapAreas(stage.dataset.overviewProjectId, bounds).length > 0;
+    }
+
+    function solveCorners() {
+      const bounds = pdfBounds();
+      if (!supportsCorners() || items.some(item => !item.anchor.resolved)) {
+        return { feasible: false, reason: "All lots need a map position" };
+      }
+      const safe = safeArea(bounds);
+      const gaps = [Math.max(14, ui.gap), ...gapCandidates().filter(gap => gap >= 10)];
+      const closest = [...items].sort((a, b) => b.anchor.y - a.anchor.y).slice(0, 6);
+      const cornerGroups = closest.flatMap(left => [
+        [left, null], [null, left],
+        ...closest.filter(right => right !== left).map(right => [left, right]),
+      ]);
+      for (const ratio of scaleRatios()) {
+        const maxWidth = Math.max(...items.map(item => sized(item, ratio).width));
+        const maxHeight = Math.max(...items.map(item => sized(item, ratio).height));
+        if (maxWidth + EDGE_PAD_PX * 2 > bounds.width * 0.18) continue;
+        const bottomTop = bounds.height - EDGE_PAD_PX - maxHeight;
+        const sideTop = safe.topPx + EDGE_PAD_PX;
+        for (const gap of new Set(gaps)) {
+          let best = null;
+          for (const corners of cornerGroups) {
+            const sides = items.filter(item => !corners.includes(item)).sort((a, b) => a.anchor.x - b.anchor.x);
+            for (const leftCount of new Set([Math.floor(sides.length / 2), Math.ceil(sides.length / 2)])) {
+              const columns = [sides.slice(0, leftCount), sides.slice(leftCount)];
+              const layout = {};
+              const fits = columns.every((column, index) => {
+                const inset = (EDGE_PAD_PX + Math.max(...column.map(item => sized(item, ratio).width)) / 2) / bounds.width;
+                const maxBottom = corners[index] ? bottomTop - gap : bounds.height - EDGE_PAD_PX;
+                return placeColumn(column.sort((a, b) => a.anchor.y - b.anchor.y), index ? 1 - inset : inset,
+                  ratio, gap, bounds, sideTop, maxBottom, (sideTop + maxBottom) / 2, layout);
+              });
+              if (!fits) continue;
+              corners.forEach((item, index) => {
+                if (!item) return;
+                layout[item.code] = { x: index ? 0.91 : 0.09, y: (bottomTop + maxHeight / 2) / bounds.height };
+              });
+              const routes = connectorRoutes(layout, ratio, bounds, 850);
+              if (routes?.length !== items.length) continue;
+              const score = layoutScore(routes, bounds, ratio, gap, 3, Math.abs(leftCount * 2 - sides.length));
+              if (!best || score < best.score) best = {
+                feasible: true, mode: "corners", layout, ratio, gap, lanes: 3, score,
+                cornerCount: corners.filter(Boolean).length,
+              };
+            }
+          }
+          if (best) return best;
+        }
+      }
+      return { feasible: false, reason: "No corner layout keeps the map information visible" };
+    }
+
     function solutionFor(mode) {
-      if (!solutions.has(mode)) solutions.set(mode, solve(mode));
+      if (!solutions.has(mode)) solutions.set(mode, mode === "corners" ? solveCorners() : solve(mode));
       return solutions.get(mode);
     }
 
@@ -434,7 +513,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       solutions.clear();
       const modes = [preferred, ...MODES.filter(mode => mode !== preferred)];
       const first = modes.find(mode => solutionFor(mode)?.feasible);
-      if (!first) return undefined;
+      if (!first) return supportsCorners() && solutionFor("corners").feasible ? "corners" : undefined;
       let best = first;
       for (const mode of MODES.slice(0, 3)) {
         if (solutions.has(mode)) continue;
@@ -443,6 +522,11 @@ export default function OverviewArrangeLogicRuntimeV3() {
           solutions.set(mode, candidate);
           if (candidate.score < solutions.get(best).score) best = mode;
         }
+      }
+      const existing = solutions.get(best);
+      if (supportsCorners() && existing.gap < ui.gap) {
+        const corners = solutionFor("corners");
+        if (corners.feasible && corners.gap > existing.gap && corners.ratio >= existing.ratio * 0.95) return "corners";
       }
       return best;
     }
@@ -490,7 +574,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
     }
 
     function modeLabel(mode) {
-      return mode === "smart" ? "Smart L/R"
+      return mode === "corners" ? "Lower corners"
+        : mode === "smart" ? "Smart L/R"
         : mode === "balanced" ? "Balanced"
           : mode === "compact" ? "Compact"
             : mode === "left" ? "All left" : "All right";
@@ -584,7 +669,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       });
       const label = overlay.querySelector("[data-arrange-mode-label]");
       if (label) label.textContent = selectedSolution.affected ? t("Affected area") : t(modeLabel(selectedMode));
-      const conflicts = !routes;
+      const conflicts = !routes || (selectedMode === "corners" && routes.length !== items.length);
       const sideOk = sideContractSatisfied(selectedMode, selectedSolution.layout, selectedSolution.ratio, bounds);
       const footer = overlay.querySelector("footer>span");
       const percent = Math.round((items[0]?.baseScale || 1) * selectedSolution.ratio * 100);
@@ -593,7 +678,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
         const coverage = t("{{1}}/{{2}} preview connectors", routes?.length || 0, items.length);
         footer.textContent = selectedSolution.affected
           ? `${coverage} · ${t("{{1}} cards can move", selectedSolution.affected.size)}`
-          : [coverage, gapText, t(selectedSolution.lanes === 1 ? "{{1}} lane" : "{{1}} lanes", selectedSolution.lanes), selectedSolution.ratio < 0.999 ? t("Auto fit {{1}}%", percent) : ""].filter(Boolean).join(" · ");
+          : [coverage, gapText, (selectedMode === "corners" ? t("{{1}} cards in lower corners", selectedSolution.cornerCount) : t(selectedSolution.lanes === 1 ? "{{1}} lane" : "{{1}} lanes", selectedSolution.lanes)), selectedSolution.ratio < 0.999 ? t("Auto fit {{1}}%", percent) : ""].filter(Boolean).join(" · ");
       }
       const apply = overlay.querySelector("[data-arrange-apply]");
       if (apply) {
@@ -632,7 +717,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const bounds = pdfBounds();
       if (!bounds) return;
       if (!sideContractSatisfied(selectedMode, selectedSolution.layout, selectedSolution.ratio, bounds)) return;
-      if (!connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds)) return;
+      const routes = connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds);
+      if (!routes || (selectedMode === "corners" && routes.length !== items.length)) return;
       const safe = safeArea(bounds);
       if (selectedSolution.ratio !== null) persistScale(selectedSolution.ratio);
       const layout = readJson(overviewCardLayoutKey(stage), {});
@@ -748,6 +834,13 @@ export default function OverviewArrangeLogicRuntimeV3() {
           </div>
           <footer><span>${t("{{1}} cards · finding solutions", items.length)}</span><div><button type="button" data-arrange-cancel data-ui-text="Cancel"></button><button type="button" class="primary" data-arrange-apply data-ui-text="Apply layout"></button></div></footer>
         </section>`;
+      if (supportsCorners()) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.arrangeMode = "corners";
+        button.innerHTML = '<strong data-ui-text="Lower corners"></strong><small data-ui-text="Use open corners and keep amenity labels visible"></small>';
+        overlay.querySelector('[data-arrange-mode="balanced"]').after(button);
+      }
       localizeRuntime(overlay);
       document.body.appendChild(overlay);
       canvas = overlay.querySelector(".pf-arrange-preview-map");
