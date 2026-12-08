@@ -360,7 +360,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
           && box.y < other.y + other.height && box.y + box.height > other.y)
       ))) return null;
       return routeOverviewConnectors(connectors, {
-        budget, boxes, straight: true, frame: { x: 0, y: safe.topPx, width: bounds.width, height: safe.heightPx },
+        budget, boxes, frame: { x: 0, y: safe.topPx, width: bounds.width, height: safe.heightPx },
       });
     }
 

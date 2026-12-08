@@ -110,7 +110,9 @@ export default function OverviewControlRailRuntime() {
               mode,
               status: (success) => {
                 const message = controls.querySelector("[role=status]");
-                message.dataset.uiText = success ? "Route updated" : "No collision-free route for this option";
+                message.dataset.uiText = success ? "Route updated"
+                  : mode === "straight" ? "A straight wire needs a clear horizontal or vertical path"
+                    : "No collision-free route for this option";
                 localizeRuntime(controls);
               },
             },

@@ -46,16 +46,6 @@ export function connectorPathSegments(points) {
   });
 }
 
-function distanceToSegment(point, { a, b }) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const length = dx * dx + dy * dy;
-  const t = length ? Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length)) : 0;
-  return Math.hypot(point.x - a.x - t * dx, point.y - a.y - t * dy);
-}
-
-const axial = ({ a, b }) => a.x === b.x || a.y === b.y;
-
 function tooClose(first, second, clearance) {
   const firstLeft = Math.min(first.a.x, first.b.x);
   const firstRight = Math.max(first.a.x, first.b.x);
@@ -67,12 +57,7 @@ function tooClose(first, second, clearance) {
   const secondBottom = Math.max(second.a.y, second.b.y);
   const dx = Math.max(0, firstLeft - secondRight, secondLeft - firstRight);
   const dy = Math.max(0, firstTop - secondBottom, secondTop - firstBottom);
-  if (dx * dx + dy * dy >= clearance * clearance) return false;
-  if (axial(first) && axial(second)) return true;
-  return connectorsConflict(first, second) || Math.min(
-    distanceToSegment(first.a, second), distanceToSegment(first.b, second),
-    distanceToSegment(second.a, first), distanceToSegment(second.b, first),
-  ) < clearance;
+  return dx * dx + dy * dy < clearance * clearance;
 }
 
 function touchesBox(segment, box, padding) {
@@ -81,13 +66,8 @@ function touchesBox(segment, box, padding) {
   const right = box.x + box.width + padding;
   const top = box.y - padding;
   const bottom = box.y + box.height + padding;
-  if (Math.min(a.x, b.x) > right || Math.max(a.x, b.x) < left
-    || Math.min(a.y, b.y) > bottom || Math.max(a.y, b.y) < top) return false;
-  if (axial(segment)) return true;
-  const inside = ({ x, y }) => x >= left && x <= right && y >= top && y <= bottom;
-  if (inside(a) || inside(b)) return true;
-  const corners = [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }];
-  return corners.some((corner, i) => tooClose(segment, { a: corner, b: corners[(i + 1) % 4] }, EPSILON));
+  return Math.min(a.x, b.x) <= right && Math.max(a.x, b.x) >= left
+    && Math.min(a.y, b.y) <= bottom && Math.max(a.y, b.y) >= top;
 }
 
 function withoutTip(segments, distance) {
@@ -123,7 +103,7 @@ function cardPorts(a, b, card) {
 const DEFAULT_CLEARANCE = 7;
 const CARD_GAP = 3;
 
-function candidatePaths({ code, a, b }, boxes, frame, clearance, detours = false, straight = false) {
+function candidatePaths({ code, a, b }, boxes, frame, clearance, detours = false, straightOnly = false) {
   const card = boxes.find(box => box.code === code);
   const obstacles = boxes.filter(box => box !== card);
   const choices = [];
@@ -144,7 +124,8 @@ function candidatePaths({ code, a, b }, boxes, frame, clearance, detours = false
   }
 
   for (const port of cardPorts(a, b, card)) {
-    if (straight || port.x === b.x || port.y === b.y) push([port, b]);
+    if (port.x === b.x || port.y === b.y) push([port, b]);
+    if (straightOnly) continue;
     if (port.x !== b.x && port.y !== b.y) {
       push([port, { x: b.x, y: port.y }, b]);
       push([port, { x: port.x, y: b.y }, b]);
@@ -231,7 +212,7 @@ function routeCardStacks(connectors, boxes, frame) {
 
     for (const [index, { box, b, x, y }] of entries.entries()) {
       const turn = (start + pitch * (y < b.y ? entries.length - index : index + 1)) * direction;
-      const points = [{ x, y }, { x: turn, y }, { x: turn, y: b.y }, b];
+      const points = y === b.y ? [{ x, y }, b] : [{ x, y }, { x: turn, y }, { x: turn, y: b.y }, b];
       const segments = connectorPathSegments(points);
       if (!segments.length || points.some(point => point.x < frame.x - EPSILON || point.y < frame.y - EPSILON
         || point.x > frame.x + frame.width + EPSILON || point.y > frame.y + frame.height + EPSILON)
@@ -249,12 +230,12 @@ function routeCardStacks(connectors, boxes, frame) {
 }
 
 // The caller guarantees the frame, anchors and stationary cards have not moved.
-export function rerouteMovedOverviewCard(connector, previousRoutes, { boxes, frame, straight = false }) {
+export function rerouteMovedOverviewCard(connector, previousRoutes, { boxes, frame }) {
   const movedBox = boxes.find(box => box.code === connector.code);
   if (!movedBox) return null;
   const stationary = previousRoutes.filter(route => route.code !== connector.code);
   if (stationary.some(route => route.segments.some(segment => touchesBox(segment, movedBox, CARD_GAP)))) return null;
-  const candidates = candidatePaths(connector, boxes, frame, DEFAULT_CLEARANCE, false, straight);
+  const candidates = candidatePaths(connector, boxes, frame, DEFAULT_CLEARANCE);
   for (const gap of [DEFAULT_CLEARANCE, 5, 3]) {
     const route = candidates.find(path => stationary.every(other => !routesConflict(path, other, gap)));
     if (route) return [...stationary, route];
@@ -274,22 +255,19 @@ export function alternateOverviewConnector(connector, routes, { boxes, frame }, 
 }
 
 export function routeOverviewConnectors(connectors, {
-  clearance = DEFAULT_CLEARANCE, budget = 850, frame = null, boxes = [], partial = false, detours = false, straight = false,
+  clearance = DEFAULT_CLEARANCE, budget = 850, frame = null, boxes = [], partial = false, detours = false,
 } = {}) {
   const orderedStacks = routeCardStacks(connectors, boxes, frame);
   if (orderedStacks) {
-    if (straight) {
-      const byCode = new Map(connectors.map(connector => [connector.code, connector]));
-      for (const [index, route] of orderedStacks.entries()) {
-        if (route.segments.length > 1) {
-          const direct = alternateOverviewConnector(byCode.get(route.code), orderedStacks, { boxes, frame }, "straight");
-          if (direct && direct.length < route.segments.reduce((total, { a, b }) => total + Math.hypot(a.x - b.x, a.y - b.y), 0)) orderedStacks[index] = direct;
-        }
-      }
+    const byCode = new Map(connectors.map(connector => [connector.code, connector]));
+    for (const [index, route] of orderedStacks.entries()) {
+      if (route.segments.length < 2) continue;
+      const direct = alternateOverviewConnector(byCode.get(route.code), orderedStacks, { boxes, frame }, "straight");
+      if (direct) orderedStacks[index] = direct;
     }
     return orderedStacks;
   }
-  const choices = connectors.map(connector => candidatePaths(connector, boxes, frame, clearance, detours, straight));
+  const choices = connectors.map(connector => candidatePaths(connector, boxes, frame, clearance, detours));
   const allRoutable = choices.every(paths => paths.length);
   const order = connectors.map((_, index) => index).sort((a, b) => choices[a].length - choices[b].length);
 

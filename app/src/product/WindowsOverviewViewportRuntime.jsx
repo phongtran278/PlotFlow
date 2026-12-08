@@ -298,15 +298,15 @@ export default function WindowsOverviewViewportRuntime() {
       const signature = JSON.stringify([frame, segments, boxes, preferences]);
       if (routeRoot === root && routeSignature === signature) return true;
       const keepAll = Boolean(requiredRoutes?.size && requiredRoutes.size === segments.length);
-      const geometry = { frame, segments, boxes, straight: true };
+      const geometry = { frame, segments, boxes };
       const moving = movingCode && segments.find(segment => segment.code === movingCode);
       const canReuse = moving && routeRoot === root && routeLayout?.solution?.length === segments.length
         && stationaryGeometry(routeLayout, movingCode) === stationaryGeometry(geometry, movingCode);
       const reuse = canReuse ? rerouteMovedOverviewCard(moving, routeLayout.solution, geometry) : null;
-      let solution = reuse ?? routeOverviewConnectors(segments, { frame, boxes, partial: !keepAll, straight: true });
+      let solution = reuse ?? routeOverviewConnectors(segments, { frame, boxes, partial: !keepAll });
       if (!moving && (solution?.length ?? 0) < segments.length) {
         const expanded = routeOverviewConnectors(segments, {
-          frame, boxes, partial: !keepAll, detours: true, budget: 2200, straight: true,
+          frame, boxes, partial: !keepAll, detours: true, budget: 2200,
         });
         if ((expanded?.length ?? 0) > (solution?.length ?? 0)) solution = expanded;
       }
