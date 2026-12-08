@@ -1,14 +1,15 @@
+import { t as uiText } from "../i18n/language.js";
 import "./WorkflowFlow.css";
 
 export default function WorkflowFlow({ items }) {
   return (
-    <div className="pf-workflow-flow" aria-label="PlotFlow system diagram">
+    <div className="pf-workflow-flow" aria-label={uiText("PlotFlow system diagram")}>
       {items.map((item, index) => (
         <div className={`pf-workflow-step pf-workflow-step--${item.key}`} key={item.key}>
-          <span>{item.eyebrow}</span>
-          <strong>{item.title}</strong>
-          <b>{item.body}</b>
-          <small>{item.meta}</small>
+          <span>{uiText(item.eyebrow)}</span>
+          <strong>{uiText(item.title)}</strong>
+          <b>{uiText(item.body)}</b>
+          <small>{uiText(item.meta)}</small>
           {index < items.length - 1 && (
             <div className="pf-workflow-connector" aria-hidden="true">
               <i>→</i>

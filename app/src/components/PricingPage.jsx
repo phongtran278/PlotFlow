@@ -81,27 +81,27 @@ export default function PricingPage({ onBack, onOpenWorkspace, onSignIn }) {
 
       <main>
         <section className="pf-pricing-hero">
-          <span>BUILDING TOWARD A PRODUCT</span>
-          <h1>{uiText("Free today.")}<br/><em>Premium by design.</em></h1>
+          <span>{uiText("BUILDING TOWARD A PRODUCT")}</span>
+          <h1>{uiText("Free today.")}<br/><em>{uiText("Premium by design.")}</em></h1>
           <p><b>{uiText("PlotFlow Premium Roadmap")}</b>{" " + uiText("— nơi anh và người dùng có thể nhìn thấy sản phẩm đang đi tới đâu. Tính năng đã hoàn thiện sẽ chuyển sang") + " "}<b>{uiText("Available · Đã có")}</b>{uiText("; phần tiếp theo vẫn hiện rõ để ai cũng hiểu giá trị mình đang xây.")}</p>
           <div className="pf-pricing-proof"><b>{uiText("NO PAYMENT YET")}</b><span>{uiText("Đây là preview sản phẩm, không phải bảng giá đang bán chính thức.")}</span></div>
         </section>
 
-        <section className="pf-pricing-plans" aria-label="PlotFlow plan preview">
+        <section className="pf-pricing-plans" aria-label={uiText("PlotFlow plan preview")}>
           {PLANS.map((plan) => (
             <article key={plan.name} id={`plan-${plan.name.toLowerCase()}`} className={`pf-plan-card ${plan.featured ? "is-featured" : ""}`}>
               <div className="pf-plan-head">
-                <span>{plan.eyebrow}</span>
+                <span>{uiText(plan.eyebrow)}</span>
                 <h2>{plan.name}</h2>
                 <strong>{plan.price}</strong>
-                <small>{plan.cadence}</small>
+                <small>{uiText(plan.cadence)}</small>
                 <p>{plan.description}</p>
               </div>
               <div className="pf-plan-features">
                 {plan.features.map(([label, vi, state]) => (
                   <div key={label} className="pf-plan-feature">
                     <i aria-hidden="true">{state === "available" ? "✓" : "○"}</i>
-                    <span><b>{label}</b><small>{vi}</small></span>
+                    <span><b>{uiText(label)}</b><small>{uiText(vi)}</small></span>
                     <em className={state}>{state === "available" ? uiText("Current capability") : uiText("Soon · Sắp có")}</em>
                   </div>
                 ))}
@@ -116,14 +116,14 @@ export default function PricingPage({ onBack, onOpenWorkspace, onSignIn }) {
         <section id="premium-roadmap" className="pf-premium-roadmap">
           <div className="pf-premium-roadmap-head">
             <span>{uiText("PREMIUM FEATURE BOARD")}</span>
-            <h2>Turn “coming soon” into <em>available.</em></h2>
+            <h2>{uiText("Turn “coming soon” into")} <em>{uiText("available.")}</em></h2>
             <p>{uiText("Mỗi feature bên dưới là một cột mốc sản phẩm. Không cần làm tất cả cùng lúc; chỉ cần nhìn thấy thứ tiếp theo đáng để xây.")}</p>
           </div>
           <div className="pf-premium-roadmap-grid">
             {PREMIUM_ROADMAP.map((item, index) => (
               <article key={item.title}>
-                <div><span>{String(index + 1).padStart(2, "0")}</span><em className={item.status === "Available" ? "available" : ""}>{item.status}</em></div>
-                <h3>{item.title}</h3>
+                <div><span>{String(index + 1).padStart(2, "0")}</span><em className={item.status === "Available" ? "available" : ""}>{uiText(item.status)}</em></div>
+                <h3>{uiText(item.title)}</h3>
                 <p>{item.copy}</p>
               </article>
             ))}
@@ -131,10 +131,10 @@ export default function PricingPage({ onBack, onOpenWorkspace, onSignIn }) {
         </section>
 
         <section className="pf-pricing-cta">
-          <span>THE TARGET</span>
-          <h2>One setup.<br/>Every future sales update.</h2>
+          <span>{uiText("THE TARGET")}</span>
+          <h2>{uiText("One setup.")}<br/>{uiText("Every future sales update.")}</h2>
           <p>{uiText("Đó là premium promise cốt lõi của PlotFlow: design memory tồn tại lâu hơn một file giá.")}</p>
-          <button type="button" onClick={onOpenWorkspace}>Continue building PlotFlow →</button>
+          <button type="button" onClick={onOpenWorkspace}>{uiText("Continue building PlotFlow →")}</button>
         </section>
       </main>
     </div>

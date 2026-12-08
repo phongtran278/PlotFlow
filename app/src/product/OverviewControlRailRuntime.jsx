@@ -1,5 +1,5 @@
 import { FIT_FRAME_PATH } from "../components/viewportControlIcons.js";
-import { t as uiText } from "../i18n/language.js";
+import { getLanguage, localizeRuntime, subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewControlRailRuntime.css";
 
@@ -21,7 +21,7 @@ function ensureGroup(parent, key, label) {
   let group = parent.querySelector(`:scope > [data-overview-function-group="${key}"]`);
   if (group) return group;
   group = document.createElement("section"); group.className = `pf-overview-function-group pf-overview-function-${key}`; group.dataset.overviewFunctionGroup = key;
-  const heading = document.createElement("span"); heading.className = "pf-overview-function-label"; heading.textContent = label;
+  const heading = document.createElement("span"); heading.className = "pf-overview-function-label"; heading.textContent = uiText(label); heading.dataset.uiText = label;
   const content = document.createElement("div"); content.className = "pf-overview-function-content"; group.append(heading, content); parent.appendChild(group); return group;
 }
 function groupContent(group) { return group?.querySelector(":scope > .pf-overview-function-content") || group; }
@@ -31,14 +31,14 @@ function ensureDisclosure(content, key, label) {
   let disclosure = content.querySelector(`:scope > [data-overview-disclosure="${key}"]`);
   if (disclosure) return disclosure.querySelector(":scope > .pf-overview-disclosure-content");
   disclosure = document.createElement("details"); disclosure.className = `pf-overview-disclosure pf-overview-disclosure-${key}`; disclosure.dataset.overviewDisclosure = key;
-  disclosure.innerHTML = `<summary>${label}<span aria-hidden="true">⌄</span></summary><div class="pf-overview-disclosure-content"></div>`; content.appendChild(disclosure);
+  disclosure.innerHTML = `<summary><span data-ui-text="${label}"></span><span aria-hidden="true">⌄</span></summary><div class="pf-overview-disclosure-content"></div>`; content.appendChild(disclosure);
   return disclosure.querySelector(":scope > .pf-overview-disclosure-content");
 }
 function ensureToolbarSection(toolbar, key, label) {
   let section = toolbar.querySelector(`:scope > [data-overview-toolbar-section="${key}"]`);
   if (section) return section.querySelector(":scope > .pf-overview-toolbar-section-content");
   section = document.createElement("section"); section.className = `pf-overview-toolbar-section pf-overview-toolbar-section-${key}`; section.dataset.overviewToolbarSection = key;
-  const heading = document.createElement("span"); heading.className = "pf-overview-toolbar-section-label"; heading.textContent = label;
+  const heading = document.createElement("span"); heading.className = "pf-overview-toolbar-section-label"; heading.textContent = uiText(label); heading.dataset.uiText = label;
   const content = document.createElement("div"); content.className = "pf-overview-toolbar-section-content"; section.append(heading, content); toolbar.appendChild(section); return content;
 }
 function organizeCanvasToolbar(toolbar) {
@@ -48,7 +48,7 @@ function organizeCanvasToolbar(toolbar) {
   const viewContent = ensureToolbarSection(toolbar, "view", "Canvas");
   moveTo(toolbar.querySelector(":scope > .pf-editor-tools"), toolsContent);
   let arrangeDisclosure = arrangeContent.querySelector(":scope > .pf-overview-arrange-disclosure");
-  if (!arrangeDisclosure) { arrangeDisclosure = document.createElement("details"); arrangeDisclosure.className = "pf-overview-arrange-disclosure"; arrangeDisclosure.innerHTML = '<summary>Align & distribute<span aria-hidden="true">⌄</span></summary><div></div>'; arrangeContent.appendChild(arrangeDisclosure); }
+  if (!arrangeDisclosure) { arrangeDisclosure = document.createElement("details"); arrangeDisclosure.className = "pf-overview-arrange-disclosure"; arrangeDisclosure.innerHTML = '<summary><span data-ui-text="Align &amp; distribute"></span><span aria-hidden="true">⌄</span></summary><div></div>'; arrangeContent.appendChild(arrangeDisclosure); }
   moveTo(toolbar.querySelector(":scope > .pf-editor-layout-tools"), arrangeDisclosure.querySelector(":scope > div"));
   moveTo(toolbar.querySelector(":scope > .pf-editor-view-tools"), viewContent);
 }
@@ -57,7 +57,7 @@ function ensureAutoArrangeProxy(destination) {
   let button = document.querySelector("[data-auto-arrange-proxy]");
   if (!button) {
     button = document.createElement("button"); button.type = "button"; button.className = "pf-auto-arrange-proxy"; button.dataset.autoArrangeProxy = "1";
-    button.innerHTML = '<span aria-hidden="true">✦</span><b>Auto Arrange</b>'; button.title = "Preview and arrange visible cards by their lot positions";
+    button.innerHTML = '<span aria-hidden="true">✦</span><b data-ui-text="Auto Arrange"></b>'; button.dataset.uiTitle = "Preview and arrange visible cards by their lot positions";
     button.addEventListener("click", () => window.dispatchEvent(new CustomEvent("pf-overview-arrange-preview-request")));
   }
   moveTo(button, destination);
@@ -114,8 +114,8 @@ export default function OverviewControlRailRuntime() {
       const shapes = Array.from(stage.querySelectorAll(".pf-pen-shape,[data-pen-shape-id]")).filter((shape) => validCodes.has(owners[shape.dataset.penShapeId || ""] || ""));
       const head = panel.querySelector(".pf-layer-panel-head"); const title = head?.querySelector("strong"); if (title && title.textContent !== uiText("Object audit")) title.textContent = uiText("Object audit");
       let audit = panel.querySelector(":scope > .pf-object-audit-counts"); if (!audit) { audit = document.createElement("div"); audit.className = "pf-object-audit-counts"; head?.insertAdjacentElement("afterend", audit); }
-      const chip = (label, value, mismatch) => `<span class="pf-object-audit-chip${mismatch ? " is-mismatch" : ""}"><b>${label}</b><strong>${value}</strong>${mismatch ? '<i title="Count differs from cards">!</i>' : ""}</span>`;
-      const totals = `${cardList.length}:${lines.length}:${shapes.length}`;
+      const chip = (label, value, mismatch) => `<span class="pf-object-audit-chip${mismatch ? " is-mismatch" : ""}"><b>${uiText(label)}</b><strong>${value}</strong>${mismatch ? `<i title="${uiText("Count differs from cards")}">!</i>` : ""}</span>`;
+      const totals = `${getLanguage()}:${cardList.length}:${lines.length}:${shapes.length}`;
       if (audit.dataset.totals === totals) return;
       audit.dataset.totals = totals;
       audit.innerHTML = chip("Cards", cardList.length, false) + chip("Connectors", lines.length, lines.length !== cardList.length) + chip("Highlights", shapes.length, shapes.length !== cardList.length);
@@ -153,6 +153,9 @@ export default function OverviewControlRailRuntime() {
       const arrange = ensureAutoArrangeProxy(bar);
       const exportMenu = document.querySelector(".pf-export-menu");
       [tools, arrange, guides, view, exportMenu].forEach((node) => moveTo(node, bar));
+      localizeRuntime(bar);
+      localizeRuntime(toolbar);
+      if (rail) localizeRuntime(rail);
       const highlightButton = tools?.querySelector(".pf-pen-tool-button");
       if (highlightButton && highlightButton.dataset.inspectorBound !== "1") {
         highlightButton.dataset.inspectorBound = "1";
@@ -254,8 +257,10 @@ export default function OverviewControlRailRuntime() {
     window.addEventListener("pf-overview-highlights-changed", onHighlightsChanged);
     window.addEventListener("pf-overview-select-highlight", onHighlightsChanged);
     window.addEventListener("pf-overview-select-connector-end", onConnectorEndpointSelected);
+    const unsubscribeLanguage = subscribeLanguage(scheduleSync);
     scheduleInitialSync();
     return () => {
+      unsubscribeLanguage();
       cancelAnimationFrame(frame); cancelAnimationFrame(startupFrame); stage?.removeEventListener("click", onStageClick);
       window.removeEventListener("pf-overview-camera", onCameraChanged);
       window.removeEventListener("plotflow-product-view-changed", onProductViewChanged);

@@ -1,3 +1,4 @@
+import { localizeRuntime, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import { useProjectContext } from "../project/ProjectContext.jsx";
 import "./OverviewPenRuntime.css";
@@ -308,8 +309,8 @@ export default function OverviewPenRuntime() {
           node.style.left = `${pos.x}px`;
           node.style.top = `${pos.y}px`;
           if (closable) {
-            node.title = "Close highlight";
-            node.setAttribute("aria-label", "Close highlight at first point");
+            node.title = uiText("Close highlight");
+            node.setAttribute("aria-label", uiText("Close highlight at first point"));
             node.addEventListener("pointerdown", (event) => {
               event.preventDefault();
               event.stopPropagation();
@@ -335,7 +336,7 @@ export default function OverviewPenRuntime() {
         box.style.top = `${topLeft.y}px`;
         box.style.width = `${Math.max(1, bottomRight.x - topLeft.x)}px`;
         box.style.height = `${Math.max(1, bottomRight.y - topLeft.y)}px`;
-        box.title = "Drag to move highlight";
+        box.title = uiText("Drag to move highlight");
         box.addEventListener("pointerdown", (event) => startTransformDrag("move", "move", event));
         const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
         handles.forEach((handle) => {
@@ -710,7 +711,7 @@ export default function OverviewPenRuntime() {
       layer.setAttribute("class", "pf-overview-pen-layer");
       layer.setAttribute("viewBox", "0 0 100 100");
       layer.setAttribute("preserveAspectRatio", "none");
-      layer.setAttribute("aria-label", "Highlight polygon layer");
+      layer.setAttribute("aria-label", uiText("Highlight polygon layer"));
       stage.appendChild(layer);
 
       anchorLayer = document.createElement("div");
@@ -744,9 +745,9 @@ export default function OverviewPenRuntime() {
         button = document.createElement("button");
         button.type = "button";
         button.className = "pf-pen-tool-button";
-        button.title = "Highlight area (P) · click corners, then click the first point to close";
-        button.setAttribute("aria-label", "Highlight area polygon tool");
-        button.innerHTML = `<span>✒</span><b>Highlight</b>`;
+        button.dataset.uiTitle = "Highlight area (P) · click corners, then click the first point to close";
+        button.dataset.uiLabel = "Highlight area polygon tool";
+        button.innerHTML = `<span>✒</span><b data-ui-text="Highlight"></b>`;
         button.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -761,15 +762,16 @@ export default function OverviewPenRuntime() {
         autoButton = document.createElement("button");
         autoButton.type = "button";
         autoButton.className = "pf-pen-tool-button pf-auto-shape-tool";
-        autoButton.title = "Automatically detect the selected lot boundary";
-        autoButton.setAttribute("aria-label", "Auto Shape");
-        autoButton.innerHTML = "<span aria-hidden='true'>✦</span><b>Auto Shape</b>";
+        autoButton.dataset.uiTitle = "Automatically detect the selected lot boundary";
+        autoButton.dataset.uiLabel = "Auto Shape";
+        autoButton.innerHTML = `<span aria-hidden="true">✦</span><b data-ui-text="Auto Shape"></b>`;
         autoButton.addEventListener("click", event => {
           event.preventDefault();
           event.stopPropagation();
           const status = message => {
-            if (autoStatus) autoStatus.textContent = message;
-            if (autoButton) autoButton.title = message || "Automatically detect the selected lot boundary";
+            if (autoStatus) autoStatus.dataset.uiText = message;
+            if (autoButton) autoButton.dataset.uiTitle = message || "Automatically detect the selected lot boundary";
+            localizeRuntime(tools);
           };
           if (draft.length || vertexDrag || transformDrag) {
             status("Finish current highlight edit first");
@@ -780,6 +782,7 @@ export default function OverviewPenRuntime() {
         });
       }
       if (autoButton.previousElementSibling !== button) button.after(autoButton);
+      localizeRuntime(tools);
       if (!autoStatus?.isConnected) {
         autoStatus = document.createElement("span");
         autoStatus.className = "pf-auto-shape-status";
@@ -794,21 +797,23 @@ export default function OverviewPenRuntime() {
         doneButton.type = "button";
         doneButton.className = "pf-pen-done-button";
         doneButton.hidden = true;
-        doneButton.textContent = "Done";
-        doneButton.title = "Exit Highlight mode (Esc)";
+        doneButton.dataset.uiText = "Done";
+        doneButton.title = uiText("Exit Highlight mode (Esc)");
         doneButton.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
           completeAndExit();
         });
         autoStatus.after(doneButton);
+        localizeRuntime(tools);
         syncDoneButton();
       }
 
       if (!styleMenu?.isConnected) {
         styleMenu = document.createElement("details");
         styleMenu.className = "pf-pen-style-menu";
-        styleMenu.innerHTML = `<summary title="Highlight appearance">Highlight style</summary><div class="pf-pen-style-popover"><header><strong>Highlight style</strong><span data-pen-selection>New shapes</span></header><label><span>Fill</span><input data-pen-style="fill" type="color"></label><label><span>Fill opacity</span><input data-pen-style="fillOpacity" type="range" min="0" max="1" step="0.01"></label><label title="Show an outline around the highlight"><span>Outline</span><input data-pen-style="outline" type="checkbox"></label><label><span>Outline color</span><input data-pen-style="stroke" type="color"></label><label><span>Outline width</span><input data-pen-style="strokeWidth" type="range" min="0.15" max="1" step="0.05"></label><label><span>Outline opacity</span><input data-pen-style="strokeOpacity" type="range" min="0.1" max="1" step="0.05"></label><div class="pf-pen-style-actions"><button type="button" data-pen-style-action="apply-all">Apply to all</button></div><small>Apply to all also becomes the default style for highlights drawn next.</small></div>`;
+        styleMenu.innerHTML = `<summary data-ui-title="Highlight appearance" data-ui-text="Highlight style"></summary><div class="pf-pen-style-popover"><header><strong data-ui-text="Highlight style"></strong><span data-pen-selection>New shapes</span></header><label><span data-ui-text="Fill"></span><input data-pen-style="fill" type="color"></label><label><span data-ui-text="Fill opacity"></span><input data-pen-style="fillOpacity" type="range" min="0" max="1" step="0.01"></label><label data-ui-title="Show an outline around the highlight"><span data-ui-text="Outline"></span><input data-pen-style="outline" type="checkbox"></label><label><span data-ui-text="Outline color"></span><input data-pen-style="stroke" type="color"></label><label><span data-ui-text="Outline width"></span><input data-pen-style="strokeWidth" type="range" min="0.15" max="1" step="0.05"></label><label><span data-ui-text="Outline opacity"></span><input data-pen-style="strokeOpacity" type="range" min="0.1" max="1" step="0.05"></label><div class="pf-pen-style-actions"><button type="button" data-pen-style-action="apply-all" data-ui-text="Apply to all"></button></div><small data-ui-text="Apply to all also becomes the default style for highlights drawn next."></small></div>`;
+        localizeRuntime(styleMenu);
         styleMenu.addEventListener("input", (event) => {
           const key = event.target?.dataset?.penStyle;
           if (!key) return;

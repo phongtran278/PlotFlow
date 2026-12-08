@@ -229,7 +229,7 @@ export default function PosterCanvas({
     ? createPortal(
         <div className="manual-locator-quick-card">
           <div><span>{uiText("FLOORPLAN")}</span><strong>{uiText("Auto Locate chưa tìm thấy")}</strong></div>
-          <button type="button" onClick={() => setManualLocatorOpen(true)}>✎ Manual Locate</button>
+          <button type="button" onClick={() => setManualLocatorOpen(true)}>✎ {uiText("Manual Locate")}</button>
         </div>,
         quickControlsTarget
       )
@@ -263,7 +263,7 @@ export default function PosterCanvas({
 
       {isEditing && toolbarTarget && createPortal(
         <button type="button" onClick={exitLayoutEditing} style={{ marginLeft: "auto", padding: "8px 12px", borderRadius: 9, fontWeight: 700, cursor: "pointer" }}>
-          ✓ Exit Edit Layout
+          ✓ {uiText("Exit Edit Layout")}
         </button>,
         toolbarTarget
       )}

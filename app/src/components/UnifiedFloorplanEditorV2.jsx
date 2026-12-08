@@ -663,7 +663,7 @@ export default function UnifiedFloorplanEditorV2({
           ))}
         </div>
         {pathDraft.length >= 3 && (
-          <button type="button" className="unified-finish-path" onClick={finishPath}>{uiText("Finish Path ·") + " "}{pathDraft.length} points
+          <button type="button" className="unified-finish-path" onClick={finishPath}>{uiText("Finish Path ·") + " "}{pathDraft.length} {uiText("points")}
           </button>
         )}
         <button type="button" className="unified-auto" onClick={onPreviewAuto} disabled={saveState.pending}>{uiText("Đưa căn này về Auto") + " "}</button>
@@ -746,7 +746,7 @@ export default function UnifiedFloorplanEditorV2({
                     <option value="multiply">{uiText("Multiply")}</option>
                     <option value="normal">{uiText("Normal")}</option>
                     <option value="overlay">{uiText("Overlay")}</option>
-                    <option value="screen">Screen</option>
+                    <option value="screen">{uiText("Screen")}</option>
                     <option value="darken">{uiText("Darken")}</option>
                   </select>
                 </label>
@@ -825,7 +825,7 @@ export default function UnifiedFloorplanEditorV2({
               {pathDraft.length >= 2 && <polyline points={draftString} fill="none" stroke="#2f6bff" strokeWidth="0.55" vectorEffect="non-scaling-stroke" />}
             </svg>
 
-            {!hasShape && <i className="unified-locator-dot" style={{ left: `${autoAnchor.x * 100}%`, top: `${autoAnchor.y * 100}%` }} title="Unit code locator" />}
+            {!hasShape && <i className="unified-locator-dot" style={{ left: `${autoAnchor.x * 100}%`, top: `${autoAnchor.y * 100}%` }} title={uiText("Unit code locator")} />}
 
             {tool === "select" && selectedObject === "shape" && shapePoints.map((point, index) => (
               <button
@@ -846,7 +846,7 @@ export default function UnifiedFloorplanEditorV2({
                 className={`unified-pin ${selectedObject === "pin" ? "selected" : ""}`}
                 style={{ left: `${overlay.pin.x * 100}%`, top: `${overlay.pin.y * 100}%`, pointerEvents: tool === "select" ? "auto" : "none" }}
                 onPointerDown={beginPinDrag}
-                title="Select and drag 2D pin"
+                title={uiText("Select and drag 2D pin")}
               >
                 <img src={pinSrc} alt={uiText("2D pin")} draggable="false" style={{ transform: `rotate(${overlay.pin.rotation || 0}deg) scale(${overlay.pin.scale || 1})` }} />
               </button>

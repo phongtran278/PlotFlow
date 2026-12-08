@@ -55,21 +55,21 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
           </div>
         </div>
         <div className="pf-project-landing-hero-media" aria-label={uiText("Project hero visual placeholder")}>
-          <span>HERO VISUAL / PROJECT FILM</span>
+          <span>{uiText("HERO VISUAL / PROJECT FILM")}</span>
           <b>{project.code}</b>
         </div>
       </section>
 
       <section className="pf-project-landing-facts" aria-label={uiText("Project facts")}>
         {FACTS.map(([label, getValue]) => (
-          <article key={label}><span>{label}</span><strong>{getValue(project)}</strong></article>
+          <article key={label}><span>{uiText(label)}</span><strong>{label === "Status" ? uiText(getValue(project)) : getValue(project)}</strong></article>
         ))}
       </section>
 
       <section className="pf-project-landing-story pf-project-landing-section">
         <div className="pf-project-landing-section-head">
-          <SectionLabel>WHY THIS PROJECT</SectionLabel>
-          <h2>A reason to care,<br /><em>before the details.</em></h2>
+          <SectionLabel>{uiText("WHY THIS PROJECT")}</SectionLabel>
+          <h2>{uiText("A reason to care,")}<br /><em>{uiText("before the details.")}</em></h2>
         </div>
         <div className="pf-project-landing-value-grid">
           {landing.valuePillars.map((item) => (
@@ -86,7 +86,7 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
         </div>
         <div className="pf-project-landing-split-copy">
           <SectionLabel>{uiText("LOCATION & CONNECTIVITY")}</SectionLabel>
-          <h2>Turn geography into a buyer benefit.</h2>
+          <h2>{uiText("Turn geography into a buyer benefit.")}</h2>
           <p>{uiText(landing.location.description)}</p>
           <div className="pf-project-landing-mini-facts">
             {landing.location.destinations.map((item, index) => <span key={`${item}-${index}`}><b>0{index + 1}</b> {uiText(item)}</span>)}
@@ -97,8 +97,8 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
       <section id="project-masterplan" data-project-section className="pf-project-landing-masterplan pf-project-landing-section">
         <div className="pf-project-landing-section-head compact">
           <SectionLabel>{uiText("MASTERPLAN")}</SectionLabel>
-          <h2>See the project as a system.</h2>
-          <p>The landing page introduces the story. PlotFlow Overview takes the buyer or sales team deeper into the actual masterplan and availability context.</p>
+          <h2>{uiText("See the project as a system.")}</h2>
+          <p>{uiText("The landing page introduces the story. PlotFlow Overview takes the buyer or sales team deeper into the actual masterplan and availability context.")}</p>
         </div>
         <button type="button" className="pf-project-landing-masterplan-stage" onClick={onOverview}>
           <span>{uiText("MASTERPLAN / OVERVIEW PREVIEW")}</span><strong>{uiText("Explore Overview")}</strong><b>↗</b>
@@ -126,7 +126,7 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
         <section id="project-lifestyle" data-project-section className="pf-project-landing-lifestyle pf-project-landing-section">
           <div className="pf-project-landing-section-head compact">
             <SectionLabel>{uiText("LIFESTYLE & AMENITIES")}</SectionLabel>
-            <h2>Sell the experience, not a checklist.</h2>
+            <h2>{uiText("Sell the experience, not a checklist.")}</h2>
           </div>
           <div className="pf-project-landing-lifestyle-grid">
             {landing.lifestyle.map((item, index) => (
@@ -145,7 +145,7 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
         <div className="pf-project-landing-trust-proof">
           {landing.trust.proof.map((item, index) => (
             <div className="pf-project-landing-trust-item" key={`${item}-${index}`}>
-              <span>{["TRACK RECORD", "PROJECT FACT", "CURRENT STATUS"][index] || `PROOF 0${index + 1}`}</span>
+              <span>{index < 3 ? uiText(["TRACK RECORD", "PROJECT FACT", "CURRENT STATUS"][index]) : uiText("PROOF {{1}}", String(index + 1).padStart(2, "0"))}</span>
               <strong>{uiText(item)}</strong>
             </div>
           ))}
@@ -177,7 +177,7 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
       <section className="pf-project-landing-faq pf-project-landing-section">
         <div className="pf-project-landing-section-head compact">
           <SectionLabel>{uiText("FAQ / OBJECTION HANDLING")}</SectionLabel>
-          <h2>Answer the questions that block action.</h2>
+          <h2>{uiText("Answer the questions that block action.")}</h2>
         </div>
         <div className="pf-project-landing-faq-list">
           {landing.faq.map((item, index) => (
@@ -195,7 +195,7 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
 
       <section className="pf-project-landing-final">
         <span>{project.name}</span>
-        <h2>Understand the project.<br /><em>Then explore the real work.</em></h2>
+        <h2>{uiText("Understand the project.")}<br /><em>{uiText("Then explore the real work.")}</em></h2>
         <div>
           <button type="button" onClick={onOverview}>{uiText("Explore Overview") + " "}<span>→</span></button>
           <button type="button" className="quiet" onClick={onDetail}>{uiText("Open Detail workspace")}</button>

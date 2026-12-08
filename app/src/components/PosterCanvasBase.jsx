@@ -593,7 +593,7 @@ export default function PosterCanvas({
             </div>
 
             <div className="history-controls">
-              <button type="button" onClick={undo} disabled={!canUndo} title="Undo (⌘Z / Ctrl+Z)">↶</button>
+              <button type="button" onClick={undo} disabled={!canUndo} title={uiText("Undo (⌘Z / Ctrl+Z)")}>↶</button>
               <button type="button" onClick={redo} disabled={!canRedo} title={uiText("Redo (⌘⇧Z / Ctrl+Shift+Z)")}>↷</button>
               <button type="button" className="save-layout-button" onClick={saveLayout}>{uiText("Save Layout")}</button>
             </div>
@@ -622,7 +622,7 @@ export default function PosterCanvas({
               : { "--studio-zoom": `var(--detail-preview-zoom, ${previewZoom})` }}
           >
             <div ref={canvasRef} className={`poster-canvas ${isEditing ? "layout-editing" : ""}`}>
-              <img className="poster-template" src="/assets/template/template.png" alt="PlotFlow Template" />
+              <img className="poster-template" src="/assets/template/template.png" alt={uiText("PlotFlow Template")} />
 
               {isEditing && grid.show && (
                 <div className="layout-grid-overlay" aria-hidden="true">
@@ -827,7 +827,7 @@ export default function PosterCanvas({
             </div>
           ) : (
             <div className="multi-selection-card">
-              <strong>{selected.length} objects selected</strong>
+              <strong>{selected.length} {uiText("objects selected")}</strong>
               <span>{uiText("Dùng Group / Distribution để căn theo quan hệ.")}</span>
             </div>
           )}
@@ -851,7 +851,7 @@ export default function PosterCanvas({
           </div>
 
           <div className="panel-section">
-            <span className="section-label">TWO-COLUMN CONSTRAINT</span>
+            <span className="section-label">{uiText("TWO-COLUMN CONSTRAINT")}</span>
             <label className="gap-field">
               <span>{uiText("Gap")}</span>
               <input type="number" value={gap} onChange={(e) => setGap(Number(e.target.value) || 0)} />
@@ -882,7 +882,7 @@ export default function PosterCanvas({
               <div className="measurement-row"><span>{uiText("Left margin")}</span><strong>{lm}px</strong></div>
               <div className="measurement-row"><span>{uiText("Gap")}</span><strong>{gp}px</strong></div>
               <div className="measurement-row"><span>{uiText("Right margin")}</span><strong>{rm}px</strong></div>
-              <div className="measurement-row"><span>Width difference</span><strong>{wd}px</strong></div>
+              <div className="measurement-row"><span>{uiText("Width difference")}</span><strong>{wd}px</strong></div>
               <div className={`symmetry-status ${exact?"exact":"off"}`}>{exact?"✓ Symmetrical — exact":`△ Margin difference: ${diff}px`}</div>
             </div>
           })()}
@@ -924,7 +924,7 @@ export default function PosterCanvas({
             </div>
 
             <label className="toggle-row">
-              <span>Show Grid</span>
+              <span>{uiText("Show Grid")}</span>
               <input
                 type="checkbox"
                 checked={grid.show}
@@ -942,7 +942,7 @@ export default function PosterCanvas({
             </label>
 
             <label className="toggle-row emphasis-toggle">
-              <span>Snap to Grid</span>
+              <span>{uiText("Snap to Grid")}</span>
               <input
                 type="checkbox"
                 checked={grid.snapGrid}
@@ -951,7 +951,7 @@ export default function PosterCanvas({
             </label>
 
             <label className="toggle-row emphasis-toggle">
-              <span>Smart Guides</span>
+              <span>{uiText("Smart Guides")}</span>
               <input
                 type="checkbox"
                 checked={grid.smartGuides}
@@ -976,7 +976,7 @@ export default function PosterCanvas({
                   : "—"}
               </strong>
               <small>
-                1080 − margins − gutters ÷ columns
+                {uiText("1080 − margins − gutters ÷ columns")}
               </small>
             </div>
           </div>

@@ -134,7 +134,7 @@ export default function UnitReviewBar() {
 
   return (
     <>
-      <section className={`unit-review-shell ${collapsed ? "collapsed" : "expanded"}`} aria-label="Unit review navigation">
+      <section className={`unit-review-shell ${collapsed ? "collapsed" : "expanded"}`} aria-label={uiText("Unit review navigation")}>
         <div className="unit-review-topline">
           <button type="button" className="unit-review-step" onClick={() => move(-1)} disabled={selectedIndex <= 0 || selectedItem?.disabled}>
             <span>←</span><strong>{uiText("Trước")}</strong>
@@ -147,7 +147,7 @@ export default function UnitReviewBar() {
           </div>
 
           <button type="button" className="unit-review-step next" onClick={() => move(1)} disabled={selectedIndex >= items.length - 1 || selectedItem?.disabled}>
-            <strong>Sau</strong><span>→</span>
+            <strong>{uiText("Sau")}</strong><span>→</span>
           </button>
 
           <div className="unit-review-mini-summary" aria-label={uiText("Review status summary")}>

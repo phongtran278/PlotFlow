@@ -307,7 +307,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
             <div className="pf-hub-section-head"><div><span>{uiText("PROJECT LIBRARY")}</span><h2>{uiText("Your projects")}</h2></div><small>{uiText("{{1}} shown", filteredProjects.length)}</small></div>
             <div className="pf-hub-tools">
               <label className="pf-hub-search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={uiText("Search projects")} /></label>
-              <div className="pf-hub-filters">{developers.map((name) => <button key={name} type="button" className={developer === name ? "active" : ""} onClick={() => setDeveloper(name)}>{name}</button>)}</div>
+              <div className="pf-hub-filters">{developers.map((name) => <button key={name} type="button" className={developer === name ? "active" : ""} onClick={() => setDeveloper(name)}>{name === "All" ? uiText("All") : name}</button>)}</div>
             </div>
             {!filteredProjects.length && <p role="status">{uiText("No projects match these filters.")}</p>}
             <div className="pf-hub-project-grid">{filteredProjects.map((item, index) => <HubProjectCard key={item.id} project={item} index={index} onOpen={openProject} />)}</div>

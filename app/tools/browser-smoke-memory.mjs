@@ -97,6 +97,7 @@ try {
   await checkRoute(page, "/");
   const english = page.getByRole("button", { name: "English", exact: true });
   if (await english.getAttribute("aria-pressed") !== "true") throw Error("PlotFlow must default to English");
+  await page.getByRole("button", { name: /What was PlotFlow built to solve/ }).waitFor();
   const headline = page.locator(".pf-home-hero-title > *");
   const headlineLayout = () => headline.evaluateAll(elements => elements.map(element => {
     const style = getComputedStyle(element);
@@ -116,8 +117,12 @@ try {
   const rasterStage=page.locator('[data-overview-render-mode="raster"]').first();
   await rasterStage.waitFor({state:"visible",timeout:20000});
   await page.waitForFunction(()=>{const s=window.__plotflowOverviewRuntime;return s?.activeTiles>0&&s.pendingTiles===0;},null,{timeout:20000});
-  const autoShapeTool = page.getByRole("button", { name: "Auto Shape", exact: true });
+  const autoShapeTool = page.getByRole("button", { name: "Tự tô lô", exact: true });
   await autoShapeTool.waitFor({ state:"visible", timeout:15000 });
+  await english.click();
+  await page.getByRole("button", { name: "Auto Shape", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
+  await autoShapeTool.waitFor();
   if (await autoShapeTool.count() !== 1) throw Error("Duplicate Auto Shape toolbar controls");
   if (!(await autoShapeTool.evaluate(el => el.previousElementSibling?.classList.contains("pf-pen-tool-button") && !el.closest(".pf-unit-navigator")))) throw Error("Auto Shape must be beside manual Highlight");
   if (await page.locator('.pf-unit-navigator [data-nav="auto-shape"]').count()) throw Error("Obsolete Focus Auto Shape control");

@@ -60,7 +60,7 @@ export default function ProjectSectionNav({ items }) {
                 aria-current={activeId === item.id ? "location" : undefined}
                 onClick={() => goTo(item.id)}
               >
-                {item.label}
+                {uiText(item.label)}
               </button>
             ))}
           </div>
@@ -70,7 +70,7 @@ export default function ProjectSectionNav({ items }) {
             value={activeId || visibleItems[0]?.id || ""}
             onChange={(event) => goTo(event.target.value)}
           >
-            {visibleItems.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            {visibleItems.map((item) => <option key={item.id} value={item.id}>{uiText(item.label)}</option>)}
           </select>
           <button
             type="button"

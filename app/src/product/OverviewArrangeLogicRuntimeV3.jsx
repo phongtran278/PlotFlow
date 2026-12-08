@@ -1,3 +1,4 @@
+import { localizeRuntime, t as uiText } from "../i18n/language.js";
 import { applyOverviewCardCorners } from "./overviewCardCorners.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { routeOverviewConnectors } from "./overviewConnectorGeometry.js";
@@ -279,7 +280,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const safe = safeArea(bounds);
       const lanes = packLanes(list, ratio, bounds, gapPx);
       const xs = laneXPositions(lanes, side, ratio, bounds, mode === "compact");
-      if (!xs) return { feasible: false, reason: `${side} side needs more horizontal room` };
+      if (!xs) return { feasible: false, reason: uiText(side === "left" ? "Left side needs more horizontal room" : "Right side needs more horizontal room") };
       for (let laneIndex = 0; laneIndex < lanes.length; laneIndex += 1) {
         const lane = lanes[laneIndex];
         const totalHeight = loadOf(lane, ratio, gapPx);
@@ -352,7 +353,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
               if (!right.feasible) { lastReason = right.reason; continue; }
               if (singleLane && (left.lanes > 1 || right.lanes > 1)) continue;
               if (!sideContractSatisfied(mode, layout, ratio, bounds)) {
-                lastReason = `${mode === "left" ? "Left" : "Right"} side cannot contain every card safely`;
+                lastReason = uiText(mode === "left" ? "Left side cannot fit all cards" : "Right side cannot fit all cards");
                 continue;
               }
               if (++routeAttempts > 1050) break searchLayout;
@@ -363,7 +364,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
         }
       }
       if (mode === "left" || mode === "right") {
-        return { feasible: false, mode, reason: `${items.length} cards cannot fit entirely on the ${mode} safely` };
+        return { feasible: false, mode, reason: uiText(mode === "left" ? "{{1}} cards cannot fit on the left" : "{{1}} cards cannot fit on the right", items.length) };
       }
       return { feasible: false, mode, reason: lastReason };
     }
@@ -391,22 +392,18 @@ export default function OverviewArrangeLogicRuntimeV3() {
         const solution = solutions.get(button.dataset.arrangeMode);
         button.disabled = solution?.feasible === false;
         button.setAttribute("aria-disabled", String(button.disabled));
-        button.title = solution?.reason || "Preview this layout";
+        button.title = uiText(solution?.reason || "Preview this layout");
         const small = button.querySelector("small");
         if (small) small.dataset.baseText ||= small.textContent;
         if (small) small.textContent = !solution || solution.feasible
-          ? `${small.dataset.baseText}${solution?.gap < ui.gap ? ` · auto gap ${solution.gap}px` : ""}`
-          : `Not feasible · ${solution.reason || "insufficient space"}`;
+          ? `${small.dataset.baseText}${solution?.gap < ui.gap ? " · " + uiText("Auto gap {{1}} px", solution.gap) : ""}`
+          : uiText("Not feasible · {{1}}", uiText(solution.reason || "insufficient space"));
       });
     }
 
     function renderEmptyState() {
       if (!canvas) return;
-      const reasons = MODES
-        .map((mode) => solutions.get(mode)?.reason)
-        .filter(Boolean);
-      const reason = reasons[0] || "No safe geometry found";
-      canvas.innerHTML = `<div style="height:100%;display:grid;place-items:center;padding:32px;text-align:center;color:#666;font-size:13px;line-height:1.5"><div><strong style="display:block;color:#222;margin-bottom:6px">No safe layout found</strong>${reason}. No arrangement with separate connectors fits in the area beneath the header.</div></div>`;
+      canvas.innerHTML = `<div style="height:100%;display:grid;place-items:center;padding:32px;text-align:center;color:#666;font-size:13px;line-height:1.5"><div><strong style="display:block;color:#222;margin-bottom:6px">${uiText("No safe layout found")}</strong>${uiText("No arrangement with separate connectors fits in the area beneath the header.")}</div></div>`;
     }
 
     function renderSelected() {
@@ -418,7 +415,9 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const reserved = document.createElement("div");
       reserved.className = "pf-arrange-preview-safe-top";
       reserved.style.height = `${safe.top * 100}%`;
-      reserved.innerHTML = "<span>Reserved banner area</span>";
+      const reservedLabel = document.createElement("span");
+      reservedLabel.textContent = uiText("Reserved banner area");
+      reserved.appendChild(reservedLabel);
       canvas.appendChild(reserved);
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.classList.add("pf-arrange-preview-lines");
@@ -468,17 +467,17 @@ export default function OverviewArrangeLogicRuntimeV3() {
         button.classList.toggle("active", button.dataset.arrangeMode === selectedMode);
       });
       const label = overlay.querySelector("[data-arrange-mode-label]");
-      if (label) label.textContent = modeLabel(selectedMode);
+      if (label) label.textContent = uiText(modeLabel(selectedMode));
       const conflicts = !routes;
       const sideOk = sideContractSatisfied(selectedMode, selectedSolution.layout, selectedSolution.ratio, bounds);
       const footer = overlay.querySelector("footer>span");
       const percent = Math.round((items[0]?.baseScale || 1) * selectedSolution.ratio * 100);
-      const gapText = selectedSolution.gap < ui.gap ? `auto gap ${selectedSolution.gap}px` : `${selectedSolution.gap}px gap`;
-      if (footer) footer.textContent = `${items.length} cards · ${gapText} · ${selectedSolution.lanes} lane${selectedSolution.lanes === 1 ? "" : "s"}${selectedSolution.ratio < 0.999 ? ` · auto-fit ${percent}%` : ""} · ${conflicts ? "Connectors touch or cross" : "0 connector conflicts"}`;
+      const gapText = selectedSolution.gap < ui.gap ? uiText("Auto gap {{1}} px", selectedSolution.gap) : uiText("{{1}} px gap", selectedSolution.gap);
+      if (footer) footer.textContent = [uiText("{{1}} cards", items.length), gapText, uiText(selectedSolution.lanes === 1 ? "{{1}} lane" : "{{1}} lanes", selectedSolution.lanes), selectedSolution.ratio < 0.999 ? uiText("Auto fit {{1}}%", percent) : "", uiText(conflicts ? "Connectors touch or cross" : "0 connector conflicts")].filter(Boolean).join(" · ");
       const apply = overlay.querySelector("[data-arrange-apply]");
       if (apply) {
         apply.disabled = conflicts || !sideOk;
-        apply.textContent = !sideOk ? "Keep cards on selected side" : conflicts ? "Resolve connector conflict" : "Apply layout";
+        apply.textContent = uiText(!sideOk ? "Keep cards on selected side" : conflicts ? "Resolve connector conflict" : "Apply layout");
       }
     }
 
@@ -562,26 +561,27 @@ export default function OverviewArrangeLogicRuntimeV3() {
       overlay = document.createElement("div");
       overlay.className = "pf-arrange-preview-overlay";
       overlay.innerHTML = `
-        <section class="pf-arrange-preview-panel" role="dialog" aria-modal="true" aria-label="Arrange preview">
-          <header><div><span>AUTO ARRANGE</span><strong>Choose a layout solution</strong></div><button type="button" data-arrange-close aria-label="Close">×</button></header>
+        <section class="pf-arrange-preview-panel" role="dialog" aria-modal="true" data-ui-label="Arrange preview">
+          <header><div><span data-ui-text="AUTO ARRANGE"></span><strong data-ui-text="Choose a layout solution"></strong></div><button type="button" data-arrange-close data-ui-label="Close">×</button></header>
           <div class="pf-arrange-preview-body">
             <div class="pf-arrange-preview-map-wrap">
-              <div class="pf-arrange-preview-map-head"><span>Layout preview</span><b data-arrange-mode-label>Smart L/R</b></div>
+              <div class="pf-arrange-preview-map-head"><span data-ui-text="Layout preview"></span><b data-arrange-mode-label data-ui-text="Smart L/R"></b></div>
               <div class="pf-arrange-preview-map"></div>
-              <small>Auto Arrange keeps cards below the header and checks each connector from card to lot. Preferred gap is reduced automatically when needed. All left/right stay strict.</small>
+              <small data-ui-text="Auto Arrange keeps cards below the header and checks each connector from card to lot. Preferred gap is reduced automatically when needed. All left/right stay strict."></small>
             </div>
             <aside class="pf-arrange-preview-modes">
-              <span>LAYOUT OPTIONS</span>
-              <label class="pf-arrange-gap-control"><span>Preferred gap</span><input data-arrange-gap type="number" min="0" max="120" step="1" value="${ui.gap}"><b>px</b></label>
-              <button type="button" data-arrange-mode="smart"><strong>Smart L/R</strong><small>Follow lot side first, then solve conflicts</small></button>
-              <button type="button" data-arrange-mode="balanced"><strong>Balanced</strong><small>Balance visual load across both sides</small></button>
-              <button type="button" data-arrange-mode="compact"><strong>Compact</strong><small>Balanced with tighter lane spacing</small></button>
-              <button type="button" data-arrange-mode="left"><strong>All left</strong><small>Every card must stay completely on the left</small></button>
-              <button type="button" data-arrange-mode="right"><strong>All right</strong><small>Every card must stay completely on the right</small></button>
+              <span data-ui-text="LAYOUT OPTIONS"></span>
+              <label class="pf-arrange-gap-control"><span data-ui-text="Preferred gap"></span><input data-arrange-gap type="number" min="0" max="120" step="1" value="${ui.gap}"><b>px</b></label>
+              <button type="button" data-arrange-mode="smart"><strong data-ui-text="Smart L/R"></strong><small data-ui-text="Follow lot side first, then solve conflicts"></small></button>
+              <button type="button" data-arrange-mode="balanced"><strong data-ui-text="Balanced"></strong><small data-ui-text="Balance visual load across both sides"></small></button>
+              <button type="button" data-arrange-mode="compact"><strong data-ui-text="Compact"></strong><small data-ui-text="Balanced with tighter lane spacing"></small></button>
+              <button type="button" data-arrange-mode="left"><strong data-ui-text="All left"></strong><small data-ui-text="Every card must stay completely on the left"></small></button>
+              <button type="button" data-arrange-mode="right"><strong data-ui-text="All right"></strong><small data-ui-text="Every card must stay completely on the right"></small></button>
             </aside>
           </div>
-          <footer><span>${items.length} cards · finding solutions</span><div><button type="button" data-arrange-cancel>Cancel</button><button type="button" class="primary" data-arrange-apply>Apply layout</button></div></footer>
+          <footer><span>${uiText("{{1}} cards · finding solutions", items.length)}</span><div><button type="button" data-arrange-cancel data-ui-text="Cancel"></button><button type="button" class="primary" data-arrange-apply data-ui-text="Apply layout"></button></div></footer>
         </section>`;
+      localizeRuntime(overlay);
       document.body.appendChild(overlay);
       canvas = overlay.querySelector(".pf-arrange-preview-map");
       const firstMode = findSolution("smart");
@@ -590,9 +590,9 @@ export default function OverviewArrangeLogicRuntimeV3() {
       else {
         renderEmptyState();
         const apply = overlay.querySelector("[data-arrange-apply]");
-        if (apply) { apply.disabled = true; apply.textContent = "No feasible layout"; }
+        if (apply) { apply.disabled = true; apply.textContent = uiText("No feasible layout"); }
         const footer = overlay.querySelector("footer>span");
-        if (footer) footer.textContent = `${items.length} cards · no safe layout after automatic side/gap/size search`;
+        if (footer) footer.textContent = uiText("{{1}} cards · no safe layout found", items.length);
       }
 
       overlay.addEventListener("click", (event) => {
@@ -614,7 +614,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
           selectedSolution = null;
           renderEmptyState();
           const apply = overlay.querySelector("[data-arrange-apply]");
-          if (apply) { apply.disabled = true; apply.textContent = "No feasible layout"; }
+          if (apply) { apply.disabled = true; apply.textContent = uiText("No feasible layout"); }
         }
       });
     }

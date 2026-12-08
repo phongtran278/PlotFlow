@@ -176,11 +176,11 @@ export default function OverviewInteractionRuntime() {
     }
 
     function row(label, type, visible = true) {
-      return `<div class="pf-layer-row" data-layer-row="${type}"><button type="button" class="pf-layer-eye ${visible ? "is-visible" : ""}" data-layer-eye="${type}" title="${visible ? "Hide" : "Show"} ${label}">${visible ? "◉" : "○"}</button><button type="button" class="pf-layer-name" data-layer-focus="${type}" title="Double-click to zoom">${label}</button><button type="button" class="pf-layer-remove" data-layer-remove="${type}" title="Hide ${label}">×</button></div>`;
+      return `<div class="pf-layer-row" data-layer-row="${type}"><button type="button" class="pf-layer-eye ${visible ? "is-visible" : ""}" data-layer-eye="${type}" title="${uiText(visible ? "Hide {{1}}" : "Show {{1}}", uiText(label))}">${visible ? "◉" : "○"}</button><button type="button" class="pf-layer-name" data-layer-focus="${type}" title="${uiText("Double-click to zoom")}">${uiText(label)}</button><button type="button" class="pf-layer-remove" data-layer-remove="${type}" title="${uiText("Hide {{1}}", uiText(label))}">×</button></div>`;
     }
 
     function connectorBlock(visible = true) {
-      return `<div class="pf-layer-connector-block">${row("Connector", "connector", visible)}<div class="pf-layer-subrows"><button type="button" data-layer-focus="connector-start" title="Double-click to zoom connector start"><i></i><span>Start · card edge</span></button><button type="button" data-layer-focus="connector-end" title="Double-click to zoom connector end"><i></i><span>End · lot point</span></button></div></div>`;
+      return `<div class="pf-layer-connector-block">${row("Connector", "connector", visible)}<div class="pf-layer-subrows"><button type="button" data-layer-focus="connector-start" title="${uiText("Double-click to zoom connector start")}"><i></i><span>${uiText("Start \u00b7 card edge")}</span></button><button type="button" data-layer-focus="connector-end" title="${uiText("Double-click to zoom connector end")}"><i></i><span>${uiText("End \u00b7 lot point")}</span></button></div></div>`;
     }
 
     function applyOpenState() {
@@ -209,7 +209,7 @@ export default function OverviewInteractionRuntime() {
       badges = readJson(BADGE_KEY, {});
       if (openUnit && !validCodes.has(openUnit)) openUnit = "";
 
-      panel.innerHTML = `<div class="pf-layer-panel-head"><div><span>AUDIT</span><strong>Object audit</strong></div><div class="pf-layer-panel-head-actions"><small>${unitCodes.length} units</small><button type="button" data-layer-action="edit-label">Map label</button></div></div><div class="pf-layer-panel-list"></div>`;
+      panel.innerHTML = `<div class="pf-layer-panel-head"><div><span>${uiText("AUDIT")}</span><strong>${uiText("Object audit")}</strong></div><div class="pf-layer-panel-head-actions"><small>${uiText("{{1}} units", unitCodes.length)}</small><button type="button" data-layer-action="edit-label">${uiText("Map label")}</button></div></div><div class="pf-layer-panel-list"></div>`;
       const list = panel.querySelector(".pf-layer-panel-list");
 
       unitCodes.forEach((code) => {
@@ -221,10 +221,10 @@ export default function OverviewInteractionRuntime() {
         group.dataset.unitCode = code;
         group.innerHTML = '<button type="button" class="pf-layer-unit-toggle" data-layer-toggle><span></span><small></small></button><div class="pf-layer-unit-body"></div>';
         const toggle = group.querySelector("[data-layer-toggle]");
-        toggle.title = `Click to expand · double-click to zoom ${code}`;
+        toggle.title = uiText("Click to expand · double-click to zoom {{1}}", code);
         toggle.querySelector("span").textContent = code;
-        toggle.querySelector("small").textContent = needsPlacement ? "Needs placement"
-          : unitShapes.length ? `${unitShapes.length} highlight` : "card · connector";
+        toggle.querySelector("small").textContent = needsPlacement ? uiText("Needs placement")
+          : unitShapes.length ? uiText("{{1}} highlights", unitShapes.length) : uiText("card · connector");
         const body = group.querySelector(".pf-layer-unit-body");
         body.insertAdjacentHTML("beforeend", row("Info card", "card", !hidden[code]?.card));
         body.insertAdjacentHTML("beforeend", connectorBlock(!hidden[code]?.connector));
@@ -235,11 +235,11 @@ export default function OverviewInteractionRuntime() {
           item.innerHTML = '<span class="pf-layer-shape-dot"></span><button type="button" class="pf-layer-name" data-highlight-focus title="Double-click to zoom"></button><button type="button" class="pf-layer-remove" data-highlight-remove title="Delete highlight">×</button>';
           const focus = item.querySelector("[data-highlight-focus]");
           focus.dataset.highlightFocus = id;
-          focus.textContent = `Highlight ${String(index + 1).padStart(2, "0")}`;
+          focus.textContent = uiText("Highlight {{1}}", String(index + 1).padStart(2, "0"));
           item.querySelector("[data-highlight-remove]").dataset.highlightRemove = id;
           body.appendChild(item);
         });
-        body.insertAdjacentHTML("beforeend", `<label class="pf-layer-badge-row"><span>Label</span><input type="text" data-unit-badge placeholder="${uiText("VOS / Về ở sớm")}"></label>`);
+        body.insertAdjacentHTML("beforeend", `<label class="pf-layer-badge-row"><span>${uiText("Label")}</span><input type="text" data-unit-badge placeholder="${uiText("VOS / Về ở sớm")}"></label>`);
         const badge = body.querySelector("[data-unit-badge]");
         badge.dataset.unitBadge = code;
         badge.value = String(badges[code] || "");
@@ -249,12 +249,12 @@ export default function OverviewInteractionRuntime() {
       if (orphanLines.length || orphanShapes.length) {
         const exceptions = document.createElement("section");
         exceptions.className = "pf-layer-unit pf-layer-exceptions is-open";
-        exceptions.innerHTML = `<div class="pf-layer-unit-toggle"><span>Exceptions</span><small>${orphanLines.length + orphanShapes.length} objects</small></div><div class="pf-layer-unit-body"></div>`;
+        exceptions.innerHTML = `<div class="pf-layer-unit-toggle"><span>${uiText("Exceptions")}</span><small>${uiText("{{1}} objects", orphanLines.length + orphanShapes.length)}</small></div><div class="pf-layer-unit-body"></div>`;
         const body = exceptions.querySelector(".pf-layer-unit-body");
         orphanLines.forEach((line, index) => {
           const item = document.createElement("div"); item.className = "pf-layer-row";
           item.innerHTML = `<span class="pf-layer-warning">!</span><button type="button" class="pf-layer-name" data-exception-line="${index}"></button><button type="button" class="pf-layer-remove" data-exception-remove-line="${index}">×</button>`;
-          item.querySelector("[data-exception-line]").textContent = `Extra connector · ${line.dataset.unitCode}`;
+          item.querySelector("[data-exception-line]").textContent = uiText("Extra connector · {{1}}", line.dataset.unitCode);
           body.appendChild(item);
         });
         list.appendChild(exceptions);
