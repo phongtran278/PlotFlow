@@ -735,6 +735,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
         item.card.style.top = `${top}px`;
         item.card.dataset.pfAutoSide = selectedMode === "left" ? "left" : selectedMode === "right" ? "right" : point.x < 0.5 ? "left" : "right";
         layout[item.code] = { ...(layout[item.code] || {}), left, top };
+        delete layout[item.code].manuallyPlaced;
         delete layout[item.code].width;
         delete layout[item.code].height;
       });
@@ -759,7 +760,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
       autoArrangeTimer = window.setTimeout(() => {
         if (overlay || disposed || !syncStage() || activeLayer() !== layer || currentGroup() !== ALL_OVERVIEW_GROUP) return;
         items = captureItems();
-        if (!items.length || items.some(item => !item.anchor.resolved)
+        const layout = readJson(overviewCardLayoutKey(stage), {});
+        if (!items.length || items.some(item => !item.anchor.resolved || layout[item.code]?.manuallyPlaced)
           || layer.querySelectorAll(".pf-routed-connector").length >= items.length) return;
         attemptedAutoLayouts.add(layer);
         selectedMode = "smart";

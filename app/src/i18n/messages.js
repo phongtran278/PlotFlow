@@ -857,7 +857,7 @@ export const messages = {
   "Save position": {"en":"Save position","vi":"Lưu vị trí"},
   "Link connector to highlight": {"en":"Link to highlight","vi":"Nối vào vùng tô"},
   "Connector linked": {"en":"Linked to highlight","vi":"Đã nối vào vùng tô"},
-  "Card kept at its last position with all connectors.": {"en":"Card kept at its last position with all connectors.","vi":"Giữ thẻ ở vị trí gần nhất còn đủ đường nối."},
+  "Layout kept. No clear connector path for {{1}}.": {"en":"Layout kept. No clear connector path for {{1}}.","vi":"Đã giữ vị trí thẻ. Chưa tìm được đường nối thông thoáng cho: {{1}}."},
   "Connector linked to highlight for {{1}}.": {"en":"Connector linked to highlight for {{1}}.","vi":"Đã gắn đường nối vào vùng tô của căn {{1}}."},
   "Highlight link removed.": {"en":"Highlight link removed.","vi":"Đã bỏ gắn đầu dây vào vùng tô."},
   "Artwork check": {"en":"Artwork check","vi":"Kiểm tra bản vẽ"},
