@@ -108,7 +108,7 @@ export const PROJECTS = [
       legacyStorage: true,
       sales: { inventories: [
         { id: "common", label: "Giỏ hàng chung" },
-        { id: "exclusive", label: "Giỏ độc quyền" },
+        { id: "exclusive", label: "Giỏ độc quyền", sheetFormat: "vsp-exclusive" },
       ] },
       topology: { kind: "low-rise", hierarchy: ["zone", "subzone", "lot"] },
       overview: { configured: true, groups: ["Hoàn thiện", "Giãn xây", "Xây thô"] },

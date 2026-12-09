@@ -31,7 +31,7 @@ import InventoryTabs from "./product/InventoryTabs.jsx";
 import { useProjectContext } from "./project/ProjectContext.jsx";
 import { canEditUnitProfiles, canEditWorkspaceDrafts, watchCloudProjectState } from "./project/CloudProjectState.js";
 import { readUnitProfiles, saveUnitArchitecture, saveUnitMapField, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
-import { normalizeProjectSalesRow } from "./core/sales/overviewRow.js";
+import { parseProjectSalesCSV } from "./core/sales/overviewRow.js";
 import {
   activeSalesDataset, disconnectSalesSheet, inventoryStorageDomain, isSalesSourceInitialized,
   overviewSalesUnits, readSalesSource, SALES_EVENT, writeSalesSource,
@@ -39,7 +39,7 @@ import {
 import { decodeFloorplanPreview, overlayForFloorplanPreview } from "./floorplan/floorplanPreview.js";
 import { needsLegacyHighlightReview } from "./floorplan/legacyHighlightReview.js";
 import { automaticLotOverlay, detectAutomaticLotOverlay } from "./floorplan/automaticLotOverlay.js";
-import { parseCSV, getGoogleSheetCSVUrl } from "./core/sales/unitImport.js";
+import { getGoogleSheetCSVUrl } from "./core/sales/unitImport.js";
 import {
   attachMatchToPageRender,
   buildFloorplanIndex,
@@ -318,6 +318,7 @@ function App() {
 
 function InventoryWorkspace() {
   const { projectId, storage, profile, inventoryId, onInventory } = useProjectContext();
+  const sheetFormat = profile?.sales?.inventories?.find(({ id }) => id === inventoryId)?.sheetFormat;
   const historyDomain = inventoryStorageDomain("sheet-history", inventoryId);
   const inventoryLinkDomain = inventoryStorageDomain("sheet-link", inventoryId);
   const usesProjectArtwork = historyDomain === "sheet-history";
@@ -706,7 +707,7 @@ function InventoryWorkspace() {
     }
     if (response.status === 404) throw new Error(uiText("Sheet not found. Copy the link from the correct Google Sheets tab."));
     if (!response.ok) throw new Error(uiText("Không tải được Google Sheet ({{1}}).", response.status));
-    const importedUnits = await parseCSV(await response.text(), normalizeProjectSalesRow);
+    const importedUnits = await parseProjectSalesCSV(await response.text(), sheetFormat);
     if (!importedUnits.length) throw new Error(uiText("No units found. Check that the selected Sheet tab has data and a unit code column."));
     const disposition = response.headers?.get?.("content-disposition") || "";
     const displayName = extractFilenameFromDisposition(disposition) || fallbackSheetName(sourceUrl);

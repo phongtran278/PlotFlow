@@ -157,7 +157,8 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChang
         label: `PTTT ${index + 1}`,
         value,
       }))
-    : SHEET_PRICE_FIELDS.map(([key, label]) => ({ key, label, value: unit[key] }));
+    : SHEET_PRICE_FIELDS.filter(([key]) => !unit.sheetPriceFields || unit.sheetPriceFields.includes(key))
+        .map(([key, label]) => ({ key, label, value: unit[key] }));
   const priceLayout = prices.length <= 2 ? "bottom" : prices.length === 6 ? "grid" : "stack";
   const singlePrice = prices.length === 1;
 
