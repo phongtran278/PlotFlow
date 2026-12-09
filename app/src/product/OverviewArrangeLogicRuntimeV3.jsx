@@ -452,10 +452,11 @@ export default function OverviewArrangeLogicRuntimeV3() {
               if (!routes) { lastReason = "Connectors touch or cross"; continue; }
               const lanes = left.lanes + right.lanes;
               const imbalance = Math.abs(groups.left.length - groups.right.length);
+              const balancedLayout = balancedColumns && imbalance === 0 && lanes === 2;
               const score = layoutScore(routes, bounds, ratio, gapPx, lanes, imbalance)
-                + (balancedColumns && (imbalance || lanes !== 2) ? 10 : 0);
+                + (balancedColumns && !balancedLayout ? 10 : 0);
               if (!best) firstFeasibleAttempt = routeAttempts;
-              if (!best || score < best.score) best = { feasible: true, mode, layout, ratio, gap: gapPx, lanes, score };
+              if (!best || score < best.score) best = { feasible: true, mode, layout, ratio, gap: gapPx, lanes, score, balancedLayout };
             }
           }
         }
@@ -554,7 +555,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
         }
       }
       const existing = solutions.get(best);
-      if (supportsCorners() && existing.gap < ui.gap) {
+      if (!existing.balancedLayout && supportsCorners() && existing.gap < ui.gap) {
         const corners = solutionFor("corners");
         if (corners.feasible && corners.gap > existing.gap && corners.ratio >= existing.ratio * 0.95) return "corners";
       }
