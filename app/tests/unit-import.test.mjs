@@ -182,6 +182,12 @@ test("Saigon Park exclusive imports the sales header below the title and keeps t
   assert.deepEqual(unit.sheetPriceFields, ["priceStandard", "priceEarly", "price18", "price24"]);
   assert.deepEqual(unit.sheetPriceFields.map(key => digits(unit[key])),
     ["6100000000", "5900000000", "6300000000", "6500000000"]);
+  const { detailPriceRows } = await import("../src/core/sales/detailPriceRows.js");
+  assert.deepEqual(detailPriceRows(unit).map(({ value }) => digits(value)),
+    ["6000000000", "6100000000", "5900000000", "6300000000", "6500000000"]);
+  assert.equal(detailPriceRows(unit)[0].label, "GIÁ TRƯỚC VAT");
+  assert.equal(detailPriceRows({ ...unit, priceOriginal: "6050000000" })[0].value, "6050000000");
+  assert.equal(detailPriceRows({ ...unit, overview: { ...unit.overview, priceBeforeVat: "" } }).length, 4);
   const resolved = withUnitProfile(unit, { "TL11-07": { roadWidth: "13", floors: "3", architectureCode: "LK01" } });
   assert.deepEqual([resolved.roadWidth, resolved.floors, resolved.architectureCode, digits(resolved.priceEarly)],
     ["13", "3", "LK01", "5900000000"]);
