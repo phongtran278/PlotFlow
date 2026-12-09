@@ -164,7 +164,7 @@ export const messages = {
   "Download PNG": {"en":"Download PNG","vi":"Tải PNG"},
   "No saved versions yet.": {"en":"No saved versions yet.","vi":"Chưa có phiên bản đã lưu."},
   "Load older versions": {"en":"Load older versions","vi":"Xem thêm phiên bản"},
-  "*Lưu ý: Giá chưa bao gồm VAT & KBPT - đã trừ chiết khấu": {"en":"*Prices exclude VAT and maintenance fees and include discounts.","vi":"*Lưu ý: Giá chưa bao gồm VAT & KBPT - đã trừ chiết khấu"},
+  "*Lưu ý: Giá chưa bao gồm VAT & KPBT - đã trừ chiết khấu": {"en":"*Prices exclude VAT and maintenance fees and include discounts.","vi":"*Lưu ý: Giá chưa bao gồm VAT & KPBT - đã trừ chiết khấu"},
   ", có người đang chỉnh cùng mục": {"en":", someone is editing the same item","vi":", có người đang chỉnh cùng mục"},
   "1 chỉ vàng": {"en":"1 chỉ of gold","vi":"1 chỉ vàng"},
   "1 dự án để bắt đầu": {"en":"Start with 1 project","vi":"1 dự án để bắt đầu"},
