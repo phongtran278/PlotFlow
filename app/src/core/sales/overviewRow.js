@@ -110,11 +110,13 @@ export async function parseProjectSalesCSV(text, sheetFormat) {
     seen.add(unitCode);
     const prices = Object.fromEntries(exclusivePrices.map(([key, label]) => [key, pick(row, [label])]));
     const unit = normalizeProjectSalesRow({ ...row, ...prices, unitCode });
+    const isVos = /\bVOS\b/i.test(unit.sourceFeature);
     return {
       ...unit,
+      overview: { ...unit.overview, isVos },
       logoVariant: "LOGO_WHITE",
       showHotDeal: "true",
-      showEarlyMoveIn: /\bVOS\b/i.test(unit.sourceFeature) ? "true" : "",
+      showEarlyMoveIn: isVos ? "true" : "",
       sheetPriceFields: exclusivePrices.map(([key]) => key),
     };
   }, {

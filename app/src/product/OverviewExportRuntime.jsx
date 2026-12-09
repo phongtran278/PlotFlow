@@ -254,7 +254,10 @@ function readVectorSnapshot(stage) {
         color: computed.color, bold: Number(computed.fontWeight) >= 600,
       }] : [];
     });
-    return [{ boxes, text }];
+    const badge = card.querySelector(".pf-overview-vos-tag");
+    const badgeRect = badge?.getBoundingClientRect();
+    const vosTag = badgeRect && hasArea(badgeRect) && isVisible(badge, getComputedStyle(badge)) ? localRect(badgeRect) : null;
+    return [{ boxes, text, vosTag }];
   });
 
   const colorOpacity = color => {
