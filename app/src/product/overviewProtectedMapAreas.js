@@ -25,3 +25,18 @@ export function overlapsOverviewArea(card, area) {
   return card.x < area.x + area.width && card.x + card.width > area.x
     && card.y < area.y + area.height && card.y + card.height > area.y;
 }
+
+// The label boxes are separate so wires can use the gaps between them.
+const SAIGON_PARK_RIGHT_LABELS = [
+  [0.761, 0.482, 0.845, 0.514],
+  [0.761, 0.524, 0.845, 0.556],
+  [0.761, 0.569, 0.845, 0.605],
+  [0.761, 0.619, 0.845, 0.653],
+  [0.731, 0.689, 0.845, 0.737],
+];
+
+export function overviewRightLabelBoxes({ x = 0, y = 0, width, height }) {
+  return SAIGON_PARK_RIGHT_LABELS.map(([left, top, right, bottom]) => ({
+    x: x + left * width, y: y + top * height, width: width * (right - left), height: height * (bottom - top),
+  }));
+}

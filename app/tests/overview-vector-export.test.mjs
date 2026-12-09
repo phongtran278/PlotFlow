@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { composeOverviewVectorPdf } from "../src/product/overviewVectorPdf.js";
-import { alternateOverviewConnector, connectorsConflict, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "../src/product/overviewConnectorGeometry.js";
+import { alternateOverviewConnector, connectorsConflict, connectorStartPoint, countConnectorObstacleHits, rerouteMovedOverviewCard, routeOverviewConnectors } from "../src/product/overviewConnectorGeometry.js";
 
 test("Auto Arrange detects crossings and overlap along the whole connector", () => {
   const line = (ax, ay, bx, by) => ({ a: { x: ax, y: ay }, b: { x: bx, y: by } });
@@ -56,6 +56,21 @@ test("routes straight when aligned and keeps lines outside other price cards", (
     assert.ok(Math.max(a.x, b.x) < box.x || Math.min(a.x, b.x) > box.x + box.width
       || Math.max(a.y, b.y) < box.y || Math.min(a.y, b.y) > box.y + box.height);
   }
+});
+
+test("Overview routes around annotation boxes and keeps coverage when a label cannot be avoided", () => {
+  const frame = { x: 0, y: 0, width: 120, height: 100 };
+  const connector = { code: "A", a: { x: 10, y: 50 }, b: { x: 110, y: 50 } };
+  const avoid = [{ x: 45, y: 40, width: 25, height: 20 }];
+  const routes = routeOverviewConnectors([connector], { frame, avoid });
+  assert.equal(routes.length, 1);
+  assert.equal(countConnectorObstacleHits(routes, avoid), 0);
+  assert.deepEqual(routes[0].points.at(-1), connector.b);
+
+  const spanningLabel = [{ x: 45, y: 0, width: 25, height: 100 }];
+  const fallback = routeOverviewConnectors([connector], { frame, avoid: spanningLabel });
+  assert.equal(fallback.length, 1);
+  assert.equal(countConnectorObstacleHits(fallback, spanningLabel), 1);
 });
 
 test("manual straight routing only accepts a clear horizontal or vertical segment", () => {

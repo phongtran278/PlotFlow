@@ -39,3 +39,9 @@ export function overviewCardLayoutKey(stage) {
 export function overviewGroupStyleKey(stage) {
   return overviewInventoryKey(stage, "overview-group-style", "plotflow-overview-group-style-v1");
 }
+
+export function overviewDiagonalLimit(stage) {
+  const { overviewProjectId, overviewInventory, overviewGroup } = stage.dataset;
+  return overviewProjectId === "vinhomes-saigon-park" && overviewInventory === "exclusive"
+    && overviewGroup === "Giãn xây" ? 3 : 0;
+}

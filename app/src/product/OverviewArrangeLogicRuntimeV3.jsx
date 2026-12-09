@@ -1,8 +1,8 @@
-import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewGroupStyleKey } from "./overviewHandoverGroups.js";
+import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewDiagonalLimit, overviewGroupStyleKey } from "./overviewHandoverGroups.js";
 import { applyOverviewCardCorners } from "./overviewCardCorners.js";
-import { overviewProtectedMapAreas, overlapsOverviewArea } from "./overviewProtectedMapAreas.js";
+import { overviewProtectedMapAreas, overviewRightLabelBoxes, overlapsOverviewArea } from "./overviewProtectedMapAreas.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
-import { routeOverviewConnectors } from "./overviewConnectorGeometry.js";
+import { countConnectorObstacleHits, routeOverviewConnectors } from "./overviewConnectorGeometry.js";
 import { useEffect } from "react";
 import { localizeRuntime, t } from "../i18n/language.js";
 import { readArtworkCoverage } from "./overviewArtworkCoverage.js";
@@ -149,9 +149,12 @@ export default function OverviewArrangeLogicRuntimeV3() {
 
     function scaleRatios() {
       const smallestScale = Math.min(...items.map(item => item.baseScale));
-      const minimum = currentGroup() === ALL_OVERVIEW_GROUP ? 0.26 : MIN_AUTO_SCALE;
+      const denseExclusive = overviewDiagonalLimit(stage) > 0;
+      const minimum = currentGroup() === ALL_OVERVIEW_GROUP || denseExclusive ? 0.26 : MIN_AUTO_SCALE;
       const floor = Math.min(1, minimum / smallestScale);
-      const ratios = [1, 0.94, 0.9, 0.86, 0.82, 0.78, 0.74, 0.72, 0.66, 0.60, 0.54, 0.48, floor];
+      const ratios = [1, 0.94, 0.9, 0.86, 0.82, 0.78, 0.74, 0.72, 0.66, 0.60, 0.54, 0.48];
+      if (denseExclusive) ratios.push(0.42, 0.38, 0.34, 0.30);
+      ratios.push(floor);
       return [...new Set(ratios.filter(ratio => ratio >= floor - 0.001))];
     }
 
@@ -217,7 +220,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const primary = primarySplit(mode, ratio, gapPx);
       if (mode === "left" || mode === "right") return [primary];
       if (items.length > 10) {
-        if (currentGroup() !== ALL_OVERVIEW_GROUP) return [primary];
+        if (currentGroup() !== ALL_OVERVIEW_GROUP && !overviewDiagonalLimit(stage)) return [primary];
         const byHorizontalPosition = [...items].sort((a, b) => a.anchor.x - b.anchor.x || a.anchor.y - b.anchor.y);
         const middle = Math.ceil(items.length / 2);
         return [primary, primarySplit(mode === "smart" ? "balanced" : "smart", ratio, gapPx),
@@ -313,13 +316,31 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const maxStart = maxBottom - height;
       if (maxStart < minTop) return false;
       const preferred = clamp(targetCenter - height / 2, minTop, maxStart);
-      const blocked = overviewProtectedMapAreas(stage.dataset.overviewProjectId, bounds).flatMap(area =>
+      const protectedAreas = overviewProtectedMapAreas(stage.dataset.overviewProjectId, bounds);
+      const blocked = protectedAreas.flatMap(area =>
         cards.filter(card => card.x < area.x + area.width + 1 && card.x + card.width > area.x - 1)
           .map(card => [area.y - card.y - card.height - 1, area.y + area.height - card.y + 1]));
       const starts = [preferred, ...blocked.flat()]
         .filter(start => start >= minTop && start <= maxStart && !blocked.some(([a, b]) => start > a && start < b))
         .sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred));
-      if (!starts.length) return false;
+      if (!starts.length) {
+        if (!overviewDiagonalLimit(stage)) return false;
+        // Let the column resume below a legend or amenity label.
+        let y = minTop;
+        const positions = [];
+        for (const card of cards) {
+          const obstacles = protectedAreas.filter(area => card.x < area.x + area.width + 1
+            && card.x + card.width > area.x - 1).sort((a, b) => a.y - b.y);
+          for (const area of obstacles) {
+            if (y + card.height > area.y - 1 && y < area.y + area.height + 1) y = area.y + area.height + 1;
+          }
+          if (y + card.height > maxBottom) return false;
+          positions.push({ code: card.item.code, y: (y + card.height / 2) / bounds.height });
+          y += card.height + gap;
+        }
+        for (const point of positions) layout[point.code] = { x, y: point.y };
+        return true;
+      }
       for (const card of cards) {
         layout[card.item.code] = { x, y: (starts[0] + card.y + card.height / 2) / bounds.height };
       }
@@ -382,7 +403,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
         || boxes.slice(0, index).some(other => overlapsOverviewArea(box, other))
       ))) return null;
       return routeOverviewConnectors(connectors, {
-        budget, boxes, frame: { x: 0, y: safe.topPx, width: bounds.width, height: safe.heightPx },
+        budget, boxes, diagonalLimit: overviewDiagonalLimit(stage),
+        avoid: overviewDiagonalLimit(stage) ? overviewRightLabelBoxes({ ...bounds, x: 0, y: 0 }) : [], frame: { x: 0, y: safe.topPx, width: bounds.width, height: safe.heightPx },
       });
     }
 
@@ -401,12 +423,16 @@ export default function OverviewArrangeLogicRuntimeV3() {
       let best = null;
       let firstFeasibleAttempt = 0;
       const visited = new Set();
-      const phases = [[quickGaps, 1024, mode !== "left" && mode !== "right"], [quickGaps, 12, false], [gaps, 24, false]];
-      searchLayout: for (const [availableGaps, splitCount, singleLane] of phases) {
+      const balancedColumns = overviewDiagonalLimit(stage) && items.length === 14
+        && mode !== "left" && mode !== "right";
+      const phases = [[quickGaps, 1024, mode !== "left" && mode !== "right", balancedColumns],
+        [quickGaps, 12, false], [gaps, 24, false]];
+      searchLayout: for (const [availableGaps, splitCount, singleLane, requireBalance] of phases) {
         for (const ratio of sizes) {
           for (const gapPx of availableGaps) {
             const splits = candidateSplits(mode, ratio, gapPx);
             for (const groups of splits.slice(0, splitCount)) {
+              if (requireBalance && groups.left.length !== 7) continue;
               const layout = {};
               const left = placeSide(groups.left, "left", mode, ratio, gapPx, bounds, layout);
               if (!left.feasible) { lastReason = left.reason; continue; }
@@ -425,7 +451,9 @@ export default function OverviewArrangeLogicRuntimeV3() {
               const routes = connectorRoutes(layout, ratio, bounds, 420);
               if (!routes) { lastReason = "Connectors touch or cross"; continue; }
               const lanes = left.lanes + right.lanes;
-              const score = layoutScore(routes, bounds, ratio, gapPx, lanes, Math.abs(groups.left.length - groups.right.length));
+              const imbalance = Math.abs(groups.left.length - groups.right.length);
+              const score = layoutScore(routes, bounds, ratio, gapPx, lanes, imbalance)
+                + (balancedColumns && (imbalance || lanes !== 2) ? 10 : 0);
               if (!best) firstFeasibleAttempt = routeAttempts;
               if (!best || score < best.score) best = { feasible: true, mode, layout, ratio, gap: gapPx, lanes, score };
             }
@@ -441,7 +469,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
 
     function supportsCorners() {
       const bounds = pdfBounds();
-      return bounds && items.length >= 5 && items.length <= 12
+      return bounds && items.length >= 5 && items.length <= (overviewDiagonalLimit(stage) ? 14 : 12)
         && overviewProtectedMapAreas(stage.dataset.overviewProjectId, bounds).length > 0;
     }
 
@@ -505,7 +533,9 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const wireCost = routes.reduce((total, route) => total + route.segments.reduce(
         (length, { a, b }) => length + Math.hypot(a.x - b.x, a.y - b.y), 0)
         + Math.max(0, route.segments.length - 1) * 24, 0);
-      return wireCost / Math.max(routes.length, 1) / bounds.width
+      const labelHits = overviewDiagonalLimit(stage)
+        ? countConnectorObstacleHits(routes, overviewRightLabelBoxes({ ...bounds, x: 0, y: 0 })) : 0;
+      return labelHits * 1.5 + wireCost / Math.max(routes.length, 1) / bounds.width
         + (1 - (ratio ?? 1)) * 0.9 + Math.max(0, ui.gap - gap) / 180 - Math.min(22, Math.max(0, gap - ui.gap)) / 260 + lanes * 0.12 + imbalance * 0.018;
     }
 

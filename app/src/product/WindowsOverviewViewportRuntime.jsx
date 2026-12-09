@@ -1,4 +1,5 @@
-import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey } from "./overviewHandoverGroups.js";
+import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewDiagonalLimit } from "./overviewHandoverGroups.js";
+import { overviewRightLabelBoxes } from "./overviewProtectedMapAreas.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { alternateOverviewConnector, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "./overviewConnectorGeometry.js";
 import { useEffect } from "react";
@@ -296,15 +297,21 @@ export default function WindowsOverviewViewportRuntime() {
       const preferences = readRoutePreferences();
       const signature = JSON.stringify([frame, segments, boxes, preferences]);
       if (routeRoot === root && routeSignature === signature) return;
-      const geometry = { frame, segments, boxes };
+      const diagonalLimit = overviewDiagonalLimit(stage);
+      const { pfPdfX, pfPdfY, pfPdfWidth, pfPdfHeight } = stage.dataset;
+      const avoid = diagonalLimit ? overviewRightLabelBoxes({
+        x: Number(pfPdfX), y: Number(pfPdfY), width: Number(pfPdfWidth), height: Number(pfPdfHeight),
+      }) : [];
+      const routing = { frame, boxes, diagonalLimit, avoid };
+      const geometry = { ...routing, segments };
       const moving = movingCode && segments.find(segment => segment.code === movingCode);
       const canReuse = moving && routeRoot === root && routeLayout?.solution?.length === segments.length
         && stationaryGeometry(routeLayout, movingCode) === stationaryGeometry(geometry, movingCode);
-      const reuse = canReuse ? rerouteMovedOverviewCard(moving, routeLayout.solution, geometry) : null;
-      let solution = reuse ?? routeOverviewConnectors(segments, { frame, boxes, partial: true });
+      const reuse = canReuse ? rerouteMovedOverviewCard(moving, routeLayout.solution, { ...geometry, boxes: [...boxes, ...avoid] }) : null;
+      let solution = reuse ?? routeOverviewConnectors(segments, { ...routing, partial: true });
       if (!drag && (solution?.length ?? 0) < segments.length) {
         const expanded = routeOverviewConnectors(segments, {
-          frame, boxes, partial: true, detours: true, budget: 2200,
+          ...routing, partial: true, detours: true, budget: 2200,
         });
         if ((expanded?.length ?? 0) > (solution?.length ?? 0)) solution = expanded;
       }
@@ -314,7 +321,7 @@ export default function WindowsOverviewViewportRuntime() {
           const preference = preferences[route.code];
           if (!preference) continue;
           const segment = segments.find(segment => segment.code === route.code);
-          const alternate = alternateOverviewConnector(segment, solution, geometry, preference.mode, preference.variant);
+          const alternate = alternateOverviewConnector(segment, solution, { ...geometry, boxes: [...boxes, ...avoid] }, preference.mode, preference.variant);
           if (alternate) solution[index] = alternate;
         }
       }
