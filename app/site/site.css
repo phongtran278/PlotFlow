@@ -29,6 +29,14 @@ body {
   color: var(--pf-ink);
 }
 
+.pf-public-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 24px;
+}
+
 .pf-public-back { color: #155848; font-weight: 600; }
 
 .pf-public-primary {

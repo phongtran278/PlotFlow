@@ -1,3 +1,4 @@
+import { workspaceSessionRedirect } from "./workspaceSessionRoute.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 import "./CloudSaveStatus.css";
@@ -94,7 +95,7 @@ export default function CloudSaveStatus({ compact = false }) {
   const [switching, setSwitching] = useState(false);
   const backedUpLocal = useRef(null);
   const status = state?.status;
-  const diagnostic = status === "load_error" ? loadDiagnostics[state?.diagnostic] :
+  const diagnostic = status === "load_error" || status === "save_error" ? loadDiagnostics[state?.diagnostic] :
     status === "manual_migration_required" ? ({
       overlapping_edits: uiText("Một hoặc nhiều mục đã được sửa ở cả hai bản."),
       merge_unavailable: uiText("Bản cloud có thay đổi cần kiểm tra trước khi tiếp tục lưu."),
@@ -221,7 +222,13 @@ export default function CloudSaveStatus({ compact = false }) {
     try { a.click(); } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000); }
   }
 
-  const message = messages[status];
+  const sessionExpired = state?.diagnostic === "authentication_required";
+  const accessDenied = state?.diagnostic === "access_denied";
+  const message = sessionExpired ? { ...messages[status],
+    label: uiText("Sign in again"), title: uiText("Your PlotFlow session has expired"),
+  } : accessDenied ? { ...messages[status],
+    label: uiText("Account access required"), title: uiText("Account access required"),
+  } : messages[status];
   if (!message) return null;
   const informational = ["saved", "recovering", "recovery_archived"].includes(status);
   const hasRecoveryDrafts = readCloudRecoveryDrafts().length > 0;
@@ -235,6 +242,12 @@ export default function CloudSaveStatus({ compact = false }) {
     <strong style={{ display: "block", marginBottom: 8, fontSize: 16 }}>{message.title}</strong>
     <span style={{ fontSize: 13, lineHeight: 1.5 }}>{message.detail}</span>
     {diagnostic && <p style={{ margin: "8px 0 0", fontSize: 12, lineHeight: 1.5 }}>{diagnostic}</p>}
+    {sessionExpired && import.meta.env.VITE_PLOTFLOW_PRIVATE_PRODUCTION === "1" &&
+      <div className="cloud-conflict-buttons">
+        <button type="button" onClick={() => location.assign(workspaceSessionRedirect("authentication_required", location))}>
+          {uiText("Sign in again")}
+        </button>
+      </div>}
     {state?.conflicts?.length > 0 && <ul aria-label={uiText("Các căn cần đối chiếu")}>
       {state.conflicts.map(({ unitCode, section }) => <li key={unitCode + section}><strong>{unitCode}</strong> · {uiText(section)}</li>)}
     </ul>}

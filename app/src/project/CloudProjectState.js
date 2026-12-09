@@ -329,7 +329,12 @@ async function writeCloudState() {
       notifyState("version_conflict");
       return false;
     }
-    if (!response.ok) throw new Error(`Cloud state PUT failed (${response.status})`);
+    if (!response.ok) {
+      if (API_MODE && (response.status === 401 || response.status === 403)) {
+        throw cloudLoadFailure(response.status === 401 ? "authentication_required" : "access_denied");
+      }
+      throw new Error(`Cloud state PUT failed (${response.status})`);
+    }
     if (API_MODE) {
       const nextEtag = normalizeEtag(response.headers.get("x-plotflow-state-etag") || response.headers.get("etag"));
       if (!nextEtag) {
@@ -351,7 +356,7 @@ async function writeCloudState() {
     }));
     return true;
   } catch (error) {
-    if (API_MODE) { writeBlocked = true; notifyState("save_error"); }
+    if (API_MODE) { writeBlocked = true; notifyState("save_error", error?.cloudDiagnostic); }
     console.warn("[PlotFlow] cloud state save skipped:", error);
     return false;
   } finally {
