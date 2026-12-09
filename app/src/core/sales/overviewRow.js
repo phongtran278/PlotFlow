@@ -1,4 +1,5 @@
-import { normalizeRow as normalizeSalesRow } from "./unitImport.js";
+import { normalizeRow as normalizeSalesRow, parseCSV } from "./unitImport.js";
+import { normalizeUnitCode } from "../../floorplan/unitCode.js";
 
 function normKey(value = "") {
   return String(value || "")
@@ -79,4 +80,44 @@ export function normalizeProjectSalesRow(row) {
     handover: overview.handover,
     overview,
   };
+}
+
+const exclusivePrices = [
+  ["priceStandard", "Giá thanh toán chuẩn"],
+  ["priceEarly", "Giá thanh toán sớm"],
+  ["price18", "Giá thanh toán vay 70% 18T"],
+  ["price24", "Giá thanh toán vay 70% 24T"],
+];
+
+function findExclusiveHeader(rows) {
+  return rows.findIndex(row => {
+    const keys = new Set(row.map(normKey));
+    return keys.has(normKey("MÃ CĂN")) && keys.has(normKey("HÌNH THỨC BÀN GIAO"))
+      && exclusivePrices.every(([, label]) => keys.has(normKey(label)));
+  });
+}
+
+export async function parseProjectSalesCSV(text, sheetFormat) {
+  if (sheetFormat !== "vsp-exclusive") return parseCSV(text, normalizeProjectSalesRow);
+
+  let exclusiveHeader = false;
+  const seen = new Set();
+  return parseCSV(text, row => {
+    if (!exclusiveHeader) return normalizeProjectSalesRow(row);
+    const unitCode = normalizeUnitCode(pick(row, ["MÃ CĂN"]));
+    if (!/^[A-Z]+[0-9]+[A-Z]*-[0-9]+[A-Z]*$/.test(unitCode)) return {};
+    if (seen.has(unitCode)) throw new Error(`Mã căn trùng trong Google Sheet: ${unitCode}.`);
+    seen.add(unitCode);
+    const prices = Object.fromEntries(exclusivePrices.map(([key, label]) => [key, pick(row, [label])]));
+    return {
+      ...normalizeProjectSalesRow({ ...row, ...prices, unitCode }),
+      sheetPriceFields: exclusivePrices.map(([key]) => key),
+    };
+  }, {
+    findHeader(rows) {
+      const index = findExclusiveHeader(rows);
+      exclusiveHeader = index >= 0;
+      return index;
+    },
+  });
 }
