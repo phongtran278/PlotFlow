@@ -1,3 +1,4 @@
+import { overviewCameraScope, readOverviewCamera } from "./overviewCameraSession.js";
 import { isCardInOverviewGroup } from "./overviewHandoverGroups.js";
 import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
@@ -37,6 +38,7 @@ export default function OverviewAnchorRuntime() {
     let observer = null;
     let camera = { scale: 1, tx: 0, ty: 0 };
     let activeCode = "";
+    let activeScope = "";
     let anchors = readAnchors(storage);
     let drag = null;
     let pendingDraft = null;
@@ -329,7 +331,13 @@ export default function OverviewAnchorRuntime() {
 
     function buildNavigator() {
       if (!stage) return;
+      const scope = overviewCameraScope(stage);
       const list = codes();
+      if (scope !== activeScope && list.length) {
+        activeScope = scope;
+        const rememberedCode = readOverviewCamera(scope)?.focusedCode;
+        setActive(list.includes(rememberedCode) ? rememberedCode : "");
+      }
       navigator?.remove();
       navigator = null;
       navSelect = null;
@@ -574,6 +582,7 @@ export default function OverviewAnchorRuntime() {
       if (!nextStage || nextStage === stage) return;
       detachStage();
       stage = nextStage;
+      activeScope = "";
       stage.addEventListener("dblclick", onDoubleClick, true);
       stage.addEventListener("click", onCardClick, true);
       stage.addEventListener("pointerdown", onAnchorPointerDown, true);

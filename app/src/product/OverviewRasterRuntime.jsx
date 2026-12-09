@@ -1,3 +1,4 @@
+import { getLiveOverviewCamera } from "./overviewCameraSession.js";
 import { useEffect } from "react";
 import { syncMasterplanHeader, removeMasterplanHeader, syncOverviewPaper } from "./overviewMasterplanHeader.js";
 import { getMemoryProfile } from "../runtime/memoryProfile.js";
@@ -449,7 +450,7 @@ export default function OverviewRasterRuntime() {
       if (stage === nextStage && layer?.isConnected) return;
       detachStage();
       stage = nextStage;
-      camera = { scale: 1, tx: 0, ty: 0 };
+      camera = getLiveOverviewCamera(stage);
       ensureLayer();
       publishBounds();
       window.addEventListener("pf-overview-camera", onCamera);
