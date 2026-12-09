@@ -117,7 +117,7 @@ const SHEET_PRICE_FIELDS = [
   ["price24", "GIÁ HTLS 70% - 24TH"],
 ];
 const DEMO_PRICES = ["7.358", "7.328", "6.874", "7.539", "7.872", "8.120"];
-const PRICE_NOTE = "*Lưu ý: Giá chưa bao gồm VAT & KBPT - đã trừ chiết khấu";
+const PRICE_NOTE = "*Lưu ý: Giá chưa bao gồm VAT & KPBT - đã trừ chiết khấu";
 
 export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChangeFloors = null }) {
   const [floorError, setFloorError] = useState("");
