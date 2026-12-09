@@ -160,16 +160,19 @@ test("Saigon Park exclusive imports the sales header below the title and keeps t
     ["", "Ngày update"],
     ["STT", "MÃ CĂN", "LOẠI CĂN", "HÌNH THỨC\nBÀN GIAO", "DIỆN TÍCH", "DTXD", "LỘ GIỚI",
       " GIÁ TRƯỚC VAT", " GIÁ ALL IN", "Giá thanh toán chuẩn", "Giá thanh toán sớm",
-      "Giá thanh toán vay 70%\n18T", "Giá thanh toán vay 70%\n24T"],
+      "Giá thanh toán vay 70%\n18T", "Giá thanh toán vay 70%\n24T", "ĐẶC ĐIỂM"],
     [1, "TL11-07", "Nhà Phố Liền Kề", "Thô", 50, 159.3, "", "6,000,000,000", "7,000,000,000",
-      "6,100,000,000", "5,900,000,000", "6,300,000,000", "6,500,000,000"],
+      "6,100,000,000", "5,900,000,000", "6,300,000,000", "6,500,000,000", "Quỹ căn (vos)"],
     ["", "TỔNG"],
     [2, "AS86-49", "Nhà Phố Liền Kề", "Giãn xây", 60, 182, "", 6000000000, 7000000000,
-      6100000000, 5900000000, 6300000000, 6500000000],
+      6100000000, 5900000000, 6300000000, 6500000000, "LK xẻ khe"],
   ];
   const csv = XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet(rows));
   const units = await parseProjectSalesCSV(csv, "vsp-exclusive");
   assert.deepEqual(units.map(unit => unit.unitCode), ["TL11-07", "AS86-49"]);
+  assert.deepEqual(units.map(({ showHotDeal, showEarlyMoveIn }) => [showHotDeal, showEarlyMoveIn]),
+    [["true", "true"], ["true", ""]]);
+  assert.ok(units.every(unit => unit.logoVariant === "LOGO_WHITE"));
   const [unit] = units;
   const digits = value => String(value).replace(/,/g, "");
   assert.equal(digits(unit.overview.priceBeforeVat), "6000000000");
@@ -183,5 +186,8 @@ test("Saigon Park exclusive imports the sales header below the title and keeps t
     ["13", "3", "LK01", "5900000000"]);
   const duplicates = XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet([...rows, rows[3]]));
   await assert.rejects(parseProjectSalesCSV(duplicates, "vsp-exclusive"), /TL11-07/);
-  assert.equal((await parseProjectSalesCSV("MA_CAN,TIEN_DO_SOM\nQA-01,123", "vsp-exclusive"))[0].priceEarly, 123);
+  const [legacy] = await parseProjectSalesCSV("MA_CAN,TIEN_DO_SOM\nQA-01,123", "vsp-exclusive");
+  assert.equal(legacy.priceEarly, 123);
+  assert.equal(legacy.showHotDeal, "");
+  assert.equal(legacy.logoVariant, "");
 });

@@ -109,8 +109,12 @@ export async function parseProjectSalesCSV(text, sheetFormat) {
     if (seen.has(unitCode)) throw new Error(`Mã căn trùng trong Google Sheet: ${unitCode}.`);
     seen.add(unitCode);
     const prices = Object.fromEntries(exclusivePrices.map(([key, label]) => [key, pick(row, [label])]));
+    const unit = normalizeProjectSalesRow({ ...row, ...prices, unitCode });
     return {
-      ...normalizeProjectSalesRow({ ...row, ...prices, unitCode }),
+      ...unit,
+      logoVariant: "LOGO_WHITE",
+      showHotDeal: "true",
+      showEarlyMoveIn: /\bVOS\b/i.test(unit.sourceFeature) ? "true" : "",
       sheetPriceFields: exclusivePrices.map(([key]) => key),
     };
   }, {
