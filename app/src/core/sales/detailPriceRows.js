@@ -17,7 +17,7 @@ export function detailPriceRows(unit) {
     if (String(unit.priceOriginal ?? "").trim()) {
       rows.unshift({ key: "priceOriginal", label: DETAIL_PRICE_FIELDS[0][1], value: unit.priceOriginal });
     } else if (String(unit.overview?.priceBeforeVat ?? "").trim()) {
-      rows.unshift({ key: "priceOriginal", label: "GIÁ TRƯỚC VAT", value: unit.overview.priceBeforeVat });
+      rows.unshift({ key: "priceOriginal", label: "GIÁ CHƯA VAT VÀ KPBT", value: unit.overview.priceBeforeVat });
     }
   }
   return rows;
