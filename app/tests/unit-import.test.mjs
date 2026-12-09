@@ -173,6 +173,7 @@ test("Saigon Park exclusive imports the sales header below the title and keeps t
   assert.deepEqual(units.map(({ showHotDeal, showEarlyMoveIn }) => [showHotDeal, showEarlyMoveIn]),
     [["true", "true"], ["true", ""]]);
   assert.ok(units.every(unit => unit.logoVariant === "LOGO_WHITE"));
+  assert.deepEqual(units.map(unit => unit.overview.isVos), [true, false]);
   const [unit] = units;
   const digits = value => String(value).replace(/,/g, "");
   assert.equal(digits(unit.overview.priceBeforeVat), "6000000000");

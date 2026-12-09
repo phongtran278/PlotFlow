@@ -1,3 +1,4 @@
+import vosBadgeUrl from "./overviewVosBadge.png";
 import { applyOverviewCardCorners } from "./overviewCardCorners.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { readUnitProfiles } from "../core/sales/unitProfiles.js";
@@ -302,6 +303,14 @@ export default function OverviewLiveUnitsRuntime() {
         card.querySelector("[data-sales-handover]").textContent = canonicalHandoverGroup(unit.handover || "—");
         card.querySelector("[data-sales-price-before]").textContent = formatUnitPrice(unit.priceBeforeVat);
         card.querySelector("[data-sales-price-all]").textContent = formatUnitPrice(unit.priceAllIn);
+        if (unit.isVos) {
+          const badge = makeNode("img", "pf-overview-vos-tag");
+          badge.src = vosBadgeUrl;
+          badge.alt = "VOS";
+          badge.draggable = false;
+          card.classList.add("pf-overview-card-with-vos");
+          card.appendChild(badge);
+        }
         nextLayer.appendChild(card);
       });
 

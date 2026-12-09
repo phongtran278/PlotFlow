@@ -226,15 +226,25 @@ export async function composeOverviewVectorPdf(source, snapshot, assets) {
       }
     }
   }
+  if (assets.vosBadge) {
+    const image = await pdf.embedPng(assets.vosBadge);
+    for (const { vosTag } of snapshot.cards) {
+      if (vosTag) page.drawImage(image, {
+        x: x(vosTag.x), y: y(vosTag.y + vosTag.height),
+        width: vosTag.width * width, height: vosTag.height * height,
+      });
+    }
+  }
   return pdf.save({ useObjectStreams: true });
 }
 
 export async function exportOverviewVectorPdf(snapshot) {
-  const [source, header, regular, bold] = await Promise.all([
+  const [source, header, regular, bold, vosBadge] = await Promise.all([
     loadOriginalOverviewPdf(),
     snapshot.header ? fetchBytes(snapshot.header.src) : null,
     snapshot.cards.length ? fetchBytes("/assets/font/SVN-Gilroy-Regular.otf") : null,
     snapshot.cards.length ? fetchBytes("/assets/font/SVN-Gilroy-Bold.otf") : null,
+    snapshot.cards.some(card => card.vosTag) ? fetchBytes(new URL("./overviewVosBadge.png", import.meta.url)) : null,
   ]);
-  return new Blob([await composeOverviewVectorPdf(source, snapshot, { header, regular, bold })], { type: "application/pdf" });
+  return new Blob([await composeOverviewVectorPdf(source, snapshot, { header, regular, bold, vosBadge })], { type: "application/pdf" });
 }

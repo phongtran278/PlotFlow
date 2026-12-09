@@ -46,3 +46,11 @@ article.pf-live-sales-callout.pf-sell-reference-card[data-handover="Hoàn thiệ
   --pf-sell-card-color: linear-gradient(to bottom, var(--pf-sell-card-gradient-top), var(--pf-sell-card-gradient-bottom));
   --pf-sell-card-bottom-shadow: #7c2905;
 }
+
+article.pf-live-sales-callout.pf-sell-reference-card.pf-overview-card-with-vos{overflow:visible!important}
+article.pf-live-sales-callout.pf-sell-reference-card.pf-overview-card-with-vos::before{clip-path:inset(55% 37% 0 0)}
+.pf-live-sales-callout.pf-overview-card-with-vos > .pf-overview-vos-tag{
+  /* Account for the transparent padding in the original 1500 × 1162 asset. */
+  position:absolute;z-index:19;left:-13.86%;top:0;width:75.9%;height:auto;max-width:none;
+  transform:translateY(-77%);display:block;pointer-events:none;
+}

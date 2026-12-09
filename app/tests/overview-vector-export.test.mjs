@@ -187,3 +187,27 @@ test("Overview PDF retains source drawing commands and adds vector label outline
   assert.equal(copy.context.enumerateIndirectObjects().some(([, object]) =>
     String(object?.dict?.get?.(PDFName.of("Subtype"))) === "/Image"), false);
 });
+
+test("Overview PDF draws the VOS tag only for tagged cards", async () => {
+  const source = await PDFDocument.create();
+  source.addPage([600, 400]);
+  const sourceBytes = await source.save();
+  const assets = {
+    regular: await readFile(new URL("../public/assets/font/SVN-Gilroy-Regular.otf", import.meta.url)),
+    bold: await readFile(new URL("../public/assets/font/SVN-Gilroy-Bold.otf", import.meta.url)),
+    vosBadge: await readFile(new URL("../src/product/overviewVosBadge.png", import.meta.url)),
+  };
+  const output = await composeOverviewVectorPdf(sourceBytes, {
+    shapes: [], connectors: [],
+    cards: [
+      { boxes: [], text: [], vosTag: { x: .1, y: .2, width: .1, height: .12 } },
+      { boxes: [], text: [] },
+    ],
+  }, assets);
+  const pdf = await PDFDocument.load(output);
+  const [page] = pdf.getPages();
+  const streams = page.node.Contents().asArray()
+    .map(ref => pdf.context.lookup(ref, PDFRawStream))
+    .map(stream => Buffer.from(decodePDFRawStream(stream).decode()).toString());
+  assert.equal(streams.join("").match(/\/Image-\d+ Do/g)?.length, 1, "one card draws the tag image");
+});
