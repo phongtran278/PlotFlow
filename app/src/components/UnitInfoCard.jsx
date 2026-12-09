@@ -1,3 +1,4 @@
+import { detailPriceRows } from "../core/sales/detailPriceRows.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useState } from "react";
 import { readPriceStyle } from "./priceDesignSettings.js";
@@ -109,13 +110,6 @@ export function displayUnitType(unit) {
   return base;
 }
 
-const SHEET_PRICE_FIELDS = [
-  ["priceOriginal", "GIÁ CHƯA VAT VÀ KPBT"],
-  ["priceStandard", "GIÁ TT CHUẨN"],
-  ["priceEarly", "GIÁ TT SỚM"],
-  ["price18", "GIÁ HTLS 70% - 18TH"],
-  ["price24", "GIÁ HTLS 70% - 24TH"],
-];
 const DEMO_PRICES = ["7.358", "7.328", "6.874", "7.539", "7.872", "8.120"];
 const PRICE_NOTE = "*Lưu ý: Giá chưa bao gồm VAT & KPBT - đã trừ chiết khấu";
 
@@ -157,8 +151,7 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChang
         label: `PTTT ${index + 1}`,
         value,
       }))
-    : SHEET_PRICE_FIELDS.filter(([key]) => !unit.sheetPriceFields || unit.sheetPriceFields.includes(key))
-        .map(([key, label]) => ({ key, label, value: unit[key] }));
+    : detailPriceRows(unit);
   const priceLayout = prices.length <= 2 ? "bottom" : prices.length === 6 ? "grid" : "stack";
   const singlePrice = prices.length === 1;
 
