@@ -29,12 +29,14 @@ export function readArtworkCoverage(stage, expectedCodes) {
         && ((style.fill !== "none" && Number(style.fillOpacity) > 0)
           || (style.stroke !== "none" && Number(style.strokeOpacity) > 0));
     });
-  const connectors = [...(active ? layer.querySelectorAll(OVERVIEW_CONNECTORS) : [])].filter(visibleOverviewConnector);
+  const numbered = Boolean(active && layer.hasAttribute("data-numbered-lots"));
+  const connectors = numbered ? [...layer.querySelectorAll(".pf-numbered-lot")].filter(visibleStyle)
+    : [...(active ? layer.querySelectorAll(OVERVIEW_CONNECTORS) : [])].filter(visibleOverviewConnector);
   const codes = [...new Set((expectedCodes || cards.map(node => node.dataset.unitCode)).filter(Boolean))];
   const uniqueCodes = [...new Map(codes.map(code => [normalizeUnitCode(code), code])).values()];
   const missing = nodes => {
     const present = keys(nodes);
     return uniqueCodes.filter(code => !present.has(normalizeUnitCode(code)));
   };
-  return { total: uniqueCodes.length, cards: missing(cards), highlights: missing(highlights), connectors: missing(connectors) };
+  return { numbered, total: uniqueCodes.length, cards: missing(cards), highlights: missing(highlights), connectors: missing(connectors) };
 }

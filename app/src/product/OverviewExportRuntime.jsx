@@ -239,14 +239,18 @@ function readVectorSnapshot(stage) {
     if (gradientTop && gradientBottom) cardBox.verticalGradient = [gradientTop, gradientBottom];
     const boxes = [cardBox];
     if (price && hasArea(price.getBoundingClientRect())) boxes.push(box(price, getComputedStyle(price), "#f7e4d3"));
-    const labels = card.querySelectorAll(".pf-sell-card-code, .pf-sell-card-specs > *, .pf-sell-card-pricebox > *");
+    const lotBadge = card.querySelector(".pf-card-lot-number");
+    if (lotBadge) boxes.push(box(lotBadge, getComputedStyle(lotBadge), "#fff"));
+    const labels = card.querySelectorAll(".pf-sell-card-code, .pf-sell-card-lot-number, .pf-sell-card-specs > *, .pf-sell-card-pricebox > *");
     const text = [...labels].flatMap(element => {
       const computed = getComputedStyle(element);
       const range = document.createRange();
-      range.selectNodeContents(element);
+      if (element.classList.contains("pf-sell-card-code") && lotBadge) range.selectNode(element.lastChild);
+      else range.selectNodeContents(element);
       const rect = range.getBoundingClientRect();
       if (!isVisible(element, computed) || !hasArea(rect)) return [];
-      const raw = element.textContent.trim();
+      const raw = element.classList.contains("pf-sell-card-code") && lotBadge
+        ? element.lastChild.textContent.trim() : element.textContent.trim();
       const value = computed.textTransform === "uppercase" ? raw.toLocaleUpperCase("vi") : raw;
       return value ? [{
         ...localRect(rect), value,
@@ -264,7 +268,7 @@ function readVectorSnapshot(stage) {
     const alpha = /rgba\([^)]*,\s*([\d.]+)\)$/.exec(color);
     return alpha ? Number(alpha[1]) : 1;
   };
-  const shapes = [...stage.querySelectorAll(".pf-pen-shape, .pf-overview-markup-layer > line, .pf-overview-markup-layer > rect")].flatMap(node => {
+  const shapes = [...stage.querySelectorAll(".pf-pen-shape, .pf-overview-markup-layer > line, .pf-overview-markup-layer > rect, .pf-numbered-lot > line, .pf-numbered-lot > circle")].flatMap(node => {
     const style = getComputedStyle(node);
     const matrix = node.getScreenCTM();
     if (!matrix || !isVisible(node, style)) return [];
@@ -274,8 +278,16 @@ function readVectorSnapshot(stage) {
     };
     let points;
     const closed = node.tagName !== "line";
+    const circle = node.tagName === "circle";
     if (node.tagName === "polygon") {
       points = Array.from(node.points, p => local(p.x, p.y));
+    } else if (circle) {
+      const { cx, cy, r } = node;
+      const radius = r.baseVal.value;
+      points = Array.from({ length: 32 }, (_, i) => {
+        const angle = i * Math.PI / 16;
+        return local(cx.baseVal.value + Math.cos(angle) * radius, cy.baseVal.value + Math.sin(angle) * radius);
+      });
     } else if (closed) {
       const x = node.x.baseVal.value, y = node.y.baseVal.value;
       const right = x + node.width.baseVal.value, bottom = y + node.height.baseVal.value;
@@ -292,6 +304,16 @@ function readVectorSnapshot(stage) {
     }] : [];
   });
 
+  for (const label of stage.querySelectorAll(".pf-numbered-lot > text")) {
+    const rect = label.getBoundingClientRect();
+    const style = getComputedStyle(label);
+    const matrix = label.getScreenCTM();
+    if (!matrix || !isVisible(label, style) || !hasArea(rect)) continue;
+    cards.push({ boxes: [], text: [{
+      ...localRect(rect), value: label.textContent, size: Number.parseFloat(style.fontSize) * Math.hypot(matrix.c, matrix.d) / page.height,
+      color: "#fff", bold: true,
+    }] });
+  }
   return {
     header: headerSpec(stage.dataset.overviewProjectId, stage.dataset.overviewGroup),
     cards, shapes, connectors: readConnectors(stage, bounds),
@@ -357,9 +379,10 @@ export default function OverviewExportRuntime() {
       try {
         fit?.click();
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const { total, connectors: missing } = readArtworkCoverage(stage);
+        const { numbered, total, connectors: missing } = readArtworkCoverage(stage);
         if (missing.length) {
-          const message = uiText("{{1}}/{{2}} connectors. Missing: {{3}}. Fix the missing connectors before exporting.",
+          const message = uiText(numbered ? "{{1}}/{{2}} numbered lots. Missing: {{3}}. Check their positions before exporting."
+            : "{{1}}/{{2}} connectors. Missing: {{3}}. Fix the missing connectors before exporting.",
             total - missing.length, total, missing.join(", "));
           if (status) status.textContent = message;
           else window.alert(message);

@@ -54,3 +54,20 @@ article.pf-live-sales-callout.pf-sell-reference-card.pf-overview-card-with-vos::
   position:absolute;z-index:19;left:-13.86%;top:0;width:75.9%;height:auto;max-width:none;
   transform:translateY(-77%);display:block;pointer-events:none;
 }
+
+.pf-numbered-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.pf-numbered-focus-line{display:none;stroke:#0b544e;stroke-width:1.2;stroke-dasharray:4 3}
+.pf-numbered-focus-line.pf-numbered-active{display:inline}
+.pf-numbered-lot.pf-numbered-active circle:last-of-type{fill:#096ac3}
+.pf-masterplan-stage.is-exporting-overview .pf-numbered-focus-line{display:none}
+.pf-masterplan-stage.is-exporting-overview .pf-numbered-lot circle:last-of-type{fill:#105f55}
+
+article.pf-live-sales-callout.pf-sell-reference-card .pf-sell-card-code:has(.pf-card-lot-number){
+  display:flex;align-items:center;justify-content:center;gap:calc(6px * var(--pf-card-content-scale));
+  font-size:calc(29px * var(--pf-card-content-scale) * var(--pf-card-code-scale,1))!important;
+  min-height:calc(38.4px * var(--pf-card-content-scale))
+}
+.pf-card-lot-number{
+  flex:none;display:inline-grid;place-items:center;width:calc(27px * var(--pf-card-content-scale));height:calc(27px * var(--pf-card-content-scale));border-radius:50%;
+  background:#fff;color:#105f55;font:700 calc(17px * var(--pf-card-content-scale))/1 Arial,sans-serif;text-shadow:none
+}

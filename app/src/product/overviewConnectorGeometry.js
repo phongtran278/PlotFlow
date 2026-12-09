@@ -1,4 +1,4 @@
-export function connectorStartPoint(left, top, width, height, anchorX, anchorY) {
+export function connectorStartPoint(left, top, width, height, anchorX, anchorY, lineInset = 8) {
   const centerX = left + width / 2;
   const centerY = top + height / 2;
   const dx = anchorX - centerX;
@@ -11,7 +11,7 @@ export function connectorStartPoint(left, top, width, height, anchorX, anchorY) 
   const edgeX = centerX + dx / denominator;
   const edgeY = centerY + dy / denominator;
   const distance = Math.hypot(edgeX - centerX, edgeY - centerY);
-  const inset = distance > 0.0001 ? Math.min(8 / distance, 0.75) : 0;
+  const inset = distance > 0.0001 ? Math.min(lineInset / distance, 0.75) : 0;
   return { x: edgeX + (centerX - edgeX) * inset, y: edgeY + (centerY - edgeY) * inset };
 }
 
@@ -132,7 +132,7 @@ function cardPorts(a, b, card) {
 const DEFAULT_CLEARANCE = 7;
 const CARD_GAP = 3;
 
-function candidatePaths({ code, a, b }, boxes, frame, clearance, detours = false, straightOnly = false, allowDiagonal = false, landmarks = []) {
+function candidatePaths({ code, a, b }, boxes, frame, clearance, detours = false, straightOnly = false, allowDiagonal = false, landmarks = [], allowMixed = false) {
   const card = boxes.find(box => box.code === code);
   const obstacles = boxes.filter(box => box !== card);
   const choices = [];
@@ -155,6 +155,16 @@ function candidatePaths({ code, a, b }, boxes, frame, clearance, detours = false
   for (const port of cardPorts(a, b, card)) {
     if (allowDiagonal || port.x === b.x || port.y === b.y) push([port, b]);
     if (straightOnly) continue;
+    if (allowMixed && port.x !== b.x && port.y !== b.y) {
+      for (const fraction of [0.12, 0.24, 0.5, 0.75]) {
+        const x = port.x + (b.x - port.x) * fraction;
+        const y = port.y + (b.y - port.y) * fraction;
+        push([port, { x, y: port.y }, b]);
+        push([port, { x, y: b.y }, b]);
+        push([port, { x: port.x, y }, b]);
+        push([port, { x: b.x, y }, b]);
+      }
+    }
     if (port.x !== b.x && port.y !== b.y) {
       push([port, { x: b.x, y: port.y }, b]);
       push([port, { x: port.x, y: b.y }, b]);
@@ -375,4 +385,50 @@ function solveConnectorRoutes(connectors, {
     if (search(0, gap, { count: budget }, true, diagonalLimit)) return placed;
   }
   return best;
+}
+
+// Keep perimeter leaders simple and permit adjacent lots to share a narrow
+// approach, provided their leaders never intersect.
+export function routeOverviewPerimeter(connectors, { boxes, frame, avoid }) {
+  const choices = connectors.map(connector => {
+    const card = boxes.find(box => box.code === connector.code);
+    if (!card) return [];
+    const { b, code } = connector;
+    const a = connectorStartPoint(card.x, card.y, card.width, card.height, b.x, b.y, 0);
+    const straight = { code, points: [a, b], segments: [{ a, b }] };
+    const paths = candidatePaths(connector, boxes, frame, DEFAULT_CLEARANCE, false, false, true, avoid, true)
+      .filter(path => path.segments.length <= 3);
+    if (boxes.every(box => box === card || !touchesBox(straight.segments[0], box, CARD_GAP))) paths.unshift(straight);
+    return paths.map(path => {
+      const hits = countConnectorObstacleHits([path], avoid);
+      const length = path.length ?? Math.hypot(b.x - a.x, b.y - a.y);
+      return { path, score: hits * frame.width * 2 + (path.segments.length - 1) * frame.width * 0.2 + length * 0.1, hits };
+    }).sort((a, b) => a.score - b.score).slice(0, 48);
+  }).sort((a, b) => a.length - b.length);
+
+  for (const allowedHits of [0, 1, 2, 3]) {
+    const placed = [];
+    let remaining = 1800;
+    function search(available, hits) {
+      if (!available.length) return true;
+      const [first, ...rest] = available;
+      for (const candidate of first) {
+        if (--remaining < 0) return false;
+        if (candidate.hits > hits) continue;
+        const budget = hits - candidate.hits;
+        const next = rest.map(paths => paths.filter(other => other.hits <= budget
+          && other.path.segments.every(a => candidate.path.segments.every(b => !connectorsConflict(a, b)))));
+        if (next.some(paths => !paths.length)) continue;
+        next.sort((a, b) => a.length - b.length);
+        placed.push(candidate.path);
+        if (search(next, budget)) return true;
+        placed.pop();
+      }
+      return false;
+    }
+    const available = choices.map(paths => paths.filter(candidate => candidate.hits <= allowedHits))
+      .sort((a, b) => a.length - b.length);
+    if (search(available, allowedHits)) return placed;
+  }
+  return null;
 }

@@ -30,3 +30,7 @@
 .pf-arrange-full-options[hidden] { display: none; }
 .pf-arrange-scope button[aria-pressed="true"] { border-color: #367659; background: #e5f3ea; color: #23573e; font-weight: 750; }
 .pf-arrange-preview-chip:disabled { cursor: default; opacity: .66; }
+
+.pf-arrange-preview-chip.pf-numbered-preview-chip{width:clamp(32px,10%,65px)!important;font-size:clamp(5px,1vw,8px)}
+
+.pf-arrange-gap-control[hidden]{display:none}

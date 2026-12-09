@@ -1,7 +1,9 @@
 import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewDiagonalLimit } from "./overviewHandoverGroups.js";
-import { overviewRightLabelBoxes } from "./overviewProtectedMapAreas.js";
+import { overviewProtectedMapAreas, overviewRightLabelBoxes } from "./overviewProtectedMapAreas.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
-import { alternateOverviewConnector, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors } from "./overviewConnectorGeometry.js";
+import { alternateOverviewConnector, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors, routeOverviewPerimeter } from "./overviewConnectorGeometry.js";
+import { PERIMETER_LAYOUT, overviewPerimeterObstacles } from "./overviewPerimeterLayout.js";
+import { LOT_NUMBER_LAYOUT, numberOverviewLots, overviewLotSvg, placeOverviewLotNumbers, renderOverviewLotMarkers } from "./overviewLotNumbers.js";
 import { useEffect } from "react";
 
 const CARD_HISTORY_LIMIT = 60;
@@ -40,6 +42,7 @@ export default function WindowsOverviewViewportRuntime() {
     let drag = null;
     let dragFrame = 0;
     let activeCode = "";
+    let hoveredCode = "";
     let lastCamera = { scale: 1, tx: 0, ty: 0 };
     let cardHistory = [];
     let cardFuture = [];
@@ -260,6 +263,52 @@ export default function WindowsOverviewViewportRuntime() {
       catch { return {}; }
     }
 
+    function syncNumberedFocus(root) {
+      const code = hoveredCode || activeCode;
+      root.querySelectorAll(".pf-numbered-lot,.pf-numbered-focus-line").forEach(node => {
+        node.classList.toggle("pf-numbered-active", Boolean(code) && node.dataset.unitCode === code);
+      });
+    }
+
+    function renderNumberedOverview(root, cards, segments, boxes, frame, pdf, savedLayout) {
+      root.querySelector(".pf-numbered-overlay")?.remove();
+      const svg = overviewLotSvg("svg", { class: "pf-numbered-overlay",
+        viewBox: `0 0 ${stage.clientWidth} ${stage.clientHeight}`, "aria-hidden": "true" });
+      const lots = numberOverviewLots(segments, savedLayout);
+      const protectedAreas = overviewProtectedMapAreas(stage.dataset.overviewProjectId, pdf)
+        .map(area => ({ ...area, x: pdf.x + area.x, y: pdf.y + area.y }));
+      const markers = placeOverviewLotNumbers(lots, frame, [...boxes, ...protectedAreas]);
+      const labels = new Map(markers.map(marker => [marker.code, marker.label]));
+      for (const { code, a, b } of lots) {
+        svg.append(overviewLotSvg("line", { class: "pf-numbered-focus-line", "data-unit-code": code,
+          x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+      }
+      renderOverviewLotMarkers(svg, markers);
+      root.prepend(svg);
+      for (const card of cards) {
+        const code = codeForCard(card);
+        const title = card.querySelector(".pf-sell-card-code");
+        if (!title) continue;
+        const label = labels.get(code);
+        let badge = title.querySelector(".pf-card-lot-number");
+        if (!label) { badge?.remove(); continue; }
+        if (!badge) {
+          badge = document.createElement("span");
+          badge.className = "pf-card-lot-number";
+          title.prepend(badge);
+        }
+        badge.textContent = label;
+      }
+      syncNumberedFocus(root);
+    }
+
+    function onNumberedCardHover(event) {
+      const card = event.target.closest?.(".pf-live-sales-callout");
+      if (!card?.closest("[data-numbered-lots]") || (event.relatedTarget instanceof Node && card.contains(event.relatedTarget))) return;
+      hoveredCode = event.type === "pointerover" ? codeForCard(card) : "";
+      syncNumberedFocus(card.closest(".pf-live-overview-callouts"));
+    }
+
     function positionConnectorsWorld(movingCode = "") {
       if (!stage) return;
       const root = activeOverlayRoot();
@@ -295,20 +344,39 @@ export default function WindowsOverviewViewportRuntime() {
 
       const frame = artworkContentBounds(stage);
       const preferences = readRoutePreferences();
-      const signature = JSON.stringify([frame, segments, boxes, preferences]);
+      const savedLayout = overviewDiagonalLimit(stage) ? readCardLayout(stage) : null;
+      const perimeter = savedLayout && cards.length > 0
+        && cards.every(card => savedLayout[codeForCard(card)]?.connectorLayout === PERIMETER_LAYOUT);
+      const numbered = Boolean(savedLayout && cards.some(card => savedLayout[codeForCard(card)]?.connectorLayout === LOT_NUMBER_LAYOUT));
+      const signature = JSON.stringify([frame, segments, boxes, preferences, perimeter, numbered,
+        numbered && cards.map(card => savedLayout[codeForCard(card)]?.lotNumber)]);
       if (routeRoot === root && routeSignature === signature) return;
       const diagonalLimit = overviewDiagonalLimit(stage);
       const { pfPdfX, pfPdfY, pfPdfWidth, pfPdfHeight } = stage.dataset;
-      const avoid = diagonalLimit ? overviewRightLabelBoxes({
-        x: Number(pfPdfX), y: Number(pfPdfY), width: Number(pfPdfWidth), height: Number(pfPdfHeight),
-      }) : [];
+      const pdf = { x: Number(pfPdfX), y: Number(pfPdfY), width: Number(pfPdfWidth), height: Number(pfPdfHeight) };
+      root.toggleAttribute("data-numbered-lots", numbered);
+      if (numbered) {
+        root.querySelectorAll(".pf-routed-connector").forEach(node => node.remove());
+        lines.forEach(line => line.setAttribute("data-routed-connector", ""));
+        routeRoot = root;
+        routeSignature = signature;
+        routeLayout = null;
+        delete stage.dataset.pfManualConnectorConflicts;
+        renderNumberedOverview(root, cards, segments, boxes, frame, pdf, savedLayout);
+        return;
+      }
+      root.querySelectorAll(".pf-numbered-overlay,.pf-card-lot-number").forEach(node => node.remove());
+      const avoid = diagonalLimit ? overviewRightLabelBoxes(pdf) : [];
       const routing = { frame, boxes, diagonalLimit, avoid };
       const geometry = { ...routing, segments };
       const moving = movingCode && segments.find(segment => segment.code === movingCode);
       const canReuse = moving && routeRoot === root && routeLayout?.solution?.length === segments.length
         && stationaryGeometry(routeLayout, movingCode) === stationaryGeometry(geometry, movingCode);
       const reuse = canReuse ? rerouteMovedOverviewCard(moving, routeLayout.solution, { ...geometry, boxes: [...boxes, ...avoid] }) : null;
-      let solution = reuse ?? routeOverviewConnectors(segments, { ...routing, partial: true });
+      const aroundMap = perimeter && !moving && segments.length === boxes.length
+        ? routeOverviewPerimeter(segments, { boxes, frame, avoid: overviewPerimeterObstacles(pdf) })
+        : null;
+      let solution = aroundMap ?? reuse ?? routeOverviewConnectors(segments, { ...routing, partial: true });
       if (!drag && (solution?.length ?? 0) < segments.length) {
         const expanded = routeOverviewConnectors(segments, {
           ...routing, partial: true, detours: true, budget: 2200,
@@ -397,6 +465,7 @@ export default function WindowsOverviewViewportRuntime() {
       const code = activeCode;
       stage.classList.toggle("pf-has-linked-selection", Boolean(code));
 
+      syncNumberedFocus(root);
       const anchors = Array.from(root.querySelectorAll(".pf-live-map-anchor"));
       root.querySelectorAll(".pf-live-sales-callout").forEach((card) => {
         card.classList.toggle("pf-linked-active", Boolean(code) && codeForCard(card) === code);
@@ -662,6 +731,8 @@ export default function WindowsOverviewViewportRuntime() {
     window.addEventListener("pf-overview-clear-selection-request", clearCardSelection);
     window.addEventListener("pf-overview-connector-geometry-request", onLayoutChanged);
     window.addEventListener("pf-overview-connector-route-choice", onConnectorRouteChoice);
+    document.addEventListener("pointerover", onNumberedCardHover);
+    document.addEventListener("pointerout", onNumberedCardHover);
 
     return () => {
       cancelAnimationFrame(dragFrame);
@@ -684,6 +755,8 @@ export default function WindowsOverviewViewportRuntime() {
       window.removeEventListener("pf-overview-clear-selection-request", clearCardSelection);
       window.removeEventListener("pf-overview-connector-geometry-request", onLayoutChanged);
       window.removeEventListener("pf-overview-connector-route-choice", onConnectorRouteChoice);
+      document.removeEventListener("pointerover", onNumberedCardHover);
+      document.removeEventListener("pointerout", onNumberedCardHover);
     };
   }, []);
 

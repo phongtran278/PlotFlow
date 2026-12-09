@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { composeOverviewVectorPdf } from "../src/product/overviewVectorPdf.js";
-import { alternateOverviewConnector, connectorsConflict, connectorStartPoint, countConnectorObstacleHits, rerouteMovedOverviewCard, routeOverviewConnectors } from "../src/product/overviewConnectorGeometry.js";
+import { alternateOverviewConnector, connectorsConflict, connectorStartPoint, countConnectorObstacleHits, rerouteMovedOverviewCard, routeOverviewConnectors, routeOverviewPerimeter } from "../src/product/overviewConnectorGeometry.js";
 
 test("Auto Arrange detects crossings and overlap along the whole connector", () => {
   const line = (ax, ay, bx, by) => ({ a: { x: ax, y: ay }, b: { x: bx, y: by } });
@@ -71,6 +71,24 @@ test("Overview routes around annotation boxes and keeps coverage when a label ca
   const fallback = routeOverviewConnectors([connector], { frame, avoid: spanningLabel });
   assert.equal(fallback.length, 1);
   assert.equal(countConnectorObstacleHits(fallback, spanningLabel), 1);
+});
+
+test("perimeter leaders favor straight paths and route around annotation boxes", () => {
+  const frame = { x: 0, y: 0, width: 200, height: 150 };
+  const boxes = [
+    { code: "A", x: 0, y: 15, width: 30, height: 20 },
+    { code: "B", x: 160, y: 90, width: 30, height: 20 },
+  ];
+  const connectors = [
+    { code: "A", b: { x: 105, y: 50 } },
+    { code: "B", b: { x: 64, y: 91 } },
+  ];
+  const avoid = [{ x: 110, y: 90, width: 20, height: 14 }];
+  const routes = routeOverviewPerimeter(connectors, { boxes, frame, avoid });
+  assert.equal(routes.length, 2);
+  assert.equal(countConnectorObstacleHits(routes, avoid), 0);
+  assert.equal(routes.find(route => route.code === "A").segments.length, 1);
+  assert.ok(routes[0].segments.every(a => routes[1].segments.every(b => !connectorsConflict(a, b))));
 });
 
 test("manual straight routing only accepts a clear horizontal or vertical segment", () => {

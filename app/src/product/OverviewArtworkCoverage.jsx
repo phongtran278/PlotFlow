@@ -32,7 +32,7 @@ export default function OverviewArtworkCoverage({ stageRef, units }) {
     });
     observer.observe(stage, {
       childList: true, subtree: true, attributes: true,
-      attributeFilter: ["class", "style", "points", "data-unit-code", "data-routed-connector", "data-pf-manual-connector-conflicts"],
+      attributeFilter: ["class", "style", "points", "data-unit-code", "data-routed-connector", "data-numbered-lots", "data-pf-manual-connector-conflicts"],
     });
     schedule();
     return () => {
@@ -84,7 +84,7 @@ export default function OverviewArtworkCoverage({ stageRef, units }) {
             const count = coverage.total - coverage[kind].length;
             return (
               <div key={kind} className="pf-overview-coverage-metric" data-complete={count === coverage.total}>
-                <dt>{t(label)}</dt>
+                <dt>{t(kind === "connectors" && coverage.numbered ? "Lot numbers" : label)}</dt>
                 <dd>
                   <strong>{count}</strong><span>/{coverage.total}</span>
                   <span className="pf-overview-coverage-track" aria-hidden="true">
@@ -107,14 +107,14 @@ export default function OverviewArtworkCoverage({ stageRef, units }) {
           <div className="pf-overview-coverage-issues">
             {missing.map(([kind, label]) => (
               <div key={kind} className="pf-overview-coverage-issue">
-                <strong>{t(label)} <span>({coverage[kind].length})</span></strong>
+                <strong>{t(kind === "connectors" && coverage.numbered ? "Lot numbers" : label)} <span>({coverage[kind].length})</span></strong>
                 {kind === "connectors" && (
                   <button type="button" className="pf-overview-coverage-arrange"
                     onClick={() => window.dispatchEvent(new Event("pf-overview-arrange-preview-request"))}>
                     {t("Rearrange connectors")}
                   </button>
                 )}
-                <ul aria-label={t(label)}>
+                <ul aria-label={t(kind === "connectors" && coverage.numbered ? "Lot numbers" : label)}>
                   {coverage[kind].map(code => {
                     const primary = kind === "cards" ? "Show card" : kind === "highlights" ? "Auto highlight" : "Edit connector endpoint";
                     return (
