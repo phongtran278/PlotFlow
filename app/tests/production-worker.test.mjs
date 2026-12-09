@@ -10,13 +10,13 @@ test('public Product and Pricing serve the marketing entry and legacy login redi
     requested.push(new URL(request.url).pathname);
     return new Response(new URL(request.url).pathname);
   } } };
-  for (const path of ['/', '/pricing', '/pricing/', '/access-denied', '/du-an', '/du-an/vinhomes-saigon-park', '/du-an/the-global-city/', '/du-an/vinhomes-saigon-park/overview', '/du-an/vinhomes-saigon-park/detail']) {
+  for (const path of ['/', '/pricing', '/pricing/', '/access-denied', '/session-expired?returnTo=%2Fprojects', '/du-an', '/du-an/vinhomes-saigon-park', '/du-an/the-global-city/', '/du-an/vinhomes-saigon-park/overview', '/du-an/vinhomes-saigon-park/detail']) {
     const page = await worker.fetch(new Request(origin + path), env);
     assert.equal(await page.text(), '/site/index.html');
     assert.equal(page.headers.get('cache-control'), 'no-store');
     assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
   }
-  assert.equal(requested.length, 9);
+  assert.equal(requested.length, 10);
   for (const path of ['/login', '/login/', '/login.html']) {
     const login = await worker.fetch(new Request(origin + path + '?return=https://example.test'), env);
     assert.equal(login.status, 308);

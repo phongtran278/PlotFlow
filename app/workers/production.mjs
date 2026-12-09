@@ -3,7 +3,7 @@ import { verifyAccessJwt } from "../../services/state-api/src/auth.js";
 import { PROJECTS } from "../src/product/projectCatalog.js";
 
 const legacyLogin = new Set(["/login", "/login/", "/login.html"]);
-const publicPage = new Set(["/", "/pricing", "/access-denied", "/du-an", ...PROJECTS.flatMap(({ id }) => [`/du-an/${id}`, `/du-an/${id}/overview`, `/du-an/${id}/detail`])]);
+const publicPage = new Set(["/", "/pricing", "/access-denied", "/session-expired", "/du-an", ...PROJECTS.flatMap(({ id }) => [`/du-an/${id}`, `/du-an/${id}/overview`, `/du-an/${id}/detail`])]);
 
 async function publicEntry(request, assets) {
   const url = new URL(request.url);

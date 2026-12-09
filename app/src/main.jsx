@@ -1,3 +1,4 @@
+import { workspaceSessionRedirect } from "./project/workspaceSessionRoute.js";
 import SalesLibrary from "./project/SalesLibrary.jsx";
 import { canUseWorkspaceRecords, readWorkspaceRecord, salesPath, workspaceProjectId } from "./project/WorkspaceRecords.js";
 import { useEffect, useState } from "react";
@@ -236,10 +237,12 @@ async function startPlotFlow() {
   await bootstrapCloudProjectState();
   const diagnostic = window.__plotflowCloudStateStatus?.diagnostic;
   const protectedPage = /^\/projects(?:\/|$)/.test(location.pathname);
-  if (import.meta.env.VITE_PLOTFLOW_PRIVATE_PRODUCTION === "1" && protectedPage
-    && (diagnostic === "access_denied" || diagnostic === "authentication_required")) {
-    location.replace("/access-denied");
-    return;
+  if (import.meta.env.VITE_PLOTFLOW_PRIVATE_PRODUCTION === "1" && protectedPage) {
+    const redirect = workspaceSessionRedirect(diagnostic, location);
+    if (redirect) {
+      location.replace(redirect);
+      return;
+    }
   }
   createRoot(document.getElementById("root")).render(<RootExperience/>);
 }

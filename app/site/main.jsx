@@ -12,6 +12,7 @@ import "../src/components/CommercialShell.css";
 import "./site.css";
 import { useLanguage } from "../src/i18n/LanguageSwitch.jsx";
 import { t } from "../src/i18n/language.js";
+import { workspaceReturnPath } from "../src/project/workspaceSessionRoute.js";
 
 const openHome = () => location.assign("/");
 const openPricing = () => location.assign("/pricing");
@@ -59,7 +60,20 @@ function PublicSite() {
   };
   const nav = { onSignIn: signIn, onProjects: openProjects, onProduct: openHome, onPricing: openPricing };
   let content;
-  if (pathname === "/access-denied") {
+  if (pathname === "/session-expired") {
+    const returnTo = workspaceReturnPath(new URLSearchParams(location.search).get("returnTo"));
+    content = <>
+      <GlobalNav {...nav} onSignIn={() => location.assign(returnTo)} />
+      <main className="pf-public-denied">
+        <h1>{t("Your PlotFlow session has expired")}</h1>
+        <p>{t("Sign in again to return to the page you were working on.")}</p>
+        <div className="pf-public-session-actions">
+          <a className="pf-public-primary" href={returnTo}>{t("Continue with Google")} <span aria-hidden="true">↗</span></a>
+          <a className="pf-public-back" href="/du-an">{t("Back to projects")}</a>
+        </div>
+      </main>
+    </>;
+  } else if (pathname === "/access-denied") {
     content = <>
       <GlobalNav {...nav} />
       <main className="pf-public-denied">
