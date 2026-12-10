@@ -1,41 +1,32 @@
 # PlotFlow — Session Checkpoint / Điểm bàn giao phiên
 
-> **Cập nhật / Updated:** 2026-12-10 (Asia/Ho_Chi_Minh)  
-> **Mục đích / Purpose:** Tiếp tục nhanh khi chat/Work hết limit hoặc bị ngắt. / Fast continuation when a chat/Work session reaches its limit or is interrupted.
+> **Cập nhật / Updated:** 2026-12-10 12:55 ICT (UTC+7)
 
-## Công việc hiện tại / Current task
-Tạo bộ ngữ cảnh PlotFlow trên GitHub để tài khoản ChatGPT/Work hoặc coding agent khác tiếp quản mà không cần lịch sử chat. / Establish GitHub-based PlotFlow context so another ChatGPT/Work account or coding agent can take over without chat history.
+## Milestone tiếp quản / Takeover milestone
 
-## Trạng thái handoff / Handoff status
-- [x] Xác định repo `phongtran278/PlotFlow` và default branch `main`. / Repository and default branch identified.
-- [x] Đọc root README và quy ước branch/deploy. / Root README and branch/deploy conventions inspected.
-- [x] Tạo bộ 7 tài liệu handoff. / Created seven handoff documents.
-- [x] PR #211 được merge vào main ngày 2026-12-10 theo kết quả GitHub. / PR #211 was merged into main on 2026-12-10 per GitHub result.
-- [x] Yêu cầu song ngữ Việt–Anh, tiếng Việt trước, đã được xác nhận. / Bilingual Vietnamese-English with Vietnamese first was requested.
-- [ ] **CẦN HOÀN TẤT:** Sau merge, kiểm tra phát hiện nội dung một số file trên main bị rút còn tiêu đề/đoạn ngắn. Đang khôi phục toàn bộ nội dung song ngữ qua PR sửa riêng. / **REQUIRES COMPLETION:** Post-merge verification found some files on main reduced to titles/short fragments. Full bilingual contents are being restored through a separate corrective PR.
-- [ ] Review PR sửa và xác minh đủ nội dung 7 file trên main. / Review corrective PR and verify all seven files on main contain full content.
+- Đã đọc đủ 7 tài liệu song ngữ trên `main`, README gốc, quy tắc kiến trúc, tài liệu thiết kế, dữ liệu và vận hành liên quan. PR [#212](https://github.com/phongtran278/PlotFlow/pull/212) đã merge và khôi phục đủ 7 tài liệu. PR [#211](https://github.com/phongtran278/PlotFlow/pull/211) là bản bàn giao ban đầu. / Read all seven bilingual handoff files on `main`, the root README, architecture rules, and relevant design, data, and operations docs. PR #212 restored all seven files. PR #211 introduced the original handoff.
+- Phạm vi thay đổi của lần tiếp quản gồm `SESSION_CHECKPOINT.md` và phần xác minh triển khai trong `PROJECT_STATE.md`, trên nhánh `docs/plotflow-takeover-checkpoint-20261210`. / This takeover updates `SESSION_CHECKPOINT.md` and the deployment verification section of `PROJECT_STATE.md` on `docs/plotflow-takeover-checkpoint-20261210`.
 
-## PR handoff gốc / Original handoff PR
-- PR #211 — https://github.com/phongtran278/PlotFlow/pull/211
-- Đã merge / Merged: `ee82d9b13c41e83410a661cef27b76618b3744e2`
-- PR này chỉ thay đổi tài liệu, không deploy app. / Documentation-only; did not deploy the app.
+## GitHub và CI / GitHub and CI
 
-## PR khôi phục đang thực hiện / Corrective restoration PR
-- Branch: `docs/restore-bilingual-handoff-20261210`
-- PR #212 — https://github.com/phongtran278/PlotFlow/pull/212 (open, not merged). Head SHA cần fetch lại từ PR khi tiếp quản. / PR #212 is open and unmerged; fetch its current head SHA from GitHub when taking over.
-- Phạm vi: khôi phục nội dung đầy đủ cho 7 file handoff; không sửa application code hoặc deployment config. / Scope: restore full contents of all seven handoff files; no application code or deployment config changes.
+| Nhánh / Branch | Commit đã đối chiếu / Verified commit | Trạng thái / Status |
+| --- | --- | --- |
+| `main` | `50f28cca110e619f8ee4b8afcef3c9461f234584` | Merge #212 chỉ thay đổi tài liệu. GitHub không ghi nhận Actions run cho push trên HEAD này. / Docs-only #212 merge. No GitHub Actions run was observed for this push. |
+| `qa/direct-staging-deploy` | `a1f1614b365f22ee234dba65573e74856a75d4cf` | [Run 48475431294](https://github.com/phongtran278/PlotFlow/actions/runs/48475431294) đạt hồi quy và deploy UI. Run ngay trước đó lỗi kiểm thử State API với Azure giả lập. Commit mới dùng ngày hết hạn tương đối cho fixtures. / Regression and UI deploy passed. The previous run failed in the mocked Azure State API tests. The new commit uses relative expiry dates in fixtures. |
+| `release/direct-production-deploy` | `4ffec439c0a187228dcc8d27d38a487ca5459a7e` | [Run 48268351441](https://github.com/phongtran278/PlotFlow/actions/runs/48268351441) đạt hồi quy và deploy bundle đã xác minh. PR #203–#210 đã merge vào nhánh release. / Regression passed and the verified bundle was deployed. PRs #203–#210 merged into the release branch. |
+| `feature/green-paradise-multi-project` | `bcb8896951c03557c175e3d3fe525e82826cd32c` | [PR #182](https://github.com/phongtran278/PlotFlow/pull/182) đang draft, base là nhánh release. [Preview CI](https://github.com/phongtran278/PlotFlow/actions/runs/48067822364) và [hồi quy](https://github.com/phongtran278/PlotFlow/actions/runs/48067822496) đạt trên HEAD này. Job deploy Production bị bỏ qua. / Draft targets the release branch. Preview and regression CI passed on this HEAD. The Production deploy job was skipped. |
 
-## Công việc live cần kiểm tra / Live work to re-check
-- PR #182 Green Paradise được ghi nhận open/draft trong kết quả search 2026-12-10; kiểm tra lại. / PR #182 Green Paradise was observed open/draft; recheck.
-- PR #79, #138, #141 cũng được quan sát open/draft; kiểm tra relevance, diff, checks và trạng thái hiện tại trước khi tiếp tục. / PRs #79, #138, #141 were also observed open/draft; verify relevance, diff, checks, and current state.
-- PR #203–#210 được ghi nhận merged; xác minh production độc lập. / PRs #203–#210 were observed merged; verify production independently.
+- So sánh GitHub cho thấy nhánh Production có 63 commit riêng và `main` có 10 commit riêng tại thời điểm kiểm tra. Kiểm tra baseline trước khi chọn nhánh phát triển. / GitHub comparison showed 63 release-only commits and 10 main-only commits at inspection time. Verify the baseline before choosing the development branch.
+- GitHub trả về 27 PR đang mở, gồm 23 draft. Các đầu việc cần đối chiếu trước khi tiếp tục gồm #79/#80/#81 (private State API), #138 (ghi PostgreSQL theo căn) và #141 (QA song ngữ trong workspace). / GitHub returned 27 open PRs, including 23 drafts. Reconcile #79/#80/#81 (private State API), #138 (PostgreSQL per-unit writes) and #141 (signed-in bilingual QA) before resuming them.
 
-## Việc tiếp theo / Next actions
-1. Hoàn tất corrective PR khôi phục 7 file. / Complete the corrective PR restoring all seven files.
-2. Review diff, kiểm tra file lengths và song ngữ. / Review diff, file lengths, and bilingual content.
-3. Merge corrective PR sau review; không deploy production. / Merge corrective PR after review; do not deploy production.
-4. Fetch lại 7 file từ main để xác minh nội dung đầy đủ. / Fetch all seven files from main to verify full contents.
-5. Sau đó AI mới tiếp quản đọc `docs/handoff/AI_START_HERE.md`. / Then the incoming AI can start from AI_START_HERE.
+## Môi trường live / Live environments
 
-## Prompt tiếp quản / Takeover prompt
-“Tiếp quản PlotFlow từ `phongtran278/PlotFlow`. Đọc `docs/handoff/README.md` và toàn bộ tài liệu handoff. Xác minh live repository, PR, CI, staging và production trước khi sửa code. Tài liệu là context bền vững, không phải dữ liệu real-time. Trao đổi tiếng Việt, giữ nguyên UI/architecture, không deploy hoặc đổi quyền/bảo mật nếu chưa có xác nhận rõ.” / “Take over PlotFlow from `phongtran278/PlotFlow`. Read the handoff docs, verify live repository/PR/CI/staging/production before changes. Docs are durable context, not real-time data. Communicate in Vietnamese, preserve UI/architecture, and do not deploy or change access/security without explicit approval.”
+- **Staging chính / Main Staging:** Log Wrangler ghi UI Worker version `e46b046a-9363-4353-b924-c1bb8ad4ca7c` lúc 11:59 ICT ngày 10/12 từ commit `a1f1614`. Trang chủ [Staging](https://plotflow-ui-staging.phongtran7076.workers.dev/) mở được. Run này bỏ qua deploy State API. Truy cập trực tiếp `/health` của State API Staging dẫn đến trang đăng nhập Cloudflare Access. / Wrangler logged the UI Worker version at 11:59 ICT on December 10 from commit `a1f1614`. The Staging homepage rendered. The State API deploy step was skipped. Direct access to the Staging State API `/health` led to Cloudflare Access sign-in.
+- **Cần Giờ / Green Paradise:** Cloudflare Pages bot báo triển khai thành công tại HEAD #182. Đã mở [preview live](https://plotflow-green-paradise-staging.pages.dev/project-preview?project=vinhomes-green-paradise), chuyển đủ 6 tổ hợp vịnh/giỏ và xác nhận Detail hiện nút chọn CSV. Pilot lưu cục bộ, đang chờ nối PDF/locator, xuất artwork và cloud persistence. / Cloudflare Pages reported successful deployment for #182 HEAD. All six bay/inventory combinations were exercised on the live preview, and the Detail CSV control rendered. The local-storage pilot still needs PDF/locator, artwork export, and cloud persistence.
+- **Production:** Log Wrangler ghi Worker version `4922074c-090e-40a9-8688-da736588ee66` lúc 16:17 ICT ngày 09/12 từ commit `4ffec439`. [Trang chủ Production](https://plotflow.phongtran.tech/) mở được. Cấu hình release dùng State API cùng origin qua service binding. Kiểm tra binding và đích lưu tại runtime trước khi giả định hai môi trường đã tách biệt hoàn toàn. / Wrangler logged the Worker version at 16:17 ICT on December 9 from commit `4ffec439`. The public homepage rendered. Release configuration uses a same-origin State API via a service binding. Verify runtime bindings and storage targets before assuming complete environment isolation.
+- **Giới hạn / Limits:** Các kết quả trực tiếp gồm trang chủ, cổng Access và điều hướng preview Cần Giờ. Trang chủ không hiển thị commit marker. Phiên này chưa xác minh dashboard Cloudflare đang phục vụ version nào, workspace sau đăng nhập, ACL thực tế, cloud save/reload, xung đột hai tài khoản, backup/restore hoặc đích lưu live. Không chạy lại test suite tại máy. / Direct checks covered the homepages, Access sign-in and Green Paradise preview navigation. The homepages had no commit marker. The active version in the Cloudflare dashboard, signed-in workspace, actual ACLs, cloud save/reload, two-account conflicts, backup/restore and live storage targets remain unverified. The test suite was not rerun locally.
+
+## Việc tiếp theo / Next action
+
+1. Xác định commit và tài nguyên dành riêng cho Staging trước khi thử ghi dữ liệu. Dùng dữ liệu giả lập để kiểm tra Admin/Editor/Viewer, lưu/tải lại, hai phiên chỉnh sửa và cô lập phạm vi theo project/vịnh/giỏ. / Identify the exact Staging commit and isolated resources before write testing. Use synthetic data to verify Admin/Editor/Viewer, save/reload, two editing sessions, and project/bay/inventory isolation.
+2. Trên #182, ưu tiên một vịnh và một giỏ mẫu với bộ CSV, PDF và bảng mã căn đã duyệt. Kiểm thử từ import đến Overview → Detail và file PNG/PDF xuất thực tế. Mở rộng sang các giỏ còn lại sau khi luồng mẫu đạt, kèm hồi quy Saigon Park. / On #182, start with one bay and one inventory using approved CSV, PDF and unit-code fixtures. Test from import through Overview → Detail and inspect real PNG/PDF exports. Expand to the remaining inventories after the pilot passes, with a Saigon Park regression check.
