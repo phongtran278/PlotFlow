@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import MaterialHome from "./MaterialHome.jsx";
 import HomeLanding from "../src/components/HomeLanding.jsx";
 import PricingPage from "../src/components/PricingPage.jsx";
 import GlobalNav from "../src/components/GlobalNav.jsx";
@@ -86,6 +87,8 @@ function PublicSite() {
     content = <PricingPage onBack={openHome} onOpenWorkspace={openProjects} onProjects={openProjects} onSignIn={signIn} />;
   } else if (browsingProjects) {
     content = <ProductShell guest onExitWorkspace={openHome} onSignIn={signIn} onConnect={connectSheet} />;
+  } else if (import.meta.env.VITE_PLOTFLOW_MATERIAL_HOME === "1") {
+    content = <MaterialHome projects={featured} onSignIn={signIn} />;
   } else {
     content = <HomeLanding onOpenProject={openProjects} onOpenPricing={openPricing} onSignIn={signIn}
       publicProjects={featured}

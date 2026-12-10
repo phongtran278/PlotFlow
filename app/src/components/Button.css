@@ -66,3 +66,53 @@
   .pf-button--quiet{background:rgba(247,248,247,.92)}
 }
 @media(prefers-reduced-motion:reduce){.pf-button{transition-duration:var(--pf-duration-fast)}.pf-button:hover:not(:disabled),.pf-button:active:not(:disabled){transform:none}}
+
+/* Material 3 theme for the staging homepage. The shared Button owns its states. */
+.pf-material-home .pf-button {
+  --pf-button-height: 40px;
+  --pf-button-pad: 0 18px;
+  --pf-button-state: var(--md-sys-color-primary);
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--md-sys-color-primary);
+  font: 600 14px/1.2 var(--pf-font-ui, system-ui);
+  text-decoration: none;
+  isolation: isolate;
+  overflow: visible;
+  box-shadow: none;
+  backdrop-filter: none;
+  transform: none;
+  transition: none;
+}
+.pf-material-home .pf-button--lg { --pf-button-height: 48px; --pf-button-pad: 0 22px; }
+.pf-material-home .pf-button--primary {
+  --pf-button-state: var(--md-sys-color-on-primary);
+  border-color: transparent;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+.pf-material-home .pf-button--quiet { border-color: transparent; }
+.pf-material-home .pf-button--selected { background: var(--md-sys-color-primary-container); }
+.pf-material-home .pf-button::after {
+  inset: 0;
+  height: auto;
+  z-index: -1;
+  background: var(--pf-button-state);
+  opacity: 0;
+  transition: opacity 120ms var(--md-sys-motion-standard);
+}
+.pf-material-home .pf-button:hover:not(:disabled),
+.pf-material-home .pf-button:active:not(:disabled),
+.pf-material-home .pf-button:focus-visible { box-shadow: none; transform: none; }
+.pf-material-home .pf-button:hover:not(:disabled)::after { opacity: .08; }
+.pf-material-home .pf-button:active:not(:disabled)::after,
+.pf-material-home .pf-button:focus-visible::after { opacity: .12; }
+.pf-material-home .pf-button:disabled::after { opacity: 0; }
+.pf-material-home :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-material-home .pf-button::after { transition: none; }
+}

@@ -6,9 +6,8 @@ import ProjectCard from "./ProjectCard.jsx";
 import WorkflowFlow from "./WorkflowFlow.jsx";
 import FaqAccordion from "./FaqAccordion.jsx";
 import Button from "./Button.jsx";
+import HomeFeedback from "./HomeFeedback.jsx";
 import GlobalNav from "./GlobalNav.jsx";
-
-const FEEDBACK_EMAIL = "phongtran7076@gmail.com";
 
 const PROJECTS = [
   { id: "vh-green-paradise", name: "Vinhomes Green Paradise", developer: "Vinhomes", location: "TP.HCM", status: "active", signal: "Active workspace", get phase() { return uiText("Đang triển khai"); }, tone: "forest", featured: true },
@@ -43,36 +42,11 @@ const FLOW = [
 
 export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, publicProjects, onViewProject }) {
   const [filter, setFilter] = useState("All");
-  const [feedback, setFeedback] = useState("");
   const [openFaq, setOpenFaq] = useState(0);
   const [projectLibraryOpen, setProjectLibraryOpen] = useState(false);
-  const [sendStatus, setSendStatus] = useState("idle");
   const developers = ["All", "Vinhomes", "Masterise", "Gamuda", "Nam Long"];
   const featuredProjects = publicProjects ?? PROJECTS.filter((project) => project.featured).slice(0, 5);
   const filtered = useMemo(() => (filter === "All" ? PROJECTS : PROJECTS.filter((project) => project.developer === filter)), [filter]);
-
-  async function sendFeedback() {
-    const value = feedback.trim();
-    if (!value || sendStatus === "sending") return;
-    setSendStatus("sending");
-    try {
-      const response = await fetch(`https://formsubmit.co/ajax/${FEEDBACK_EMAIL}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ _subject: "PlotFlow · Product feedback", _template: "table", source: "PlotFlow Home", message: value }),
-      });
-      if (!response.ok) throw new Error("send failed");
-      try {
-        const history = JSON.parse(localStorage.getItem("plotflow-local-feedback-v1") || "[]");
-        localStorage.setItem("plotflow-local-feedback-v1", JSON.stringify([{ text: value, createdAt: new Date().toISOString() }, ...(Array.isArray(history) ? history : [])].slice(0, 20)));
-      } catch { /* best effort backup */ }
-      setFeedback("");
-      setSendStatus("sent");
-      window.setTimeout(() => setSendStatus("idle"), 4200);
-    } catch {
-      setSendStatus("error");
-    }
-  }
 
   return (
     <div className="pf-home">
@@ -120,7 +94,7 @@ export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, pu
           <FaqAccordion items={FAQ.map(([question, answer]) => [uiText(question), uiText(answer)])} openIndex={openFaq} onToggle={setOpenFaq} />
         </section>
 
-        <section className="pf-home-feedback"><div><span>{uiText("BUILD THE NEXT VERSION")}</span><h2>{uiText("Shape what PlotFlow")} <em>{uiText("becomes next.")}</em></h2><p>{uiText("Nếu có một thao tác vẫn làm bạn mất nhịp, một feature còn thiếu, hay một chi tiết khiến workflow chưa đủ mượt — gửi thẳng cho Phong. Người gửi chỉ nhập và bấm gửi, không cần mở Gmail hay đăng nhập email.")}</p></div><div className="pf-home-feedback-box pf-liquid-glass"><label>{uiText("What would make your workflow better?")}</label><textarea value={feedback} onChange={(event) => { setFeedback(event.target.value); if (sendStatus === "error") setSendStatus("idle"); }} placeholder={uiText("Tell me what feels slow, repetitive, unclear — or what you wish PlotFlow could do next…")} rows={5} /><footer><small>{sendStatus === "sent" ? uiText("✓ Feedback sent directly to Phong") : sendStatus === "error" ? uiText("Could not send. Please try again.") : uiText("Direct feedback · no email login required")}</small><Button variant="primary" size="sm" onClick={sendFeedback} disabled={!feedback.trim() || sendStatus === "sending"}>{sendStatus === "sending" ? uiText("Sending…") : sendStatus === "sent" ? uiText("Sent ✓") : uiText("Send feedback")}</Button></footer></div></section>
+        <HomeFeedback />
       </main>
 
       <footer className="pf-home-footer"><div className="pf-home-signature"><span>{uiText("Personal note by Phong Trần")}</span><em>{uiText("Đời lắm phong trần.")}</em></div><div className="pf-home-footer-brand">PlotFlow</div><div className="pf-home-footer-meta"><div><strong>{uiText("Real-estate design operations.")}</strong><span>{uiText("One focused workflow, deeply optimized.")}</span></div><div><span>{uiText("Product principle")}</span><strong>{uiText("Automate repetition. Keep judgment human.")}</strong></div><div className="right"><span>{uiText("Product preview")}</span><strong>2026</strong></div></div></footer>

@@ -1,0 +1,33 @@
+export const homeCopy = {
+  navigation: "Main navigation",
+  projects: "Projects",
+  pricing: "Pricing",
+  signIn: "Sign in",
+  title: "From property data to sales-ready visuals.",
+  description: "Turn spreadsheets and masterplans into project overviews and unit detail sheets, all in one workspace.",
+  explore: "Explore projects",
+  workflowLink: "See how it works",
+  example: "Vinhomes Saigon Park",
+  exampleAlt: "Project masterplan annotated with unit locations and property cards",
+  exampleType: "Sample Overview export",
+  featured: "Featured projects",
+  viewAll: "View all projects",
+  viewProject: "View project",
+  workflow: "How PlotFlow works",
+  steps: [
+    { title: "Connect your sales data", body: "Bring in unit codes, prices and specifications from a spreadsheet." },
+    { title: "Build your layouts", body: "Use the masterplan for a project Overview and floor plans for individual unit Details." },
+    { title: "Review and export", body: "Adjust highlights and composition, then export your finished visuals as PNG or PDF." },
+  ],
+  feedback: {
+    "BUILD THE NEXT VERSION": "Product feedback",
+    "Shape what PlotFlow": "Share your",
+    "becomes next.": "feedback",
+    "Nếu có một thao tác vẫn làm bạn mất nhịp, một feature còn thiếu, hay một chi tiết khiến workflow chưa đủ mượt — gửi thẳng cho Phong. Người gửi chỉ nhập và bấm gửi, không cần mở Gmail hay đăng nhập email.": "Tell us what would make PlotFlow easier to use.",
+  },
+  questions: "Frequently asked questions",
+  faq: [
+    ["What’s the difference between Overview and Detail?", "Overview shows selected units on the project masterplan. Detail focuses on a single unit, with its floor plan and sales information."],
+    ["Can I adjust a layout before exporting?", "Yes. You can refine framing, highlights, connectors and composition before exporting the artwork."],
+  ],
+};

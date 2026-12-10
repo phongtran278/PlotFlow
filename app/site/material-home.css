@@ -1,0 +1,119 @@
+.pf-material-home {
+  --md-sys-color-surface: #f9fbf8;
+  --md-sys-color-surface-container: #e9f0ec;
+  --md-sys-color-surface-container-lowest: #fff;
+  --md-sys-color-on-surface: #1a211e;
+  --md-sys-color-on-surface-variant: #434d47;
+  --md-sys-color-outline: #727c75;
+  --md-sys-color-outline-variant: #c3cec6;
+  --md-sys-color-primary: #14634e;
+  --md-sys-color-on-primary: #fff;
+  --md-sys-color-primary-container: #b4efda;
+  --md-sys-motion-standard: cubic-bezier(.2, 0, 0, 1);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  min-height: 100vh;
+  font: 400 16px/1.55 var(--pf-font-ui, system-ui);
+}
+
+.pf-m3-container { width: min(1200px, calc(100% - 64px)); margin-inline: auto; }
+.pf-m3-header { border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.pf-m3-header-inner, .pf-m3-header nav, .pf-m3-actions, .pf-m3-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pf-m3-header-inner, .pf-m3-section-heading { justify-content: space-between; }
+.pf-m3-header-inner { min-height: 72px; padding-block: 8px; }
+.pf-m3-brand { color: inherit; font-size: 23px; font-weight: 650; text-decoration: none; white-space: nowrap; }
+.pf-m3-hero {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 76px);
+  padding-block: clamp(48px, 7vw, 92px);
+}
+.pf-m3-hero h1 {
+  max-width: 13ch;
+  margin: 0;
+  font-size: clamp(40px, 5vw, 70px);
+  line-height: 1.04;
+  font-weight: 580;
+  letter-spacing: -.055em;
+}
+.pf-m3-hero-copy p { max-width: 39ch; font-size: 18px; margin: 24px 0; }
+.pf-m3-actions { flex-wrap: wrap; }
+.pf-m3-preview {
+  margin: 0;
+  min-width: 0;
+  padding: clamp(12px, 2vw, 24px);
+  background: var(--md-sys-color-surface-container);
+  border-radius: 28px;
+}
+.pf-m3-preview img { display: block; width: 100%; height: auto; border-radius: 16px; }
+.pf-m3-preview figcaption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-size: 14px; }
+.pf-m3-preview figcaption span, .pf-material-home p { color: var(--md-sys-color-on-surface-variant); }
+.pf-m3-section { padding-block: 34px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.pf-m3-section-heading { flex-wrap: wrap; margin-bottom: 20px; }
+.pf-m3-section h2 { font-size: clamp(25px, 3vw, 34px); font-weight: 560; line-height: 1.2; margin: 0; letter-spacing: -.025em; }
+.pf-m3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.pf-m3-project { padding: 22px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 20px; background: var(--md-sys-color-surface-container-lowest); }
+.pf-m3-section h3 { margin: 0; font-size: 19px; font-weight: 600; }
+.pf-m3-section p { margin: 6px 0 14px; }
+.pf-m3-project .pf-button { margin-inline-start: -12px; }
+.pf-m3-workflow { margin: 20px 0 0; padding-inline-start: 26px; }
+.pf-m3-workflow li { padding-inline-end: 16px; }
+.pf-m3-workflow li::marker { color: var(--md-sys-color-primary); font-weight: 650; }
+.pf-m3-faq h2 { margin-bottom: 18px; }
+.pf-m3-faq details { border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.pf-m3-faq summary { cursor: pointer; padding: 13px 2px; font-weight: 550; }
+.pf-m3-footer { padding-block: 25px 36px; }
+
+@media (max-width: 840px) {
+  .pf-m3-hero { grid-template-columns: 1fr; }
+  .pf-m3-hero h1 { max-width: 16ch; }
+}
+@media (max-width: 620px) {
+  .pf-m3-container { width: calc(100% - 32px); }
+  .pf-m3-grid { grid-template-columns: 1fr; }
+  .pf-m3-header-inner { flex-wrap: wrap; gap: 4px; }
+  .pf-m3-header nav { gap: 0; flex-wrap: wrap; }
+}
+
+.pf-material-home .pf-home-feedback {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: start;
+  gap: 24px;
+  max-width: none;
+  margin: 0;
+  padding: 32px 0;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  background: transparent;
+}
+.pf-material-home .pf-home-feedback > div:first-child > span { display: none; }
+.pf-material-home .pf-home-feedback h2,
+.pf-material-home .pf-home-feedback h2 em {
+  margin: 0;
+  color: inherit;
+  font: 560 30px/1.2 var(--pf-font-ui, system-ui);
+}
+.pf-material-home .pf-home-feedback p { margin-block: 8px; font: inherit; }
+.pf-material-home .pf-home-feedback-box {
+  padding: 20px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 20px;
+  background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: none;
+}
+.pf-material-home .pf-home-feedback-box :is(label, textarea) { font: inherit; }
+.pf-material-home .pf-home-feedback-box label { color: inherit; }
+.pf-material-home .pf-home-feedback-box textarea {
+  color: inherit;
+  background: var(--md-sys-color-surface);
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: 12px;
+  padding: 12px;
+}
+.pf-material-home .pf-home-feedback-box footer { flex-wrap: wrap; }
+.pf-material-home .pf-home-feedback-box small { font-size: 13px; }

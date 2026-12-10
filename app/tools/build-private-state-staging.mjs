@@ -16,6 +16,7 @@ const result = spawnSync('npm', ['run', 'build'], {
     VITE_CLOUD_PROJECT_ID: project, VITE_PLOTFLOW_PRIVATE_STAGING: '1' },
 });
 if (result.error || result.status !== 0) throw new Error('Staging build failed');
+process.env.VITE_PLOTFLOW_MATERIAL_HOME = '1';
 await import('./build-public-site.mjs');
 let endpointFound = false;
 let count = 0;

@@ -7,6 +7,7 @@ export default function Button({
   className = "",
   children,
   type = "button",
+  href,
   ...props
 }) {
   const classes = [
@@ -16,6 +17,8 @@ export default function Button({
     iconOnly ? "pf-button--icon" : "",
     className,
   ].filter(Boolean).join(" ");
+
+  if (href) return <a href={href} className={classes} {...props}>{children}</a>;
 
   return <button type={type} className={classes} {...props}>{children}</button>;
 }
