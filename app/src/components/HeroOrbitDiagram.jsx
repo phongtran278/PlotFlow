@@ -1,3 +1,5 @@
+import { useState } from "react";
+import Button from "./Button.jsx";
 import { t as uiText } from "../i18n/language.js";
 import "./HeroOrbitDiagram.css";
 
@@ -9,9 +11,10 @@ const FEATURES = [
   { id: "override", title: "Automation handles repetition" },
 ];
 
-export default function HeroOrbitDiagram() {
+export default function HeroOrbitDiagram({ material = false, translate = uiText }) {
+  const [paused, setPaused] = useState(false);
   return (
-    <div className="pf-human-orbit" aria-label={uiText("PlotFlow keeps the designer in control while automation handles repetitive production work")}>
+    <div className={material ? "pf-human-orbit pf-human-orbit--material" : "pf-human-orbit"} data-paused={material && paused ? "true" : undefined} aria-label={translate("PlotFlow keeps the designer in control while automation handles repetitive production work")}>
       <div className="pf-human-rings" aria-hidden="true">
         <i className="pf-human-ring pf-human-ring-outer"><span className="pf-orbit-tracer" /></i>
         <i className="pf-human-ring pf-human-ring-middle"><span className="pf-orbit-tracer" /></i>
@@ -19,18 +22,23 @@ export default function HeroOrbitDiagram() {
       </div>
 
       <div className="pf-human-core pf-liquid-glass">
-        <strong>{uiText("Designer decides.")}</strong>
-        <p>{uiText("PlotFlow handles the repetition.")}</p>
+        <strong>{translate("Designer decides.")}</strong>
+        <p>{translate("PlotFlow handles the repetition.")}</p>
       </div>
 
-      <div className="pf-human-feature-field" aria-label={uiText("PlotFlow core product value")}>
+      <div className="pf-human-feature-field" aria-label={translate("PlotFlow core product value")}>
         {FEATURES.map((feature) => (
           <div className={`pf-human-feature pf-human-feature-${feature.id}`} key={feature.id}>
             <i aria-hidden="true" />
-            <strong>{uiText(feature.title)}</strong>
+            <strong>{translate(feature.title)}</strong>
           </div>
         ))}
       </div>
+      {material && (
+        <Button className="pf-orbit-motion-button" variant="quiet" onClick={() => setPaused(!paused)}>
+          {translate(paused ? "Resume animation" : "Pause animation")}
+        </Button>
+      )}
     </div>
   );
 }

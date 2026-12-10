@@ -111,13 +111,115 @@
   .pf-human-feature-detail{right:6.5%;bottom:9.5%}.pf-human-feature-export{left:8%;bottom:10.5%}
 }
 @media(max-width:760px){
-  .pf-human-orbit{width:100%;max-width:100%;aspect-ratio:auto;display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .pf-human-rings{display:none}
-  .pf-human-core{position:relative;left:auto;top:auto;grid-column:1/-1;width:auto;aspect-ratio:auto;min-height:176px;transform:none;border-radius:22px!important}
-  .pf-human-feature-field{display:contents}
-  .pf-human-feature{position:relative;inset:auto!important;transform:none!important;width:auto;min-height:48px!important;padding:0 13px!important;justify-content:flex-start}
-  .pf-human-feature strong,.pf-human-feature-locator strong,.pf-human-feature-overview strong,.pf-human-feature-export strong{font-size:9px!important}
-  .pf-human-feature-override{grid-column:1/-1}
+  .pf-human-orbit:where(:not(.pf-human-orbit--material)){width:100%;max-width:100%;aspect-ratio:auto;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  :where(.pf-human-orbit:not(.pf-human-orbit--material)) .pf-human-rings{display:none}
+  :where(.pf-human-orbit:not(.pf-human-orbit--material)) .pf-human-core{position:relative;left:auto;top:auto;grid-column:1/-1;width:auto;aspect-ratio:auto;min-height:176px;transform:none;border-radius:22px!important}
+  :where(.pf-human-orbit:not(.pf-human-orbit--material)) .pf-human-feature-field{display:contents}
+  :where(.pf-human-orbit:not(.pf-human-orbit--material)) .pf-human-feature{position:relative;inset:auto!important;transform:none!important;width:auto;min-height:48px!important;padding:0 13px!important;justify-content:flex-start}
+  :where(.pf-human-orbit:not(.pf-human-orbit--material)) :is(.pf-human-feature,.pf-human-feature-locator,.pf-human-feature-overview,.pf-human-feature-export) strong{font-size:9px!important}
+  :where(.pf-human-orbit:not(.pf-human-orbit--material)) .pf-human-feature-override{grid-column:1/-1}
 }
-@media(max-width:520px){.pf-human-orbit{grid-template-columns:1fr}.pf-human-core,.pf-human-feature,.pf-human-feature-override{grid-column:1}}
+@media(max-width:520px){
+  .pf-human-orbit:where(:not(.pf-human-orbit--material)){grid-template-columns:1fr}
+  :where(.pf-human-orbit:not(.pf-human-orbit--material)) :is(.pf-human-core,.pf-human-feature,.pf-human-feature-override){grid-column:1}
+}
 @media(prefers-reduced-motion:reduce){.pf-human-ring-outer{animation-duration:16s;-webkit-animation-duration:16s}.pf-human-ring-middle{animation-duration:13s;-webkit-animation-duration:13s}.pf-human-ring-inner{animation-duration:10s;-webkit-animation-duration:10s}.pf-human-feature{transition:none!important}}
+
+/* Material treatment of the existing tracks and feature labels. */
+.pf-human-orbit--material {
+  --orbit-size: 100%;
+  max-width: 704px;
+  container-type: inline-size;
+}
+.pf-human-orbit--material :is(.pf-human-rings, .pf-human-core, .pf-human-feature-field) {
+  animation: pfMaterialOrbitEnter 650ms cubic-bezier(.05, .7, .1, 1) both;
+}
+.pf-human-orbit--material .pf-human-ring {
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 22%, transparent);
+}
+.pf-human-orbit--material .pf-human-ring-outer { width: 96%; height: 96%; animation-duration: 22s; animation-delay: -4s; }
+.pf-human-orbit--material .pf-human-ring-middle { width: 73%; height: 73%; animation-duration: 17s; animation-delay: -8s; }
+.pf-human-orbit--material .pf-human-ring-inner { width: 50%; height: 50%; animation-duration: 13s; animation-delay: -2s; }
+.pf-human-orbit--material .pf-human-ring::after {
+  background: conic-gradient(transparent 55%, var(--md-sys-color-primary) 80%, transparent 99%);
+  filter: none;
+}
+.pf-human-orbit--material .pf-orbit-tracer,
+.pf-human-orbit--material .pf-human-feature > i { background: var(--md-sys-color-primary); }
+.pf-human-orbit--material .pf-human-core {
+  width: min(40%, 272px);
+  padding: 16px;
+  background: var(--md-sys-color-primary-container) !important;
+  border-color: transparent !important;
+  box-shadow: 0 12px 42px color-mix(in srgb, var(--md-sys-color-primary) 13%, transparent) !important;
+}
+.pf-human-orbit--material .pf-human-core > strong {
+  font-size: clamp(21px, 6cqw, 42px);
+  max-width: none;
+  font-weight: 630;
+  color: var(--md-sys-color-on-surface);
+}
+.pf-human-orbit--material .pf-human-core > p {
+  max-width: 17ch !important;
+  margin-top: 8px !important;
+  font-size: clamp(12px, 2.4cqw, 16px) !important;
+  color: var(--md-sys-color-on-surface-variant) !important;
+}
+.pf-human-orbit--material .pf-human-feature {
+  min-height: 42px;
+  padding-inline: 14px;
+  background: var(--md-sys-color-surface-container-lowest);
+  border-color: var(--md-sys-color-outline-variant);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--md-sys-color-primary) 9%, transparent);
+  pointer-events: none;
+}
+.pf-human-orbit--material .pf-human-feature strong {
+  font-size: clamp(11px, 2.3cqw, 15px);
+  color: var(--md-sys-color-on-surface);
+}
+.pf-human-orbit--material .pf-orbit-motion-button {
+  position: absolute;
+  inset: auto 0 -22px auto;
+  z-index: 7;
+}
+.pf-human-orbit--material[data-paused="true"] .pf-human-ring { animation-play-state: paused; }
+
+@keyframes pfMaterialOrbitEnter {
+  from { opacity: 0; scale: .94; }
+  to { opacity: 1; scale: 1; }
+}
+@media (max-width: 540px) {
+  .pf-human-orbit--material { display: grid; grid-template-columns: 1fr; justify-items: center; }
+  .pf-human-orbit--material .pf-human-rings {
+    display: grid;
+    inset: 0 0 auto;
+    aspect-ratio: 1;
+  }
+  .pf-human-orbit--material .pf-human-core {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 47%;
+    min-height: 0;
+    aspect-ratio: 1;
+    transform: translate(-50%, 56%);
+    border-radius: 50% !important;
+  }
+  .pf-human-orbit--material .pf-human-feature-field {
+    display: flex;
+    position: static;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    padding-top: 100%;
+  }
+  .pf-human-orbit--material .pf-human-feature { position: static; transform: none; min-height: 32px; }
+  .pf-human-orbit--material .pf-human-feature strong { font-size: 11px !important; }
+  .pf-human-orbit--material .pf-orbit-motion-button { position: static; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-human-orbit--material :is(.pf-human-rings, .pf-human-ring, .pf-human-core, .pf-human-feature-field) { animation: none; }
+  .pf-human-orbit--material .pf-human-ring-middle { rotate: 135deg; }
+  .pf-human-orbit--material .pf-human-ring-inner { rotate: 230deg; }
+  .pf-human-orbit--material .pf-orbit-motion-button { display: none; }
+}
