@@ -1,0 +1,4 @@
+.pf-design-save { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.pf-design-save button { font: inherit; padding: .3rem .55rem; cursor: pointer; }
+.pf-design-save button:disabled { cursor: default; }
+.pf-design-save small { font-size: .75rem; }
