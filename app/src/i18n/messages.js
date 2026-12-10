@@ -24,6 +24,8 @@ export const messages = {
   "Design saving is currently unavailable.": {"en":"Design saving is currently unavailable.","vi":"Hiện chưa thể lưu thiết kế."},
   "Last saved by {{1}} · {{2}}": {"en":"Last saved by {{1}} · {{2}}","vi":"Lưu lần cuối bởi {{1}} · {{2}}"},
   "Unsaved design changes": {"en":"Unsaved design changes","vi":"Có thay đổi thiết kế chưa lưu"},
+  "Design save": {"en":"Design save","vi":"Lưu thiết kế"},
+  "No design changes to save": {"en":"No design changes to save","vi":"Chưa có thay đổi cần lưu"},
   "Save design changes": {"en":"Save design changes","vi":"Lưu thay đổi thiết kế"},
   "Discard the design changes in this tab?": {"en":"Discard the design changes in this tab?","vi":"Bỏ các thay đổi thiết kế trong tab này?"},
   "Save a poster to share its PNG.": {"en": "Save a poster to share its PNG.", "vi": "Lưu poster để có ảnh PNG chia sẻ."},
