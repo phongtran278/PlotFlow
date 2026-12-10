@@ -74,7 +74,7 @@ let designSaveSupported = false;
 let designSaveInProgress = false;
 
 export function usesManualDesignSave() {
-  return VSP_WORKSPACE && stagingHost;
+  return VSP_WORKSPACE && stagingHost && designSaveSupported;
 }
 
 function notifyDesignDraft() {
