@@ -78,7 +78,7 @@ export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, pu
 
         <section className="pf-home-workflow" id="workflow">
           <div className="pf-home-section-head"><span>{uiText("ONE JOB, DEEPLY OPTIMIZED")}</span><h2>{uiText("A system for the messy space between")} <em>{uiText("property data")}</em> {uiText("and finished design.")}</h2><p>{uiText("PlotFlow không gom thật nhiều feature để trông mạnh. Nó nối đúng những bước thường làm designer bất động sản mất thời gian nhất, rồi giữ chúng trong một luồng có thể nhìn thấy và kiểm soát.")}</p></div>
-          <WorkflowFlow items={FLOW} />
+          <WorkflowFlow items={FLOW} playOnView={material} />
           <div className="pf-system-caption"><span>{uiText("INPUT")}</span><i /><span>{uiText("AUTOMATION")}</span><i /><span>{uiText("DESIGN JUDGMENT")}</span><i /><span>{uiText("OUTPUT")}</span></div>
           <div className="pf-home-benefits"><article><span>01</span><h3>{uiText("Stop hunting through files.")}</h3><p>{uiText("Locator đưa designer tới đúng khu vực cần làm thay vì dò từng trang PDF bằng mắt.")}</p></article><article><span>02</span><h3>{uiText("Stop rebuilding the same composition.")}</h3><p>{uiText("Dữ liệu unit đi vào một hệ thống layout có sẵn, thay vì copy-paste rồi sửa từng layer.")}</p></article><article><span>03</span><h3>{uiText("Keep the decisions human.")}</h3><p>{uiText("Highlight, connector, framing và hierarchy vẫn mở để designer tinh chỉnh khi mắt nghề thấy cần.")}</p></article><article><span>04</span><h3>{uiText("Scale without flattening the craft.")}</h3><p>{uiText("Một project có thể sinh nhiều output hơn mà không buộc tất cả artwork trông như template vô hồn.")}</p></article></div>
         </section>

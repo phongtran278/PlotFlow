@@ -125,3 +125,107 @@
   html:has(.pf-material-home) { scroll-behavior: auto; }
   .pf-material-home .pf-workflow-connector > i { animation: none; opacity: 1; left: 8px; }
 }
+
+/* Contrast and spacing set the rhythm between the existing homepage sections. */
+.pf-home.pf-material-home {
+  --pf-home-surface-soft: #f4f8f6;
+  --pf-home-surface-dark: #14221e;
+  --pf-home-light-ink: #f3f8f5;
+  --pf-home-light-muted: #b7c9c1;
+  --pf-home-highlight: #b6f1d7;
+  --pf-home-wide-gutter: max(var(--pf-home-gutter), calc((100% - 1424px) / 2));
+}
+.pf-material-home .pf-global-nav { background: rgb(255 255 255 / 88%); }
+.pf-material-home .pf-home-hero-visual {
+  background: radial-gradient(ellipse at 52% 48%, #d9f3e9, #f1faf6 48%, transparent 73%);
+}
+.pf-material-home .pf-home-statement {
+  max-width: none;
+  padding: clamp(90px, 12vw, 205px) var(--pf-home-wide-gutter);
+  border: 0;
+  background: radial-gradient(ellipse at 76% 100%, #233f35 0%, transparent 56%), var(--pf-home-surface-dark);
+}
+.pf-material-home .pf-home-statement > span { color: var(--pf-home-light-muted); }
+.pf-material-home .pf-home-statement p {
+  max-width: 19ch;
+  font-size: clamp(40px, 6.5vw, 104px);
+  color: var(--pf-home-light-ink);
+  line-height: 1.03;
+  text-wrap: pretty;
+}
+.pf-material-home .pf-home-statement em { color: var(--pf-home-highlight); }
+
+.pf-material-home .pf-home-workflow { border: 0; }
+.pf-material-home .pf-workflow-step--engine { border-color: #81bba6; }
+.pf-material-home .pf-workflow-connector > i { animation: none; opacity: 1; left: 9px; }
+.pf-material-home .pf-workflow-flow[data-flow-entered="true"] .pf-workflow-connector > i {
+  animation: pfHomeFlowPass 650ms var(--md-sys-motion-standard) backwards;
+}
+.pf-material-home .pf-workflow-step:nth-child(2) .pf-workflow-connector > i { animation-delay: 180ms; }
+.pf-material-home .pf-workflow-step:nth-child(3) .pf-workflow-connector > i { animation-delay: 360ms; }
+.pf-material-home .pf-workflow-step:nth-child(4) .pf-workflow-connector > i { animation-delay: 540ms; }
+@keyframes pfHomeFlowPass {
+  0% { opacity: .6; scale: 1; left: 2px; }
+  55% { opacity: 1; scale: 1.28; left: 15px; }
+  100% { opacity: 1; scale: 1; left: 9px; }
+}
+
+.pf-material-home .pf-home-projects {
+  max-width: none;
+  padding-inline: var(--pf-home-wide-gutter);
+  background: var(--pf-home-surface-soft);
+}
+.pf-material-home .pf-project-card {
+  border-color: var(--md-sys-color-outline-variant);
+  box-shadow: none;
+  transition: background-color 180ms var(--md-sys-motion-standard),
+    border-color 180ms var(--md-sys-motion-standard), box-shadow 220ms var(--md-sys-motion-standard);
+}
+.pf-material-home .pf-project-card:is(:hover, :focus-within) {
+  border-color: #89aa9d;
+  background: #fff;
+  box-shadow: 0 12px 34px #14221e13;
+}
+.pf-material-home .pf-faq-accordion button {
+  border-radius: 12px;
+  transition: background-color 180ms var(--md-sys-motion-standard);
+}
+.pf-material-home .pf-faq-accordion button:is(:hover, :focus-visible) {
+  background: var(--pf-home-surface-soft);
+}
+.pf-material-home .pf-faq-accordion button:is(:hover, :focus-visible) > :is(strong, i),
+.pf-material-home .pf-faq-accordion button[aria-expanded="true"] > i { color: var(--md-sys-color-primary); }
+.pf-material-home .pf-home-feedback textarea:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 3px;
+}
+.pf-material-home .pf-home-footer {
+  max-width: none;
+  padding-inline: var(--pf-home-wide-gutter);
+  background: var(--pf-home-surface-dark);
+  border-color: transparent;
+}
+.pf-material-home .pf-home-footer .pf-home-footer-meta { border-color: #688077; }
+.pf-material-home .pf-home-footer :is(.pf-home-footer-brand, strong) { color: var(--pf-home-light-ink); }
+.pf-material-home .pf-home-footer span { color: var(--pf-home-light-muted); }
+.pf-material-home .pf-home-footer em { color: var(--pf-home-highlight); }
+
+@media (max-width: 760px) {
+  .pf-material-home .pf-global-nav-links[data-expanded="true"] {
+    transform-origin: top right;
+    animation: pfHomeMenuEnter 180ms var(--md-sys-motion-standard) both;
+  }
+}
+@keyframes pfHomeMenuEnter {
+  from { opacity: 0; transform: translateY(-4px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-material-home .pf-workflow-flow[data-flow-entered="true"] .pf-workflow-connector > i,
+  .pf-material-home .pf-global-nav-links[data-expanded="true"] { animation: none; }
+  .pf-material-home :is(.pf-project-card, .pf-faq-accordion button, .pf-faq-accordion button > i,
+    .pf-faq-accordion__answer, .pf-faq-accordion__answer p) { transition: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .pf-material-home .pf-global-nav { background: var(--md-sys-color-surface); backdrop-filter: none; }
+}
