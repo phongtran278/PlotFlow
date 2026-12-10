@@ -26,7 +26,7 @@ export default function MaterialHome({ projects, onSignIn }) {
               <p>{copy.description}</p>
               <div className="pf-m3-actions">
                 <Button href="/du-an" variant="primary" size="lg">{copy.explore} <span aria-hidden="true">→</span></Button>
-                <Button href="#workflow" variant="quiet" size="lg">{copy.workflowLink}</Button>
+                <Button href="#workflow" variant="secondary" size="lg">{copy.workflowLink}</Button>
               </div>
             </div>
             <div className="pf-m3-hero-visual">

@@ -135,7 +135,7 @@
   animation: pfMaterialOrbitEnter 650ms cubic-bezier(.05, .7, .1, 1) both;
 }
 .pf-human-orbit--material .pf-human-ring {
-  border-color: color-mix(in srgb, var(--md-sys-color-primary) 22%, transparent);
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 38%, transparent);
 }
 .pf-human-orbit--material .pf-human-ring-outer { width: 96%; height: 96%; animation-duration: 22s; animation-delay: -4s; }
 .pf-human-orbit--material .pf-human-ring-middle { width: 73%; height: 73%; animation-duration: 17s; animation-delay: -8s; }
@@ -149,7 +149,7 @@
 .pf-human-orbit--material .pf-human-core {
   width: min(40%, 272px);
   padding: 16px;
-  background: var(--md-sys-color-primary-container) !important;
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 84%, transparent) !important;
   border-color: transparent !important;
   box-shadow: 0 12px 42px color-mix(in srgb, var(--md-sys-color-primary) 13%, transparent) !important;
 }
@@ -168,7 +168,7 @@
 .pf-human-orbit--material .pf-human-feature {
   min-height: 42px;
   padding-inline: 14px;
-  background: var(--md-sys-color-surface-container-lowest);
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-lowest) 89%, transparent);
   border-color: var(--md-sys-color-outline-variant);
   box-shadow: 0 3px 12px color-mix(in srgb, var(--md-sys-color-primary) 9%, transparent);
   pointer-events: none;
@@ -181,6 +181,7 @@
   position: absolute;
   inset: auto 0 -22px auto;
   z-index: 7;
+  background: var(--md-sys-color-surface-container-lowest);
 }
 .pf-human-orbit--material[data-paused="true"] .pf-human-ring { animation-play-state: paused; }
 
