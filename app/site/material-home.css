@@ -145,7 +145,7 @@
   border: 0;
   background: radial-gradient(ellipse at 76% 100%, #233f35 0%, transparent 56%), var(--pf-home-surface-dark);
 }
-.pf-home.pf-material-home .pf-home-statement > span { color: var(--pf-home-light-muted); }
+.pf-home.pf-material-home .pf-home-statement > span:first-child { color: var(--pf-home-light-muted); }
 .pf-material-home .pf-home-statement p {
   max-width: 19ch;
   font-size: clamp(40px, 6.5vw, 104px);
