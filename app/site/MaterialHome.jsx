@@ -26,7 +26,7 @@ export default function MaterialHome({ projects, onSignIn }) {
             <h1 id="pf-m3-title">{copy.title}</h1>
             <p>{copy.description}</p>
             <div className="pf-m3-actions">
-              <Button href="/du-an" variant="primary" size="lg">{copy.explore} <span aria-hidden="true">↗</span></Button>
+              <Button href="/du-an" variant="primary" size="lg">{copy.explore} <span aria-hidden="true">→</span></Button>
               <Button href="#workflow" size="lg">{copy.workflowLink}</Button>
             </div>
           </div>
@@ -62,14 +62,14 @@ export default function MaterialHome({ projects, onSignIn }) {
             <section className="pf-m3-section" id="featured-projects" aria-labelledby="pf-m3-projects">
               <div className="pf-m3-section-heading">
                 <h2 id="pf-m3-projects">{copy.featured}</h2>
-                <Button href="/du-an">{copy.viewAll} <span aria-hidden="true">↗</span></Button>
+                <Button href="/du-an">{copy.viewAll} <span aria-hidden="true">→</span></Button>
               </div>
               <div className="pf-m3-projects">
                 {projects.map(project => (
                   <a className="pf-m3-project" href={`/du-an/${project.id}`} key={project.id}>
                     <h3>{project.name}</h3>
                     <p>{project.developer} · {project.location}</p>
-                    <span aria-hidden="true">↗</span>
+                    <span aria-hidden="true">→</span>
                   </a>
                 ))}
               </div>
@@ -99,7 +99,7 @@ export default function MaterialHome({ projects, onSignIn }) {
             <a href="#faq">{copy.questions}</a>
             <a href="#feedback">{copy.footerFeedback}</a>
           </nav>
-          <Button href="#top" variant="quiet">{copy.backToTop} <span aria-hidden="true">↑</span></Button>
+          <Button href="#top" variant="quiet">{copy.backToTop}</Button>
         </div>
       </footer>
     </div>
