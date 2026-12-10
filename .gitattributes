@@ -21,6 +21,3 @@ assets/template/template.png -filter -diff -merge -text
 
 # Optimized Saigon Park amenity images ship with the UI.
 assets/amenities/vsp-*.webp -filter -diff -merge -text
-
-# The optimized homepage artwork ships with the UI bundle.
-app/site/masterplan-hero.webp -filter -diff -merge -text
