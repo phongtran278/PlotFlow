@@ -22,7 +22,7 @@ Tạo bộ ngữ cảnh PlotFlow trên GitHub để tài khoản ChatGPT/Work ho
 
 ## PR khôi phục đang thực hiện / Corrective restoration PR
 - Branch: `docs/restore-bilingual-handoff-20261210`
-- Sẽ ghi URL và head SHA sau khi mở PR. / PR URL and head SHA will be recorded after opening.
+- PR #212 — https://github.com/phongtran278/PlotFlow/pull/212 (open, not merged). Head SHA cần fetch lại từ PR khi tiếp quản. / PR #212 is open and unmerged; fetch its current head SHA from GitHub when taking over.
 - Phạm vi: khôi phục nội dung đầy đủ cho 7 file handoff; không sửa application code hoặc deployment config. / Scope: restore full contents of all seven handoff files; no application code or deployment config changes.
 
 ## Công việc live cần kiểm tra / Live work to re-check
