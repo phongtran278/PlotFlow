@@ -52,7 +52,13 @@ Các trạng thái này là quan sát từ GitHub search ngày 2026-12-10; chưa
 - UI language nhất quán; dữ liệu inventory giữ tiếng Việt. / Keep UI language consistent; inventory data remains Vietnamese.
 
 ## Deployment / Trạng thái phát hành
-**Chưa xác minh / Not verified.** Trước release: kiểm tra HEAD `release/direct-production-deploy`, workflow run, deployment outcome, production URL/version marker; xác minh State API/auth riêng nếu thay đổi liên quan. / Before release, inspect release branch HEAD, workflow, deployment outcome, production URL/version marker, and State API/auth separately when relevant.
+
+Đối chiếu ngày 2026-12-10 (ICT) / Verified on 2026-12-10 (ICT).
+
+- **Staging UI:** `qa/direct-staging-deploy` tại `a1f1614`. [GitHub Actions](https://github.com/phongtran278/PlotFlow/actions/runs/48475431294) ghi hồi quy và deploy UI thành công. Trang chủ mở được. Cổng Cloudflare Access yêu cầu đăng nhập khi truy cập State API Staging. / The workflow recorded successful regression and UI deployment. The homepage rendered. The Staging State API redirected to Cloudflare Access sign-in.
+- **Production UI:** `release/direct-production-deploy` tại `4ffec439`, gồm PR #203–#210. [GitHub Actions](https://github.com/phongtran278/PlotFlow/actions/runs/48268351441) ghi hồi quy và deploy thành công. Trang chủ mở được. / The release includes PRs #203–#210. The workflow recorded successful regression and deployment. The homepage rendered.
+- **Green Paradise:** PR #182 vẫn draft. Preview Pages mở được và chuyển đủ sáu tổ hợp vịnh/giỏ. / PR #182 remains a draft. The Pages preview rendered and switched through all six bay/inventory combinations.
+- Xem [SESSION_CHECKPOINT.md](./SESSION_CHECKPOINT.md) để biết Worker version, CI theo commit và phạm vi kiểm chứng. Workspace sau đăng nhập, cloud save và đích lưu thực tế vẫn cần kiểm tra. / See the checkpoint for Worker version IDs, commit-specific CI, and verification scope. The signed-in workspace, cloud saves, and live storage targets still need verification.
 
 ## Giới hạn snapshot / Snapshot limitations
-SHA nhánh hiện tại, CI status, deployment IDs, Cloudflare config, database state và live Sheet contents chưa được xác minh khi lập snapshot. Xem các thông tin trên là đầu mối, không phải quyền deploy. / Current branch SHAs, CI status, deployment IDs, Cloudflare config, database state, and live Sheet contents were not verified. Treat this snapshot as leads, not deployment authorization.
+Phần Deployment ghi kết quả xác minh bổ sung khi tiếp quản. Cloudflare config tại runtime, database state và nội dung Sheet live vẫn chưa được xác minh. / The Deployment section records additional verification from the takeover. Runtime Cloudflare configuration, database state, and live Sheet contents remain unverified.
