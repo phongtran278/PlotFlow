@@ -50,11 +50,18 @@ export function normalizeRow(row) {
   };
 }
 
-export async function parseCSV(text, mapRow = normalizeRow) {
+export async function parseCSV(text, mapRow = normalizeRow, { findHeader } = {}) {
   const XLSX = await import("xlsx");
   const workbook = XLSX.read(text, { type: "string" });
   const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-  return XLSX.utils.sheet_to_json(worksheet, { defval: "" }).map(mapRow).filter((unit) => unit.unitCode);
+  if (!worksheet?.["!ref"]) return [];
+  const range = XLSX.utils.decode_range(worksheet["!ref"]);
+  const firstRow = findHeader?.(XLSX.utils.sheet_to_json(worksheet, {
+    header: 1,
+    range: { ...range, e: { ...range.e, r: Math.min(range.e.r, range.s.r + 9) } },
+  }));
+  if (firstRow >= 0) range.s.r += firstRow;
+  return XLSX.utils.sheet_to_json(worksheet, { defval: "", range }).map(mapRow).filter((unit) => unit.unitCode);
 }
 
 export function parseWorkbookUnits(workbook, XLSX, mapRow = normalizeRow) {

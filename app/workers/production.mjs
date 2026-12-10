@@ -1,0 +1,77 @@
+import { verifyAccessJwt } from "../../services/state-api/src/auth.js";
+
+import { PROJECTS } from "../src/product/projectCatalog.js";
+
+const legacyLogin = new Set(["/login", "/login/", "/login.html"]);
+const publicPage = new Set(["/", "/pricing", "/access-denied", "/session-expired", "/du-an", ...PROJECTS.flatMap(({ id }) => [`/du-an/${id}`, `/du-an/${id}/overview`, `/du-an/${id}/detail`])]);
+
+async function publicEntry(request, assets) {
+  const url = new URL(request.url);
+  if (!legacyLogin.has(url.pathname) && !publicPage.has(url.pathname.replace(/\/$/, "") || "/")) return null;
+  if (!["GET", "HEAD"].includes(request.method)) {
+    return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+  }
+  if (legacyLogin.has(url.pathname)) return Response.redirect(new URL("/", url), 308);
+  if (url.pathname === "/") {
+    const project = PROJECTS.find(({ id }) => id === url.searchParams.get("project"));
+    const mode = url.searchParams.get("mode");
+    if (project || url.searchParams.get("workspace") === "1") {
+      const suffix = mode === "overview" || mode === "detail" ? `/${mode}` : "";
+      url.pathname = project ? `/du-an/${project.id}${suffix}` : "/du-an";
+      for (const key of ["workspace", "project", "mode"]) url.searchParams.delete(key);
+      return Response.redirect(url, 302);
+    }
+  }
+  const page = await assets.fetch(new Request(new URL("/site/index.html", url), request));
+  const response = new Response(page.body, page);
+  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  return response;
+}
+
+async function workspaceSession(request, env) {
+  const headers = { "Cache-Control": "no-store" };
+  if (request.method !== "GET") return new Response(null, { status: 405, headers: { ...headers, Allow: "GET" } });
+  const cookie = request.headers.get("Cookie") || "";
+  const token = cookie.split(";").map(pair => pair.trim()).find(pair => pair.startsWith("CF_Authorization="))
+    ?.slice("CF_Authorization=".length);
+  const identity = token && await verifyAccessJwt(new Request(request.url, {
+    headers: { "Cf-Access-Jwt-Assertion": token },
+  }), env).catch(() => null);
+  return new Response(null, { status: identity ? 204 : 401, headers });
+}
+
+const PRODUCTION_ORIGIN = "https://plotflow.phongtran.tech";
+const COLLABORATION_PATH = /^\/v1\/projects\/vinhomes-saigon-park\/units\/[A-Z0-9][A-Z0-9-]{0,31}\/(?:presence|cursor)$/;
+const RECORDS_PATH = /^\/v1\/projects\/vinhomes-saigon-park\/(?:profile|members|units\/[A-Z0-9][A-Z0-9-]{0,39}\/versions(?:\/[0-9a-f-]{36})?|sales(?:\/[A-Z0-9][A-Z0-9-]{0,39}\/[a-f0-9-]{36})?)$/;
+const STATE_PATH = /^\/v1\/projects\/[a-z0-9]+(?:-[a-z0-9]+)*\/state$/;
+const WORKSPACE_ASSET = /^\/(?:assets|masterplan|overview-masterplan)\/[^/].*$/;
+const WORKSPACE_PAGE = /^\/projects(?:\/|$)/;
+const MARKETING_ASSET = /^\/site\/(?:plotflow\.svg|assets\/[a-zA-Z0-9_.-]+\.(?:js|css))$/;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.origin !== PRODUCTION_ORIGIN) {
+      return new Response("Not Found", { status: 404 });
+    }
+    if (url.pathname === "/site/session") return workspaceSession(request, env);
+    const entry = await publicEntry(request, env.ASSETS);
+    if (entry) return entry;
+    if (url.pathname.startsWith("/v1/")) {
+      if (!STATE_PATH.test(url.pathname) && !COLLABORATION_PATH.test(url.pathname) && !RECORDS_PATH.test(url.pathname)) return new Response("Not Found", { status: 404 });
+      // Access authenticates the custom domain. The State API independently
+      // verifies the production audience, project role and write preconditions.
+      return env.STATE_API.fetch(request);
+    }
+    if (MARKETING_ASSET.test(url.pathname)) return env.ASSETS.fetch(request);
+    const isWorkspace = WORKSPACE_PAGE.test(url.pathname) || WORKSPACE_ASSET.test(url.pathname)
+      || ["/favicon.svg", "/index.html"].includes(url.pathname);
+    if (isWorkspace) {
+      const identity = await verifyAccessJwt(request, env).catch(() => null);
+      if (identity) return env.ASSETS.fetch(request);
+    }
+    return new Response("Not Found", { status: 404 });
+  },
+};

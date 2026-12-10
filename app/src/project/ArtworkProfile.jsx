@@ -29,7 +29,7 @@ export async function artworkSnapshot(canvas) {
   if (prices.length !== 5) throw new Error(uiText("Chưa đọc được đủ 5 ô giá trên artwork."));
   // Read visible artwork content and element geometry without preview zoom or selection state.
   const parts = [copy.textContent.trim().replace(/\s+/g, " "), ...Array.from(copy.querySelectorAll(
-    "img, svg, svg *, .poster-slot, .poster-overlay-slot, .unit-info-card"
+    "img, svg, svg *, .poster-slot, .poster-overlay-slot, .unit-info-card, .poster-floorplan-compass[style]"
   ), node => [node.tagName, node.getAttribute("src"), node.getAttribute("style"), node.getAttribute("d"), node.getAttribute("points")])];
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(parts)));
   const revision = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");

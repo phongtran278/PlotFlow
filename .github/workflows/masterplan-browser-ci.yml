@@ -131,8 +131,8 @@ jobs:
             git fetch --no-tags --depth=1 origin "$BEFORE"
           fi
           changes=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- \
-            ../services/state-api/src ../services/state-api/wrangler.jsonc ../services/state-api/package-lock.json \
-            ../.github/workflows/masterplan-browser-ci.yml src/project/WorkspaceRecords.js src/project/WorkspaceAccount.jsx src/project/ArtworkVersions.jsx)
+            ../services/state-api/src ../services/state-api/wrangler.jsonc \
+            ../services/state-api/package.json ../services/state-api/package-lock.json)
           if [ -n "$changes" ]; then
             echo 'deploy=true' >> "$GITHUB_OUTPUT"
           fi
@@ -140,8 +140,8 @@ jobs:
         run: |
           bundle="$RUNNER_TEMP/plotflow-staging-bundle"
           mkdir -p "$bundle"
-          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist") process.exit(1)'
-          tar -czf "$bundle/staging.tar.gz" dist wrangler.jsonc workers/staging.mjs
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist" || c.main !== "workers/staging.mjs" || c.services?.length !== 1 || c.services[0]?.binding !== "STATE_API" || c.services[0]?.service !== "plotflow-state-api-staging-isolated") process.exit(1)'
+          tar -czf "$bundle/staging.tar.gz" dist wrangler.jsonc workers/staging.mjs src/product/projectCatalog.js src/project/ProjectProfile.js
           tar -C ../services/state-api -czf "$bundle/state-api.tar.gz" src wrangler.jsonc package.json package-lock.json
           printf '%s\n' "$GITHUB_SHA" > "$bundle/source-commit.txt"
           cd "$bundle"
@@ -199,7 +199,7 @@ jobs:
           tar -xzf bundle/state-api.tar.gz -C staging-state-api
           tar -xzf bundle/staging.tar.gz -C staging-build
           cd staging-build
-          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist") process.exit(1)'
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist" || c.main !== "workers/staging.mjs" || c.services?.length !== 1 || c.services[0]?.binding !== "STATE_API" || c.services[0]?.service !== "plotflow-state-api-staging-isolated") process.exit(1)'
           test -f dist/index.html
           test -f workers/staging.mjs
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("../staging-state-api/wrangler.jsonc", "utf8")); if (c.name !== "plotflow-state-api-staging-isolated" || c.keep_vars !== true || c.main !== "src/index.js") process.exit(1)'

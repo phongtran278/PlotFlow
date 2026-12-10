@@ -1,4 +1,3 @@
-import { t as uiText } from "../i18n/language.js";
 import { useEffect, useState } from "react";
 import { authConfigured, supabase } from "./supabaseClient";
 import "./AuthGate.css";
@@ -61,7 +60,7 @@ export default function AuthGate({ children }) {
   }
 
   if (!ready) {
-    return <div className="pf-auth-loading"><span className="pf-auth-mark">PF</span><p>{uiText("Opening PhongFlow…")}</p></div>;
+    return <div className="pf-auth-loading"><span className="pf-auth-mark">PF</span><p>Opening PhongFlow…</p></div>;
   }
 
   const hasAccess = authConfigured ? Boolean(session) : previewSession;
@@ -78,7 +77,7 @@ export default function AuthGate({ children }) {
           <div className="pf-auth-copy">
             <span>REAL ESTATE VISUAL STUDIO</span>
             <h1>One project.<br/>Every unit connected.</h1>
-            <p>{uiText("Move from the whole masterplan to each sales visual without losing context.")}</p>
+            <p>Move from the whole masterplan to each sales visual without losing context.</p>
           </div>
 
           <section className="pf-auth-card">
@@ -89,9 +88,9 @@ export default function AuthGate({ children }) {
             </div>
 
             <form onSubmit={submit}>
-              <label><span>{uiText("Email or ID")}</span><input type="email" autoComplete="email" placeholder="name@company.com" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
-              <label><span>{uiText("Password")}</span><input type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder="••••••••" value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required /></label>
-              <button type="submit" disabled={busy}>{busy ? "Opening…" : authConfigured ? (mode === "signin" ? uiText("Sign in") : "Create account") : "Enter preview"}</button>
+              <label><span>Email or ID</span><input type="email" autoComplete="email" placeholder="name@company.com" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+              <label><span>Password</span><input type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder="••••••••" value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required /></label>
+              <button type="submit" disabled={busy}>{busy ? "Opening…" : authConfigured ? (mode === "signin" ? "Sign in" : "Create account") : "Enter preview"}</button>
             </form>
 
             {message && <p className="pf-auth-message">{message}</p>}
@@ -101,7 +100,7 @@ export default function AuthGate({ children }) {
           </section>
         </section>
 
-        <footer className="pf-auth-foot">{uiText("Private beta · Built for real-estate sales teams")}</footer>
+        <footer className="pf-auth-foot">Private beta · Built for real-estate sales teams</footer>
       </main>
     );
   }

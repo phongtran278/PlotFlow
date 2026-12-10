@@ -1,12 +1,15 @@
-import { t as uiText } from "../i18n/language.js";
+import { t } from "../i18n/language.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { readUnitProfiles } from "../core/sales/unitProfiles.js";
+import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./ProductShell.css";
 import "./OverviewCallouts.css";
 import ProjectLanding from "./ProjectLanding.jsx";
+import GuestDetail from "./GuestDetail.jsx";
 import WorkspaceNav from "./WorkspaceNav.jsx";
 import OverviewWorkspace from "./OverviewWorkspace.jsx";
+import { ALL_OVERVIEW_GROUP, overviewUnitsForGroup } from "./overviewHandoverGroups.js";
 import { PROJECTS } from "./projectCatalog.js";
 import { overviewSalesUnits, readSalesSource, SALES_EVENT } from "../core/sales/projectSalesSource.js";
 import { ProjectProvider } from "../project/ProjectContext.jsx";
@@ -16,39 +19,41 @@ const DEFAULT_OVERVIEW_GROUPS = ["Hoàn thiện", "Giãn xây", "Xây thô"];
 
 const VALID_MODES = new Set(["landing", "overview", "detail"]);
 
-function productPath(screen, project, mode) {
-  if (screen !== "project" || !project?.id) return "/projects";
+function productPath(screen, project, mode, basePath) {
+  if (screen !== "project" || !project?.id) return basePath;
   const suffix = mode === "overview" ? "/overview" : mode === "detail" ? "/detail" : "";
-  return `/projects/${encodeURIComponent(project.id)}${suffix}`;
+  return `${basePath}/${encodeURIComponent(project.id)}${suffix}`;
 }
 
-function readProductRoute() {
+function readProductRoute(basePath) {
   const parts = window.location.pathname.split("/").filter(Boolean);
-  if (parts[0] === "projects") {
+  const params = new URLSearchParams(window.location.search);
+  const handover = params.get("handover") || "";
+  if (`/${parts[0]}` === basePath) {
     const projectId = projectRouteId(parts[1]);
     const project = PROJECTS.find((item) => item.id === projectId) || PROJECTS[0];
-    const mode = parts[2] || "landing";
-    const validProject = projectId && PROJECTS.some((item) => item.id === projectId);
-    const screen = parts.length === 1 ? "home"
-      : validProject && VALID_MODES.has(mode) && parts.length <= 3 ? "project" : "missing";
-    return { screen, project, mode, legacy: false };
+    const mode = VALID_MODES.has(parts[2]) ? parts[2] : "landing";
+    const screen = projectId && PROJECTS.some((item) => item.id === projectId) ? "project" : "home";
+    return { screen, project, mode, handover, legacy: false };
   }
 
   // Compatibility for the short-lived query-param routes shipped before slugs.
-  const params = new URLSearchParams(window.location.search);
   const projectId = params.get("project") || "";
   const project = PROJECTS.find((item) => item.id === projectId) || PROJECTS[0];
   const mode = VALID_MODES.has(params.get("mode")) ? params.get("mode") : "landing";
   const screen = projectId && PROJECTS.some(item => item.id === projectId) ? "project" : "home";
-  return { screen, project, mode, legacy: Boolean(params.get("workspace") || projectId || params.get("mode")) };
+  return { screen, project, mode, handover, legacy: Boolean(params.get("workspace") || projectId || params.get("mode")) };
 }
 
-function writeProductRoute(screen, project, mode, { replace = false } = {}) {
+function writeProductRoute(screen, project, mode, { replace = false, basePath, handover = "" } = {}) {
   const url = new URL(window.location.href);
-  url.pathname = productPath(screen, project, mode);
+  url.pathname = productPath(screen, project, mode, basePath);
   url.searchParams.delete("workspace");
   url.searchParams.delete("project");
   url.searchParams.delete("mode");
+  if (screen === "project" && mode === "overview" && handover) url.searchParams.set("handover", handover);
+  else url.searchParams.delete("handover");
+  if (url.href === window.location.href) return;
   const state = { plotflow: true, screen, projectId: project?.id || "", mode };
   window.history[replace ? "replaceState" : "pushState"](state, "", url);
 }
@@ -88,46 +93,66 @@ function HubProjectCard({ project, index, onOpen }) {
     <button type="button" className="pf-hub-project-card" onClick={() => onOpen(project)}>
       <div className={`pf-hub-project-media tone-${project.tone}`}><div className="pf-hub-project-grid" aria-hidden="true" /></div>
       <div className="pf-hub-project-body">
-        <div className="pf-hub-project-meta"><span>{String(index + 1).padStart(2, "0")}</span><em>{uiText(canMountLegacyWorkspace(project, "project") ? "Workspace ready" : "Sample project")}</em></div>
+        <div className="pf-hub-project-meta"><span>{String(index + 1).padStart(2, "0")}</span><em>{t(project.status)}</em></div>
         <strong>{project.name}</strong>
-        <div className="pf-hub-project-foot"><small>{project.developer} · {project.location}</small><b>{uiText(canMountLegacyWorkspace(project, "project") ? "Open →" : "View sample →")}</b></div>
+        <div className="pf-hub-project-foot"><small>{project.developer} · {project.location}</small><b>{t("Open →")}</b></div>
       </div>
     </button>
   );
 }
 
-export default function ProductShell({ children, onExitWorkspace, exclusiveEditor: editorRequested = false }) {
+export default function ProductShell({ children, onExitWorkspace, exclusiveEditor: editorRequested = false, guest = false, onSignIn, onConnect }) {
+  const basePath = guest ? "/du-an" : "/projects";
   const initialRouteRef = useRef(null);
-  if (!initialRouteRef.current) initialRouteRef.current = readProductRoute();
+  if (!initialRouteRef.current) initialRouteRef.current = readProductRoute(basePath);
   const [screen, setScreen] = useState(initialRouteRef.current.screen);
   const [project, setProject] = useState(initialRouteRef.current.project);
   const [mode, setMode] = useState(initialRouteRef.current.mode);
   const [developer, setDeveloper] = useState("All");
   const [query, setQuery] = useState("");
-  const [overviewGroup, setOverviewGroup] = useState(DEFAULT_OVERVIEW_GROUPS[0]);
-  const legacyWorkspace = canMountLegacyWorkspace(project, screen);
+  const [requestedGroup, setRequestedGroup] = useState(initialRouteRef.current.handover);
+  const legacyWorkspace = !guest && canMountLegacyWorkspace(project, screen);
   const exclusiveEditor = editorRequested && legacyWorkspace;
+  const [inventorySelection, setInventorySelection] = useState(null);
+  const inventories = project.profile?.sales?.inventories || [];
+  const inventoryKey = `plotflow-active-inventory:${project.id}`;
+  let storedInventory = "";
+  if (!guest && inventories.length > 1) {
+    try { storedInventory = sessionStorage.getItem(inventoryKey); }
+    catch { /* The inventory can still be selected for the current view. */ }
+  }
+  const requestedInventory = inventorySelection?.projectId === project.id ? inventorySelection.id : storedInventory;
+  const inventoryId = inventories.find(inventory => inventory.id === requestedInventory)?.id || inventories[0]?.id || "";
+  function selectInventory(id) {
+    if (id !== inventoryId && inventories.some(inventory => inventory.id === id)) {
+      setInventorySelection({ projectId: project.id, id });
+      try { sessionStorage.setItem(inventoryKey, id); }
+      catch { /* The current selection stays available in memory. */ }
+    }
+  }
   const [salesView, setSalesView] = useState(null);
-  const currentSalesView = salesView?.projectId === project.id ? salesView : null;
-  const sellUnits = legacyWorkspace ? (currentSalesView?.units ?? overviewSalesUnits(readSalesSource(project.id), readUnitProfiles(project.id))) : [];
+  const currentSalesView = salesView?.projectId === project.id && salesView.inventoryId === inventoryId ? salesView : null;
+  const sellUnits = legacyWorkspace ? (currentSalesView?.units ?? overviewSalesUnits(readSalesSource(project.id, inventoryId), readUnitProfiles(project.id))) : [];
   const workspaceRef = useRef(null);
   const overviewSyncReadyRef = useRef(false);
 
   useEffect(() => {
     if (exclusiveEditor) return undefined;
     if (initialRouteRef.current?.legacy) {
-      writeProductRoute(screen, project, mode, { replace: true });
+      const route = initialRouteRef.current;
+      writeProductRoute(route.screen, route.project, route.mode, { replace: true, basePath, handover: route.handover });
       initialRouteRef.current = { ...initialRouteRef.current, legacy: false };
     }
     function onPopState() {
-      const next = readProductRoute();
+      const next = readProductRoute(basePath);
       setProject(next.project);
       setScreen(next.screen);
       setMode(next.mode);
+      setRequestedGroup(next.mode === "overview" ? next.handover : "");
     }
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [exclusiveEditor]);
+  }, [exclusiveEditor, basePath]);
 
   useEffect(() => {
     if (!legacyWorkspace) return undefined;
@@ -159,19 +184,19 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }, [developer, query]);
 
   const overviewGroups = useMemo(() => {
-    const fromSheet = Array.from(new Set(sellUnits.map((item) => canonicalHandoverGroup(item.handover)).filter(Boolean)));
-    return [...new Set([...DEFAULT_OVERVIEW_GROUPS, ...fromSheet])];
+    const fromSheet = Array.from(new Set(sellUnits.map((item) => canonicalHandoverGroup(item.handover))
+      .filter(group => group && group !== ALL_OVERVIEW_GROUP)));
+    const groups = fromSheet.length
+      ? DEFAULT_OVERVIEW_GROUPS.filter((group) => fromSheet.includes(group)).concat(fromSheet.filter((group) => !DEFAULT_OVERVIEW_GROUPS.includes(group)))
+      : DEFAULT_OVERVIEW_GROUPS;
+    return [ALL_OVERVIEW_GROUP, ...groups];
   }, [sellUnits]);
 
+  const overviewGroup = overviewGroups.includes(requestedGroup) ? requestedGroup : overviewGroups[1] || ALL_OVERVIEW_GROUP;
   const visibleSellUnits = useMemo(
-    () => sellUnits.filter((item) => canonicalHandoverGroup(item.handover) === overviewGroup),
+    () => overviewUnitsForGroup(sellUnits, overviewGroup),
     [sellUnits, overviewGroup],
   );
-
-  useEffect(() => {
-    if (exclusiveEditor) return;
-    if (!overviewGroups.includes(overviewGroup)) setOverviewGroup(overviewGroups[0] || "");
-  }, [overviewGroups, overviewGroup, exclusiveEditor]);
 
   useEffect(() => {
     if (exclusiveEditor) return undefined;
@@ -194,14 +219,14 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         });
       });
     } else {
-      raf1 = window.requestAnimationFrame(() => dispatchGroup("handover-tab"));
+      raf1 = window.requestAnimationFrame(() => dispatchGroup("overview-selection"));
     }
 
     return () => {
       window.cancelAnimationFrame(raf1);
       window.cancelAnimationFrame(raf2);
     };
-  }, [screen, mode, overviewGroup, exclusiveEditor, legacyWorkspace]);
+  }, [screen, mode, overviewGroup, inventoryId, exclusiveEditor, legacyWorkspace]);
 
   const detailVisible = legacyWorkspace && screen === "project" && mode === "detail";
 
@@ -232,27 +257,33 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }, [detailVisible, exclusiveEditor]);
 
   function openProject(next) {
-    writeProductRoute("project", next, "landing");
+    writeProductRoute("project", next, "landing", { basePath });
     setProject(next);
     setScreen("project");
     setMode("landing");
+    setRequestedGroup("");
   }
 
   function openProjects() {
-    writeProductRoute("home", project, "landing");
+    writeProductRoute("home", project, "landing", { basePath });
     setScreen("home");
     setMode("landing");
+    setRequestedGroup("");
   }
 
   function openMode(nextMode) {
     const safeMode = VALID_MODES.has(nextMode) ? nextMode : "landing";
-    writeProductRoute("project", project, safeMode);
+    writeProductRoute("project", project, safeMode, { basePath, handover: requestedGroup });
     setScreen("project");
     setMode(safeMode);
   }
 
-  return (
-    <ProjectProvider project={project}>
+  function selectOverviewGroup(group) {
+    writeProductRoute("project", project, "overview", { basePath, handover: group });
+    setRequestedGroup(group);
+  }
+
+  const shell = (
       <div data-active-project={screen === "project" ? project.id : ""} data-legacy-workspace={legacyWorkspace ? "active" : "inactive"} className={`pf-product-root ${exclusiveEditor && legacyWorkspace ? "is-exclusive-editor" : ""}`}>
       {!exclusiveEditor && (
         <WorkspaceNav
@@ -262,9 +293,11 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
           onExitWorkspace={onExitWorkspace}
           onProjects={openProjects}
           onMode={openMode}
+          onSignIn={guest ? onSignIn : undefined}
         />
       )}
 
+      {exclusiveEditor && <CloudSaveStatus />}
 
       <div
         ref={workspaceRef}
@@ -274,22 +307,12 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         {legacyWorkspace ? children : null}
       </div>
 
-      {!legacyWorkspace && screen === "project" && mode === "detail" && (
+      {guest && screen === "project" && mode === "detail" &&
+        <GuestDetail onConnect={canMountLegacyWorkspace(project, screen) ? () => onConnect(project) : undefined} />}
+      {!guest && !legacyWorkspace && screen === "project" && mode === "detail" && (
         <main className="pf-overview" data-project-detail-unconfigured="true">
           <header className="pf-overview-intro"><div className="pf-overview-intro-copy"><h1>{project.name}</h1></div></header>
-          <div className="pf-overview-coming"><strong>{uiText("Detail chưa được cấu hình")}</strong><span>{uiText("Dự án này cần bộ dữ liệu, sơ đồ và mẫu thiết kế riêng.")}</span></div>
-        </main>
-      )}
-
-      {!exclusiveEditor && screen === "missing" && (
-        <main className="pf-project-hub">
-          <section className="pf-hub-intro">
-            <div>
-              <h1>{uiText("Project page not found")}</h1>
-              <p>{uiText("Check the address or open a project from the catalog.")}</p>
-              <button type="button" onClick={openProjects}>{uiText("All Projects")}</button>
-            </div>
-          </section>
+          <div className="pf-overview-coming"><strong>{t("Detail chưa được cấu hình")}</strong><span>{t("Dự án này cần bộ dữ liệu, sơ đồ và mẫu thiết kế riêng.")}</span></div>
         </main>
       )}
 
@@ -297,19 +320,18 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         <main className="pf-project-hub">
           <section className="pf-hub-intro">
             <div>
-              <span>{uiText("PROJECT WORKSPACE")}</span>
-              <h1>{uiText("All projects.")}<br /><em>{uiText("One visual system.")}</em></h1>
-              <p>{uiText("Move from project data and masterplan to Overview and Detail without losing context — while keeping every workspace inside the same design language.")}</p>
+              <span>{t("PROJECT WORKSPACE")}</span>
+              <h1>{t("All projects.")}<br /><em>{t("One visual system.")}</em></h1>
+              <p>{t("Move from project data and masterplan to Overview and Detail without losing context — while keeping every workspace inside the same design language.")}</p>
             </div>
-            <div className="pf-hub-stat"><strong>{PROJECTS.length}</strong><span>{uiText("Projects in catalog")}</span><small>{uiText("Project Home → Overview → Detail")}</small></div>
+            <div className="pf-hub-stat"><strong>{PROJECTS.length}</strong><span>{t("projects in workspace")}</span><small>{t("Project Home → Overview → Detail")}</small></div>
           </section>
           <section className="pf-hub-library">
-            <div className="pf-hub-section-head"><div><span>{uiText("PROJECT LIBRARY")}</span><h2>{uiText("Your projects")}</h2></div><small>{uiText("{{1}} shown", filteredProjects.length)}</small></div>
+            <div className="pf-hub-section-head"><div><span>{t("PROJECT LIBRARY")}</span><h2>{t("Your projects")}</h2></div><small>{t("{{1}} shown", filteredProjects.length)}</small></div>
             <div className="pf-hub-tools">
-              <label className="pf-hub-search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={uiText("Search projects")} /></label>
-              <div className="pf-hub-filters">{developers.map((name) => <button key={name} type="button" className={developer === name ? "active" : ""} onClick={() => setDeveloper(name)}>{name === "All" ? uiText("All") : name}</button>)}</div>
+              <label className="pf-hub-search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Search projects")} /></label>
+              <div className="pf-hub-filters">{developers.map((name) => <button key={name} type="button" className={developer === name ? "active" : ""} onClick={() => setDeveloper(name)}>{t(name)}</button>)}</div>
             </div>
-            {!filteredProjects.length && <p role="status">{uiText("No projects match these filters.")}</p>}
             <div className="pf-hub-project-grid">{filteredProjects.map((item, index) => <HubProjectCard key={item.id} project={item} index={index} onOpen={openProject} />)}</div>
           </section>
         </main>
@@ -320,16 +342,20 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         <OverviewWorkspace
           project={project}
           overviewGroups={overviewGroups}
+          inventoryId={inventoryId}
+          inventories={legacyWorkspace ? inventories : []}
+          onInventory={selectInventory}
           overviewGroup={overviewGroup}
-          onOverviewGroup={setOverviewGroup}
+          onOverviewGroup={selectOverviewGroup}
           sellUnits={legacyWorkspace ? sellUnits : []}
           salesStatus={currentSalesView?.status}
-          salesSource={legacyWorkspace ? (currentSalesView?.source ?? readSalesSource(project.id).active) : null}
-          onManageSource={legacyWorkspace ? () => openMode("detail") : undefined}
+          salesSource={legacyWorkspace ? (currentSalesView?.source ?? readSalesSource(project.id, inventoryId).active) : null}
+          onManageSource={canMountLegacyWorkspace(project, screen) ? () => openMode("detail") : undefined}
+          guest={guest}
           visibleSellUnits={legacyWorkspace ? visibleSellUnits : []}
         />
       )}
       </div>
-    </ProjectProvider>
   );
+  return guest ? shell : <ProjectProvider project={project} inventoryId={inventoryId} onInventory={selectInventory}>{shell}</ProjectProvider>;
 }

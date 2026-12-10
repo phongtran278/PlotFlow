@@ -9,3 +9,15 @@ app/public/masterplan/headers/*.png -filter -diff -merge -text
 
 # Small account avatar atlas ships with the UI bundle.
 app/src/assets/account-avatars.webp -filter -diff -merge -text
+
+# The small VOS badge is shared by the UI and Overview export.
+app/src/product/overviewVosBadge.png -filter -diff -merge -text
+
+# The compass overlay ships directly with the UI assets.
+assets/template/map-overlays/compass-rose.webp -filter -diff -merge -text
+
+# Preserve the original Detail background as a regular binary asset.
+assets/template/template.png -filter -diff -merge -text
+
+# Optimized Saigon Park amenity images ship with the UI.
+assets/amenities/vsp-*.webp -filter -diff -merge -text

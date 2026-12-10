@@ -1,4 +1,4 @@
-import { t as uiText } from "../i18n/language.js";
+import { t } from "../i18n/language.js";
 import { useEffect, useMemo, useState } from "react";
 import "./ProjectSectionNav.css";
 
@@ -49,7 +49,7 @@ export default function ProjectSectionNav({ items }) {
 
   return (
     <>
-      <nav className="pf-project-section-nav" aria-label={uiText("Project page sections")}>
+      <nav className="pf-project-section-nav" aria-label={t("Project page sections")}>
         <div className="pf-project-section-nav-inner">
           <div className="pf-project-section-nav-links">
             {visibleItems.map((item) => (
@@ -60,26 +60,19 @@ export default function ProjectSectionNav({ items }) {
                 aria-current={activeId === item.id ? "location" : undefined}
                 onClick={() => goTo(item.id)}
               >
-                {uiText(item.label)}
+                {t(item.label)}
               </button>
             ))}
           </div>
-          <select
-            className="pf-project-section-nav-select"
-            aria-label={uiText("Project page sections")}
-            value={activeId || visibleItems[0]?.id || ""}
-            onChange={(event) => goTo(event.target.value)}
-          >
-            {visibleItems.map((item) => <option key={item.id} value={item.id}>{uiText(item.label)}</option>)}
-          </select>
           <button
             type="button"
             className={`pf-project-section-nav-top ${showTop ? "is-visible" : ""}`}
             onClick={goToTop}
             tabIndex={showTop ? 0 : -1}
             aria-hidden={!showTop}
-            aria-label={uiText("Back to top")}
-          >{uiText("Top") + " "}<span>↑</span>
+            aria-label={t("Back to top")}
+          >
+            {t("Top")} <span>↑</span>
           </button>
         </div>
       </nav>

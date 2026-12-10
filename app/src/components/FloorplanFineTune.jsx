@@ -74,6 +74,7 @@ export default function FloorplanFineTune({
   initialView,
   onCancel,
   onSave,
+  canEditRoadWidth,
   onCandidateChange,
   onRenderVectorPreview,
   initialOverlay,
@@ -103,6 +104,7 @@ export default function FloorplanFineTune({
       pinSrc={pinAssets.pin2D}
       onCancel={onCancel}
       onSave={onSave}
+      canEditRoadWidth={canEditRoadWidth}
       onCandidateChange={onCandidateChange}
       onBoundaryResult={previewingAuto ? undefined : onBoundaryResult}
       startManual={!previewingAuto && startManual}

@@ -148,7 +148,3 @@ html:has(.pf-home){scroll-behavior:smooth;scroll-padding-top:78px}
 @keyframes pfPricingRing{0%,28%{opacity:0;transform:scale(.92)}45%{opacity:.65;transform:scale(1)}72%{opacity:0;transform:scale(1.16)}100%{opacity:0;transform:scale(1.16)}}
 @keyframes pfPricingStar{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.pf-home-pricing-link,.pf-home-pricing-link i,.pf-home-pricing-link::after{animation:none}}
-
-@media (max-width: 360px) {
-  .pf-home { overflow-x: clip; overflow-wrap: anywhere; }
-}

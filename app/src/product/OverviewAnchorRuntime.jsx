@@ -1,7 +1,11 @@
+import { overviewCameraScope, readOverviewCamera } from "./overviewCameraSession.js";
+import { isCardInOverviewGroup } from "./overviewHandoverGroups.js";
 import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewAnchorRuntime.css";
 import { useProjectContext } from "../project/ProjectContext.jsx";
+import { interiorHighlightPoint } from "./overviewAutoShapeGeometry.js";
+import { normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
 
 const STORAGE_KEY = "phongflow-overview-anchor-layout-v2";
 const FOCUS_SCALE = 70;
@@ -34,6 +38,7 @@ export default function OverviewAnchorRuntime() {
     let observer = null;
     let camera = { scale: 1, tx: 0, ty: 0 };
     let activeCode = "";
+    let activeScope = "";
     let anchors = readAnchors(storage);
     let drag = null;
     let pendingDraft = null;
@@ -45,8 +50,7 @@ export default function OverviewAnchorRuntime() {
       if (!stage) return [];
       const group = String(stage.dataset.overviewGroup || "").trim();
       return Array.from(stage.querySelectorAll(".pf-live-sales-callout,.pf-sales-callout"))
-        .filter((card) => !card.closest(".pf-callouts-leaving"))
-        .filter((card) => !group || !card.dataset.handover || card.dataset.handover === group);
+        .filter((card) => isCardInOverviewGroup(card, group));
     };
     const codeForCard = (card) => card?.dataset?.unitCode || card?.querySelector(".pf-sell-card-code,header strong")?.textContent?.trim() || "";
     const codes = () => Array.from(new Set(cards().map(codeForCard).filter(Boolean)));
@@ -69,24 +73,63 @@ export default function OverviewAnchorRuntime() {
       return { x, y, source: anchor.dataset.pfAutoDetectedSource || "prepared-manifest" };
     }
 
+    function highlightPoint(id) {
+      const shape = stage?.querySelector(`.pf-overview-pen-layer .pf-pen-shape[data-pen-shape-id="${CSS.escape(id)}"]`);
+      return shape ? interiorHighlightPoint(Array.from(shape.points, ({ x, y }) => ({ x, y }))) : null;
+    }
+
+    function savedPoint(code) {
+      const saved = anchors[code];
+      if (typeof saved?.shapeId === "string") return highlightPoint(saved.shapeId);
+      return Number.isFinite(saved?.x) && Number.isFinite(saved?.y) ? saved : null;
+    }
+
     function currentEndpointPoint(code) {
       const anchor = anchorForCode(code);
       if (!anchor) return null;
       if (pendingDraft?.code === code && Number.isFinite(pendingDraft.x) && Number.isFinite(pendingDraft.y)) {
         return { x: pendingDraft.x, y: pendingDraft.y, source: "draft" };
       }
-      const saved = anchors[code];
-      if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) return { x: saved.x, y: saved.y, source: "saved" };
+      const saved = savedPoint(code);
+      if (saved) return { x: saved.x, y: saved.y, source: "saved" };
       const auto = captureAutoAnchor(code);
       if (auto) return { ...auto, source: "auto" };
       const x = Number.parseFloat(anchor.style.left || "50");
       const y = Number.parseFloat(anchor.style.top || "50");
-      return Number.isFinite(x) && Number.isFinite(y) ? { x, y, source: "pending" } : null;
+      return Number.isFinite(x) && Number.isFinite(y) ? { x, y, source: anchor.dataset.pfShapeFallback ? "highlight" : "pending" } : null;
     }
-    function applySavedAnchor(code) {
+    function applySavedAnchor(code, ownedShapeId) {
       const anchor = anchorForCode(code);
-      const saved = anchors[code];
-      if (!anchor || !saved || pendingDraft?.code === code) return;
+      if (!anchor || pendingDraft?.code === code) return;
+      const saved = savedPoint(code);
+      if (!saved) {
+        const auto = captureAutoAnchor(code);
+        const shapePoint = !auto && ownedShapeId ? highlightPoint(ownedShapeId) : null;
+        if (shapePoint) {
+          delete anchor.dataset.saved;
+          delete anchor.dataset.pfLinkedHighlight;
+          anchor.dataset.pfShapeFallback = ownedShapeId;
+          anchor.dataset.located = "1";
+          anchor.dataset.anchorMode = "owned-highlight";
+          anchor.style.left = `${shapePoint.x}%`;
+          anchor.style.top = `${shapePoint.y}%`;
+          const line = lineForCode(code);
+          if (line) line.classList.remove("pf-connector-needs-placement");
+          return;
+        }
+        if (anchor.dataset.pfLinkedHighlight || anchor.dataset.pfShapeFallback) {
+          delete anchor.dataset.pfLinkedHighlight;
+          delete anchor.dataset.pfShapeFallback;
+          delete anchor.dataset.saved;
+          anchor.dataset.located = auto ? "1" : "0";
+          anchor.style.left = `${auto?.x ?? 50}%`;
+          anchor.style.top = `${auto?.y ?? 50}%`;
+        }
+        return;
+      }
+      delete anchor.dataset.pfShapeFallback;
+      if (anchors[code].shapeId) anchor.dataset.pfLinkedHighlight = anchors[code].shapeId;
+      else delete anchor.dataset.pfLinkedHighlight;
       anchor.style.left = `${saved.x}%`;
       anchor.style.top = `${saved.y}%`;
       anchor.dataset.saved = "1";
@@ -154,27 +197,28 @@ export default function OverviewAnchorRuntime() {
         return;
       }
       const auto = captureAutoAnchor(code);
-      if (!auto) {
+      if (!auto && !anchors[code]?.shapeId) {
         setStatus("Auto-detected PDF anchor is still resolving · try again in a moment");
         return;
       }
-      const autoX = auto.x;
-      const autoY = auto.y;
+      const autoX = auto?.x ?? 50;
+      const autoY = auto?.y ?? 50;
       delete anchors[code];
       saveAnchors(storage, anchors);
       pendingDraft = null;
       setDraftUi(false);
       anchor.style.left = `${autoX}%`;
       anchor.style.top = `${autoY}%`;
-      anchor.dataset.located = "1";
-      anchor.dataset.anchorMode = "prepared-manifest";
+      anchor.dataset.located = auto ? "1" : "0";
+      anchor.dataset.anchorMode = auto ? "prepared-manifest" : "needs-placement";
       delete anchor.dataset.saved;
+      delete anchor.dataset.pfLinkedHighlight;
       delete anchor.dataset.pfAnchorDraft;
       anchor.dataset.pfCommittedX = String(autoX);
       anchor.dataset.pfCommittedY = String(autoY);
       syncLineToPoint(code, autoX, autoY);
       setActive(code);
-      setStatus("Reset to original auto-detected PDF anchor");
+      setStatus(auto ? "Reset to original auto-detected PDF anchor" : uiText("Highlight link removed."));
       window.dispatchEvent(new CustomEvent("pf-overview-anchor-changed", { detail: { code, x: autoX, y: autoY, reset: true, auto: true } }));
     }
     function saveDraft() {
@@ -185,6 +229,7 @@ export default function OverviewAnchorRuntime() {
       const anchor = anchorForCode(code);
       if (anchor) {
         anchor.dataset.saved = "1";
+        delete anchor.dataset.pfLinkedHighlight;
         anchor.dataset.pfCommittedX = String(anchors[code].x);
         anchor.dataset.pfCommittedY = String(anchors[code].y);
         delete anchor.dataset.pfAnchorDraft;
@@ -203,9 +248,11 @@ export default function OverviewAnchorRuntime() {
 
     function refreshAnchorVisuals() {
       if (!stage) return;
+      const ownedShapes = new Map(Array.from(stage.querySelectorAll(".pf-pen-shape[data-unit-code]"),
+        shape => [normalizeUnitCode(shape.dataset.unitCode), shape.dataset.penShapeId]));
       Array.from(stage.querySelectorAll(".pf-live-map-anchor,.pf-map-anchor")).forEach((anchor) => {
         const code = anchor.dataset?.unitCode || anchor.textContent?.trim() || "";
-        applySavedAnchor(code);
+        applySavedAnchor(code, ownedShapes.get(normalizeUnitCode(code)));
         if (!pendingDraft || pendingDraft.code !== code) {
           const x = Number.parseFloat(anchor.style.left || "50");
           const y = Number.parseFloat(anchor.style.top || "50");
@@ -284,7 +331,13 @@ export default function OverviewAnchorRuntime() {
 
     function buildNavigator() {
       if (!stage) return;
+      const scope = overviewCameraScope(stage);
       const list = codes();
+      if (scope !== activeScope && list.length) {
+        activeScope = scope;
+        const rememberedCode = readOverviewCamera(scope)?.focusedCode;
+        setActive(list.includes(rememberedCode) ? rememberedCode : "");
+      }
       navigator?.remove();
       navigator = null;
       navSelect = null;
@@ -421,11 +474,17 @@ export default function OverviewAnchorRuntime() {
     }
 
     function onCardClick(event) {
+      if (event.detail !== 0) return;
       const card = event.target.closest?.(".pf-live-sales-callout,.pf-sales-callout");
       if (!card || !stage?.contains(card)) return;
       const code = codeForCard(card);
       if (code && navSelect) navSelect.value = code;
       if (code) setActive(code);
+    }
+
+    function onSelectionCleared() {
+      setActive("");
+      setStatus("");
     }
 
     function onSelectionRequest(event) {
@@ -447,7 +506,7 @@ export default function OverviewAnchorRuntime() {
       if (!stage?.isConnected) return;
       if (pendingDraft) { status?.("Save or cancel the connector edit first"); return; }
       const list = codes();
-      const code = navSelect?.value || activeCode;
+      const code = event.detail?.code || navSelect?.value || activeCode;
       if (!code || !list.includes(code)) { status?.("Select a unit first"); return; }
       focusCode(code);
       setActive(code);
@@ -455,6 +514,16 @@ export default function OverviewAnchorRuntime() {
         detail: { code, stage, status: message => { if (activeCode === code) status?.(message); } },
       }));
     }
+    function onDrawHighlightRequest(event) {
+      const { code, status } = event.detail || {};
+      if (!codes().includes(code)) return;
+      if (pendingDraft) { status?.("Save or cancel the connector edit first"); return; }
+      const anchor = anchorForCode(code);
+      if (anchor?.dataset.located === "1" || anchor?.dataset.saved === "1") focusCode(code);
+      else setActive(code);
+      window.dispatchEvent(new CustomEvent("pf-overview-start-highlight-drawing", { detail: { status } }));
+    }
+
     function onEditEndpointRequest(event) {
       const requested = String(event.detail?.code || "");
       const code = requested || navSelect?.value || activeCode || codes()[0] || "";
@@ -464,10 +533,35 @@ export default function OverviewAnchorRuntime() {
       }
       if (navSelect && Array.from(navSelect.options).some((option) => option.value === code)) navSelect.value = code;
       editConnector(code);
+      if (anchorForCode(code)) event.detail?.status?.("Drag the lot point, then save its position");
     }
 
     function onLiveUnitsReady() {
-      requestAnimationFrame(() => { refreshAnchorVisuals(); buildNavigator(); });
+      requestAnimationFrame(() => {
+        refreshAnchorVisuals();
+        buildNavigator();
+        window.dispatchEvent(new Event("pf-overview-connector-geometry-request"));
+      });
+    }
+
+    function onLinkHighlight(event) {
+      const { code, id } = event.detail || {};
+      if (!codes().includes(code) || typeof id !== "string" || !highlightPoint(id)) return;
+      if (pendingDraft) restoreDraftOrigin();
+      anchors[code] = { shapeId: id };
+      saveAnchors(storage, anchors);
+      setActive(code);
+      setStatus(uiText("Connector linked to highlight for {{1}}.", code));
+      window.dispatchEvent(new Event("pf-overview-connector-geometry-request"));
+    }
+
+    let highlightFrame = 0;
+    function onHighlightGeometryChanged() {
+      cancelAnimationFrame(highlightFrame);
+      highlightFrame = requestAnimationFrame(() => {
+        refreshAnchorVisuals();
+        window.dispatchEvent(new Event("pf-overview-connector-geometry-request"));
+      });
     }
 
     function detachStage() {
@@ -488,6 +582,7 @@ export default function OverviewAnchorRuntime() {
       if (!nextStage || nextStage === stage) return;
       detachStage();
       stage = nextStage;
+      activeScope = "";
       stage.addEventListener("dblclick", onDoubleClick, true);
       stage.addEventListener("click", onCardClick, true);
       stage.addEventListener("pointerdown", onAnchorPointerDown, true);
@@ -510,9 +605,14 @@ export default function OverviewAnchorRuntime() {
     window.addEventListener("pf-overview-live-units-ready", onLiveUnitsReady);
     window.addEventListener("pf-overview-group-changed", onLiveUnitsReady);
     window.addEventListener("pf-overview-select-unit-request", onSelectionRequest);
+    window.addEventListener("pf-overview-selection-cleared", onSelectionCleared);
     window.addEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
     window.addEventListener("pf-overview-edit-endpoint-request", onEditEndpointRequest);
     window.addEventListener("pf-overview-auto-shape-request", onAutoShapeRequest);
+    window.addEventListener("pf-overview-draw-highlight-request", onDrawHighlightRequest);
+    window.addEventListener("pf-overview-link-highlight", onLinkHighlight);
+    window.addEventListener("pf-overview-highlights-changed", onHighlightGeometryChanged);
+    window.addEventListener("pf-overview-pdf-bounds", onHighlightGeometryChanged);
 
     return () => {
       unsubscribeLanguage();
@@ -521,9 +621,15 @@ export default function OverviewAnchorRuntime() {
       window.removeEventListener("pf-overview-live-units-ready", onLiveUnitsReady);
       window.removeEventListener("pf-overview-group-changed", onLiveUnitsReady);
       window.removeEventListener("pf-overview-select-unit-request", onSelectionRequest);
+      window.removeEventListener("pf-overview-selection-cleared", onSelectionCleared);
       window.removeEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
       window.removeEventListener("pf-overview-edit-endpoint-request", onEditEndpointRequest);
       window.removeEventListener("pf-overview-auto-shape-request", onAutoShapeRequest);
+      window.removeEventListener("pf-overview-draw-highlight-request", onDrawHighlightRequest);
+      window.removeEventListener("pf-overview-link-highlight", onLinkHighlight);
+      window.removeEventListener("pf-overview-highlights-changed", onHighlightGeometryChanged);
+      window.removeEventListener("pf-overview-pdf-bounds", onHighlightGeometryChanged);
+      cancelAnimationFrame(highlightFrame);
       detachStage();
     };
   }, [storage]);

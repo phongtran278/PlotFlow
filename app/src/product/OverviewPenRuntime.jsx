@@ -59,7 +59,9 @@ function readShapes(storage) {
       id: shape.id || `${Date.now()}-${Math.random()}`,
       points: shape.points.map(normalizePoint),
       style: normalizeStyle(shape.style),
-      ...(shape.autoSource === "native-masterplan" && Array.isArray(shape.pagePoints) ? {autoSource:shape.autoSource, unitCode:shape.unitCode, pagePoints:shape.pagePoints} : {}),
+      ...(shape.unitCode ? { unitCode: normalizeUnitCode(shape.unitCode) } : {}),
+      ...(shape.autoSource === "native-masterplan" ? { autoSource: shape.autoSource } : {}),
+      ...(Array.isArray(shape.pagePoints) ? { pagePoints: shape.pagePoints } : {}),
     }));
 }
 
@@ -128,6 +130,10 @@ export default function OverviewPenRuntime() {
 
     function emitHighlightsChanged(automatic = false) {
       window.dispatchEvent(new CustomEvent("pf-overview-highlights-changed", { detail: { count: shapes.length, selectedId, automatic } }));
+    }
+
+    function highlightOwners() {
+      return storage.readJson("overview-highlight-owners", { legacyKey: "plotflow-overview-highlight-owners-v1", fallback: {} }) || {};
     }
 
     function cleanedDraft() {
@@ -432,9 +438,10 @@ export default function OverviewPenRuntime() {
         const group = stage.dataset.overviewGroup;
         const active = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
         if (!active || active.dataset.overviewGroup !== group) return;
+        const owners = highlightOwners();
         const next = Array.from(active.querySelectorAll(".pf-live-sales-callout"), card => normalizeUnitCode(card.dataset.unitCode))
           .find(code => code && !attemptedAutoShapes.has(`${group}:${code}`) &&
-            !shapes.some(shape => normalizeUnitCode(shape.unitCode) === code));
+            !shapes.some(shape => normalizeUnitCode(shape.unitCode || owners[shape.id]) === code));
         if (!next) return;
         attemptedAutoShapes.add(`${group}:${next}`);
         await onAutoShape({ detail: { code: next, stage, automatic: true } });
@@ -448,11 +455,13 @@ export default function OverviewPenRuntime() {
       const activeCards = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
       const codes = new Set(Array.from(activeCards?.querySelectorAll(".pf-live-sales-callout") || [],
         card => normalizeUnitCode(card.dataset.unitCode)));
-      layer.innerHTML = shapes.filter(shape => shape.autoSource !== "native-masterplan" ||
-        codes.has(normalizeUnitCode(shape.unitCode))).map((shape) => {
+      const owners = highlightOwners();
+      layer.innerHTML = shapes.map((shape) => {
+        const code = normalizeUnitCode(shape.unitCode || owners[shape.id]);
+        if (code && !codes.has(code)) return "";
         const style = normalizeStyle(shape.style);
         const selected = String(shape.id) === String(selectedId) ? " is-selected" : "";
-        return `<polygon class="pf-pen-shape${selected}" data-pen-shape-id="${escapeAttr(shape.id)}" points="${pointsAttr(shape.points)}" fill="${style.fill}" fill-opacity="${style.fillOpacity}" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-opacity="${style.outline ? style.strokeOpacity : 0}" vector-effect="non-scaling-stroke" />`;
+        return `<polygon class="pf-pen-shape${selected}" data-pen-shape-id="${escapeAttr(shape.id)}" data-unit-code="${escapeAttr(code)}" points="${pointsAttr(shape.points)}" fill="${style.fill}" fill-opacity="${style.fillOpacity}" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-opacity="${style.outline ? style.strokeOpacity : 0}" vector-effect="non-scaling-stroke" />`;
       }).join("");
       renderAnchors();
     }
@@ -467,9 +476,16 @@ export default function OverviewPenRuntime() {
     function finish() {
       const points = cleanedDraft();
       if (points.length >= 3) {
+        const selectedCode = normalizeUnitCode(stage?.dataset.pfActiveAnchor);
+        const hasSelectedUnit = Array.from(stage?.querySelectorAll(".pf-live-overview-callouts:not(.pf-callouts-leaving) .pf-live-sales-callout") || [])
+          .some(card => normalizeUnitCode(card.dataset.unitCode) === selectedCode);
+        const bounds = overviewBounds();
+        const pagePoints = bounds ? points.map(point => stageToPage(point, bounds)) : [];
         const shape = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           points: points.map((point) => ({ ...point })),
+          ...(hasSelectedUnit && selectedCode ? { unitCode: selectedCode } : {}),
+          ...(pagePoints.length && pagePoints.every(({ x, y }) => x >= 0 && x <= 1 && y >= 0 && y <= 1) ? { pagePoints } : {}),
           style: { ...currentStyle, outline: false },
         };
         shapes = [...shapes, shape];
@@ -510,6 +526,19 @@ export default function OverviewPenRuntime() {
       if (!active) cancelDraft();
       else renderAnchors();
       syncDoneButton();
+    }
+
+    function onStartDrawing(event) {
+      if (!stage?.isConnected) return;
+      if (draft.length || vertexDrag || transformDrag) {
+        event.detail?.status?.("Finish current highlight edit first");
+        return;
+      }
+      selectShape(null);
+      setActive(true);
+      if (!stage.hasAttribute("tabindex")) stage.tabIndex = -1;
+      stage.focus({ preventScroll: true });
+      event.detail?.status?.("Draw the lot boundary on the map");
     }
 
     function selectShape(id) {
@@ -871,6 +900,7 @@ export default function OverviewPenRuntime() {
     }
 
     syncWithRetry();
+    function onSelectionCleared() { if (selectedId && !active && !vertexDrag && !transformDrag) selectShape(null); }
     function onAutoBatch() { if (layer?.isConnected) render(); scheduleDefaultAutoShapes(); }
     domObserver = new MutationObserver(() => {
       if (!button?.isConnected || !autoButton?.isConnected || !autoStatus?.isConnected || !styleMenu?.isConnected || !layer?.isConnected) syncWithRetry();
@@ -882,9 +912,11 @@ export default function OverviewPenRuntime() {
     window.addEventListener("plotflow-product-view-changed", syncWithRetry);
     window.addEventListener("pf-overview-camera", onCamera);
     window.addEventListener("pf-overview-auto-shape", onAutoShape);
+    window.addEventListener("pf-overview-start-highlight-drawing", onStartDrawing);
     window.addEventListener("pf-overview-pdf-bounds", reprojectAutoShapes);
     window.addEventListener("pf-overview-clear-highlights", onClearHighlights);
     window.addEventListener("pf-overview-select-highlight", onSelectHighlight);
+    window.addEventListener("pf-overview-selection-cleared", onSelectionCleared);
     window.addEventListener("pf-overview-delete-highlight", onDeleteHighlight);
     window.addEventListener("keydown", onKeyDown, true);
 
@@ -899,9 +931,11 @@ export default function OverviewPenRuntime() {
       window.removeEventListener("plotflow-product-view-changed", syncWithRetry);
       window.removeEventListener("pf-overview-camera", onCamera);
       window.removeEventListener("pf-overview-auto-shape", onAutoShape);
+      window.removeEventListener("pf-overview-start-highlight-drawing", onStartDrawing);
       window.removeEventListener("pf-overview-pdf-bounds", reprojectAutoShapes);
       window.removeEventListener("pf-overview-clear-highlights", onClearHighlights);
       window.removeEventListener("pf-overview-select-highlight", onSelectHighlight);
+      window.removeEventListener("pf-overview-selection-cleared", onSelectionCleared);
       window.removeEventListener("pf-overview-delete-highlight", onDeleteHighlight);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pointermove", onTransformPointerMove, true);

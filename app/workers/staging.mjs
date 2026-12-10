@@ -1,14 +1,16 @@
+import { PROJECTS } from "../src/product/projectCatalog.js";
+
 const legacyLogin = new Set(["/login", "/login/", "/login.html"]);
-const publicPage = new Set(["/", "/pricing", "/pricing/", "/access-denied"]);
+const publicPage = new Set(["/", "/pricing", "/access-denied", "/session-expired", "/du-an", ...PROJECTS.flatMap(({ id }) => [`/du-an/${id}`, `/du-an/${id}/overview`, `/du-an/${id}/detail`])]);
 
 async function publicEntry(request, assets) {
   const url = new URL(request.url);
-  if (!legacyLogin.has(url.pathname) && !publicPage.has(url.pathname)) return null;
+  if (!legacyLogin.has(url.pathname) && !publicPage.has(url.pathname.replace(/\/$/, "") || "/")) return null;
   if (!["GET", "HEAD"].includes(request.method)) {
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
   }
   if (legacyLogin.has(url.pathname)) return Response.redirect(new URL("/", url), 308);
-  const page = await assets.fetch(new Request(new URL("/site/", url), request));
+  const page = await assets.fetch(new Request(new URL("/site/index.html", url), request));
   const response = new Response(page.body, page);
   response.headers.set("Cache-Control", "no-store");
   response.headers.set("X-Content-Type-Options", "nosniff");

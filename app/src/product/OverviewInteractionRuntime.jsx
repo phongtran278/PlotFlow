@@ -1,5 +1,7 @@
+import { isCardInOverviewGroup } from "./overviewHandoverGroups.js";
 import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
+import { useProjectContext } from "../project/ProjectContext.jsx";
 import "./OverviewInteractionRuntime.css";
 
 const HIDDEN_KEY = "plotflow-overview-hidden-layers-v1";
@@ -18,6 +20,7 @@ function codeFor(card) { return card?.dataset?.unitCode || card?.querySelector("
 function clamp(value, min, max) { return Math.max(min, Math.min(max, Number(value) || 0)); }
 
 export default function OverviewInteractionRuntime() {
+  const { storage } = useProjectContext();
   useEffect(() => {
     let disposed = false;
     let frame = 0;
@@ -27,13 +30,13 @@ export default function OverviewInteractionRuntime() {
     let openUnit = "";
     let selectedUnitCode = "";
     const hidden = readJson(HIDDEN_KEY, {});
-    const highlightOwners = readJson(HIGHLIGHT_OWNER_KEY, {});
+    const highlightOwners = storage.readJson("overview-highlight-owners", { legacyKey: HIGHLIGHT_OWNER_KEY, fallback: {} }) || {};
     let badges = readJson(BADGE_KEY, {});
 
     const cards = () => {
       if (!stage) return [];
       const group = String(stage.dataset.overviewGroup || "").trim();
-      return Array.from(stage.querySelectorAll(".pf-live-sales-callout")).filter((card) => !group || !card.dataset.handover || card.dataset.handover === group);
+      return Array.from(stage.querySelectorAll(".pf-live-sales-callout")).filter((card) => isCardInOverviewGroup(card, group));
     };
     const codes = () => Array.from(new Set(cards().map(codeFor).filter(Boolean)));
     const currentLines = () => {
@@ -76,12 +79,14 @@ export default function OverviewInteractionRuntime() {
       if (!stage) return;
       const validCodes = new Set(codes());
       const anchors = Array.from(stage.querySelectorAll(".pf-live-map-anchor"));
-      const activeCode = validCodes.has(selectedUnitCode)
-        ? selectedUnitCode
-        : String(stage.dataset.pfActiveAnchor || "");
+      const activeCode = stage.dataset.pfActiveAnchor || selectedUnitCode;
       let changed = false;
       stage.querySelectorAll(".pf-pen-shape").forEach((shape) => {
         const id = String(shape.dataset.penShapeId || "");
+        if (id && validCodes.has(shape.dataset.unitCode) && highlightOwners[id] !== shape.dataset.unitCode) {
+          highlightOwners[id] = shape.dataset.unitCode;
+          changed = true;
+        }
         if (!id || (highlightOwners[id] && validCodes.has(highlightOwners[id]))) return;
         if (highlightOwners[id] && !validCodes.has(highlightOwners[id])) return;
         if (id === String(selectedId) && activeCode && validCodes.has(activeCode)) {
@@ -99,7 +104,7 @@ export default function OverviewInteractionRuntime() {
         });
         if (nearest && nearestDistance <= 28) { highlightOwners[id] = nearest; changed = true; }
       });
-      if (changed) saveJson(HIGHLIGHT_OWNER_KEY, highlightOwners);
+      if (changed) storage.writeJson("overview-highlight-owners", highlightOwners);
     }
 
     function syncLinkedUnitSelection() {
@@ -175,6 +180,13 @@ export default function OverviewInteractionRuntime() {
       renderPanel();
     }
 
+    function onShowCard(event) {
+      const code = event.detail?.code;
+      if (!codes().includes(code)) return;
+      setLayerVisible(code, "card", true);
+      window.dispatchEvent(new Event("pf-overview-connector-geometry-request"));
+    }
+
     function row(label, type, visible = true) {
       return `<div class="pf-layer-row" data-layer-row="${type}"><button type="button" class="pf-layer-eye ${visible ? "is-visible" : ""}" data-layer-eye="${type}" title="${uiText(visible ? "Hide {{1}}" : "Show {{1}}", uiText(label))}">${visible ? "◉" : "○"}</button><button type="button" class="pf-layer-name" data-layer-focus="${type}" title="${uiText("Double-click to zoom")}">${uiText(label)}</button><button type="button" class="pf-layer-remove" data-layer-remove="${type}" title="${uiText("Hide {{1}}", uiText(label))}">×</button></div>`;
     }
@@ -232,10 +244,14 @@ export default function OverviewInteractionRuntime() {
           const id = shape.dataset.penShapeId || "";
           const item = document.createElement("div");
           item.className = "pf-layer-row pf-layer-highlight-row";
-          item.innerHTML = '<span class="pf-layer-shape-dot"></span><button type="button" class="pf-layer-name" data-highlight-focus title="Double-click to zoom"></button><button type="button" class="pf-layer-remove" data-highlight-remove title="Delete highlight">×</button>';
+          item.innerHTML = '<span class="pf-layer-shape-dot"></span><button type="button" class="pf-layer-name" data-highlight-focus title="Double-click to zoom"></button><button type="button" class="pf-layer-link-highlight" data-highlight-link></button><button type="button" class="pf-layer-remove" data-highlight-remove title="Delete highlight">×</button>';
           const focus = item.querySelector("[data-highlight-focus]");
           focus.dataset.highlightFocus = id;
           focus.textContent = uiText("Highlight {{1}}", String(index + 1).padStart(2, "0"));
+          const link = item.querySelector("[data-highlight-link]");
+          link.dataset.highlightLink = id;
+          link.disabled = nodes.anchor?.dataset.pfLinkedHighlight === id;
+          link.textContent = uiText(link.disabled ? "Connector linked" : "Link connector to highlight");
           item.querySelector("[data-highlight-remove]").dataset.highlightRemove = id;
           body.appendChild(item);
         });
@@ -305,6 +321,7 @@ export default function OverviewInteractionRuntime() {
       const group = event.target.closest(".pf-layer-unit[data-unit-code]"); const code = group?.dataset.unitCode || "";
       const toggle = event.target.closest("[data-layer-toggle]"); const eye = event.target.closest("[data-layer-eye]"); const focus = event.target.closest("[data-layer-focus]");
       const remove = event.target.closest("[data-layer-remove]"); const highlightFocus = event.target.closest("[data-highlight-focus]"); const highlightRemove = event.target.closest("[data-highlight-remove]");
+      const highlightLink = event.target.closest("[data-highlight-link]");
       const exceptionRemove = event.target.closest("[data-exception-remove-line]"); const action = event.target.closest("[data-layer-action]");
       if (toggle && group && code) {
         event.preventDefault();
@@ -316,6 +333,19 @@ export default function OverviewInteractionRuntime() {
       if (eye && code) setLayerVisible(code, eye.dataset.layerEye, Boolean(hidden[code]?.[eye.dataset.layerEye]));
       if (focus && code) inspectUnit(code, focus.dataset.layerFocus);
       if (remove && code) setLayerVisible(code, remove.dataset.layerRemove, false);
+      if (highlightLink && code && highlightOwners[highlightLink.dataset.highlightLink] === code) {
+        window.dispatchEvent(new CustomEvent("pf-overview-link-highlight", { detail: { code, id: highlightLink.dataset.highlightLink } }));
+        const linked = unitNodes(code).anchor?.dataset.pfLinkedHighlight === highlightLink.dataset.highlightLink;
+        if (linked) {
+          highlightLink.disabled = true;
+          highlightLink.textContent = uiText("Connector linked");
+          group.querySelectorAll("[data-highlight-link]").forEach(button => {
+            if (button === highlightLink) return;
+            button.disabled = false;
+            button.textContent = uiText("Link connector to highlight");
+          });
+        }
+      }
       if (highlightFocus) window.dispatchEvent(new CustomEvent("pf-overview-select-highlight", { detail: { id: highlightFocus.dataset.highlightFocus } }));
       if (highlightRemove) window.dispatchEvent(new CustomEvent("pf-overview-delete-highlight", { detail: { id: highlightRemove.dataset.highlightRemove } }));
       if (exceptionRemove) {
@@ -369,6 +399,7 @@ export default function OverviewInteractionRuntime() {
     document.addEventListener("dblclick", onPanelDoubleClick);
     document.addEventListener("change", onPanelChange);
     window.addEventListener("pf-overview-live-units-ready", refreshPanel);
+    window.addEventListener("pf-overview-show-card", onShowCard);
     window.addEventListener("pf-overview-highlights-changed", onHighlightsChanged);
     window.addEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
     window.addEventListener("pf-overview-annotations-changed", refreshPanel);
@@ -380,18 +411,22 @@ export default function OverviewInteractionRuntime() {
       panel?.querySelectorAll("[data-unit-badge]").forEach((input) => {
         input.placeholder = uiText("VOS / Về ở sớm");
       });
+      panel?.querySelectorAll("[data-highlight-link]").forEach(button => {
+        button.textContent = uiText(button.disabled ? "Connector linked" : "Link connector to highlight");
+      });
     });
     return () => {
       unsubscribeLanguage();
       disposed = true; cancelAnimationFrame(frame);
       document.removeEventListener("pointerdown", onPointerDown, true); document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("click", onPanelClick); document.removeEventListener("dblclick", onPanelDoubleClick); document.removeEventListener("change", onPanelChange);
+      window.removeEventListener("pf-overview-show-card", onShowCard);
       window.removeEventListener("pf-overview-live-units-ready", refreshPanel); window.removeEventListener("pf-overview-highlights-changed", onHighlightsChanged);
       window.removeEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
       window.removeEventListener("pf-overview-annotations-changed", refreshPanel); window.removeEventListener("pf-overview-group-changed", onGroupChanged); window.removeEventListener("plotflow-product-view-changed", refreshPanel);
       panel?.remove();
     };
-  }, []);
+  }, [storage]);
 
   return null;
 }

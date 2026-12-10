@@ -9,10 +9,10 @@ const env = {
 };
 
 test("staging routes Product, Pricing and access notices to the public bundle", async () => {
-  for (const path of ["/", "/pricing", "/pricing/", "/access-denied"]) {
+  for (const path of ["/", "/pricing", "/pricing/", "/access-denied", "/session-expired", "/du-an/vinhomes-saigon-park/detail"]) {
     const response = await worker.fetch(new Request(origin + path), env);
     assert.equal(response.status, 200);
-    assert.equal(await response.text(), "/site/");
+    assert.equal(await response.text(), "/site/index.html");
     assert.equal(response.headers.get("cache-control"), "no-store");
   }
 });

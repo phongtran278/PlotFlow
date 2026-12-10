@@ -3,12 +3,13 @@ import { t } from "../i18n/language.js";
 import { workspaceRecord } from "./WorkspaceRecords.js";
 import { driveConfigured, loadDrive, uploadArtworkToDrive } from "./ArtworkDrive.js";
 
-export default function ShareArtwork({ path, code, id }) {
-  return <ShareCard key={id} path={path} code={code} />;
+export default function ShareArtwork({ path, code, id, file, downloadUrl }) {
+  return <ShareCard key={id} path={path} code={code} localFile={file} downloadUrl={downloadUrl} />;
 }
 
-function ShareCard({ path, code }) {
-  const [file, setFile] = useState(null);
+function ShareCard({ path, code, localFile, downloadUrl }) {
+  const [savedFile, setSavedFile] = useState(null);
+  const file = localFile ?? savedFile;
   const [message, setMessage] = useState(() => t("Hello, I’m sending you the details for unit {{1}} at Vinhomes Saigon Park. Please have a look at the location and unit information in the attached image.", code));
   const [status, setStatus] = useState("");
   const [driveLink, setDriveLink] = useState("");
@@ -20,12 +21,13 @@ function ShareCard({ path, code }) {
   });
 
   useEffect(() => {
+    if (!path) return;
     const controller = new AbortController();
     workspaceRecord(path, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]) })
       .then(response => response.blob())
       .then(blob => {
         if (blob.type !== "image/png") throw new Error();
-        setFile(new File([blob], `${code}.png`, { type: "image/png" }));
+        setSavedFile(new File([blob], `${code}.png`, { type: "image/png" }));
       })
       .catch(() => { if (!controller.signal.aborted) setStatus(t("Unable to load the artwork to share.")); });
     return () => controller.abort();
@@ -37,6 +39,7 @@ function ShareCard({ path, code }) {
 
   const shareData = file ? { files: [file], text: message.trim() } : null;
   const canShare = shareData && navigator.canShare?.(shareData);
+  const pngHref = downloadUrl || (path && `/v1/projects/vinhomes-saigon-park/${path}`);
 
   async function share() {
     if (!shareData) return;
@@ -71,13 +74,13 @@ function ShareCard({ path, code }) {
   }
 
   return <section className="pf-share-artwork">
-    <label className="pf-records-field">{t("Message for customer")}
+    <label className="pf-records-field">{t("Sample message for customer")}
       <textarea rows={3} value={message} onChange={event => setMessage(event.target.value)} />
     </label>
     <div className="pf-share-actions">
       <button type="button" onClick={copy} disabled={!message.trim()}>{t("Copy Zalo message")}</button>
       {canShare && <button type="button" className="pf-records-primary" onClick={share}>{t("Share PNG")}</button>}
-      <a href={`/v1/projects/vinhomes-saigon-park/${path}`} download={`${code}.png`}>{t("Download PNG")}</a>
+      {pngHref && <a href={pngHref} download={`${code}.png`}>{t("Download PNG")}</a>}
       {!driveReady && <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener">{t("Open Google Drive")}</a>}
     </div>
     {!canShare && <p className="pf-share-note">{t("On desktop, download the PNG and paste the message into your Zalo chat.")}</p>}

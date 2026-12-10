@@ -1,4 +1,4 @@
-import { t as uiText } from "../i18n/language.js";
+import { getLanguage, t } from "../i18n/language.js";
 import "./PricingPage.css";
 import GlobalNav from "./GlobalNav.jsx";
 
@@ -8,7 +8,7 @@ const PLANS = [
     eyebrow: "START HERE",
     price: "0₫",
     cadence: "for personal exploration",
-    get description() { return uiText("Khám phá workflow cốt lõi của PlotFlow với một project và các công cụ thiết kế cơ bản."); },
+    description: "Khám phá workflow cốt lõi của PlotFlow với một project và các công cụ thiết kế cơ bản.",
     cta: "Current workspace",
     tone: "free",
     features: [
@@ -22,9 +22,10 @@ const PLANS = [
   {
     name: "Pro",
     eyebrow: "FOR ACTIVE PROJECTS",
-    get price() { return uiText("Coming soon"); },
+    price: "Coming soon",
     cadence: "premium roadmap preview",
-    get description() { return uiText("Dành cho designer hoặc team sales cần một project sống: dữ liệu thay đổi nhưng setup thiết kế không phải làm lại."); },
+    description: "Dành cho designer hoặc team sales cần một project sống: dữ liệu thay đổi nhưng setup thiết kế không phải làm lại.",
+    cta: "Preview Pro",
     tone: "pro",
     featured: true,
     features: [
@@ -40,9 +41,10 @@ const PLANS = [
   {
     name: "Team",
     eyebrow: "FOR SALES TEAMS",
-    get price() { return uiText("Coming soon"); },
+    price: "Coming soon",
     cadence: "collaboration roadmap",
-    get description() { return uiText("Khi PlotFlow trở thành workspace dùng chung cho marketing, design và sales thay vì một công cụ cá nhân."); },
+    description: "Khi PlotFlow trở thành workspace dùng chung cho marketing, design và sales thay vì một công cụ cá nhân.",
+    cta: "Preview Team",
     tone: "team",
     features: [
       ["Everything in Pro", "Bao gồm toàn bộ tính năng Pro", "available"],
@@ -58,15 +60,15 @@ const PLANS = [
 ];
 
 const PREMIUM_ROADMAP = [
-  { title: "Cloud Project Sync", get copy() { return uiText("Setup một lần, mở lại ở trình duyệt khác vẫn tiếp tục từ cùng project state."); }, status: "Available" },
-  { title: "Shareable Project Link", get copy() { return uiText("Gửi URL project, Overview hoặc Detail để người khác vào đúng context đang làm."); }, status: "Available" },
-  { title: "Persistent Unit Memory", get copy() { return uiText("Pin, highlight, house, floorplan và layout được giữ theo unit thay vì làm lại khi giá thay đổi."); }, status: "Available" },
-  { title: "Version History", get copy() { return uiText("Quay lại snapshot cũ khi một thay đổi cloud không như mong muốn."); }, get status() { return uiText("Coming soon"); } },
-  { title: "Role & Permission", get copy() { return uiText("Tách quyền xem, chỉnh sửa và quản trị project khi bắt đầu có nhiều người dùng."); }, get status() { return uiText("Coming soon"); } },
-  { title: "White-label Workspace", get copy() { return uiText("Logo, domain và visual identity riêng cho từng agency hoặc client."); }, get status() { return uiText("Coming soon"); } },
+  { title: "Cloud Project Sync", copy: "Setup một lần, mở lại ở trình duyệt khác vẫn tiếp tục từ cùng project state.", status: "Available" },
+  { title: "Shareable Project Link", copy: "Gửi URL project, Overview hoặc Detail để người khác vào đúng context đang làm.", status: "Available" },
+  { title: "Persistent Unit Memory", copy: "Pin, highlight, house, floorplan và layout được giữ theo unit thay vì làm lại khi giá thay đổi.", status: "Available" },
+  { title: "Version History", copy: "Quay lại snapshot cũ khi một thay đổi cloud không như mong muốn.", status: "Coming soon" },
+  { title: "Role & Permission", copy: "Tách quyền xem, chỉnh sửa và quản trị project khi bắt đầu có nhiều người dùng.", status: "Coming soon" },
+  { title: "White-label Workspace", copy: "Logo, domain và visual identity riêng cho từng agency hoặc client.", status: "Coming soon" },
 ];
 
-export default function PricingPage({ onBack, onOpenWorkspace, onSignIn }) {
+export default function PricingPage({ onBack, onOpenWorkspace, onSignIn, onProjects }) {
   return (
     <div className="pf-pricing">
       <div className="pf-pricing-sparkles" aria-hidden="true">
@@ -76,65 +78,64 @@ export default function PricingPage({ onBack, onOpenWorkspace, onSignIn }) {
         onSignIn={onSignIn}
         active="pricing"
         onProduct={onBack}
+        onProjects={onProjects}
         onOpenWorkspace={onOpenWorkspace}
       />
 
       <main>
         <section className="pf-pricing-hero">
-          <span>{uiText("BUILDING TOWARD A PRODUCT")}</span>
-          <h1>{uiText("Free today.")}<br/><em>{uiText("Premium by design.")}</em></h1>
-          <p><b>{uiText("PlotFlow Premium Roadmap")}</b>{" " + uiText("— nơi anh và người dùng có thể nhìn thấy sản phẩm đang đi tới đâu. Tính năng đã hoàn thiện sẽ chuyển sang") + " "}<b>{uiText("Available · Đã có")}</b>{uiText("; phần tiếp theo vẫn hiện rõ để ai cũng hiểu giá trị mình đang xây.")}</p>
-          <div className="pf-pricing-proof"><b>{uiText("NO PAYMENT YET")}</b><span>{uiText("Đây là preview sản phẩm, không phải bảng giá đang bán chính thức.")}</span></div>
+          <span>{t("BUILDING TOWARD A PRODUCT")}</span>
+          <h1>{t("Free today.")}<br/><em>{t("Premium by design.")}</em></h1>
+          <p><b>{t("PlotFlow Premium Roadmap")}</b> {t("— nơi anh và người dùng có thể nhìn thấy sản phẩm đang đi tới đâu. Tính năng đã hoàn thiện sẽ chuyển sang")} <b>{t("Available")}</b>{t("; phần tiếp theo vẫn hiện rõ để ai cũng hiểu giá trị mình đang xây.")}</p>
+          <div className="pf-pricing-proof"><b>{t("NO PAYMENT YET")}</b><span>{t("Đây là preview sản phẩm, không phải bảng giá đang bán chính thức.")}</span></div>
         </section>
 
-        <section className="pf-pricing-plans" aria-label={uiText("PlotFlow plan preview")}>
+        <section className="pf-pricing-plans" aria-label={t("PlotFlow plan preview")}>
           {PLANS.map((plan) => (
-            <article key={plan.name} id={`plan-${plan.name.toLowerCase()}`} className={`pf-plan-card ${plan.featured ? "is-featured" : ""}`}>
+            <article key={plan.name} className={`pf-plan-card ${plan.featured ? "is-featured" : ""}`}>
               <div className="pf-plan-head">
-                <span>{uiText(plan.eyebrow)}</span>
-                <h2>{plan.name}</h2>
-                <strong>{plan.price}</strong>
-                <small>{uiText(plan.cadence)}</small>
-                <p>{plan.description}</p>
+                <span>{t(plan.eyebrow)}</span>
+                <h2>{t(plan.name)}</h2>
+                <strong>{t(plan.price)}</strong>
+                <small>{t(plan.cadence)}</small>
+                <p>{t(plan.description)}</p>
               </div>
               <div className="pf-plan-features">
                 {plan.features.map(([label, vi, state]) => (
                   <div key={label} className="pf-plan-feature">
                     <i aria-hidden="true">{state === "available" ? "✓" : "○"}</i>
-                    <span><b>{uiText(label)}</b><small>{uiText(vi)}</small></span>
-                    <em className={state}>{state === "available" ? uiText("Current capability") : uiText("Soon · Sắp có")}</em>
+                    <span><b>{getLanguage() === "vi" ? vi : label}</b></span>
+                    <em className={state}>{t(state === "available" ? "Available" : "Coming soon")}</em>
                   </div>
                 ))}
               </div>
-              {plan.tone === "free"
-                ? <button type="button" onClick={onOpenWorkspace}>{uiText(plan.cta)}</button>
-                : <a className="pf-plan-roadmap-link" href="#premium-roadmap">{uiText("See roadmap")}</a>}
+              <button type="button" onClick={onOpenWorkspace}>{t(onProjects ? "Explore projects" : plan.cta)}</button>
             </article>
           ))}
         </section>
 
-        <section id="premium-roadmap" className="pf-premium-roadmap">
+        <section className="pf-premium-roadmap">
           <div className="pf-premium-roadmap-head">
-            <span>{uiText("PREMIUM FEATURE BOARD")}</span>
-            <h2>{uiText("Turn “coming soon” into")} <em>{uiText("available.")}</em></h2>
-            <p>{uiText("Mỗi feature bên dưới là một cột mốc sản phẩm. Không cần làm tất cả cùng lúc; chỉ cần nhìn thấy thứ tiếp theo đáng để xây.")}</p>
+            <span>{t("PREMIUM FEATURE BOARD")}</span>
+            <h2>{t("Turn “coming soon” into")} <em>{t("available.")}</em></h2>
+            <p>{t("Mỗi feature bên dưới là một cột mốc sản phẩm. Không cần làm tất cả cùng lúc; chỉ cần nhìn thấy thứ tiếp theo đáng để xây.")}</p>
           </div>
           <div className="pf-premium-roadmap-grid">
             {PREMIUM_ROADMAP.map((item, index) => (
               <article key={item.title}>
-                <div><span>{String(index + 1).padStart(2, "0")}</span><em className={item.status === "Available" ? "available" : ""}>{uiText(item.status)}</em></div>
-                <h3>{uiText(item.title)}</h3>
-                <p>{item.copy}</p>
+                <div><span>{String(index + 1).padStart(2, "0")}</span><em className={item.status === "Available" ? "available" : ""}>{t(item.status)}</em></div>
+                <h3>{t(item.title)}</h3>
+                <p>{t(item.copy)}</p>
               </article>
             ))}
           </div>
         </section>
 
         <section className="pf-pricing-cta">
-          <span>{uiText("THE TARGET")}</span>
-          <h2>{uiText("One setup.")}<br/>{uiText("Every future sales update.")}</h2>
-          <p>{uiText("Đó là premium promise cốt lõi của PlotFlow: design memory tồn tại lâu hơn một file giá.")}</p>
-          <button type="button" onClick={onOpenWorkspace}>{uiText("Continue building PlotFlow →")}</button>
+          <span>{t("THE TARGET")}</span>
+          <h2>{t("One setup.")}<br/>{t("Every future sales update.")}</h2>
+          <p>{t("Đó là premium promise cốt lõi của PlotFlow: design memory tồn tại lâu hơn một file giá.")}</p>
+          <button type="button" onClick={onOpenWorkspace}>{t(onProjects ? "Explore projects" : "Continue building PlotFlow")} →</button>
         </section>
       </main>
     </div>

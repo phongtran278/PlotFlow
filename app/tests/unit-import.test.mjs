@@ -94,6 +94,31 @@ test('disconnect clears the active Sheet while restoring a previously imported w
   assert.deepEqual(overviewSalesUnits(disconnectSalesSheet({ active: 'sheet', sheet, excel: null })), []);
 });
 
+test('each inventory keeps separate Sheet rows while common reads the existing project cache', async (context) => {
+  const { readSalesSource, writeSalesSource, disconnectSalesSheet } = await import('../src/core/sales/projectSalesSource.js');
+  const memory = new Map();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value) },
+  });
+  context.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  });
+  const project = 'vinhomes-saigon-park';
+  const common = { active: 'sheet', sheet: { url: 'common', units: [{ unitCode: 'QA-01', priceStandard: 7 }] } };
+  const exclusive = { active: 'sheet', sheet: { url: 'exclusive', units: [{ unitCode: 'QA-01', priceStandard: 9 }] } };
+  writeSalesSource(project, common);
+  assert.deepEqual(readSalesSource(project, 'common'), common);
+  assert.equal(readSalesSource(project, 'exclusive').active, null);
+  writeSalesSource(project, exclusive, 'exclusive');
+  assert.deepEqual(readSalesSource(project, 'exclusive'), exclusive);
+  writeSalesSource(project, disconnectSalesSheet(exclusive), 'exclusive');
+  assert.equal(readSalesSource(project, 'exclusive').active, null);
+  assert.deepEqual(readSalesSource(project, 'common'), common);
+});
+
 test('uses the PlotFlow tab and keeps the workbook price categories separate', async () => {
   const { normalizeProjectSalesRow } = await import('../src/core/sales/overviewRow.js');
   const workbook = XLSX.utils.book_new();
@@ -125,4 +150,51 @@ test('uses the PlotFlow tab and keeps the workbook price categories separate', a
     ['7002000000', '7003000000', '7004000000', '7005000000', '7006000000']);
   assert.deepEqual([unit.overview.priceBeforeVat, unit.overview.priceAllIn, unit.overview.sourceFeature],
     ['7,001,000,000', '8,006,000,000', 'Căn góc']);
+});
+
+test("Saigon Park exclusive imports the sales header below the title and keeps the Overview and Detail prices separate", async () => {
+  const { parseProjectSalesCSV } = await import("../src/core/sales/overviewRow.js");
+  const { withUnitProfile } = await import("../src/core/sales/unitProfiles.js");
+  const rows = [
+    ["GIỎ HÀNG ĐQ"],
+    ["", "Ngày update"],
+    ["STT", "MÃ CĂN", "LOẠI CĂN", "HÌNH THỨC\nBÀN GIAO", "DIỆN TÍCH", "DTXD", "LỘ GIỚI",
+      " GIÁ TRƯỚC VAT", " GIÁ ALL IN", "Giá thanh toán chuẩn", "Giá thanh toán sớm",
+      "Giá thanh toán vay 70%\n18T", "Giá thanh toán vay 70%\n24T", "ĐẶC ĐIỂM"],
+    [1, "TL11-07", "Nhà Phố Liền Kề", "Thô", 50, 159.3, "", "6,000,000,000", "7,000,000,000",
+      "6,100,000,000", "5,900,000,000", "6,300,000,000", "6,500,000,000", "Quỹ căn (vos)"],
+    ["", "TỔNG"],
+    [2, "AS86-49", "Nhà Phố Liền Kề", "Giãn xây", 60, 182, "", 6000000000, 7000000000,
+      6100000000, 5900000000, 6300000000, 6500000000, "LK xẻ khe"],
+  ];
+  const csv = XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet(rows));
+  const units = await parseProjectSalesCSV(csv, "vsp-exclusive");
+  assert.deepEqual(units.map(unit => unit.unitCode), ["TL11-07", "AS86-49"]);
+  assert.deepEqual(units.map(({ showHotDeal, showEarlyMoveIn }) => [showHotDeal, showEarlyMoveIn]),
+    [["true", "true"], ["true", ""]]);
+  assert.ok(units.every(unit => unit.logoVariant === "LOGO_WHITE"));
+  assert.deepEqual(units.map(unit => unit.overview.isVos), [true, false]);
+  const [unit] = units;
+  const digits = value => String(value).replace(/,/g, "");
+  assert.equal(digits(unit.overview.priceBeforeVat), "6000000000");
+  assert.equal(digits(unit.overview.priceAllIn), "7000000000");
+  assert.equal(unit.priceOriginal, "");
+  assert.deepEqual(unit.sheetPriceFields, ["priceStandard", "priceEarly", "price18", "price24"]);
+  assert.deepEqual(unit.sheetPriceFields.map(key => digits(unit[key])),
+    ["6100000000", "5900000000", "6300000000", "6500000000"]);
+  const { detailPriceRows } = await import("../src/core/sales/detailPriceRows.js");
+  assert.deepEqual(detailPriceRows(unit).map(({ value }) => digits(value)),
+    ["6000000000", "6100000000", "5900000000", "6300000000", "6500000000"]);
+  assert.equal(detailPriceRows(unit)[0].label, "GIÁ CHƯA VAT VÀ KPBT");
+  assert.equal(detailPriceRows({ ...unit, priceOriginal: "6050000000" })[0].value, "6050000000");
+  assert.equal(detailPriceRows({ ...unit, overview: { ...unit.overview, priceBeforeVat: "" } }).length, 4);
+  const resolved = withUnitProfile(unit, { "TL11-07": { roadWidth: "13", floors: "3", architectureCode: "LK01" } });
+  assert.deepEqual([resolved.roadWidth, resolved.floors, resolved.architectureCode, digits(resolved.priceEarly)],
+    ["13", "3", "LK01", "5900000000"]);
+  const duplicates = XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet([...rows, rows[3]]));
+  await assert.rejects(parseProjectSalesCSV(duplicates, "vsp-exclusive"), /TL11-07/);
+  const [legacy] = await parseProjectSalesCSV("MA_CAN,TIEN_DO_SOM\nQA-01,123", "vsp-exclusive");
+  assert.equal(legacy.priceEarly, 123);
+  assert.equal(legacy.showHotDeal, "");
+  assert.equal(legacy.logoVariant, "");
 });

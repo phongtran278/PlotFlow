@@ -1,4 +1,3 @@
-import { t as uiText } from "../i18n/language.js";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { getMemoryProfile } from "../runtime/memoryProfile.js";
@@ -248,7 +247,7 @@ export function resolvePdfSourceUrl(input) {
     const base = typeof window !== "undefined" ? window.location.origin : undefined;
     url = base ? new URL(raw, base) : new URL(raw);
   } catch {
-    throw new Error(uiText("Link PDF không hợp lệ."));
+    throw new Error("Link PDF không hợp lệ.");
   }
 
   if (!["http:", "https:"].includes(url.protocol)) {

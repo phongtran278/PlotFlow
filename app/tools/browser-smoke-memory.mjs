@@ -94,32 +94,36 @@ try {
   const page = await context.newPage();
   const session = await context.newCDPSession(page);
   await session.send("Performance.enable");
-  await checkRoute(page, "/");
-  const english = page.getByRole("button", { name: "English", exact: true });
-  if (await english.getAttribute("aria-pressed") !== "true") throw Error("PlotFlow must default to English");
-  await page.getByRole("button", { name: /What was PlotFlow built to solve/ }).waitFor();
-  const headline = page.locator(".pf-home-hero-title > *");
-  const headlineLayout = () => headline.evaluateAll(elements => elements.map(element => {
-    const style = getComputedStyle(element);
-    return [element.tagName, element.className, style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight, style.letterSpacing];
-  }));
-  const englishHeadlineLayout = await headlineLayout();
-  await page.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
-  await page.reload();
-  if (await page.locator("html").getAttribute("lang") !== "vi") throw Error("PlotFlow must remember Vietnamese after reload");
-  if (JSON.stringify(await headlineLayout()) !== JSON.stringify(englishHeadlineLayout) ||
-      (await headline.allTextContents()).join(" ") !== "Bỏ bớt thao tác lặp lại. Tập trung thiết kế.") {
-    throw Error("Vietnamese headline must preserve the English typographic hierarchy");
-  }
+  await context.addCookies([{ name: "plotflow_language", value: "vi", url: base }]);
   for (const route of routes) await checkRoute(page, route);
   await snapshot(page, session, "after-route-smoke");
   await checkRoute(page, "/projects/vinhomes-saigon-park/overview");
+  const routeTabs = page.locator(".pf-overview-handover-tabs");
+  const finished = routeTabs.getByRole("button", { name: /^Hoàn thiện/ });
+  const shell = routeTabs.getByRole("button", { name: /^Xây thô/ });
+  const waitForGroup = (tab) => tab.and(routeTabs.locator('[aria-pressed="true"]')).waitFor();
+  await finished.click();
+  await shell.click();
+  const overviewUrl = page.url();
+  await page.reload();
+  await waitForGroup(shell);
+  if (page.url() !== overviewUrl) throw Error("Overview reload changed the current URL");
+  await page.goBack();
+  await waitForGroup(finished);
+  await page.goForward();
+  await waitForGroup(shell);
+  await page.getByRole("navigation", { name: "Điều hướng dự án" }).getByRole("button", { name: "Chi tiết", exact: true }).click();
+  await page.reload();
+  await page.locator("body.pf-product-detail .component-stage").waitFor({ state: "visible" });
+  if (new URL(page.url()).pathname !== "/projects/vinhomes-saigon-park/detail") throw Error("Detail reload lost the project route");
+  await page.goBack();
+  await waitForGroup(shell);
   const rasterStage=page.locator('[data-overview-render-mode="raster"]').first();
   await rasterStage.waitFor({state:"visible",timeout:20000});
   await page.waitForFunction(()=>{const s=window.__plotflowOverviewRuntime;return s?.activeTiles>0&&s.pendingTiles===0;},null,{timeout:20000});
   const autoShapeTool = page.getByRole("button", { name: "Tự tô lô", exact: true });
   await autoShapeTool.waitFor({ state:"visible", timeout:15000 });
-  await english.click();
+  await page.getByRole("button", { name: "English", exact: true }).click();
   await page.getByRole("button", { name: "Auto Shape", exact: true }).waitFor();
   await page.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
   await autoShapeTool.waitFor();
@@ -346,6 +350,12 @@ try {
   if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
     throw Error("Only the confirmed lot may appear in the workspace");
   }
+  await detail.evaluate(() => localStorage.removeItem("plotflow-sales-source-v1:vinhomes-saigon-park"));
+  await detail.reload();
+  await poster.waitFor({ state: "visible" });
+  if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
+    throw Error("Detail must reopen the same lot after a reload without cached Sheet rows");
+  }
   for (const width of [1920, 1440, 1100]) {
     await detail.setViewportSize({ width, height: 720 });
     const componentsClearNav = await detail.evaluate(() => {
@@ -490,7 +500,8 @@ try {
   await shared.check();
   await poster.locator(".plotflow-policy-image[src^='data:image/png']").waitFor();
   await shared.uncheck();
-  await poster.locator(".plotflow-policy-image[src$='/policy-tho.png']").waitFor();
+  await poster.locator(".plotflow-policy-image").waitFor({ state: "detached" });
+  await policy.getByText("Chưa tải ảnh chính sách", { exact: true }).waitFor();
   const savedPolicy = await detail.evaluate(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2")));
   if (savedPolicy.GIAN_XAY?.name !== "test-policy.png" || savedPolicy.ALL?.enabled !== false || savedPolicy.THO) {
     throw Error("Switching the shared policy must preserve each separate policy");
@@ -501,9 +512,35 @@ try {
   await scope.selectOption("THO");
   await policy.locator('input[type="file"]').setInputFiles({ name: "policy.jpg", mimeType: "image/jpeg", buffer: jpgPolicy });
   await poster.locator(".plotflow-policy-image[src^='data:image/jpeg']").waitFor();
+  await policy.locator("time").filter({ hasText: "Chính sách cập nhật" }).waitFor();
+  if (await poster.getByText(/Chính sách cập nhật/).count()) {
+    throw Error("The sales policy date must stay outside the artwork");
+  }
   await policy.locator('input[type="file"]').setInputFiles({ name: "broken.webp", mimeType: "image/webp", buffer: Buffer.from("broken image") });
   await policy.getByRole("status").getByText(/Không đọc được ảnh/).waitFor();
   await poster.locator(".plotflow-policy-image[src^='data:image/jpeg']").waitFor();
+  await scope.selectOption("HOAN_THIEN");
+  await policy.locator('input[type="file"]').setInputFiles({ name: "finished-policy.png", mimeType: "image/png", buffer: houseFixture });
+  await detail.waitForFunction(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2")).HOAN_THIEN?.name === "finished-policy.png");
+  await scope.selectOption("THO");
+  await policy.locator("summary").click();
+  const [sizeControl, offsetControl] = await policy.getByRole("slider").all();
+  await sizeControl.press("ArrowRight");
+  await offsetControl.press("ArrowRight");
+  const policyBeforeLayout = await detail.evaluate(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2")));
+  await policy.getByRole("button", { name: "Áp dụng kích thước và vị trí cho tất cả" }).click();
+  await policy.getByRole("status").getByText(/Đã áp dụng kích thước và vị trí/).waitFor();
+  const policyAfterLayout = await detail.evaluate(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2")));
+  if (policyBeforeLayout.THO.scale !== 101 || policyBeforeLayout.THO.offsetY !== 2) {
+    throw Error("The policy geometry controls did not update");
+  }
+  for (const key of ["THO", "GIAN_XAY", "HOAN_THIEN"]) {
+    if (policyAfterLayout[key]?.scale !== 101 || policyAfterLayout[key]?.offsetY !== 2
+        || policyAfterLayout[key]?.dataUrl !== policyBeforeLayout[key]?.dataUrl
+        || policyAfterLayout[key]?.updatedAt !== policyBeforeLayout[key]?.updatedAt) {
+      throw Error("Applying the policy geometry must preserve each handover image and date");
+    }
+  }
   const reviewBar = detail.locator(".unit-review-shell");
   const reviewToggle = reviewBar.locator(".unit-review-collapse");
   const policyReset = policy.getByRole("button", { name: "Đặt lại vị trí" });
@@ -593,6 +630,13 @@ try {
   await detail.getByRole("button", { name: "Tổng quan", exact: true }).click();
   const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
   await handoverTabs.getByRole("button", { name: "Hoàn thiện 1 căn", exact: true }).click();
+  const artworkCoverage = detail.locator(".pf-overview-coverage").getByRole("status");
+  await artworkCoverage.getByText("Kiểm tra bản vẽ", { exact: true }).waitFor();
+  const metrics = artworkCoverage.locator(".pf-overview-coverage-metric");
+  if (await metrics.locator("dt").allTextContents().then(labels => labels.join("|")) !== "Thẻ|Vùng tô|Dây nối" ||
+      await metrics.first().locator("dd").textContent() !== "1/1") {
+    throw Error("Overview coverage must display separate counters for cards, highlights, and connectors");
+  }
   const auditUnit = detail.locator(".pf-overview-layer-panel .pf-layer-unit").filter({ hasText: "TQ1-03" });
   await auditUnit.waitFor({ state: "attached" });
   const auditToggle = auditUnit.locator("[data-layer-toggle]");

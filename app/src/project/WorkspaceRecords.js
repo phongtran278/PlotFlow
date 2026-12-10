@@ -1,11 +1,14 @@
 import { t } from "../i18n/language.js";
 import { canUseArtworkWorkflow } from "./CloudProjectState.js";
 
-const stagingOrigin = "https://plotflow-ui-staging.phongtran7076.workers.dev";
+const workspaceOrigins = new Set(["https://plotflow.phongtran.tech", "https://plotflow-ui-staging.phongtran7076.workers.dev"]);
+export const salesPath = typeof location !== "undefined" && location.origin === "https://plotflow.phongtran.tech"
+  ? "/projects/sales"
+  : "/sales";
 export const workspaceProjectId = "vinhomes-saigon-park";
 
 export function canUseWorkspaceRecords(projectId) {
-  return typeof location !== "undefined" && location.origin === stagingOrigin && canUseArtworkWorkflow(projectId);
+  return typeof location !== "undefined" && workspaceOrigins.has(location.origin) && canUseArtworkWorkflow(projectId);
 }
 
 export async function workspaceRecord(path, options = {}) {

@@ -1,3 +1,4 @@
+import { getLiveOverviewCamera } from "./overviewCameraSession.js";
 import { useEffect } from "react";
 import { syncMasterplanHeader, removeMasterplanHeader, syncOverviewPaper } from "./overviewMasterplanHeader.js";
 
@@ -353,7 +354,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
       if (stage === nextStage && canvas?.isConnected) return;
       detachStage();
       stage = nextStage;
-      camera = { scale: 1, tx: 0, ty: 0 };
+      camera = getLiveOverviewCamera(stage);
       ensureCanvas();
       publishBounds();
       window.addEventListener("pf-overview-camera", onCamera);

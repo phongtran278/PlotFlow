@@ -109,13 +109,15 @@ export default function PriceDesignControl({ unit, target, isEditing = false }) 
         <strong>{uiText("Visual controls")} · {unit.unitCode}</strong>
       </summary>
 
-      <div className="price-design-intro">{uiText("Data vẫn tự động. Phần nhìn do designer quyết định và có thể áp dụng cho toàn bộ project.") + " "}</div>
+      <div className="price-design-intro">
+        Data vẫn tự động. Phần nhìn do designer quyết định và có thể áp dụng cho toàn bộ project.
+      </div>
 
       <div className="price-design-section">
-        <span>{uiText("COLORS")}</span>
+        <span>COLORS</span>
         <div className="price-design-colors">
           {[
-            ["background", uiText("Card")],
+            ["background", "Card"],
             ["labelColor", "Label"],
             ["valueColor", "Price"],
             ["suffixColor", "Suffix"],
@@ -145,9 +147,9 @@ export default function PriceDesignControl({ unit, target, isEditing = false }) 
       </div>
 
       <div className="price-design-actions">
-        <button type="button" className="primary" onClick={applyAll}>{uiText("Apply to all")}</button>
-        <button type="button" onClick={resetUnit}>{uiText("Reset unit")}</button>
-        <button type="button" onClick={resetAll}>{uiText("Reset all")}</button>
+        <button type="button" className="primary" onClick={applyAll}>Apply to all</button>
+        <button type="button" onClick={resetUnit}>Reset unit</button>
+        <button type="button" onClick={resetAll}>Reset all</button>
       </div>
       <small className="price-design-status">{uiText(status || "Changes save automatically for the current unit.")}</small>
     </details>,

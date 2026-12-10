@@ -1,0 +1,37 @@
+.poster-floorplan-compass.is-adjusting {
+  z-index: 10;
+  outline: 2px solid #155fb4;
+  outline-offset: 2px;
+  border-radius: 50%;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+
+.poster-floorplan-compass.is-adjusting:active { cursor: grabbing; }
+.poster-floorplan-compass.is-adjusting > img { pointer-events: none; }
+
+.pf-compass-control-slot:empty { display: none; }
+
+.pf-compass-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pf-compass-controls button {
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid #c5dcd1;
+  border-radius: 8px;
+  background: #e5f1eb;
+  color: #174f41;
+  font: 650 12px/1.2 var(--pf-font-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pf-compass-controls button:focus-visible { outline: 2px solid #155fb4; }
+.pf-compass-controls small { max-width: 220px; font-size: 11px; }

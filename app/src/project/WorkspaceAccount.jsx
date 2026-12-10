@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { getLanguage, setLanguage, t } from "../i18n/language.js";
 import { prepareWorkspaceLogout } from "./CloudProjectState.js";
 import ArtworkProfile from "./ArtworkProfile.jsx";
-import { canUseWorkspaceRecords, readWorkspaceRecord, workspaceProjectId, writeWorkspaceRecord } from "./WorkspaceRecords.js";
+import { canUseWorkspaceRecords, readWorkspaceRecord, salesPath, workspaceProjectId, writeWorkspaceRecord } from "./WorkspaceRecords.js";
 import "./WorkspaceRecords.css";
 import "./WorkspaceAccount.css";
 
@@ -168,7 +168,7 @@ function AccountDialog() {
             <h3>{t("Project tools")}</h3>
             <div className="pf-account-links">
               {profile.role !== "sales" && <ArtworkProfile projectId={workspaceProjectId} accountLabel={t("Activity and badges")} />}
-              <a href="/sales">{t("Sales library")}</a>
+              <a href={salesPath}>{t("Sales library")}</a>
               {profile.role === "admin" && <button type="button" onClick={showMembers} disabled={busy} aria-expanded={membersOpen} aria-controls={membersId}>{t("Project members")}</button>}
             </div>
             {profile.role === "admin" && <section id={membersId} className="pf-records-members" aria-label={t("Project members")} hidden={!membersOpen}>

@@ -1,10 +1,13 @@
-import { t as uiText } from "../i18n/language.js";
+import { t } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getPresenceLabel, PresenceAvatar } from "./UnitPresence.jsx";
 import "./CollaboratorCursors.css";
 
-const cursorOrigin = "https://plotflow-ui-staging.phongtran7076.workers.dev";
+const collaborationOrigins = new Set([
+  "https://plotflow-ui-staging.phongtran7076.workers.dev",
+  "https://plotflow.phongtran.tech",
+]);
 const cursorLifetime = 8000;
 const heartbeatInterval = 1500;
 const sendInterval = 80;
@@ -28,7 +31,7 @@ function parkPointer(cursorRef, socket) {
 export function useCollaboratorCursors(projectId, unitCode, cursorRef) {
   const [peers, setPeers] = useState({});
   const socketRef = useRef(null);
-  const path = globalThis.location?.origin === cursorOrigin
+  const path = collaborationOrigins.has(globalThis.location?.origin)
     && projectId === "vinhomes-saigon-park" && /^[A-Z0-9][A-Z0-9-]{0,31}$/.test(unitCode || "")
     ? `/v1/projects/${projectId}/units/${unitCode}/cursor` : "";
 
@@ -54,7 +57,7 @@ export function useCollaboratorCursors(projectId, unitCode, cursorRef) {
 
     function connect() {
       if (stopped) return;
-      socket = new WebSocket(new URL(path, cursorOrigin.replace("https:", "wss:")));
+      socket = new WebSocket(new URL(path, globalThis.location.origin.replace("https:", "wss:")));
       socketRef.current = socket;
       socket.addEventListener("open", heartbeat);
       socket.addEventListener("message", ({ data }) => {
@@ -191,7 +194,7 @@ export default function CollaboratorCursors({ connection, surface, surfaceRef, p
           <div className="pf-cursor-text">
             <strong>{person?.displayName || name}</strong>
             <small>{label}</small>
-            {cursor.paused && <small className="pf-cursor-last-position">{uiText("Vị trí cuối")}</small>}
+            {cursor.paused && <small className="pf-cursor-last-position">{t("Vị trí cuối")}</small>}
           </div>
         </div>
       </div>;

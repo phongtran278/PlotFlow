@@ -1,5 +1,9 @@
+import { createPortal } from "react-dom";
+import { architectureChoices } from "../data/architectureAutoMatch.js";
+import { templateAsset } from "../data/assetCatalog.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import FloorplanCompass from "./FloorplanCompass.jsx";
 import UnitInfoCard, { canonicalUnitType, composeArchitectureLabel } from "./UnitInfoCard";
 
 const BASE = {
@@ -35,8 +39,14 @@ const LABELS = {
 export default function PosterCanvas({
   unit,
   assets,
+  projectId,
+  canAdjustCompass = false,
+  compassControlsTarget = null,
+  compassLocalOnly = false,
   isEditing = false,
   onEditFloorplan = null,
+  onChangeFloors = null,
+  onChangeArchitecture = null,
   onChooseAsset = null,
   assetPickerType = null,
   lotOverlay = null,
@@ -154,6 +164,7 @@ export default function PosterCanvas({
 
   const unitType = canonicalUnitType(unit.type || "");
   const architectureLabel = composeArchitectureLabel(unit.type || "", unit.architectureLabel || "");
+  const selectableArchitecture = !exportMode && !isEditing && onChangeArchitecture;
 
   function selectSlot(key, e) {
     if (!isEditing) return;
@@ -622,7 +633,7 @@ export default function PosterCanvas({
               : { "--studio-zoom": `var(--detail-preview-zoom, ${previewZoom})` }}
           >
             <div ref={canvasRef} className={`poster-canvas ${isEditing ? "layout-editing" : ""}`}>
-              <img className="poster-template" src="/assets/template/template.png" alt={uiText("PlotFlow Template")} />
+              <img className="poster-template" src={templateAsset} alt={uiText("PlotFlow Template")} />
 
               {isEditing && grid.show && (
                 <div className="layout-grid-overlay" aria-hidden="true">
@@ -689,7 +700,11 @@ export default function PosterCanvas({
                   : assets.houseImage
                     ? <div className="poster-house-loading" aria-live="polite">{uiText("Đang tải mẫu nhà…")}</div>
                     : null}
-                <div className="poster-architecture-label">{architectureLabel}</div>
+                <div className="poster-architecture-label">
+                  {selectableArchitecture
+                    ? <ArchitecturePicker unit={unit} label={architectureLabel} onChange={onChangeArchitecture} />
+                    : architectureLabel}
+                </div>
                 {!isEditing && onChooseAsset && (
                   <button type="button" className="poster-change-asset poster-house-trigger" data-asset-picker-trigger aria-haspopup="dialog" aria-expanded={assetPickerType === "house"} onClick={(e) => { e.stopPropagation(); onChooseAsset("house"); }}>{uiText("Choose House Model")}</button>
                 )}
@@ -727,6 +742,16 @@ export default function PosterCanvas({
                     }}
                   />
                 )}
+                {assets.floorplanImage && (
+                  <FloorplanCompass
+                    key={unit?.unitCode}
+                    projectId={projectId}
+                    unitCode={unit?.unitCode}
+                    editable={canAdjustCompass && !isEditing && !exportMode}
+                    controlsTarget={exportMode ? null : compassControlsTarget}
+                    localOnly={compassLocalOnly}
+                  />
+                )}
                 {!isEditing && onEditFloorplan && (
                   <button
                     type="button"
@@ -745,7 +770,7 @@ export default function PosterCanvas({
                 onMouseDown={(e) => beginDrag("info", e)}
                 onClick={(e) => selectSlot("info", e)}
               >
-                <UnitInfoCard unit={unit} pricePreviewCount={exportMode ? 0 : pricePreviewCount} />
+                <UnitInfoCard unit={unit} pricePreviewCount={exportMode ? 0 : pricePreviewCount} onChangeFloors={exportMode ? null : onChangeFloors} />
                 {isEditing && <><SlotTag text="UNIT INFO" /><ResizeHandle onMouseDown={(e) => beginResize("info", e)} /></>}
               </div>
 
@@ -986,6 +1011,68 @@ export default function PosterCanvas({
       )}
     </div>
   );
+}
+
+function ArchitecturePicker({ unit, label, onChange }) {
+  const dialog = useRef(null);
+  const titleId = useId();
+  const field = useRef(null);
+  const [query, setQuery] = useState("");
+  const [error, setError] = useState("");
+  const normalize = value => String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase();
+  const models = architectureChoices(unit.type).filter(model => normalize(`${model.label} ${model.code}`).includes(normalize(query.trim())));
+  const currentLabel = unit.architectureLabel ? label : uiText("Chọn kiến trúc");
+
+  function open(event) {
+    event.stopPropagation();
+    setQuery("");
+    setError("");
+    dialog.current?.showModal();
+    field.current?.focus();
+  }
+
+  function select(model) {
+    try {
+      onChange(model);
+      dialog.current?.close();
+    } catch (cause) {
+      setError(cause.message);
+    }
+  }
+
+  return <>
+    <button type="button" className="poster-architecture-trigger" aria-haspopup="dialog"
+      aria-label={uiText("Chọn kiến trúc")} onMouseDown={event => event.stopPropagation()} onClick={open}>
+      <span>{currentLabel}</span>
+      <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+        <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+    {createPortal(
+      <dialog ref={dialog} className="poster-architecture-dialog" aria-labelledby={titleId}
+        onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) dialog.current?.close(); }}>
+        <div className="poster-architecture-panel">
+          <header>
+            <div><small>{unit.unitCode}</small><h2 id={titleId}>{uiText("Chọn kiến trúc")}</h2></div>
+            <button type="button" className="poster-architecture-close" aria-label={uiText("Đóng")} onClick={() => dialog.current?.close()}>×</button>
+          </header>
+          <input ref={field} type="search" value={query} aria-label={uiText("Tìm kiểu kiến trúc")}
+            placeholder={uiText("Tìm kiểu kiến trúc")} onChange={event => setQuery(event.target.value)} />
+          <div className="poster-architecture-options">
+            {models.map(model => {
+              const active = model.code === unit.architectureCode && model.label === unit.architectureLabel;
+              return <button type="button" key={model.label + model.code} aria-pressed={active} onClick={() => select(model)}>
+                <span>{model.label}</span><small>{model.code}</small>{active && <span aria-hidden="true">✓</span>}
+              </button>;
+            })}
+            {!models.length && <p role="status">{uiText("Không tìm thấy kiểu kiến trúc.")}</p>}
+          </div>
+          {error && <p role="alert">{error}</p>}
+        </div>
+      </dialog>,
+      document.body,
+    )}
+  </>;
 }
 
 function SlotTag({ text }) {

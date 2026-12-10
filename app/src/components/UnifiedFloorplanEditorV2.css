@@ -496,3 +496,10 @@ body.plotflow-floorplan-editing .pf-product-root.is-exclusive-editor .component-
 @media (max-width: 480px) {
   .unified-floorplan-topbar > .unified-topbar-actions .pf-language-switch { display: none; }
 }
+
+.unified-road-width {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px;
+  border: 1px solid var(--pf-line, #d9e0de); border-radius: 6px; font-size: 12px; white-space: nowrap;
+}
+.unified-road-width input { width: 52px; min-width: 0; padding: 3px 4px; color: inherit; text-align: right; }
+.unified-road-width input[aria-invalid="true"] { outline: 1px solid #a43932; }
