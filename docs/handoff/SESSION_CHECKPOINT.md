@@ -17,7 +17,7 @@
 | `feature/green-paradise-multi-project` | `bcb8896951c03557c175e3d3fe525e82826cd32c` | [PR #182](https://github.com/phongtran278/PlotFlow/pull/182) đang draft, base là nhánh release. [Preview CI](https://github.com/phongtran278/PlotFlow/actions/runs/48067822364) và [hồi quy](https://github.com/phongtran278/PlotFlow/actions/runs/48067822496) đạt trên HEAD này. Job deploy Production bị bỏ qua. / Draft targets the release branch. Preview and regression CI passed on this HEAD. The Production deploy job was skipped. |
 
 - So sánh GitHub cho thấy nhánh Production có 63 commit riêng và `main` có 10 commit riêng tại thời điểm kiểm tra. Kiểm tra baseline trước khi chọn nhánh phát triển. / GitHub comparison showed 63 release-only commits and 10 main-only commits at inspection time. Verify the baseline before choosing the development branch.
-- GitHub trả về 27 PR đang mở, gồm 23 draft. Các đầu việc cần đối chiếu trước khi tiếp tục gồm #79/#80/#81 (private State API), #138 (ghi PostgreSQL theo căn) và #141 (QA song ngữ trong workspace). / GitHub returned 27 open PRs, including 23 drafts. Reconcile #79/#80/#81 (private State API), #138 (PostgreSQL per-unit writes) and #141 (signed-in bilingual QA) before resuming them.
+- GitHub trả về 27 PR đang mở, gồm 24 draft. Các đầu việc cần đối chiếu trước khi tiếp tục gồm #79/#80/#81 (private State API), #138 (ghi PostgreSQL theo căn) và #141 (QA song ngữ trong workspace). / GitHub returned 27 open PRs, including 24 drafts. Reconcile #79/#80/#81 (private State API), #138 (PostgreSQL per-unit writes) and #141 (signed-in bilingual QA) before resuming them.
 
 ## Môi trường live / Live environments
 
