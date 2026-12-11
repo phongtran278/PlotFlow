@@ -28,6 +28,8 @@ export const ARCHITECTURE_AUTO_MATCHES = [
   { unitCode: "AS76-08", architectureCode: "CH-53", architectureLabel: "LIỀN KỀ - TÂN CỔ ĐIỂN", confidence: 0.99 },
   { unitCode: "AS63-19", architectureCode: "CH-13", architectureLabel: "LIỀN KỀ - ĐÔNG ÂU", confidence: 0.99 },
   { unitCode: "AS86-45", architectureCode: "CH-13", architectureLabel: "LIỀN KỀ - ĐÔNG ÂU", confidence: 0.99 },
+  // Confirmed from the common inventory; the generated map skipped this lot.
+  { unitCode: "AS83-32", architectureCode: "CH-13", architectureLabel: "LIỀN KỀ - ĐÔNG ÂU", confidence: 0.99 },
   // Restored from the supplied 260611 architecture positioning masterplan.
   // These units are located directly inside the corresponding legend colour zones.
   { unitCode: "AS50-30", architectureCode: "CH-53", architectureLabel: "LIỀN KỀ - TÂN CỔ ĐIỂN", confidence: 0.96 },

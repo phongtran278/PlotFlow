@@ -59,6 +59,7 @@ export default function AssetPicker({
   onSelect,
   onClose,
   allowNone = false,
+  resetLabel,
   presence,
   collaboration,
 }) {
@@ -212,6 +213,7 @@ export default function AssetPicker({
 
         <div className="asset-picker-footer">
           <span>{filtered.length} assets</span>
+          {resetLabel && <button type="button" onClick={() => onSelect(null)}>{resetLabel}</button>}
           <button type="button" onClick={onClose}>{uiText("Done")}</button>
         </div>
       </aside>
