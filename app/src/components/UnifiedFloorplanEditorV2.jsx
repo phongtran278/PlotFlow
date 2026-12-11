@@ -1,3 +1,4 @@
+import { usesManualDesignSave } from "../project/CloudProjectState.js";
 import { parseUnitRoadWidth } from "../core/sales/unitProfiles.js";
 import { readQuickTextOverride } from "./QuickTextOverride.jsx";
 import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
@@ -650,7 +651,7 @@ export default function UnifiedFloorplanEditorV2({
           <strong>{unit?.unitCode}</strong>
           <div className="unified-lot-status">{presence}<CloudSaveStatus compact /></div>
         </div>
-        <div className="unified-topbar-actions"><LanguageSwitch /><button type="button" className="unified-save" onClick={saveAndDone} disabled={!canSave}>{saveState.pending ? uiText("Đang lưu…") : uiText("Save & Done")}</button></div>
+        <div className="unified-topbar-actions"><LanguageSwitch /><button type="button" className="unified-save" onClick={saveAndDone} disabled={!canSave}>{saveState.pending ? uiText("Đang lưu…") : uiText(usesManualDesignSave() ? "Apply" : "Save & Done")}</button></div>
       </header>
       <div className="unified-auto-toolbar" role="group" aria-label={uiText("Lot map controls")}>
         {canEditRoadWidth && (

@@ -1,3 +1,4 @@
+import DesignSaveControls from "../project/DesignSaveControls.jsx";
 import { t } from "../i18n/language.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { readUnitProfiles } from "../core/sales/unitProfiles.js";
@@ -297,7 +298,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         />
       )}
 
-      {exclusiveEditor && <CloudSaveStatus />}
+      {exclusiveEditor && <><DesignSaveControls /><CloudSaveStatus /></>}
 
       <div
         ref={workspaceRef}
