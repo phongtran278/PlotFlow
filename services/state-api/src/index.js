@@ -1,3 +1,4 @@
+import { isDesignStorageKey } from './design-storage.js';
 import { WORKSPACE_RECORD_ROUTE, workspaceAccess, handleWorkspaceRecord } from './workspace-records.js';
 export { WorkspaceRecords } from './workspace-records.js';
 import { PRESENCE_ROUTE, STAGING_UI_ORIGIN, updateUnitPresence } from './presence.js';
@@ -25,9 +26,21 @@ const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
 });
 const deny = (status, code) => json({ error: code }, status);
+const DESIGN_SAVE_META = 'plotflow-design-save-meta-v1';
 const UNIT_CODE = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
 const UNIT_REVISION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function validDesignValue(value) {
+  if (value === null) return true;
+  if (typeof value !== 'string') return false;
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) || isRecord(parsed);
+  } catch {
+    return false;
+  }
+}
 
 function validUnitChanges(body) {
   const changes = body?.changes;
@@ -132,7 +145,14 @@ export function createApp({
     if (isUnitCheck && match[1] !== VSP_PROJECT) return reply({ error: 'not_found' }, 404);
     const isPostgresCheck = isUnitCheck || (!presence && match[2] === 'diagnostics/postgres');
     const vsp = !presence && !isPostgresCheck && match[1] === VSP_PROJECT;
-    const workflow = vsp && workspaceOrigin && url.searchParams.get('workflow') === '1';
+    const manualDesign = !record && vsp && url.origin === PRODUCTION_UI_ORIGIN;
+    const designSave = url.searchParams.get('design-save') === '1';
+    if (designSave && !manualDesign) return reply({ error: 'not_found' }, 404);
+    if (designSave && (request.method !== 'PUT' || origin !== url.origin
+      || request.headers.get('Sec-Fetch-Site') === 'cross-site')) {
+      return reply({ error: 'invalid_design_request' }, 403);
+    }
+    const workflow = !designSave && vsp && workspaceOrigin && url.searchParams.get('workflow') === '1';
     const methods = cursor ? ['GET'] : presence ? ['POST', 'DELETE'] : isUnitCheck ? ['GET']
       : isPostgresCheck || workflow ? ['GET', 'POST'] : ['GET', 'PUT', ...(match[1] === VSP_PROJECT && usesPostgres(env, VSP_PROJECT) ? ['PATCH'] : [])];
     if (!record && !methods.includes(request.method)) {
@@ -209,6 +229,7 @@ export function createApp({
     const loadState = () => postgres ? readPostgres(env.HYPERDRIVE, match[1]) : read(env, match[1]);
     const versionHeaders = etag => ({
       etag, 'x-plotflow-state-etag': etag, 'x-plotflow-state-role': role,
+      ...(manualDesign && postgres && !workflow && { 'x-plotflow-design-save': '1' }),
     });
     try {
       if (request.method === 'GET') {
@@ -261,6 +282,38 @@ export function createApp({
       let payload;
       try { payload = JSON.parse(raw); }
       catch { return reply({ error: 'invalid_json' }, 400); }
+      if (designSave) {
+        const changes = payload?.changes;
+        if (!postgres || !isRecord(changes) || !Object.keys(changes).length ||
+            !Object.entries(changes).every(([key, value]) => isDesignStorageKey(match[1], key)
+              && validDesignValue(value))) {
+          return reply({ error: 'invalid_design_save' }, 400);
+        }
+        const current = await loadState();
+        if (current.status !== 200 || !validateState(current.state, match[1]) || !current.etag) {
+          return reply({ error: 'storage_unavailable' }, 502);
+        }
+        if (current.etag !== etag) return reply({ error: 'version_conflict' }, 412);
+        const updatedAt = new Date().toISOString();
+        const storage = { ...current.state.storage };
+        for (const [key, value] of Object.entries(changes)) {
+          if (value === null) delete storage[key];
+          else storage[key] = value;
+        }
+        storage[DESIGN_SAVE_META] = JSON.stringify({
+          by: String(access.name || identity.name || identity.email || 'Editor').trim().slice(0, 120) || 'Editor',
+          at: updatedAt,
+        });
+        const next = { version: 1, projectId: match[1], updatedAt, storage };
+        if (new TextEncoder().encode(JSON.stringify(next)).byteLength > MAX_STATE_BYTES) {
+          return reply({ error: 'too_large' }, 413);
+        }
+        const result = await writePostgres(env.HYPERDRIVE, match[1], next, etag);
+        if (result.status === 412) return reply({ error: 'version_conflict' }, 412);
+        if (![200, 201].includes(result.status) || !result.etag) return reply({ error: 'storage_unavailable' }, 502);
+        return reply({ ...next, ...(result.unitRevisions && { unitRevisions: result.unitRevisions }) },
+          200, versionHeaders(result.etag));
+      }
       if (!workflow && !validateState(payload, match[1])) return reply({ error: 'invalid_state' }, 400);
       let response = { saved: true };
       if (vsp && postgres) {
@@ -288,6 +341,11 @@ export function createApp({
           payload.storage[WORKFLOW_KEY] = current.state.storage[WORKFLOW_KEY];
         } else {
           delete payload.storage[WORKFLOW_KEY];
+        }
+        if (Object.hasOwn(current.state.storage, DESIGN_SAVE_META)) {
+          payload.storage[DESIGN_SAVE_META] = current.state.storage[DESIGN_SAVE_META];
+        } else {
+          delete payload.storage[DESIGN_SAVE_META];
         }
         delete payload.unitRevisions;
         if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > MAX_STATE_BYTES) {
