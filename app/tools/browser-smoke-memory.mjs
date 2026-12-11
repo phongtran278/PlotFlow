@@ -294,7 +294,7 @@ try {
     "TQ1-01,Thô,50,140,HOUSE_CH53_LK,4123456789",
     "TQ1-02,Xây thô,60,150",
     `"${literalUnitCode.replaceAll('"', '""')}",Hoàn thiện,70,160,,,5123456789,6123456789`,
-    "TQ1-04,Gian xay,80,170",
+    "AS83-32,Gian xay,80,170",
     "TQ1-05,,90,180",
   ].join("\n");
   await context.route("https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/export?**", route => route.fulfill({
@@ -627,6 +627,22 @@ try {
   await detail.getByRole("button", { name: "Mở 5 căn", exact: true }).click();
   if (await workspaceRows.count() !== 5) throw Error("Opening all Sheet rows must be explicit");
   results.sheetSelection = { viewport: "1100×720", rows: 5, initialWorkspaceRows: 0, firstWorkspaceRows: 1, groupRows: 2, png: png.suggestedFilename(), zip: Object.keys(zip.files) };
+  await workspaceRows.filter({ hasText: "AS83-32" }).click();
+  const easternHouse = poster.locator('img.house-image-ready[src*="/CH13_LK."]');
+  await easternHouse.waitFor({ state: "visible" });
+  await detail.waitForFunction(() => document.querySelector('img.house-image-ready[src*="/CH13_LK."]')?.naturalWidth > 0);
+  await houseTrigger.click();
+  const resetHouse = assetPicker.getByRole("button", { name: "Dùng lại mẫu tự động", exact: true });
+  if (await resetHouse.count()) throw Error("An automatic house without an override should not offer reset");
+  await assetPicker.getByText("HOUSE_CH53_LK", { exact: true }).click();
+  await poster.locator('img.house-image-ready[src*="/CH53_LK."]').waitFor({ state: "visible" });
+  await houseTrigger.click();
+  await resetHouse.click();
+  await assetPicker.waitFor({ state: "hidden" });
+  await easternHouse.waitFor({ state: "visible" });
+  await detail.reload();
+  await easternHouse.waitFor({ state: "visible" });
+  results.houseAutoReset = { unit: "AS83-32", automatic: "CH13_LK", manual: "CH53_LK", resetSurvivesReload: true };
   await detail.getByRole("button", { name: "Tổng quan", exact: true }).click();
   const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
   await handoverTabs.getByRole("button", { name: "Hoàn thiện 1 căn", exact: true }).click();

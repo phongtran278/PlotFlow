@@ -117,7 +117,6 @@ function resolveDesignAssignment(unit, designAssignments) {
   if (!unit?.unitCode) return EMPTY_ASSIGNMENT;
   const code = normalizeUnitCode(unit.unitCode);
   const saved = designAssignments[code] || {};
-  const houseFromSheet = findCatalogAsset(houseCatalog, unit?.houseModel);
   const amenity1FromSheet = findCatalogAsset(amenityCatalog, unit?.amenity1);
   const amenity2FromSheet = findCatalogAsset(amenityCatalog, unit?.amenity2);
   const logoFromSheet = findCatalogAsset(logoCatalog, unit?.logoVariant);
@@ -127,7 +126,7 @@ function resolveDesignAssignment(unit, designAssignments) {
   ].filter(Boolean);
 
   return {
-    houseId: Object.prototype.hasOwnProperty.call(saved, "houseId") ? saved.houseId : (houseFromSheet?.id ?? null),
+    houseId: saved.houseId ?? null,
     amenity1Id: Object.prototype.hasOwnProperty.call(saved, "amenity1Id") ? saved.amenity1Id : (amenity1FromSheet?.id ?? null),
     amenity2Id: Object.prototype.hasOwnProperty.call(saved, "amenity2Id") ? saved.amenity2Id : (amenity2FromSheet?.id ?? null),
     logoId: Object.prototype.hasOwnProperty.call(saved, "logoId") ? saved.logoId : (logoFromSheet?.id ?? null),
@@ -488,6 +487,8 @@ function InventoryWorkspace() {
     () => selectedUnit ? resolveDesignAssignment(selectedUnit, designAssignments) : EMPTY_ASSIGNMENT,
     [selectedUnit, designAssignments]
   );
+  const selectedHouse = findCatalogAsset(houseCatalog, selectedAssignment.houseId)
+    || findCatalogAsset(houseCatalog, selectedUnit?.houseModel);
   const selectedAssets = useMemo(
     () => selectedUnit ? getAssetsForUnit(selectedUnit, floorplanImages, selectedAssignment) : getAssetsForUnit(null),
     [selectedUnit, floorplanImages, selectedAssignment]
@@ -642,6 +643,11 @@ function InventoryWorkspace() {
     const assignments = loadLocalJson("plotflow-design-assignments-r1", {});
     const current = resolveDesignAssignment(selectedUnit, assignments);
     saveDesignAssignments({ ...assignments, [code]: { ...current, ...patch } });
+  }
+
+  function selectHouse(houseId) {
+    patchSelectedAssignment({ houseId });
+    setAssetPickerType(null);
   }
 
   function toggleBadge(id) {
@@ -1551,7 +1557,7 @@ function InventoryWorkspace() {
                 onEditFloorplan={selectedLocator?.matches?.length ? () => openFineTune() : null}
                 onChooseAsset={selectedUnit ? toggleAssetPicker : null}
                 assetPickerType={assetPickerType}
-                onResetHouse={selectedUnit ? () => patchSelectedAssignment({ houseId: null }) : null}
+                onResetHouse={selectedUnit ? () => selectHouse(null) : null}
                 lotOverlay={selectedLotOverlay}
                       />
 
@@ -1593,7 +1599,7 @@ function InventoryWorkspace() {
                     </>}
                     {profileError && <p role="alert">{profileError}</p>}
                   </details>
-                  <AssetChip label={uiText("Choose House Model")} asset={houseCatalog.find((item) => item.id === selectedAssignment.houseId)} expanded={assetPickerType === "house"} onClick={() => toggleAssetPicker("house")} emptyLabel={uiText("Auto-selected")} />
+                  <AssetChip label={uiText("Choose House Model")} asset={selectedHouse} expanded={assetPickerType === "house"} onClick={() => toggleAssetPicker("house")} emptyLabel={uiText("Auto-selected")} />
                   <AssetChip label={uiText("Amenity 01")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity1Id)} expanded={assetPickerType === "amenity1"} onClick={() => toggleAssetPicker("amenity1")} emptyLabel={uiText("Choose amenity")} />
                   <AssetChip label={uiText("Amenity 02")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity2Id)} expanded={assetPickerType === "amenity2"} onClick={() => toggleAssetPicker("amenity2")} emptyLabel={uiText("Choose amenity")} />
                   <AssetChip label="Logo" asset={logoCatalog.find((item) => item.id === selectedAssignment.logoId)} expanded={assetPickerType === "logo"} onClick={() => toggleAssetPicker("logo")} emptyLabel={uiText("No logo")} />
@@ -1612,7 +1618,11 @@ function InventoryWorkspace() {
       </main>
 
 
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "house"} title={uiText("Choose House Model")} catalog={houseCatalog} value={selectedAssignment.houseId} onSelect={(id) => { patchSelectedAssignment({ houseId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence}
+        open={assetPickerType === "house"} title={uiText("Choose House Model")} catalog={houseCatalog}
+        value={selectedHouse?.id} onSelect={selectHouse}
+        resetLabel={selectedAssignment.houseId ? uiText("Dùng lại mẫu tự động") : undefined}
+        onClose={() => setAssetPickerType(null)} />
       <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "amenity1" || assetPickerType === "amenity2"} title={assetPickerType === "amenity1" ? "Choose Amenity 01" : "Choose Amenity 02"} subtitle="Featured amenities only." catalog={amenityCatalog} value={assetPickerType === "amenity1" ? selectedAssignment.amenity1Id : selectedAssignment.amenity2Id} onSelect={(id) => { patchSelectedAssignment(assetPickerType === "amenity1" ? { amenity1Id: id } : { amenity2Id: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
       <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title={uiText("Choose Project Logo")} subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
     </div>
