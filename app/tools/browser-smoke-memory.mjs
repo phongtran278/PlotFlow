@@ -627,7 +627,7 @@ try {
   await detail.getByRole("button", { name: "Mở 5 căn", exact: true }).click();
   if (await workspaceRows.count() !== 5) throw Error("Opening all Sheet rows must be explicit");
   results.sheetSelection = { viewport: "1100×720", rows: 5, initialWorkspaceRows: 0, firstWorkspaceRows: 1, groupRows: 2, png: png.suggestedFilename(), zip: Object.keys(zip.files) };
-  await workspaceRows.filter({ hasText: "AS83-32" }).click();
+  await detail.getByRole("button", { name: "Mở căn AS83-32", exact: true }).click();
   const easternHouse = poster.locator('img.house-image-ready[src*="/CH13_LK."]');
   await easternHouse.waitFor({ state: "visible" });
   await detail.waitForFunction(() => document.querySelector('img.house-image-ready[src*="/CH13_LK."]')?.naturalWidth > 0);
