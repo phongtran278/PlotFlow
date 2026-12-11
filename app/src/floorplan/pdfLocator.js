@@ -7,6 +7,7 @@ export {
   FLOORPLAN_FRAME_WIDTH,
   FLOORPLAN_ZOOM_MAX,
   FLOORPLAN_ZOOM_MIN,
+  loadBundledManifest,
   normalizeUnitCode,
   openVectorPdf,
   releasePreparedDetailRaster,
