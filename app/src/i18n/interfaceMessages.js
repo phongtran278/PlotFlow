@@ -1,4 +1,6 @@
 export const interfaceMessages = {
+  "Dùng lại tiện ích tự động": {"en": "Use automatic amenity", "vi": "Dùng lại tiện ích tự động"},
+  "Tiện ích gần nhất trên mặt bằng: {{1}}": {"en": "Nearest amenity on the plan: {{1}}", "vi": "Tiện ích gần nhất trên mặt bằng: {{1}}"},
   "Dán link Google Sheet": {"en": "Paste a Google Sheets link", "vi": "Dán link Google Sheet"},
   "Dán link Google Sheet để tải danh sách căn.": {"en": "Paste a Google Sheets link to load units.", "vi": "Dán link Google Sheet để tải danh sách căn."},
   "ON DEMAND": {"en": "ON DEMAND", "vi": "KHI CẦN"},
