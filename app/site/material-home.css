@@ -285,3 +285,6 @@
 @media (prefers-reduced-motion: reduce) {
   .pf-material-home :is(.pf-language-switch button, .pf-global-nav-menu, .pf-faq-accordion button) { transition: none; }
 }
+
+/* A rotating circular track can have a larger transformed box than its visible ink. */
+.pf-material-home .pf-human-rings { overflow: clip; }
