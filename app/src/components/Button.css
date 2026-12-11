@@ -69,14 +69,14 @@
 
 /* Material 3 theme for the staging homepage. The shared Button owns its states. */
 .pf-material-home .pf-button {
-  --pf-button-height: 40px;
-  --pf-button-pad: 0 18px;
+  --pf-button-height: var(--pf-m3-control-height);
+  --pf-button-pad: 0 24px;
   --pf-button-state: var(--md-sys-color-primary);
   border: 1px solid var(--md-sys-color-outline);
   border-radius: 999px;
   background: transparent;
   color: var(--md-sys-color-primary);
-  font: 600 14px/1.2 var(--pf-font-ui, system-ui);
+  font: var(--pf-m3-label);
   text-decoration: none;
   isolation: isolate;
   overflow: visible;
@@ -100,16 +100,23 @@
   z-index: -1;
   background: var(--pf-button-state);
   opacity: 0;
-  transition: opacity 120ms var(--md-sys-motion-standard);
+  transition: opacity var(--pf-m3-state-duration) var(--md-sys-motion-standard);
 }
 .pf-material-home .pf-button:hover:not(:disabled),
 .pf-material-home .pf-button:active:not(:disabled),
 .pf-material-home .pf-button:focus-visible { box-shadow: none; transform: none; }
-.pf-material-home .pf-button:hover:not(:disabled)::after { opacity: .08; }
+.pf-material-home .pf-button:hover:not(:disabled)::after { opacity: var(--pf-m3-hover); }
 .pf-material-home .pf-button:active:not(:disabled)::after,
-.pf-material-home .pf-button:focus-visible::after { opacity: .12; }
+.pf-material-home .pf-button:focus-visible::after { opacity: var(--pf-m3-pressed); }
+.pf-material-home .pf-button:disabled {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent);
+  border-color: transparent;
+  filter: none;
+  opacity: 1;
+}
 .pf-material-home .pf-button:disabled::after { opacity: 0; }
-.pf-material-home :is(a, button, summary):focus-visible {
+.pf-material-home :is(a, button, summary, textarea):focus-visible {
   outline: 2px solid var(--md-sys-color-primary);
   outline-offset: 3px;
 }

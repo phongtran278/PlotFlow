@@ -10,6 +10,12 @@
   --md-sys-color-on-primary: #fff;
   --md-sys-color-primary-container: #d7f2e7;
   --md-sys-motion-standard: cubic-bezier(.2, 0, 0, 1);
+  --pf-m3-control-height: 40px;
+  --pf-m3-touch-target: 48px;
+  --pf-m3-label: 600 14px/20px var(--pf-font-ui, system-ui);
+  --pf-m3-state-duration: 120ms;
+  --pf-m3-hover: .08;
+  --pf-m3-pressed: .12;
   --pf-line: var(--md-sys-color-outline-variant);
   --pf-home-section-space: clamp(68px, 8vw, 138px);
   --pf-home-gutter: clamp(20px, 5.5vw, 96px);
@@ -56,7 +62,7 @@
 .pf-material-home .pf-home-hero-title > .pf-title-accent { display: block; }
 .pf-material-home .pf-home-hero-copy > p { max-width: 52ch; }
 .pf-material-home .pf-home-hero-actions { flex-wrap: wrap; gap: 12px; margin-top: 28px; }
-.pf-material-home .pf-home-hero-actions .pf-button { height: 48px; font-size: 15px; }
+.pf-material-home .pf-home-hero-actions .pf-button { height: var(--pf-m3-touch-target); font: var(--pf-m3-label); }
 .pf-material-home .pf-home-hero-actions .pf-button--primary { background: var(--md-sys-color-primary); }
 .pf-material-home .pf-home-hero-actions .pf-button--secondary { background: transparent; }
 .pf-material-home .pf-home-proof { margin-top: 35px; gap: 12px 23px; }
@@ -228,4 +234,54 @@
 }
 @media (prefers-reduced-transparency: reduce) {
   .pf-material-home .pf-global-nav { background: var(--md-sys-color-surface); backdrop-filter: none; }
+}
+
+/* Single-selection language segments and the mobile disclosure share state colors. */
+.pf-material-home .pf-language-switch {
+  padding: 0;
+  gap: 0;
+  border-color: var(--md-sys-color-outline);
+  border-radius: 999px;
+  color: var(--md-sys-color-on-surface);
+  font: var(--pf-m3-label);
+}
+.pf-material-home .pf-language-switch button {
+  min-width: 42px;
+  min-height: calc(var(--pf-m3-control-height) - 2px);
+  border-radius: 0;
+}
+.pf-material-home .pf-language-switch button:first-child { border-radius: 999px 0 0 999px; }
+.pf-material-home .pf-language-switch button:last-child {
+  border-inline-start: 1px solid var(--md-sys-color-outline);
+  border-radius: 0 999px 999px 0;
+}
+.pf-material-home .pf-language-switch button[aria-pressed="true"],
+.pf-material-home .pf-global-nav-menu[aria-expanded="true"] {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-surface);
+}
+.pf-material-home :is(.pf-language-switch button, .pf-global-nav-menu, .pf-faq-accordion button) {
+  transition: box-shadow var(--pf-m3-state-duration) var(--md-sys-motion-standard),
+    background-color var(--pf-m3-state-duration) var(--md-sys-motion-standard);
+}
+@media (hover: hover) {
+  .pf-material-home :is(.pf-language-switch button, .pf-global-nav-menu, .pf-faq-accordion button):hover {
+    box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor calc(var(--pf-m3-hover) * 100%), transparent);
+  }
+}
+.pf-material-home :is(.pf-language-switch button, .pf-global-nav-menu, .pf-faq-accordion button):active {
+  box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor calc(var(--pf-m3-pressed) * 100%), transparent);
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .pf-material-home .pf-global-nav-actions .pf-button,
+  .pf-material-home .pf-global-nav-links .pf-button { min-height: var(--pf-m3-touch-target); }
+  .pf-material-home .pf-global-nav-menu { width: var(--pf-m3-touch-target); min-height: var(--pf-m3-touch-target); border-radius: 50%; }
+  .pf-material-home .pf-language-switch button { min-width: var(--pf-m3-touch-target); min-height: var(--pf-m3-touch-target); }
+}
+@media (max-width: 430px) {
+  .pf-material-home .pf-global-nav--public .pf-global-nav-actions { gap: 5px; }
+  .pf-material-home .pf-global-nav-actions .pf-global-nav-signin { padding-inline: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-material-home :is(.pf-language-switch button, .pf-global-nav-menu, .pf-faq-accordion button) { transition: none; }
 }

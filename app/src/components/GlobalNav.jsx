@@ -34,9 +34,9 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
         <BrandWordmark className="pf-global-nav-brand" onClick={product} />
       </div>
       <nav ref={menu} id={menuId} className="pf-global-nav-links" data-expanded={menuOpen} aria-label={t("PlotFlow navigation")}>
-        <NavAction type="button" className={active === "product" ? "active" : ""} onClick={() => { setMenuOpen(false); product(); }}>{t(publicNavigation ? "Home" : "Product")}</NavAction>
-        <NavAction type="button" className={active === "projects" ? "active" : ""} onClick={() => { setMenuOpen(false); projects(); }}>{t("Projects")}</NavAction>
-        <NavAction type="button" className={active === "pricing" ? "active" : ""} onClick={() => { setMenuOpen(false); pricing(); }}>{publicNavigation ? t("Pricing") : <>{t("Pricing")} <i aria-hidden="true">✦</i></>}</NavAction>
+        <NavAction type="button" aria-current={active === "product" ? "page" : undefined} variant={material ? "quiet" : undefined} className={active === "product" ? "active" : ""} onClick={() => { setMenuOpen(false); product(); }}>{t(publicNavigation ? "Home" : "Product")}</NavAction>
+        <NavAction type="button" aria-current={active === "projects" ? "page" : undefined} variant={material ? "quiet" : undefined} className={active === "projects" ? "active" : ""} onClick={() => { setMenuOpen(false); projects(); }}>{t("Projects")}</NavAction>
+        <NavAction type="button" aria-current={active === "pricing" ? "page" : undefined} variant={material ? "quiet" : undefined} className={active === "pricing" ? "active" : ""} onClick={() => { setMenuOpen(false); pricing(); }}>{publicNavigation ? t("Pricing") : <>{t("Pricing")} <i aria-hidden="true">✦</i></>}</NavAction>
       </nav>
       <div className="pf-global-nav-actions">
         <button
