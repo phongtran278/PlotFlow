@@ -20,6 +20,8 @@ small{color:#64748b}.status{font-weight:650}.warning{color:#986b04}
 <p id="saveState" class="status">Chưa lưu</p></section>
 <section><h2>3. Thử chống ghi đè</h2><button id="conflict" disabled>Thử ghi bằng phiên bản cũ</button>
 <p id="conflictState" class="status">Chưa thử</p></section>
+<section><h2>PostgreSQL</h2><button id="postgres">Thử đọc, ghi và chống ghi đè</button>
+<p id="postgresState" class="status">Dùng bản ghi mẫu và hoàn tác sau khi thử.</p></section>
 <section><h2>Nhật ký kết quả</h2><pre id="log">Chưa có thao tác.</pre>
 <small>Không hiển thị Azure SAS, JWT hoặc nội dung storage. Nếu báo 401/403, kiểm tra đăng nhập và quyền dự án.</small></section>
 </main><script type="module">
@@ -57,5 +59,25 @@ try{
   }else{$('saveState').textContent='Không lưu được · HTTP '+response.status;log('PUT '+response.status+' '+(result.error||'')+' '+(result.reason||'')+' '+(result.etagShape?JSON.stringify(result.etagShape):''))}
 }catch(error){log('Lỗi: '+error.message);(stale?$('conflictState'):$('saveState')).textContent='Lỗi: '+error.message}
 finally{busy=false;controls()}}
+async function testPostgres(){
+  $('postgres').disabled=true;
+  $('postgresState').textContent='Đang kiểm tra…';
+  try{
+    const response=await fetch('/v1/projects/vinhomes-saigon-park/diagnostics/postgres',{
+      method:'POST',credentials:'same-origin',cache:'no-store',
+    });
+    const result=await responseJSON(response);
+    if(!response.ok||!result.rolledBack) throw Error('HTTP '+response.status+' '+(result.error||'invalid_result'));
+    if (result.unitWrites) {
+      const units=result.unitWrites;
+      if (units.differentUnits.join(',')!=='200,200' || units.sameUnitStale!==412 || !units.rolledBack) throw new Error('Kiểm tra lưu theo căn thất bại');
+      $('postgresState').textContent='PASS · Hai căn lưu riêng 200/200, bản cũ cùng căn bị chặn 412, đã hoàn tác.';
+    } else {
+      $('postgresState').textContent='PASS · Đọc 200, ghi 200, bản cũ bị chặn 412, đã hoàn tác.';
+    }
+  }catch(error){$('postgresState').textContent='Không kiểm tra được · '+error.message}
+  finally{$('postgres').disabled=false}
+}
 $('read').addEventListener('click',read);$('save').addEventListener('click',()=>write(false));$('conflict').addEventListener('click',()=>write(true));$('confirm').addEventListener('change',controls);
+$('postgres').addEventListener('click',testPostgres);
 </script></body></html>`;
