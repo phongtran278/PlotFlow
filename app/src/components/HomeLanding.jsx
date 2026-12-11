@@ -1,5 +1,5 @@
 import { t as uiText } from "../i18n/language.js";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./HomeLanding.css";
 import HeroOrbitDiagram from "./HeroOrbitDiagram.jsx";
 import ProjectCard from "./ProjectCard.jsx";
@@ -41,6 +41,26 @@ const FLOW = [
 ];
 
 export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, publicProjects, onViewProject, material = false }) {
+  const homepage = useRef(null);
+
+  useEffect(() => {
+    if (!material || !homepage.current || typeof IntersectionObserver === "undefined") return;
+    const elements = homepage.current.querySelectorAll(
+      ".pf-home-statement > p, .pf-home-section-head, .pf-workflow-flow, .pf-project-card-grid, "
+      + ".pf-faq-accordion, .pf-home-feedback > div",
+    );
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.dataset.homeEntered = "true";
+        observer.unobserve(entry.target);
+      }
+    }, { rootMargin: "0px 0px -12% 0px" });
+
+    elements.forEach(element => observer.observe(element));
+    return () => observer.disconnect();
+  }, [material]);
+
   const [filter, setFilter] = useState("All");
   const [openFaq, setOpenFaq] = useState(0);
   const [projectLibraryOpen, setProjectLibraryOpen] = useState(false);
@@ -49,7 +69,7 @@ export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, pu
   const filtered = useMemo(() => (filter === "All" ? PROJECTS : PROJECTS.filter((project) => project.developer === filter)), [filter]);
 
   return (
-    <div className={material ? "pf-home pf-material-home" : "pf-home"}>
+    <div ref={homepage} className={material ? "pf-home pf-material-home" : "pf-home"}>
       <GlobalNav
         material={material}
         onSignIn={onSignIn}
