@@ -2,7 +2,7 @@ import { workspaceSessionRedirect } from "./workspaceSessionRoute.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 import "./CloudSaveStatus.css";
-import { canUseArtworkWorkflow, getCloudConflictReview, resetLocalCloudConflict, readCloudRecoveryDrafts, useLatestCloudVersion, previewLatestDraftRecovery, recoverLatestDraft } from "./CloudProjectState.js";
+import { canUseArtworkWorkflow, getCloudConflictReview, resetLocalCloudConflict, readCloudRecoveryDrafts, useLatestCloudVersion, previewLatestDraftRecovery, recoverLatestDraft, usesManualDesignSave } from "./CloudProjectState.js";
 
 const messages = {
   saved: { get label() { return uiText("Đã lưu"); }, get title() { return uiText("Đã lưu lên máy chủ"); }, get detail() { return uiText("Máy chủ đã xác nhận lưu phiên bản mới."); } },
@@ -229,7 +229,7 @@ export default function CloudSaveStatus({ compact = false }) {
   } : accessDenied ? { ...messages[status],
     label: uiText("Account access required"), title: uiText("Account access required"),
   } : messages[status];
-  if (!message) return null;
+  if (!message || (status === "saved" && usesManualDesignSave())) return null;
   const informational = ["saved", "recovering", "recovery_archived"].includes(status);
   const hasRecoveryDrafts = readCloudRecoveryDrafts().length > 0;
   const canSwitchInPlace = canUseArtworkWorkflow("vinhomes-saigon-park");

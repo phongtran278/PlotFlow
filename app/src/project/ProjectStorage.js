@@ -16,7 +16,7 @@ function cloneFallback(value) {
   return value;
 }
 
-export function createProjectStorage(projectId, { allowLegacyFallback = false } = {}) {
+export function createProjectStorage(projectId, { allowLegacyFallback = false, migrateLegacyOnRead = true } = {}) {
   const id = safeProjectId(projectId);
 
   function readJson(domain, { version = 1, fallback = null, legacyKey = null } = {}) {
@@ -28,7 +28,7 @@ export function createProjectStorage(projectId, { allowLegacyFallback = false } 
       if (allowLegacyFallback && legacyKey) {
         const legacy = window.localStorage?.getItem(legacyKey);
         if (legacy !== null && legacy !== undefined) {
-          window.localStorage?.setItem(key, legacy);
+          if (migrateLegacyOnRead) window.localStorage?.setItem(key, legacy);
           return JSON.parse(legacy);
         }
       }

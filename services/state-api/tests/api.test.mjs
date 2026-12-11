@@ -267,3 +267,53 @@ test('same-origin staging uses the UI audience and only the staging ACL', async 
   assert.equal((await app(uiRequest('GET', 'production-audience', 'editor@example.org'), config)).status, 401);
   assert.equal((await app(request('GET', undefined, { 'X-Test-Audience': 'staging-ui-audience', 'X-Test-Email': 'editor@example.org' }), config)).status, 401);
 });
+
+test('explicit design save attributes the authenticated editor and preserves sales state', async () => {
+  const projectId = 'vinhomes-saigon-park';
+  const endpoint = 'https://plotflow.phongtran.tech/v1/projects/' + projectId + '/state';
+  const key = 'plotflow-lot-overlays-r1-v9';
+  const sales = 'plotflow:' + projectId + ':sales-source:v1';
+  const meta = 'plotflow-design-save-meta-v1';
+  const settings = {
+    ...env,
+    PRODUCTION_PROJECT_ACL_JSON: JSON.stringify({ [projectId]: { 'editor@example.org': 'editor', 'viewer@example.org': 'viewer' } }),
+  };
+  let stored = { version: 1, projectId, storage: { [key]: '{}', [sales]: 'current sales' } };
+  let etag = '"initial"';
+  let writes = 0;
+  const methods = {
+    read: async () => ({ status: 200, state: stored, etag }),
+    write: async (_env, project, patch, version) => {
+      assert.equal(project, projectId);
+      assert.equal(version, etag);
+      stored = patch;
+      etag = '"new"';
+      writes++;
+      return { status: 200, etag };
+    },
+  };
+  const actor = createApp({ ...methods, authenticate: async () => ({ id: 'editor', email: 'editor@example.org', name: 'Phong QA' }) });
+  const requestSave = (changes, version = '"initial"') => new Request(endpoint + '?design-save=1', {
+    method: 'PUT', headers: { 'If-Match': version, Origin: new URL(endpoint).origin }, body: JSON.stringify({ changes, by: 'Forged' }),
+  });
+  const initial = await actor(new Request(endpoint), settings);
+  assert.equal(initial.headers.get('x-plotflow-design-save'), '1');
+  assert.equal((await handler('viewer@example.org', methods)(requestSave({ [key]: '{"A1":{}}' }), settings)).status, 403);
+  assert.equal((await actor(requestSave({ [sales]: '{}' }), settings)).status, 400);
+  const saved = await actor(requestSave({ [key]: '{"A1":{}}' }), settings);
+  assert.equal(saved.status, 200);
+  const snapshot = await saved.json();
+  const author = JSON.parse(snapshot.storage[meta]);
+  assert.equal(author.by, 'Phong QA');
+  assert.equal(author.at, snapshot.updatedAt);
+  assert.equal(snapshot.storage[sales], 'current sales');
+  assert.equal(snapshot.storage[key], '{"A1":{}}');
+  assert.equal((await actor(requestSave({ [key]: null }), settings)).status, 412);
+  assert.equal(writes, 1);
+  const ordinary = new Request(endpoint, {
+    method: 'PUT', headers: { 'If-Match': etag },
+    body: JSON.stringify({ ...stored, storage: { ...stored.storage, [meta]: '{"by":"Forged"}' } }),
+  });
+  assert.equal((await actor(ordinary, settings)).status, 200);
+  assert.equal(stored.storage[meta], snapshot.storage[meta]);
+});

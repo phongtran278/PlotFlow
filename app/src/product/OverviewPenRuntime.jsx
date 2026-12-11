@@ -1,3 +1,4 @@
+import { usesManualDesignSave } from "../project/CloudProjectState.js";
 import { localizeRuntime, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import { useProjectContext } from "../project/ProjectContext.jsx";
@@ -121,8 +122,11 @@ export default function OverviewPenRuntime() {
     let retryCount = 0;
     let domObserver = null;
 
-    removeLegacyRectangles(Boolean(profile?.legacyStorage));
-    saveShapes(storage, shapes);
+    const manualSave = usesManualDesignSave();
+    if (!manualSave) {
+      removeLegacyRectangles(Boolean(profile?.legacyStorage));
+      saveShapes(storage, shapes);
+    }
 
     const escapeAttr = (value) => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
     const pointsAttr = (points) => points.map((point) => `${point.x.toFixed(4)},${point.y.toFixed(4)}`).join(" ");
@@ -403,7 +407,14 @@ export default function OverviewPenRuntime() {
       if (draft.length||vertexDrag||transformDrag) {status?.("Finish current highlight edit first");return;}
       if (autoBusy) {status?.("Auto Shape already running");return;}
       const existing=shapes.find(s=>s.unitCode===code && s.autoSource==="native-masterplan");
-      if(existing){if(!automatic) selectShape(existing.id);status?.("Existing highlight selected");return;}
+      if (existing) {
+        if (!automatic) {
+          if (manualSave) saveShapes(storage, shapes);
+          selectShape(existing.id);
+        }
+        status?.("Existing highlight selected");
+        return;
+      }
       const group=stage.dataset.overviewGroup;
       const ticket=++autoSequence;
       const current=()=>!disposed && ticket===autoSequence && stage===requestedStage && stage.isConnected && stage.dataset.overviewGroup===group && (automatic || normalizeUnitCode(stage.dataset.pfActiveAnchor)===code);
@@ -418,7 +429,7 @@ export default function OverviewPenRuntime() {
         const shape={id:`auto-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,unitCode:code,autoSource:"native-masterplan",pagePoints,points:pagePoints.map(q=>pageToStage(q,b)),style:{...currentStyle}};
         const next=addAutoShape(shapes,shape);
         shapes=next.shapes;
-        saveShapes(storage,shapes);
+        if (!automatic || !manualSave) saveShapes(storage, shapes);
         if (automatic) { render(); emitHighlightsChanged(true); }
         else selectShape(next.id);
         status?.("Auto Shape ready · drag corners to refine");

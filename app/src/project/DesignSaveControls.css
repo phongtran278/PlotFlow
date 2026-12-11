@@ -1,0 +1,57 @@
+.pf-design-save { flex: 0 0 auto; position: relative; }
+.pf-design-save-trigger {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid rgba(23, 25, 29, .1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .56);
+  color: #525b60;
+  cursor: pointer;
+  list-style: none;
+}
+.pf-design-save-trigger::-webkit-details-marker { display: none; }
+.pf-design-save-trigger:hover,
+.pf-design-save[open] > .pf-design-save-trigger { background: #fff; color: #17191d; }
+.pf-design-save-trigger:focus-visible,
+.pf-design-save-actions button:focus-visible { outline: 2px solid #0f7a64; outline-offset: 2px; }
+.pf-design-save-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: #b46b21;
+}
+.pf-design-save-panel {
+  position: absolute;
+  z-index: 2;
+  inset: calc(100% + 8px) 0 auto auto;
+  width: min(264px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid rgba(23, 25, 29, .12);
+  border-radius: 12px;
+  background: #fff;
+  color: #252c35;
+  box-shadow: 0 10px 28px rgba(22, 26, 32, .12);
+  font: 500 12px/1.4 "IBM Plex Sans", system-ui, sans-serif;
+}
+.pf-design-save-panel p { margin: 6px 0 0; overflow-wrap: anywhere; color: #566167; }
+.pf-design-save-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.pf-design-save-actions button {
+  padding: 5px 9px;
+  border: 1px solid rgba(23, 25, 29, .14);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pf-design-save-actions button:disabled { opacity: .55; cursor: default; }
+.pf-design-save-actions .pf-design-save-primary { border-color: #0f7a64; background: #0f7a64; color: #fff; }
+.is-exclusive-editor > .pf-design-save { position: fixed; top: 12px; right: 14px; z-index: 5001; }
