@@ -2,6 +2,7 @@ import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./HomeLanding.css";
 import HeroOrbitDiagram from "./HeroOrbitDiagram.jsx";
+import HomeWorkflowPreview from "./HomeWorkflowPreview.jsx";
 import ProjectCard from "./ProjectCard.jsx";
 import WorkflowFlow from "./WorkflowFlow.jsx";
 import FaqAccordion from "./FaqAccordion.jsx";
@@ -81,18 +82,18 @@ export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, pu
       />
 
       <main id="top">
-        <section className="pf-home-hero" id="product">
+        {material ? <HomeWorkflowPreview onOpenProject={onOpenProject} /> : <section className="pf-home-hero" id="product">
           <div className="pf-home-hero-copy">
             <div className="pf-home-eyebrow"><i />{" " + uiText("Real-estate design operations")}</div>
             <h1 className="pf-home-hero-title" aria-label={uiText("Make the repetitive disappear. Keep the design.")}>
               <span className="pf-title-kicker">{uiText("Make the")}</span>{" "}<span className="pf-title-main">{uiText("repetitive")}</span>{" "}<em className="pf-title-accent">{uiText("disappear.")}</em>{" "}<span className="pf-title-secondary">{uiText("Keep the")}</span>{" "}<span className="pf-title-main pf-title-design">{uiText("design.")}</span>
             </h1>
             <p>{uiText("PlotFlow được xây cho một công việc rất cụ thể: đưa dữ liệu bán hàng bất động sản đi từ spreadsheet và masterplan tới artwork hoàn chỉnh — nhanh hơn, nhất quán hơn, nhưng vẫn để designer giữ quyền quyết định.")}</p>
-            <div className="pf-home-hero-actions"><Button variant="primary" size="lg" onClick={onOpenProject}>{uiText(publicProjects ? "Explore projects" : "Open PlotFlow") + " "}<span>→</span></Button>{material ? <Button href="#workflow" size="lg">{uiText("See how the system works")}</Button> : <a href="#workflow">{uiText("See how the system works")}</a>}</div>
+            <div className="pf-home-hero-actions"><Button variant="primary" size="lg" onClick={onOpenProject}>{uiText(publicProjects ? "Explore projects" : "Open PlotFlow") + " "}<span>→</span></Button><a href="#workflow">{uiText("See how the system works")}</a></div>
             <div className="pf-home-proof"><span><b>01</b> {uiText("One data source")}</span><span><b>02</b>{" " + uiText("Human-in-the-loop")}</span><span><b>03</b>{" " + uiText("Overview + Detail")}</span></div>
           </div>
-          <div className="pf-home-hero-visual"><HeroOrbitDiagram material={material} /></div>
-        </section>
+          <div className="pf-home-hero-visual"><HeroOrbitDiagram /></div>
+        </section>}
 
         <section className="pf-home-statement"><span>{uiText("THE PRINCIPLE")}</span><p>{uiText("A designer should spend more time making")} <em>{uiText("decisions that matter")}</em> {uiText("— and less time repeating them.")}</p></section>
 
