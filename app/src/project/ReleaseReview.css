@@ -1,0 +1,69 @@
+.pf-release-review {
+  --rr-border: #dfe8e3;
+  --rr-ink: #18302a;
+  --rr-muted: #52665d;
+  width: min(1070px, calc(100vw - 32px));
+  max-height: min(88dvh, 860px);
+  padding: 0;
+  border: 1px solid var(--rr-border);
+  border-radius: 16px;
+  color: var(--rr-ink);
+  background: #f6f8f6;
+  overflow: auto;
+}
+.pf-release-review::backdrop { background: #142f2acc; }
+.pf-release-header, .pf-release-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 22px; }
+.pf-release-header { border-bottom: 1px solid var(--rr-border); }
+.pf-release-header p { margin: 0 0 4px; font-size: 12px; color: var(--rr-muted); }
+.pf-release-header h2, .pf-release-review h3 { margin: 0; }
+.pf-release-header h2 { font-size: 25px; }
+.pf-release-review h3 { font-size: 16px; }
+.pf-release-review button, .pf-release-review input, .pf-release-review select, .pf-release-review textarea {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #c9d9d0;
+  border-radius: 8px;
+  background: #fff;
+}
+.pf-release-review button { padding: 7px 10px; cursor: pointer; }
+.pf-release-review button:disabled { opacity: .54; cursor: default; }
+.pf-release-review button:focus-visible, .pf-release-review a:focus-visible { outline: 2px solid #277a64; outline-offset: 2px; }
+.pf-release-review .pf-release-close { font-size: 22px; line-height: 1; min-width: 38px; min-height: 38px; }
+.pf-release-stats { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; padding: 16px 22px; }
+.pf-release-stats button { display: grid; text-align: left; gap: 4px; padding: 9px 10px; }
+.pf-release-stats button span { color: var(--rr-muted); font-size: 11px; }
+.pf-release-stats button strong { font-size: 21px; line-height: 1.15; }
+.pf-release-stats button[aria-pressed="true"], .pf-release-row[aria-pressed="true"] { border-color: #398775; background: #e8f4ee; }
+.pf-release-main { display: grid; grid-template-columns: minmax(235px, .8fr) minmax(0, 1.5fr); gap: 14px; padding: 0 22px 16px; }
+.pf-release-list, .pf-release-detail { display: grid; align-content: start; gap: 10px; padding: 14px; border: 1px solid var(--rr-border); border-radius: 12px; background: #fff; }
+.pf-release-list-head, .pf-release-row span { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.pf-release-list p { color: var(--rr-muted); margin: 5px 0; }
+.pf-release-row { display: grid; gap: 7px; text-align: left; min-width: 0; }
+.pf-release-row strong { font-size: 13px; overflow-wrap: anywhere; }
+.pf-release-row small { font-size: 11px; color: var(--rr-muted); }
+.pf-release-row .pf-release-chip { background: #edf1ef; padding: 3px 7px; border-radius: 999px; }
+.pf-release-chip[data-status="testing"] { color: #174c86; background: #e9f1fb; }
+.pf-release-chip[data-status="review"] { color: #714600; background: #fff2cf; }
+.pf-release-chip[data-status="changes"] { color: #8f3230; background: #fceae6; }
+.pf-release-chip[data-status="approved"], .pf-release-chip[data-status="production"] { color: #175b43; background: #e0f2e8; }
+.pf-release-detail { font-size: 13px; }
+.pf-release-detail label { display: grid; gap: 4px; }
+.pf-release-detail input:not([type="checkbox"]), .pf-release-detail select, .pf-release-detail textarea { min-width: 0; width: 100%; padding: 7px 8px; }
+.pf-release-detail textarea { resize: vertical; }
+.pf-release-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pf-release-test-link { color: #17624e; font-weight: 650; justify-self: start; }
+.pf-release-checks { display: grid; gap: 8px; border: 1px solid var(--rr-border); min-width: 0; margin: 0; border-radius: 9px; }
+.pf-release-checks legend { font-weight: 650; }
+.pf-release-checks label { grid-template-columns: auto 1fr; align-items: start; gap: 8px; }
+.pf-release-checks input[type="checkbox"] { accent-color: #25775e; }
+.pf-release-add-check, .pf-release-actions { display: flex; gap: 8px; }
+.pf-release-actions { flex-wrap: wrap; justify-content: flex-end; }
+.pf-release-review .pf-release-primary { background: #17624e; border-color: #17624e; color: #fff; }
+.pf-release-footer { border-top: 1px solid var(--rr-border); color: var(--rr-muted); font-size: 12px; }
+@media (max-width: 730px) {
+  .pf-release-review { width: calc(100vw - 20px); max-height: 93dvh; }
+  .pf-release-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-inline: 12px; }
+  .pf-release-main { grid-template-columns: 1fr; padding-inline: 12px; }
+  .pf-release-list { max-height: 245px; overflow: auto; }
+  .pf-release-header, .pf-release-footer { padding-inline: 12px; }
+}
