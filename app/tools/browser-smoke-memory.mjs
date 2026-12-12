@@ -618,6 +618,12 @@ try {
   if (await open.getAttribute("aria-current") !== "true") throw Error("Unit must open from the filtered list");
   await picker.getByRole("checkbox", { name: "TQ1-01" }).check();
   await detail.locator(".export-scale-picker button").first().click();
+  await scope.selectOption("THO");
+  await policy.locator('input[type="file"]').setInputFiles({ name: "export-policy.jpg", mimeType: "image/jpeg", buffer: jpgPolicy });
+  await detail.waitForFunction(() => {
+    const entry = JSON.parse(localStorage.getItem("plotflow-policy-images-r2") || "{}").THO;
+    return entry?.name === "export-policy.jpg" && entry.originalId;
+  });
   await detail.evaluate(originalBytes => {
     const readData = FileReader.prototype.readAsDataURL;
     window.policyOriginalReads = 0;
