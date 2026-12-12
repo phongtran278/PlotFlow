@@ -27,7 +27,7 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
   const publicNavigation = Boolean(onSignIn);
 
   return (
-    <header className={`pf-global-nav${publicNavigation ? " pf-global-nav--public" : ""}`} onKeyDown={closeMenuOnEscape}>
+    <header className="pf-global-nav" onKeyDown={closeMenuOnEscape}>
       <div className="pf-global-nav-start">
         <BrandWordmark className="pf-global-nav-brand" onClick={product} />
       </div>

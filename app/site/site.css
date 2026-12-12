@@ -11,24 +11,6 @@ body {
   font-family: var(--pf-font-ui);
 }
 
-.pf-global-nav--public .pf-global-nav-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 14px;
-}
-
-.pf-global-nav--public .pf-global-nav-links button { font-size: 13px; }
-
-.pf-global-nav--public .pf-global-nav-signin {
-  min-height: 38px;
-  padding: 0 14px;
-  border: 1px solid var(--pf-line);
-  border-radius: 10px;
-  background: var(--pf-surface-raised, white);
-  color: var(--pf-ink);
-}
-
 .pf-public-session-actions {
   display: flex;
   flex-wrap: wrap;

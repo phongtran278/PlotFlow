@@ -2,7 +2,7 @@
 .pf-global-nav::after{content:"";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.92) 18% 82%,transparent);pointer-events:none}
 .pf-global-nav-brand{position:relative;z-index:1;justify-self:start}
 .pf-global-nav-links{position:relative;z-index:1;display:flex;align-items:center;gap:30px}
-.pf-global-nav-links button{position:relative;padding:4px 0;border:0;background:transparent;color:#73787e;font:inherit;font-size:10px;font-weight:600;line-height:1.4;cursor:pointer;transition:color .2s ease}
+.pf-global-nav-links button{position:relative;padding:4px 0;border:0;background:transparent;color:#73787e;font:inherit;font-size:13px;font-weight:600;line-height:1.4;cursor:pointer;transition:color .2s ease}
 .pf-global-nav-links button:hover,.pf-global-nav-links button.active{color:#17191d}
 .pf-global-nav-links button.active::after{content:"";position:absolute;left:0;right:0;bottom:-9px;height:1px;background:#0f7a64}
 .pf-global-nav-links i{display:inline-block;margin-left:6px;color:#0f7a64;font-size:10px;font-style:normal;line-height:1;transform-origin:50% 50%;animation:pfGlobalPricingStar .85s linear infinite}
@@ -69,10 +69,12 @@
 }
 
 .pf-global-nav-signin {
-  padding: 6px 0;
-  border: 0;
-  background: transparent;
-  color: var(--pf-brand-accent, #0f7a64);
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--pf-line);
+  border-radius: 10px;
+  background: var(--pf-surface-raised, white);
+  color: var(--pf-ink);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
