@@ -54,6 +54,9 @@ export const ARCHITECTURE_AUTO_MATCHES = [
   { unitCode: "TL5-27", architectureCode: "CH-75", architectureLabel: "LIỀN KỀ - HIỆN ĐẠI XANH", confidence: 0.99 },
   { unitCode: "TL9-41", architectureCode: "CH-59", architectureLabel: "LIỀN KỀ - CĂN GÓC - HIỆN ĐẠI NHIỆT ĐỚI", confidence: 0.99 },
   { unitCode: "TL12-101", architectureCode: "CH-15", architectureLabel: "LIỀN KỀ - HÀN QUỐC", confidence: 0.99 },
+  // Recovered lot coordinates on the 260611 architecture plan place these in zones 09 and 12.
+  { unitCode: "DLCV1-21", architectureCode: "CH-59", architectureLabel: "SONG LẬP - HIỆN ĐẠI NHIỆT ĐỚI", confidence: 0.99 },
+  { unitCode: "ĐLCV2-02", architectureCode: "CH-75", architectureLabel: "SONG LẬP - HIỆN ĐẠI XANH", confidence: 0.99 },
   { unitCode: "ĐLCV2-14", architectureCode: "CH-75", architectureLabel: "SONG LẬP - HIỆN ĐẠI XANH", confidence: 0.99 },
 ];
 
