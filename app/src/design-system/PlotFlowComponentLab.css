@@ -236,6 +236,3 @@
 @media (prefers-reduced-motion: reduce) {
   .pf-lab-plan, .pf-lab-block > span, .pf-lab-dock { transition: none; }
 }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .pf-lab-canvas[data-glass="true"] .pf-lab-dock { background: #f3faf5; backdrop-filter: none; }
-}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { PFButton, PFSelect } from "./PlotFlowControls.jsx";
 import { DocsIcon } from "./PlotFlowDocsIcon.jsx";
 import { DocsReference } from "./PlotFlowDocsSections.jsx";
@@ -9,10 +9,24 @@ const layers = [
   ["shell", "Xây thô", "Shell"],
 ];
 
+const solidPreference = "(prefers-reduced-transparency: reduce), (prefers-contrast: more)";
+
+function subscribeToSolidPreference(listener) {
+  const query = window.matchMedia(solidPreference);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+
+function prefersSolidSurface() {
+  return window.matchMedia(solidPreference).matches;
+}
+
 export default function PlotFlowComponentLab({ vi }) {
   const text = (vn, en) => vi ? vn : en;
   const [isDetail, setDetail] = useState(false);
-  const [glass, setGlass] = useState(true);
+  const [surfaceOverride, setSurfaceOverride] = useState(null);
+  const solidByDefault = useSyncExternalStore(subscribeToSolidPreference, prefersSolidSurface, () => false);
+  const glass = surfaceOverride ?? !solidByDefault;
   const [zoom, setZoom] = useState(100);
   const [layer, setLayer] = useState("all");
   const [detailFields, setDetailFields] = useState({ width: "12 m", floors: "3", house: "A1" });
@@ -29,8 +43,8 @@ export default function PlotFlowComponentLab({ vi }) {
         <p>{text("Thử thanh công cụ nổi và nhóm điều khiển của hai chế độ xem.", "Try the floating tools and each view’s controls.")}</p>
       </div>
       <div className="pf-lab-switch" role="group" aria-label={text("Bề mặt thanh công cụ", "Toolbar material")}>
-        <PFButton variant="quiet" aria-pressed={glass} onClick={() => setGlass(true)}>Liquid Glass</PFButton>
-        <PFButton variant="quiet" aria-pressed={!glass} onClick={() => setGlass(false)}>{text("Nền đặc", "Solid")}</PFButton>
+        <PFButton variant="quiet" aria-pressed={glass} onClick={() => setSurfaceOverride(true)}>Liquid Glass</PFButton>
+        <PFButton variant="quiet" aria-pressed={!glass} onClick={() => setSurfaceOverride(false)}>{text("Nền đặc", "Solid")}</PFButton>
       </div>
     </div>
     <div className="pf-lab-workspace">
@@ -71,6 +85,10 @@ export default function PlotFlowComponentLab({ vi }) {
         </div>
       </div>
     </div>
+    {solidByDefault && <p className="pf-docs-source-note">{text(
+      "Bản mẫu mặc định dùng nền đặc theo cài đặt thiết bị. Chọn Liquid Glass để xem hiệu ứng trong catalog.",
+      "This sample defaults to solid based on your device settings. Choose Liquid Glass to preview the effect here."
+    )}</p>}
     <p className="pf-docs-source-note">{text(
       "Mặt bằng và thông số minh họa. Bật Liquid Glass để thấy đường và mảng màu đi qua lớp kính trên thanh công cụ.",
       "Illustrative plan and values. Turn on Liquid Glass to see roads and color through the toolbar."
