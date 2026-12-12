@@ -1,4 +1,12 @@
 export const interfaceMessages = {
+  "Chọn tab Google Sheet": {"en": "Choose Google Sheets tab", "vi": "Chọn tab Google Sheet"},
+  "Dùng file chung": {"en": "Use shared spreadsheet", "vi": "Dùng file chung"},
+  "Tab cần kết nối": {"en": "Tab to connect", "vi": "Tab cần kết nối"},
+  "Chọn một tab": {"en": "Choose a tab", "vi": "Chọn một tab"},
+  "Đang tải danh sách tab…": {"en": "Loading tabs…", "vi": "Đang tải danh sách tab…"},
+  "Không đọc được danh sách tab. Hãy dán link có gid của tab cần dùng.": {"en": "Could not list tabs. Paste the link with the gid of the tab you want.", "vi": "Không đọc được danh sách tab. Hãy dán link có gid của tab cần dùng."},
+  "Tab đang dùng": {"en": "Connected tab", "vi": "Tab đang dùng"},
+
   "Dùng nhãn mặc định": {"en": "Use default badges", "vi": "Dùng nhãn mặc định"},
   "Tiện ích gần tiếp theo trên mặt bằng: {{1}}": {"en": "Next nearest amenity on the plan: {{1}}", "vi": "Tiện ích gần tiếp theo trên mặt bằng: {{1}}"},
   "Dùng lại tiện ích tự động": {"en": "Use automatic amenity", "vi": "Dùng lại tiện ích tự động"},

@@ -287,7 +287,10 @@ try {
   await page.getByRole("button",{name:"Chi tiết",exact:true}).click();
   await verifyForeign("detail");
   // A mocked CSV retains every row, including units the user doesn't want to export.
-  const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit#gid=41";
+  const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit";
+  await context.route("**/v1/google-sheet-tabs?id=plotflow-synthetic-qa", route => route.fulfill({
+    json: { tabs: [{ gid: "41", name: "Kho chung QA" }, { gid: "72", name: "Kho độc quyền QA" }] },
+  }));
   const literalUnitCode = 'TQ1-03 &amp; "Góc"';
   const fixtureCsv = [
     "unitCode,handover,landArea,constructionArea,houseModel,priceOriginal,priceBeforeVat,priceAllIn,VOS",
@@ -321,6 +324,12 @@ try {
   const sheetInput = detail.getByRole("textbox", { name: "Liên kết Google Sheets" });
   await sheetInput.fill(sheet);
   await sheetInput.press("Enter");
+  const sheetTabPicker = detail.getByRole("combobox", { name: "Tab cần kết nối" });
+  const activeSheetTab = detail.locator(".sheet-active-tab");
+  const connectSheet = detail.locator(".sheet-connect-form button[type=submit]");
+  await sheetTabPicker.selectOption({ label: "Kho chung QA" });
+  await connectSheet.click();
+  await activeSheetTab.getByRole("link", { name: "Kho chung QA", exact: true }).waitFor();
   const setup = detail.getByRole("region", { name: "Danh sách căn trong Sheet" });
   const group = setup.getByRole("combobox", { name: "Nhóm bàn giao" });
   await group.waitFor();
@@ -675,15 +684,16 @@ try {
   // The same real unit code can be imported into two separate poster inventories.
   const floorInput = poster.getByRole("combobox", { name: "Số tầng", exact: true });
   await floorInput.selectOption("3");
-  const exclusiveSheet = "https://docs.google.com/spreadsheets/d/plotflow-exclusive-qa/edit#gid=72";
-  await context.route("https://docs.google.com/spreadsheets/d/plotflow-exclusive-qa/export?**", route => route.fulfill({
+  await context.route("https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/export?format=csv&gid=72", route => route.fulfill({
     headers: { "Access-Control-Allow-Origin": "*" },
     contentType: "text/csv; charset=utf-8",
     body: "MÃ CĂN,HÌNH THỨC BÀN GIAO,Giá thanh toán chuẩn,Giá thanh toán sớm,Giá thanh toán vay 70% 18T,Giá thanh toán vay 70% 24T\nAS83-32,Giãn xây,9123456789,8823456789,9223456789,9423456789",
   }));
   await detail.getByRole("button", { name: "Giỏ độc quyền", exact: true }).click();
-  await sheetInput.fill(exclusiveSheet);
-  await sheetInput.press("Enter");
+  await detail.getByRole("button", { name: "Dùng file chung", exact: true }).click();
+  await sheetTabPicker.selectOption({ label: "Kho độc quyền QA" });
+  await connectSheet.click();
+  await activeSheetTab.getByRole("link", { name: "Kho độc quyền QA", exact: true }).waitFor();
   await setup.getByRole("checkbox", { name: "AS83-32", exact: true }).check();
   await detail.getByRole("button", { name: "Mở 1 căn", exact: true }).click();
   await poster.getByText("9.123", { exact: true }).waitFor({ state: "visible" });
@@ -701,6 +711,10 @@ try {
   await manualAmenity.waitFor({ state: "visible" });
   await detail.getByRole("button", { name: "Giỏ hàng chung", exact: true }).click();
   await secondAmenity.waitFor({ state: "visible" });
+  await activeSheetTab.getByRole("link", { name: "Kho chung QA", exact: true }).waitFor();
+  await detail.reload();
+  await activeSheetTab.getByRole("link", { name: "Kho chung QA", exact: true }).waitFor();
+  results.sharedSheetTabs = { common: "41", exclusive: "72", retainedAfterReload: true };
   results.inventoryPosterIsolation = { unit: "AS83-32", common: "Global Village", exclusive: "Fashion Town" };
 
 
