@@ -10,7 +10,7 @@ test('public Product and Pricing serve the marketing entry and legacy login redi
     requested.push(new URL(request.url).pathname);
     return new Response(new URL(request.url).pathname);
   } } };
-  for (const path of ['/', '/pricing', '/pricing/', '/access-denied', '/session-expired?returnTo=%2Fprojects', '/du-an', '/du-an/vinhomes-saigon-park', '/du-an/the-global-city/', '/du-an/vinhomes-saigon-park/overview', '/du-an/vinhomes-saigon-park/detail']) {
+  for (const path of ['/', '/pricing', '/pricing/', '/access-denied', '/session-expired?returnTo=%2Fprojects', '/du-an', '/du-an/vinhomes-saigon-park', '/du-an/vinhomes-green-paradise/', '/du-an/vinhomes-saigon-park/overview', '/du-an/vinhomes-saigon-park/detail']) {
     const page = await worker.fetch(new Request(origin + path), env);
     assert.equal(await page.text(), '/site/index.html');
     assert.equal(page.headers.get('cache-control'), 'no-store');
@@ -32,6 +32,7 @@ test('only known marketing assets use the public fallback', async () => {
   assert.equal((await request('/site/assets/index-build.js')).status, 200);
   assert.equal((await request('/site/missing')).status, 404);
   assert.equal((await request('/du-an/unknown')).status, 404);
+  assert.equal((await request('/du-an/the-global-city')).status, 404);
   const session = await request('/site/session', { Cookie: 'CF_Authorization=invalid' });
   assert.equal(session.status, 401);
   assert.equal(session.headers.get('cache-control'), 'no-store');
@@ -158,4 +159,14 @@ items.push({name: "Giỏ chung", pageUrl: "https://docs.google.com/spreadsheets/
     { tabs: [{ gid: '72', name: 'Giỏ chung' }] });
   assert.equal((await request({ 'Cf-Access-Jwt-Assertion': token })).status, 200);
   assert.equal(googleRequests.length, 2);
+});
+
+test('scoped inventory requests are forwarded to the authenticated State API unchanged', async () => {
+  const request = new Request(origin + '/v1/projects/vinhomes-green-paradise/inventories/vinh-ngoc/common');
+  const env = { STATE_API: { fetch: received => {
+    assert.equal(received, request);
+    return new Response(null, { status: 204 });
+  } } };
+  assert.equal((await worker.fetch(request, env)).status, 204);
+  assert.equal((await worker.fetch(new Request(request.url + '/TL6-23'), env)).status, 404);
 });

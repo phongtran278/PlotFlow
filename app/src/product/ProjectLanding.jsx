@@ -14,6 +14,22 @@ function SectionLabel({ children }) {
 }
 
 export default function ProjectLanding({ project, onOverview, onDetail }) {
+  if (project.profile?.inventoryWorkspace) {
+    return (
+      <main className="pf-project-landing" data-tone={project.tone}>
+        <section className="pf-project-landing-hero">
+          <div className="pf-project-landing-hero-copy">
+            <h1>{project.name}</h1>
+            <p className="pf-project-landing-positioning">{project.location}</p>
+            <div className="pf-project-landing-actions">
+              <button type="button" className="primary" onClick={onDetail}>Mở giỏ hàng <span aria-hidden="true">→</span></button>
+              <button type="button" className="quiet" onClick={onOverview}>{t("Overview")}</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    );
+  }
   const landing = project.landing;
   const sectionNav = [
     { id: "project-introduction", label: "Introduction" },

@@ -54,6 +54,7 @@ async function workspaceSession(request, env) {
 const PRODUCTION_ORIGIN = "https://plotflow.phongtran.tech";
 const COLLABORATION_PATH = /^\/v1\/projects\/vinhomes-saigon-park\/units\/[A-Z0-9][A-Z0-9-]{0,31}\/(?:presence|cursor)$/;
 const RECORDS_PATH = /^\/v1\/projects\/vinhomes-saigon-park\/(?:profile|members|units\/[A-Z0-9][A-Z0-9-]{0,39}\/versions(?:\/[0-9a-f-]{36})?|sales(?:\/[A-Z0-9][A-Z0-9-]{0,39}\/[a-f0-9-]{36})?)$/;
+const INVENTORY_PATH = /^\/v1\/projects\/[a-z0-9]+(?:-[a-z0-9]+)*\/inventories\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const STATE_PATH = /^\/v1\/projects\/[a-z0-9]+(?:-[a-z0-9]+)*\/state$/;
 const WORKSPACE_ASSET = /^\/(?:assets|masterplan|overview-masterplan)\/[^/].*$/;
 const WORKSPACE_PAGE = /^\/projects(?:\/|$)/;
@@ -74,7 +75,7 @@ export default {
     const entry = await publicEntry(request, env);
     if (entry) return entry;
     if (url.pathname.startsWith("/v1/")) {
-      if (!STATE_PATH.test(url.pathname) && !COLLABORATION_PATH.test(url.pathname) && !RECORDS_PATH.test(url.pathname)) return new Response("Not Found", { status: 404 });
+      if (!STATE_PATH.test(url.pathname) && !INVENTORY_PATH.test(url.pathname) && !COLLABORATION_PATH.test(url.pathname) && !RECORDS_PATH.test(url.pathname)) return new Response("Not Found", { status: 404 });
       // Access authenticates the custom domain. The State API independently
       // verifies the production audience, project role and write preconditions.
       return env.STATE_API.fetch(request);

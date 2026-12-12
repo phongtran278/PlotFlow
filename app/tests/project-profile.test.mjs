@@ -17,7 +17,9 @@ test('profiles preserve safe defaults without replacing unrelated properties', (
 });
 
 test('project catalog keeps unique route IDs and workspace profiles', () => {
-  assert.ok(PROJECTS.length > 0);
+  assert.deepEqual(PROJECTS.map(({ id }) => id), ['vinhomes-saigon-park', 'vinhomes-green-paradise']);
+  const names = new Set(PROJECTS.map(({ name }) => name.trim().toLowerCase()));
+  assert.equal(names.size, PROJECTS.length);
   const ids = PROJECTS.map((project) => project.id);
   assert.equal(new Set(ids).size, ids.length, 'project IDs must be unique');
   assert.ok(ids.includes('vinhomes-saigon-park'));
