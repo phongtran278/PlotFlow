@@ -299,7 +299,7 @@ export default function PosterCanvas({
             sourceBadges={baseAssets.badges}
           />
           <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} onPlaced={() => setQuickPinMode(false)} unitCode={unit?.unitCode} />
-          <PolicyImageOverlay handover={unit?.handover} />
+          <PolicyImageOverlay handover={unit?.handover} exportImage={props.policyExportImage} />
         </>,
         posterTarget
       )}

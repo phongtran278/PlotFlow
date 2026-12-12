@@ -511,7 +511,7 @@ try {
   await detail.waitForFunction(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2") || "{}").GIAN_XAY?.name === "test-policy.png");
   const shared = policy.getByRole("checkbox", { name: "Áp dụng cho cả 3 loại bàn giao" });
   await shared.check();
-  await poster.locator(".plotflow-policy-image[src^='data:image/png']").waitFor();
+  await poster.locator(".plotflow-policy-image[src^='data:image/webp']").waitFor();
   await shared.uncheck();
   await poster.locator(".plotflow-policy-image").waitFor({ state: "detached" });
   await policy.getByText("Chưa tải ảnh chính sách", { exact: true }).waitFor();
@@ -520,18 +520,27 @@ try {
     throw Error("Switching the shared policy must preserve each separate policy");
   }
   const jpgPolicy = await sharp({
-    create: { width: 320, height: 1600, channels: 3, background: "#1a7557" },
+    create: { width: 320, height: 2600, channels: 3, background: "#1a7557" },
   }).jpeg().toBuffer();
   await scope.selectOption("THO");
   await policy.locator('input[type="file"]').setInputFiles({ name: "policy.jpg", mimeType: "image/jpeg", buffer: jpgPolicy });
-  await poster.locator(".plotflow-policy-image[src^='data:image/jpeg']").waitFor();
+  await poster.locator(".plotflow-policy-image[src^='data:image/webp']").waitFor();
   await policy.locator("time").filter({ hasText: "Chính sách cập nhật" }).waitFor();
+  const compactPolicy = poster.locator(".plotflow-policy-image");
+  await detail.waitForFunction(() => {
+    const img = document.querySelector(".component-stage .plotflow-policy-image");
+    return img?.naturalHeight > 0 && img.naturalHeight <= 1600;
+  });
+  if (!(await compactPolicy.getAttribute("src")).startsWith("data:image/webp;")) {
+    throw Error("Detail should keep a compact WebP policy preview");
+  }
+
   if (await poster.getByText(/Chính sách cập nhật/).count()) {
     throw Error("The sales policy date must stay outside the artwork");
   }
   await policy.locator('input[type="file"]').setInputFiles({ name: "broken.webp", mimeType: "image/webp", buffer: Buffer.from("broken image") });
   await policy.getByRole("status").getByText(/Không đọc được ảnh/).waitFor();
-  await poster.locator(".plotflow-policy-image[src^='data:image/jpeg']").waitFor();
+  await poster.locator(".plotflow-policy-image[src^='data:image/webp']").waitFor();
   await scope.selectOption("HOAN_THIEN");
   await policy.locator('input[type="file"]').setInputFiles({ name: "finished-policy.png", mimeType: "image/png", buffer: houseFixture });
   await detail.waitForFunction(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2")).HOAN_THIEN?.name === "finished-policy.png");
@@ -609,9 +618,20 @@ try {
   if (await open.getAttribute("aria-current") !== "true") throw Error("Unit must open from the filtered list");
   await picker.getByRole("checkbox", { name: "TQ1-01" }).check();
   await detail.locator(".export-scale-picker button").first().click();
+  await detail.evaluate(originalBytes => {
+    const readData = FileReader.prototype.readAsDataURL;
+    window.policyOriginalReads = 0;
+    FileReader.prototype.readAsDataURL = function(blob) {
+      if (blob.type === "image/jpeg" && blob.size === originalBytes) window.policyOriginalReads++;
+      return readData.call(this, blob);
+    };
+  }, jpgPolicy.length);
   const pngDownload = detail.waitForEvent("download", { timeout: 25000 });
   await detail.getByRole("button", { name: "Xuất PNG · TQ1-01 đã chọn" }).click();
   const png = await pngDownload;
+  if (await detail.evaluate(() => window.policyOriginalReads) !== 1) {
+    throw Error("Poster PNG must read the original policy image for export");
+  }
   if (png.suggestedFilename() !== "TQ1-01.png") throw Error("Exported the displayed unit instead of the selected unit");
   const { readFile } = await import("node:fs/promises");
   const pngSignature = "89504e470d0a1a0a";
