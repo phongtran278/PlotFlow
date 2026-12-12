@@ -4183,3 +4183,8 @@ body.pf-product-detail .component-stage.detail-workspace-setup-mode { overflow: 
 .poster-architecture-options button small { flex: none; color: #527162; }
 .poster-architecture-panel :focus-visible { outline: 2px solid #27744f; outline-offset: -2px; }
 .poster-architecture-panel [role="alert"] { margin: 0; color: #a32e33; }
+
+.sheet-tab-picker { display: grid; gap: 5px; }
+.sheet-tab-picker select { width: 100%; min-height: 36px; border: 1px solid #c9d8d1; border-radius: 8px; background: #fff; padding: 0 8px; color: #193e34; font: inherit; }
+.sheet-active-tab { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0; padding: 6px 8px; border-radius: 6px; background: #e7f1eb; color: #234a3e; font-size: 12px; }
+.sheet-active-tab a { color: inherit; font-weight: 650; overflow-wrap: anywhere; }

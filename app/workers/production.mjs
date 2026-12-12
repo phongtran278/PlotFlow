@@ -1,3 +1,4 @@
+import { sheetTabsResponse } from "./sheet-tabs.mjs";
 import { verifyAccessJwt } from "../../services/state-api/src/auth.js";
 
 import { PROJECTS } from "../src/product/projectCatalog.js";
@@ -57,6 +58,10 @@ export default {
       return new Response("Not Found", { status: 404 });
     }
     if (url.pathname === "/site/session") return workspaceSession(request, env);
+    if (url.pathname === "/v1/google-sheet-tabs") {
+      const identity = await verifyAccessJwt(request, env).catch(() => null);
+      return sheetTabsResponse(request, identity);
+    }
     const entry = await publicEntry(request, env.ASSETS);
     if (entry) return entry;
     if (url.pathname.startsWith("/v1/")) {

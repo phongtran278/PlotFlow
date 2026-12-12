@@ -1,3 +1,4 @@
+import { googleSheetSelection, googleSheetTabUrl, matchingSheetTab } from "./core/sales/googleSheetTabs.js";
 import { resolvePosterSalesDefaults } from "./data/posterSalesDefaults.js";
 import { posterUnitCode, readInventoryPosterMap } from "./project/InventoryPoster.js";
 import { detailPriceRows } from "./core/sales/detailPriceRows.js";
@@ -63,6 +64,7 @@ const PAGE_CACHE_LIMIT = Math.max(1, Number(MEMORY_PROFILE.pageCacheTarget) || (
 const DEFAULT_MASTER_PDF_URL = "/masterplan/masterplan.pdf";
 const DEFAULT_MASTER_PDF_LABEL = "Masterplan mặc định";
 const LEGACY_SHEET_HISTORY_KEY = "plotflow-sheet-history-r1";
+const SHEET_TAB_DIRECTORY = "sheet-tab-directory";
 
 const ARTWORK_VERSION_MAX_BYTES = 8 * 1024 * 1024;
 const NO_SALES_SOURCE_MESSAGE = "Dán link Google Sheet để tải danh sách căn.";
@@ -339,6 +341,18 @@ function InventoryWorkspace() {
   const [restoredWorkspace] = useState(() => readDetailWorkspace(workspaceKey));
   const [selectedUnitCode, setSelectedUnitCode] = useState(restoredWorkspace.selected);
   const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);
+  const [sheetDirectory, setSheetDirectory] = useState(() => storage.readJson(SHEET_TAB_DIRECTORY));
+  const [tabPickerOpen, setTabPickerOpen] = useState(false);
+  const [selectedSheetTab, setSelectedSheetTab] = useState("");
+  const [tabLookup, setTabLookup] = useState("");
+  const tabRequestRef = useRef(null);
+  const sheetInputSelection = googleSheetSelection(sheetUrl);
+  const pickerTabs = sheetDirectory?.id === sheetInputSelection?.id ? sheetDirectory?.tabs || [] : [];
+  const connectedSheetSelection = googleSheetSelection(connectedSheetUrl);
+  const savedSheetTab = matchingSheetTab(sheetDirectory, connectedSheetUrl);
+  const connectedTabLabel = savedSheetTab?.name || salesSource.sheet?.tabName
+    || (connectedSheetSelection ? `gid=${connectedSheetSelection.gid ?? "0"}` : salesSource.sheet?.label);
+  const hasSharedWorkbook = Boolean(sheetDirectory?.id && sheetDirectory.id !== sheetInputSelection?.id);
   const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set(restoredWorkspace.codes));
   const [draftUnitCodes, setDraftUnitCodes] = useState(null);
   const [exportUnitCodes, setExportUnitCodes] = useState(() => new Set());
@@ -586,7 +600,10 @@ function InventoryWorkspace() {
 
   useEffect(() => { setProfileError(""); }, [selectedCode]);
 
-  useEffect(() => () => sheetRequestRef.current?.abort(), []);
+  useEffect(() => () => {
+    sheetRequestRef.current?.abort();
+    tabRequestRef.current?.abort();
+  }, []);
 
   useEffect(() => {
     if (autoConnectSheetRef.current) return;
@@ -738,6 +755,66 @@ function InventoryWorkspace() {
     window.requestAnimationFrame(() => sheetInputRef.current?.focus({ preventScroll: true }));
   }
 
+  function updateSheetUrl(input) {
+    tabRequestRef.current?.abort();
+    tabRequestRef.current = null;
+    setTabLookup("");
+    setTabPickerOpen(false);
+    setSelectedSheetTab("");
+    setSheetUrl(input);
+  }
+
+  async function openSheetTabPicker(input = sheetUrl, { reuse = false } = {}) {
+    const selection = googleSheetSelection(input);
+    if (!selection) {
+      setTabLookup("invalid");
+      return;
+    }
+    tabRequestRef.current?.abort();
+    tabRequestRef.current = null;
+    if (reuse) setSheetUrl(input);
+    setTabPickerOpen(true);
+    setSelectedSheetTab(selection.gid ?? "");
+    if (reuse && sheetDirectory?.id === selection.id && sheetDirectory.tabs?.length) {
+      setTabLookup("");
+      return;
+    }
+    const request = new AbortController();
+    tabRequestRef.current = request;
+    setTabLookup("loading");
+    try {
+      const response = await fetch(`/v1/google-sheet-tabs?id=${encodeURIComponent(selection.id)}`, {
+        cache: "no-store", signal: request.signal,
+      });
+      const payload = response.ok ? await response.json() : null;
+      if (!Array.isArray(payload?.tabs) || !payload.tabs.length) throw new Error("Tabs unavailable");
+      if (request.signal.aborted) return;
+      const loaded = { id: selection.id, tabs: payload.tabs };
+      setSheetDirectory(loaded);
+      setTabLookup("");
+    } catch {
+      if (!request.signal.aborted) setTabLookup("unavailable");
+    } finally {
+      if (tabRequestRef.current === request) tabRequestRef.current = null;
+    }
+  }
+
+  function submitSheetConnection(event) {
+    event.preventDefault();
+    const selection = googleSheetSelection(sheetUrl);
+    const tab = pickerTabs.find(item => item.gid === selectedSheetTab);
+    if (selection && tabPickerOpen && tab) {
+      const target = googleSheetTabUrl(selection.id, tab.gid);
+      void connectGoogleSheet(target, { refresh: target === connectedSheetUrl, tabName: tab.name });
+      return;
+    }
+    if (selection && selection.gid === null) {
+      if (!tabPickerOpen) void openSheetTabPicker();
+      return;
+    }
+    void connectGoogleSheet(sheetUrl, { refresh: sheetUrl.trim() === connectedSheetUrl });
+  }
+
   async function fetchSheetData(sourceUrl, signal) {
     let csvUrl;
     try {
@@ -769,7 +846,7 @@ function InventoryWorkspace() {
     return saved;
   }
 
-  async function connectGoogleSheet(sourceUrl = sheetUrl, { restore = false, refresh = false } = {}) {
+  async function connectGoogleSheet(sourceUrl = sheetUrl, { restore = false, refresh = false, tabName } = {}) {
     const targetUrl = sourceUrl.trim();
     if (!targetUrl || sourceBusyRef.current) return;
     sourceBusyRef.current = true;
@@ -793,13 +870,20 @@ function InventoryWorkspace() {
         catch { releaseCheckFailed = true; }
       }
       if (request.signal.aborted) return;
+      const resolvedTab = tabName || matchingSheetTab(sheetDirectory, targetUrl)?.name
+        || (salesSource.sheet?.url === targetUrl ? salesSource.sheet.tabName : undefined);
       const saved = commitSalesSource({
         ...salesSource,
         active: "sheet",
-        sheet: { url: targetUrl, label: displayName, units: importedUnits, updatedAt: Date.now() },
+        sheet: { url: targetUrl, label: displayName, tabName: resolvedTab, units: importedUnits, updatedAt: Date.now() },
       });
       if (!restore) {
-        saveSheetHistoryEntry(targetUrl, displayName);
+        saveSheetHistoryEntry(targetUrl, resolvedTab || displayName);
+        if (sheetDirectory?.id === googleSheetSelection(targetUrl)?.id && resolvedTab) {
+          storage.writeJson(SHEET_TAB_DIRECTORY, sheetDirectory);
+        }
+        setTabPickerOpen(false);
+        setTabLookup("");
         if (!usesCommonSheetHistory) storage.writeJson(inventoryLinkDomain, targetUrl);
       }
       const restoringSelection = restore && (
@@ -831,6 +915,8 @@ function InventoryWorkspace() {
   function disconnectGoogleSheet() {
     if (sourceBusyRef.current || !connectedSheetUrl) return;
     const saved = commitSalesSource(disconnectSalesSheet(salesSource));
+    setTabPickerOpen(false);
+    setTabLookup("");
     if (!usesCommonSheetHistory) storage.writeJson(inventoryLinkDomain, "");
     setSheetUrl("");
     resetWorkspaceSelection();
@@ -1385,18 +1471,44 @@ function InventoryWorkspace() {
         <InventoryTabs inventories={profile?.sales?.inventories || []} inventoryId={inventoryId}
           onInventory={onInventory} disabled={sourceClass === "loading" || isExporting || Boolean(fineTuneUnitCode)} />
         <div className="sheet-connect">
-          <form className="sheet-connect-form" onSubmit={(event) => {
-            event.preventDefault();
-            void connectGoogleSheet(sheetUrl, { refresh: sheetUrl.trim() === connectedSheetUrl });
-          }}>
+          <form className="sheet-connect-form" onSubmit={submitSheetConnection}>
             <label htmlFor="detail-sheet-url">{uiText("Link Google Sheet")}</label>
             <div className="sheet-connect-row">
               <input id="detail-sheet-url" ref={sheetInputRef} type="url" value={sheetUrl}
-                onChange={(event) => setSheetUrl(event.target.value)} placeholder={uiText("Dán link Google Sheet")}
+                onChange={(event) => updateSheetUrl(event.target.value)} placeholder={uiText("Dán link Google Sheet")}
                 disabled={sourceClass === "loading" || isExporting} required />
-              <button type="submit" disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting}>{uiText("Kết nối")}</button>
+              <button type="submit" disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting
+                || tabLookup === "loading" || (sheetInputSelection?.gid === null && tabLookup === "unavailable" && !selectedSheetTab)
+                || (tabPickerOpen && pickerTabs.length > 0 && !pickerTabs.some(tab => tab.gid === selectedSheetTab))}>{uiText("Kết nối")}</button>
             </div>
+            <div className="sheet-connect-actions">
+              <button type="button" className="refresh-button" onClick={() => openSheetTabPicker()}
+                disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting || tabLookup === "loading"}>{uiText("Chọn tab Google Sheet")}</button>
+              {hasSharedWorkbook && <button type="button" className="refresh-button" disabled={sourceClass === "loading" || isExporting}
+                onClick={() => openSheetTabPicker(`https://docs.google.com/spreadsheets/d/${sheetDirectory.id}/edit`, { reuse: true })}>{uiText("Dùng file chung")}</button>}
+            </div>
+            {tabPickerOpen && pickerTabs.length > 0 && (
+              <label className="sheet-tab-picker">
+                {uiText("Tab cần kết nối")}
+                <select value={selectedSheetTab} onChange={event => setSelectedSheetTab(event.target.value)}
+                  disabled={sourceClass === "loading" || isExporting}>
+                  <option value="">{uiText("Chọn một tab")}</option>
+                  {pickerTabs.map(tab => <option key={tab.gid} value={tab.gid}>{tab.name}</option>)}
+                </select>
+              </label>
+            )}
+            {tabLookup === "loading" && <small role="status">{uiText("Đang tải danh sách tab…")}</small>}
+            {tabLookup === "invalid" && <small role="alert">{uiText("Invalid Google Sheets link. Copy the link from the Sheet you want to use.")}</small>}
+            {tabLookup === "unavailable" && <small role="status">{uiText("Không đọc được danh sách tab. Hãy dán link có gid của tab cần dùng.")}</small>}
           </form>
+          {connectedSheetUrl && (
+            <p className="sheet-active-tab"><span>{uiText("Tab đang dùng")}</span>
+              {connectedSheetSelection
+                ? <a href={googleSheetTabUrl(connectedSheetSelection.id, connectedSheetSelection.gid ?? "0")}
+                    target="_blank" rel="noopener noreferrer" title={connectedTabLabel}>{connectedTabLabel}</a>
+                : <strong>{connectedTabLabel}</strong>}
+            </p>
+          )}
           {connectedSheetUrl && (
             <div className="sheet-connect-actions">
               <button type="button" className="refresh-button" onClick={() => connectGoogleSheet(connectedSheetUrl, { refresh: true })} disabled={sourceClass === "loading" || isExporting}>{uiText("Cập nhật từ Sheet")}</button>
