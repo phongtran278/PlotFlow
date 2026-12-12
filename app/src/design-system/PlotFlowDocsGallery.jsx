@@ -74,11 +74,12 @@ export function IconGallery({ vi }) {
   ];
   return <section className="pf-ds-section pf-docs-gallery" id="icons" aria-labelledby="icons-title">
     <GalleryHeading id="icons-title" title="Icon">{vi
-      ? "Bộ nét đồng nhất cho công cụ PlotFlow. Di chuyển dùng bốn mũi tên. Nút chỉ có icon đi kèm tên thao tác."
-      : "A consistent line style for PlotFlow tools. Pan uses four arrows. Icon-only actions have a label."}</GalleryHeading>
+      ? "Material Symbols Rounded dùng chung cho mục lục và công cụ. Nút chỉ có icon đi kèm tên thao tác."
+      : "Material Symbols Rounded is shared across documentation navigation and tools. Icon-only actions have an accessible name."}</GalleryHeading>
     <ul className="pf-docs-icon-grid">
       {items.map(([name, vn, en]) => <li key={name}><span><DocsIcon name={name} /></span><strong>{vi ? vn : en}</strong></li>)}
     </ul>
+    <p className="pf-docs-source-note"><DocsReference name="symbols" /></p>
   </section>;
 }
 

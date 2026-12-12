@@ -3,6 +3,7 @@ import { DocsIcon } from "./PlotFlowDocsIcon.jsx";
 import { PFButton, PFSelect, PFToolbar, PFToolbarGroup } from "./PlotFlowControls.jsx";
 
 export const references = {
+  symbols: ["Google · Material Symbols", "https://developers.google.com/fonts/docs/material_symbols"],
   typography: ["Apple HIG · Typography", "https://developer.apple.com/design/human-interface-guidelines/typography"],
   layout: ["Apple HIG · Layout", "https://developer.apple.com/design/human-interface-guidelines/layout"],
   materials: ["Apple HIG · Materials", "https://developer.apple.com/design/human-interface-guidelines/materials"],
@@ -83,6 +84,7 @@ export function Bibliography({ vi }) {
     ["toolbars", vi ? "Gom nhóm thao tác liên quan và ưu tiên công cụ hay dùng." : "Group related actions and prioritize frequently used tools."],
     ["buttons", vi ? "Vai trò, nhãn và thứ bậc của nút." : "Button roles, labels, and hierarchy."],
     ["motion", vi ? "Chuyển động có mục đích và hỗ trợ giảm chuyển động." : "Purposeful motion and support for reduced motion."],
+    ["symbols", vi ? "Bộ icon Rounded cho mục lục và công cụ." : "Rounded icons for documentation navigation and tools."],
     ["patterns", vi ? "Vai trò, trạng thái và thao tác bàn phím cho component web." : "Roles, states, and keyboard interactions for web components."],
   ];
   return <section className="pf-ds-section" id="references">

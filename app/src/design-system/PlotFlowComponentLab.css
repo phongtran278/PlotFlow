@@ -236,3 +236,131 @@
 @media (prefers-reduced-motion: reduce) {
   .pf-lab-plan, .pf-lab-block > span, .pf-lab-dock { transition: none; }
 }
+
+/* Put the working preview first, with the old layout available on the same data. */
+.pf-docs-content .pf-docs-preview-intro {
+  display: block;
+  min-height: 0;
+  margin: 0 0 32px;
+  padding: 14px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.pf-docs-preview-intro::after { display: none; }
+.pf-docs-content .pf-docs-preview-intro h1 { max-width: 20ch; font-size: clamp(35px, 5vw, 72px); }
+.pf-docs-content .pf-docs-preview-intro p { max-width: 64ch; margin-top: 15px; }
+.pf-docs-content #components > .pf-ds-section-head { margin-bottom: 14px; }
+
+.pf-lab-material-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.pf-lab-material-row p { margin: 0; }
+
+.pf-lab-workspace[data-version="proposed"] {
+  grid-template-columns: minmax(0, 2.7fr) minmax(225px, 1fr);
+  border-color: #273b38;
+  border-radius: 16px;
+  background: #172522;
+  box-shadow: 0 20px 38px -23px #0a272572;
+}
+
+.pf-lab-workspace-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #354946;
+  color: #e9f2ed;
+}
+
+.pf-lab-workspace-bar > strong, .pf-lab-inspector-title, .pf-lab-plan-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.pf-lab-workspace-bar > strong .pf-docs-icon { color: #99d2b0; }
+
+.pf-lab-workspace-bar .pf-lab-switch { border-color: #3a504a; background: #202f2c; }
+.pf-lab-workspace-bar .pf-ds-button { color: #d6e6dc; }
+.pf-lab-workspace-bar .pf-ds-button:hover:not(:disabled) { background: #354b42; }
+.pf-lab-workspace-bar .pf-ds-button[aria-pressed="true"] {
+  background: #d9ebd9;
+  border-color: #d9ebd9;
+  color: #1d4334;
+}
+
+.pf-lab-workspace[data-version="proposed"] .pf-lab-canvas {
+  min-height: 360px;
+  background:
+    radial-gradient(ellipse at 46% 51%, #2c4a42 0, transparent 73%),
+    #101e20;
+}
+
+.pf-lab-workspace[data-version="proposed"] .pf-lab-plan {
+  inset: 51px 19px 34px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);
+  min-width: 0;
+  gap: 9px;
+  padding: 8px;
+  border-color: #aec2af48;
+  border-radius: 12px;
+  background: #afc2ae27;
+  transform: scale(var(--pf-lab-zoom));
+}
+.pf-lab-workspace[data-version="proposed"] .pf-lab-canvas[data-detail="true"] .pf-lab-plan {
+  transform: translate(9%, 12%) scale(calc(1.35 * var(--pf-lab-zoom)));
+}
+.pf-lab-workspace[data-version="proposed"] .pf-lab-block > span {
+  border-color: #a8c0ad57;
+  background: #9fbaad32;
+}
+.pf-lab-workspace[data-version="proposed"] .pf-lab-block > span[data-type="shell"] { background: #a7bf784a; }
+.pf-lab-workspace[data-version="proposed"] .pf-lab-block > span[data-current="true"] { background: #d4fba9; }
+
+.pf-lab-plan-label {
+  position: absolute;
+  z-index: 1;
+  inset: 14px auto auto 15px;
+  color: #e2f0e8;
+  font-weight: 620;
+}
+.pf-lab-plan-label .pf-docs-icon { width: 17px; height: 17px; color: #a6ccb4; }
+
+.pf-lab-workspace[data-version="proposed"] .pf-lab-dock {
+  inset: auto 14px 14px auto;
+  translate: none;
+  border-radius: 12px;
+}
+.pf-lab-workspace[data-version="proposed"] .pf-lab-dock .pf-ds-button { border-radius: 8px; }
+
+.pf-lab-workspace[data-version="proposed"] .pf-lab-inspector {
+  border-left: 1px solid #bdcdc2;
+  background: #f3f7f2;
+}
+.pf-lab-inspector-title {
+  display: flex;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #d0dfd3;
+  color: #305547;
+  font-weight: 650;
+}
+.pf-lab-workspace[data-version="proposed"] .pf-lab-fields { margin-top: 16px; }
+.pf-lab-workspace[data-version="proposed"] .pf-lab-fields > strong { font-size: 20px; letter-spacing: -.025em; }
+
+@media (max-width: 740px) {
+  .pf-lab-workspace[data-version="proposed"] { grid-template-columns: minmax(0, 1fr); }
+  .pf-lab-workspace[data-version="proposed"] .pf-lab-canvas { min-height: 263px; }
+  .pf-lab-workspace[data-version="proposed"] .pf-lab-inspector { border-left: 0; }
+}

@@ -24,6 +24,7 @@ function prefersSolidSurface() {
 export default function PlotFlowComponentLab({ vi }) {
   const text = (vn, en) => vi ? vn : en;
   const [isDetail, setDetail] = useState(false);
+  const [proposal, setProposal] = useState(true);
   const [surfaceOverride, setSurfaceOverride] = useState(null);
   const solidByDefault = useSyncExternalStore(subscribeToSolidPreference, prefersSolidSurface, () => false);
   const glass = surfaceOverride ?? !solidByDefault;
@@ -36,19 +37,29 @@ export default function PlotFlowComponentLab({ vi }) {
     ["house", text("Mẫu nhà", "House type"), ["A1", "A2"]],
   ];
 
+  const viewPicker = <div className="pf-lab-switch" role="group" aria-label={text("Chế độ xem", "Workspace view")}>
+    <PFButton variant="quiet" icon={proposal ? <DocsIcon name="overview" /> : undefined} aria-pressed={!isDetail} onClick={() => setDetail(false)}>{text("Tổng quan", "Overview")}</PFButton>
+    <PFButton variant="quiet" icon={proposal ? <DocsIcon name="detail" /> : undefined} aria-pressed={isDetail} onClick={() => setDetail(true)}>{text("Chi tiết", "Detail")}</PFButton>
+  </div>;
+
   return <div className="pf-lab" id="liquid-glass">
     <div className="pf-lab-heading">
       <div>
-        <h3>{text("Công cụ trên mặt bằng", "Tools on the masterplan")}</h3>
-        <p>{text("Thử thanh công cụ nổi và nhóm điều khiển của hai chế độ xem.", "Try the floating tools and each view’s controls.")}</p>
+        <h3>{text("So sánh trên cùng mặt bằng", "Compare on the same plan")}</h3>
+        <p>{text("Đổi phiên bản để so bố cục. Chế độ xem, bộ lọc và mức zoom được giữ lại.", "Switch versions to compare the layout. View, filter, and zoom carry over.")}</p>
       </div>
-      <div className="pf-lab-switch" role="group" aria-label={text("Bề mặt thanh công cụ", "Toolbar material")}>
-        <PFButton variant="quiet" aria-pressed={glass} onClick={() => setSurfaceOverride(true)}>Liquid Glass</PFButton>
-        <PFButton variant="quiet" aria-pressed={!glass} onClick={() => setSurfaceOverride(false)}>{text("Nền đặc", "Solid")}</PFButton>
+      <div className="pf-lab-switch pf-lab-compare" role="group" aria-label={text("Phiên bản giao diện", "Design version")}>
+        <PFButton variant="quiet" aria-pressed={!proposal} onClick={() => setProposal(false)}>{text("Bản trước", "Previous")}</PFButton>
+        <PFButton variant="quiet" aria-pressed={proposal} onClick={() => setProposal(true)}>{text("Bản đề xuất", "Proposed")}</PFButton>
       </div>
     </div>
-    <div className="pf-lab-workspace">
+    <div className="pf-lab-workspace" data-version={proposal ? "proposed" : "previous"}>
+      {proposal && <div className="pf-lab-workspace-bar">
+        <strong><DocsIcon name="layout" />{text("Không gian làm việc", "Workspace")}</strong>
+        {viewPicker}
+      </div>}
       <div className="pf-lab-canvas" data-detail={isDetail} data-layer={isDetail ? "all" : layer} data-glass={glass}>
+        {proposal && <span className="pf-lab-plan-label"><DocsIcon name="layout" />{text("Mặt bằng minh họa", "Sample masterplan")}</span>}
         <div className="pf-lab-plan" aria-hidden="true" style={{ "--pf-lab-zoom": zoom / 100 }}>
           {[0, 1, 2, 3].map(block => <div key={block} className="pf-lab-block">
             {Array.from({ length: 18 }, (_, index) => {
@@ -65,10 +76,9 @@ export default function PlotFlowComponentLab({ vi }) {
         </div>
       </div>
       <div className="pf-lab-inspector">
-        <div className="pf-lab-switch" role="group" aria-label={text("Chế độ xem", "Workspace view")}>
-          <PFButton variant="quiet" aria-pressed={!isDetail} onClick={() => setDetail(false)}>{text("Tổng quan", "Overview")}</PFButton>
-          <PFButton variant="quiet" aria-pressed={isDetail} onClick={() => setDetail(true)}>{text("Chi tiết", "Detail")}</PFButton>
-        </div>
+        {proposal
+          ? <div className="pf-lab-inspector-title"><DocsIcon name="inspector" /><span>{text("Bảng thuộc tính", "Inspector")}</span></div>
+          : viewPicker}
         <div className="pf-lab-fields">
           {isDetail ? <>
             <strong>TL11-07</strong>
@@ -85,13 +95,16 @@ export default function PlotFlowComponentLab({ vi }) {
         </div>
       </div>
     </div>
+    <div className="pf-lab-material-row">
+      <p className="pf-docs-source-note">{text("Bề mặt thanh công cụ", "Toolbar material")} · <DocsReference name="materials" /></p>
+      <div className="pf-lab-switch" role="group" aria-label={text("Bề mặt thanh công cụ", "Toolbar material")}>
+        <PFButton variant="quiet" aria-pressed={glass} onClick={() => setSurfaceOverride(true)}>Liquid Glass</PFButton>
+        <PFButton variant="quiet" aria-pressed={!glass} onClick={() => setSurfaceOverride(false)}>{text("Nền đặc", "Solid")}</PFButton>
+      </div>
+    </div>
     {solidByDefault && <p className="pf-docs-source-note">{text(
-      "Bản mẫu mặc định dùng nền đặc theo cài đặt thiết bị. Chọn Liquid Glass để xem hiệu ứng trong catalog.",
-      "This sample defaults to solid based on your device settings. Choose Liquid Glass to preview the effect here."
+      "Thiết bị đang ưu tiên nền đặc. Chọn Liquid Glass để xem hiệu ứng trong bản mẫu.",
+      "Your device prefers a solid surface. Choose Liquid Glass to preview the effect here."
     )}</p>}
-    <p className="pf-docs-source-note">{text(
-      "Mặt bằng và thông số minh họa. Bật Liquid Glass để thấy đường và mảng màu đi qua lớp kính trên thanh công cụ.",
-      "Illustrative plan and values. Turn on Liquid Glass to see roads and color through the toolbar."
-    )} <DocsReference name="materials" /></p>
   </div>;
 }

@@ -53,12 +53,11 @@ export default function PlotFlowDesignSystem() {
     </aside>
     <main className="pf-docs-content">
       <div className="pf-docs-language"><LanguageSwitch /></div>
-    <header className="pf-ds-page-head pf-docs-intro" id="overview">
+    <header className="pf-ds-page-head pf-docs-intro pf-docs-preview-intro" id="overview">
       <div>
         <span>PlotFlow Design System</span>
-        <h1>{vi ? "Thiết kế cho cách bạn làm việc." : "Designed for the way you work."}</h1>
-        <p>{vi ? "Từ mặt bằng đến từng căn. Khám phá các thành phần, bố cục và chuyển động của PlotFlow qua những mẫu dùng được ngay." : "From the masterplan to each unit. Explore PlotFlow components, layouts and motion through interactive examples."}</p>
-        <a className="pf-docs-intro-link" href="#components">{vi ? "Thử component" : "Explore components"} <span aria-hidden="true">↓</span></a>
+        <h1>{vi ? "Design System cho workspace." : "Design system for the workspace."}</h1>
+        <p>{vi ? "So sánh hai bố cục PlotFlow trên cùng mặt bằng, rồi thử các component trong ngữ cảnh sử dụng." : "Compare two PlotFlow layouts on the same masterplan, then try the components in context."}</p>
       </div>
     </header>
     <section className="pf-ds-section" id="components"><div className="pf-ds-section-head"><div><h2>{vi ? "Component" : "Components"}</h2></div></div><PlotFlowComponentLab vi={vi} /><div className="pf-ds-showcase-grid"><article className="pf-ds-showcase-card"><strong>{uiText("Pop-up / Select")}</strong><p>{uiText("One mutually exclusive choice when conserving space matters.")}</p><PFSelect label={uiText("Handover type")} value={group} onChange={(e)=>setGroup(e.target.value)}>{groups.map(item=><option key={item}>{item}</option>)}</PFSelect></article><article className="pf-ds-showcase-card"><strong>{uiText("Segmented control")}</strong><p>{uiText("Use only when a small set benefits from staying visible.")}</p><PFSegmentedControl label={uiText("View")} value={segment} onChange={setSegment} options={[{value:"overview",label:uiText("Overview")},{value:"detail",label:uiText("Detail")}]}/></article><article className="pf-ds-showcase-card"><strong>{uiText("Text fields")}</strong><p>{uiText("Labels stay outside values. Focus state is consistent everywhere.")}</p><PFTextField label={uiText("Unit code")} defaultValue="TL3219" hint={uiText("Stable domain identifier")}/></article><article className="pf-ds-showcase-card"><strong>{uiText("Boolean controls")}</strong><p>{uiText("Checkbox for inclusion; switch for an immediate on/off setting.")}</p><div className="pf-ds-stack"><PFCheckbox label={uiText("Include connectors")} defaultChecked/><PFSwitch label={uiText("Snap guides")} defaultChecked/></div></article></div><p className="pf-docs-source-note"><DocsReference name="patterns" /></p></section>
