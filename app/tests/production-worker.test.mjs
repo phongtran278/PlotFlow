@@ -141,6 +141,19 @@ items.push({name: "Giỏ chung", pageUrl: "https://docs.google.com/spreadsheets/
   assert.equal(home.status, 200);
   assert.equal(home.headers.get('set-cookie'), null);
   assert.equal((await worker.fetch(new Request(origin + '/site/session', { headers }), env)).status, 204);
+  for (const [source, target] of [
+    ['/du-an', '/projects'],
+    ['/du-an/vinhomes-saigon-park/overview?handover=tho', '/projects/vinhomes-saigon-park/overview?handover=tho'],
+  ]) {
+    const guest = await worker.fetch(new Request(origin + source, {
+      headers: { Cookie: 'CF_Authorization=invalid' },
+    }), env);
+    assert.equal(guest.status, 200);
+    const signedIn = await worker.fetch(new Request(origin + source, { headers }), env);
+    assert.equal(signedIn.status, 302);
+    assert.equal(signedIn.headers.get('location'), origin + target);
+    assert.equal(signedIn.headers.get('cache-control'), 'private, no-store');
+  }
   assert.deepEqual(await (await request({ Cookie: 'other=one; CF_Authorization=' + token })).json(),
     { tabs: [{ gid: '72', name: 'Giỏ chung' }] });
   assert.equal((await request({ 'Cf-Access-Jwt-Assertion': token })).status, 200);

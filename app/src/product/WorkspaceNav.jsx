@@ -1,6 +1,6 @@
 import DesignSaveControls from "../project/DesignSaveControls.jsx";
 import WorkspaceAccount from "../project/WorkspaceAccount.jsx";
-import { canUseWorkspaceRecords } from "../project/WorkspaceRecords.js";
+import { canUseWorkspaceRecords, workspaceProjectId } from "../project/WorkspaceRecords.js";
 import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
 import { t } from "../i18n/language.js";
 import "./WorkspaceNav.css";
@@ -18,8 +18,8 @@ export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, o
         active="projects"
         onProduct={onExitWorkspace}
         onProjects={onProjects}
-        onOpenWorkspace={onProjects}
         onSignIn={onSignIn}
+        accountAction={!onSignIn && canUseWorkspaceRecords(workspaceProjectId) ? <WorkspaceAccount showLabel /> : undefined}
       />
     );
   }

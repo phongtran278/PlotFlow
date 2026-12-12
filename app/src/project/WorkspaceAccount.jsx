@@ -22,12 +22,12 @@ function Avatar({ name, avatar = "initials" }) {
   </span>;
 }
 
-export default function WorkspaceAccount() {
-  if (!canUseWorkspaceRecords(workspaceProjectId)) return null;
-  return <AccountDialog />;
+export default function WorkspaceAccount({ publicSession = false, showLabel = false }) {
+  if (!publicSession && !canUseWorkspaceRecords(workspaceProjectId)) return null;
+  return <AccountDialog publicSession={publicSession} showLabel={showLabel} />;
 }
 
-function AccountDialog() {
+function AccountDialog({ publicSession, showLabel }) {
   const dialog = useRef(null);
   const titleId = useId();
   const [profile, setProfile] = useState(null);
@@ -126,8 +126,9 @@ function AccountDialog() {
   }
 
   return <div className="pf-workspace-account">
-    <button className="pf-account-trigger" type="button" onClick={open} aria-label={t("Your account")} title={t("Your account")} aria-haspopup="dialog">
+    <button className={`pf-account-trigger${showLabel ? " pf-account-trigger--labeled" : ""}`} type="button" onClick={open} aria-label={t("Your account")} title={t("Your account")} aria-haspopup="dialog">
       <Avatar name={profile?.name} avatar={profile?.avatar} />
+      {showLabel && <span>{t("Your account")}</span>}
     </button>
     <dialog className="pf-records-dialog pf-account-dialog" ref={dialog} aria-labelledby={titleId}>
       <header>
@@ -164,7 +165,7 @@ function AccountDialog() {
               </label>)}
             </fieldset>
           </form>
-          <section className="pf-account-section">
+          {!publicSession && <section className="pf-account-section">
             <h3>{t("Project tools")}</h3>
             <div className="pf-account-links">
               {profile.role !== "sales" && <ArtworkProfile projectId={workspaceProjectId} accountLabel={t("Activity and badges")} />}
@@ -182,7 +183,7 @@ function AccountDialog() {
                   : <span className="pf-records-role">{t(roleLabels[member.role])}</span>}
               </div>)}
             </section>}
-          </section>
+          </section>}
         </>}
         {canLeave && <p className="pf-account-feedback"><a href={signOutLink}>{t("Sign out and keep the local draft")}</a></p>}
       </div>

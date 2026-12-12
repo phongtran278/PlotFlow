@@ -4,6 +4,7 @@ import HomeLanding from "../src/components/HomeLanding.jsx";
 import PricingPage from "../src/components/PricingPage.jsx";
 import GlobalNav from "../src/components/GlobalNav.jsx";
 import ProductShell from "../src/product/ProductShell.jsx";
+import WorkspaceAccount from "../src/project/WorkspaceAccount.jsx";
 import { PROJECTS } from "../src/product/projectCatalog.js";
 import "../src/App.css";
 import "../src/product/DetailExperience.css";
@@ -16,8 +17,6 @@ import { readWorkspaceSession, workspaceReturnPath } from "../src/project/worksp
 
 const openHome = () => location.assign("/");
 const openPricing = () => location.assign("/pricing");
-const openProjects = () => location.assign("/du-an");
-const openProject = id => location.assign(`/du-an/${id}`);
 const featured = PROJECTS.slice(0, 3).map(project => ({
   ...project, status: project.masterplan ? "active" : "soon",
 }));
@@ -26,21 +25,30 @@ function PublicSite() {
   useLanguage();
   const login = useRef(null);
   const [target, setTarget] = useState(null);
-  const [session, setSession] = useState("unavailable");
+  const [session, setSession] = useState("checking");
   const connecting = useRef(false);
   const pathname = location.pathname.replace(/\/$/, "") || "/";
   const browsingProjects = pathname === "/du-an" || pathname.startsWith("/du-an/");
+  const projectBase = session === "active" ? "/projects" : "/du-an";
+  const openProjects = () => location.assign(projectBase);
+  const openProject = id => location.assign(`${projectBase}/${id}`);
+  const accountAction = session === "active"
+    ? <WorkspaceAccount publicSession showLabel />
+    : session === "checking" ? null : undefined;
 
   useEffect(() => {
     if (target && !login.current.open) login.current.showModal();
   }, [target]);
 
   useEffect(() => {
-    if (pathname !== "/") return;
     let disposed = false;
     function refreshSession() {
       void readWorkspaceSession().then(status => {
-        if (!disposed) setSession(status);
+        if (disposed) return;
+        setSession(status);
+        if (status === "active" && browsingProjects) {
+          location.replace(workspaceReturnPath(`/projects${pathname.slice("/du-an".length)}${location.search}${location.hash}`));
+        }
       });
     }
     function restoreFromHistory(event) {
@@ -52,7 +60,7 @@ function PublicSite() {
       disposed = true;
       window.removeEventListener("pageshow", restoreFromHistory);
     };
-  }, [pathname]);
+  }, [pathname, browsingProjects]);
 
   async function enterWorkspace(path, name) {
     if (connecting.current) return;
@@ -76,7 +84,7 @@ function PublicSite() {
       ? `/projects${path.slice("/du-an".length)}${current.search}${current.hash}`
       : "/projects");
   };
-  const nav = { onSignIn: signIn, onProjects: openProjects, onProduct: openHome, onPricing: openPricing };
+  const nav = { onSignIn: signIn, accountAction, onProjects: openProjects, onProduct: openHome, onPricing: openPricing };
   let content;
   if (pathname === "/session-expired") {
     const returnTo = workspaceReturnPath(new URLSearchParams(location.search).get("returnTo"));
@@ -101,11 +109,11 @@ function PublicSite() {
       </main>
     </>;
   } else if (pathname === "/pricing") {
-    content = <PricingPage onBack={openHome} onOpenWorkspace={openProjects} onProjects={openProjects} onSignIn={signIn} />;
+    content = <PricingPage onBack={openHome} onOpenWorkspace={openProjects} onProjects={openProjects} onSignIn={signIn} accountAction={accountAction} />;
   } else if (browsingProjects) {
     content = <ProductShell guest onExitWorkspace={openHome} onSignIn={signIn} onConnect={connectSheet} />;
   } else {
-    content = <HomeLanding onOpenProject={openProjects} onOpenPricing={openPricing} onSignIn={signIn} showWorkspaceAction={session !== "signed-out"}
+    content = <HomeLanding onOpenProject={openProjects} onOpenPricing={openPricing} onSignIn={signIn} accountAction={accountAction}
       publicProjects={featured}
       onViewProject={openProject} />;
   }
