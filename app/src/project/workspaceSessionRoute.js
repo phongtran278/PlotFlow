@@ -1,5 +1,20 @@
 const WORKSPACE_PAGE = /^\/projects(?:\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/(?:overview|detail))?)?\/?$/;
 
+export async function needsWorkspaceSignIn(fetchSession = fetch) {
+  try {
+    const response = await fetchSession("/site/session", {
+      cache: "no-store",
+      credentials: "same-origin",
+      redirect: "error",
+      signal: AbortSignal.timeout(2500),
+    });
+    return response.status === 401;
+  } catch {
+    // Let Access verify the session on navigation if the public check is unavailable.
+    return false;
+  }
+}
+
 export function workspaceReturnPath(value) {
   if (typeof value !== "string" || !value.startsWith("/projects")) return "/projects";
   const url = new URL(value, "https://plotflow.invalid");

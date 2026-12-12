@@ -1,6 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { workspaceReturnPath, workspaceSessionRedirect } from "../src/project/workspaceSessionRoute.js";
+import { needsWorkspaceSignIn, workspaceReturnPath, workspaceSessionRedirect } from "../src/project/workspaceSessionRoute.js";
+
+test("the public entry asks for sign-in only when the session check returns 401", async () => {
+  for (const [status, expected] of [[204, false], [401, true], [503, false]]) {
+    assert.equal(await needsWorkspaceSignIn(async (path, options) => {
+      assert.equal(path, "/site/session");
+      assert.equal(options.credentials, "same-origin");
+      assert.equal(options.redirect, "error");
+      return new Response(null, { status });
+    }), expected);
+  }
+  assert.equal(await needsWorkspaceSignIn(async () => {
+    throw new TypeError("Session check unavailable");
+  }), false);
+});
 
 test("expired sessions resume the exact workspace route and forbidden users get access guidance", () => {
   const location = {
