@@ -295,6 +295,8 @@ try {
   }));
   const literalUnitCode = 'TQ1-03 &amp; "Góc"';
   const fixtureCsv = [
+    "GIỎ HÀNG CHUNG,,,,,,,,",
+    ",,,,,,,,",
     "unitCode,handover,landArea,constructionArea,houseModel,priceOriginal,priceBeforeVat,priceAllIn,VOS",
     "TQ1-01,Thô,50,140,HOUSE_CH53_LK,4123456789",
     "TQ1-02,Xây thô,60,150",
