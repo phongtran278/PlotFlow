@@ -1,3 +1,4 @@
+import { loadPolicyImageForExport } from "./components/PolicyImageOverlay.jsx";
 import { googleSheetSelection, googleSheetTabUrl, knownSheetTabs, matchingSheetTab, sheetTabNameFromExport } from "./core/sales/googleSheetTabs.js";
 import { resolvePosterSalesDefaults } from "./data/posterSalesDefaults.js";
 import { posterUnitCode, readInventoryPosterMap } from "./project/InventoryPoster.js";
@@ -193,6 +194,8 @@ function encodeDetailPng(canvas) {
 
 async function renderUnitToCanvas(projectId, unit, floorplanImages, assignment, lotOverlay, exportScale, reusable) {
   const { toCanvas, getFontEmbedCSS } = await import("html-to-image");
+  const policyExportImage = await loadPolicyImageForExport(unit.handover);
+  reusable.policyPreviewOnly ||= policyExportImage?.previewOnly === true;
   const exportHost = document.createElement("div");
   Object.assign(exportHost.style, {
     position: "fixed", left: "-100000px", top: "0", width: "1080px", height: "1920px",
@@ -211,6 +214,7 @@ async function renderUnitToCanvas(projectId, unit, floorplanImages, assignment, 
         isEditing={false}
         previewZoom={1}
         exportMode
+        policyExportImage={policyExportImage}
       />
     );
     await waitTwoFrames();
@@ -1425,6 +1429,9 @@ function InventoryWorkspace() {
         const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
         downloadBlob(blob, `PlotFlow_Export_${total}_Units.zip`);
         setExportMessage(uiText("Đã xuất {{1}} PNG", total));
+      }
+      if (reusable.policyPreviewOnly) {
+        setExportMessage(current => current + " " + uiText("Ảnh chính sách đang dùng bản xem trước. Tải lại ảnh gốc trên trình duyệt này để xuất nét hơn."));
       }
     } catch (error) { setExportMessage(error.message || uiText("Xuất PNG thất bại.")); }
     finally { setIsExporting(false); }
