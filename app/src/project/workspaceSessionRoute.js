@@ -1,6 +1,6 @@
 const WORKSPACE_PAGE = /^\/projects(?:\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/(?:overview|detail))?)?\/?$/;
 
-export async function needsWorkspaceSignIn(fetchSession = fetch) {
+export async function readWorkspaceSession(fetchSession = fetch) {
   try {
     const response = await fetchSession("/site/session", {
       cache: "no-store",
@@ -8,11 +8,12 @@ export async function needsWorkspaceSignIn(fetchSession = fetch) {
       redirect: "error",
       signal: AbortSignal.timeout(2500),
     });
-    return response.status === 401;
+    if (response.status === 204) return "active";
+    if (response.status === 401) return "signed-out";
   } catch {
     // Let Access verify the session on navigation if the public check is unavailable.
-    return false;
   }
+  return "unavailable";
 }
 
 export function workspaceReturnPath(value) {

@@ -12,7 +12,7 @@ import "../src/components/CommercialShell.css";
 import "./site.css";
 import { useLanguage } from "../src/i18n/LanguageSwitch.jsx";
 import { t } from "../src/i18n/language.js";
-import { needsWorkspaceSignIn, workspaceReturnPath } from "../src/project/workspaceSessionRoute.js";
+import { readWorkspaceSession, workspaceReturnPath } from "../src/project/workspaceSessionRoute.js";
 
 const openHome = () => location.assign("/");
 const openPricing = () => location.assign("/pricing");
@@ -26,6 +26,7 @@ function PublicSite() {
   useLanguage();
   const login = useRef(null);
   const [target, setTarget] = useState(null);
+  const [session, setSession] = useState("unavailable");
   const connecting = useRef(false);
   const pathname = location.pathname.replace(/\/$/, "") || "/";
   const browsingProjects = pathname === "/du-an" || pathname.startsWith("/du-an/");
@@ -34,11 +35,32 @@ function PublicSite() {
     if (target && !login.current.open) login.current.showModal();
   }, [target]);
 
+  useEffect(() => {
+    if (pathname !== "/") return;
+    let disposed = false;
+    function refreshSession() {
+      void readWorkspaceSession().then(status => {
+        if (!disposed) setSession(status);
+      });
+    }
+    function restoreFromHistory(event) {
+      if (event.persisted) refreshSession();
+    }
+    refreshSession();
+    window.addEventListener("pageshow", restoreFromHistory);
+    return () => {
+      disposed = true;
+      window.removeEventListener("pageshow", restoreFromHistory);
+    };
+  }, [pathname]);
+
   async function enterWorkspace(path, name) {
     if (connecting.current) return;
     connecting.current = true;
     try {
-      if (await needsWorkspaceSignIn()) setTarget({ path, name });
+      const status = await readWorkspaceSession();
+      setSession(status);
+      if (status === "signed-out") setTarget({ path, name });
       else location.assign(path);
     } finally {
       connecting.current = false;
@@ -83,7 +105,7 @@ function PublicSite() {
   } else if (browsingProjects) {
     content = <ProductShell guest onExitWorkspace={openHome} onSignIn={signIn} onConnect={connectSheet} />;
   } else {
-    content = <HomeLanding onOpenProject={openProjects} onOpenPricing={openPricing} onSignIn={signIn}
+    content = <HomeLanding onOpenProject={openProjects} onOpenPricing={openPricing} onSignIn={signIn} showWorkspaceAction={session !== "signed-out"}
       publicProjects={featured}
       onViewProject={openProject} />;
   }

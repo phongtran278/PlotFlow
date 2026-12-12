@@ -9,7 +9,7 @@ function go(path) {
   window.location.assign(path);
 }
 
-export default function GlobalNav({ active = "", onProduct, onProjects, onPricing, onOpenWorkspace, onSignIn }) {
+export default function GlobalNav({ active = "", onProduct, onProjects, onPricing, onOpenWorkspace, onSignIn, showWorkspaceAction = false }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
   const menuButton = useRef(null);
@@ -50,7 +50,7 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
           }}
         >☰</button>
         {publicNavigation && <LanguageSwitch />}
-        {publicNavigation ? <button className="pf-global-nav-signin" type="button" onClick={onSignIn} aria-haspopup="dialog">{t("Sign in")}</button>
+        {publicNavigation ? <button className="pf-global-nav-signin" type="button" onClick={onSignIn} aria-haspopup={showWorkspaceAction ? undefined : "dialog"}>{t(showWorkspaceAction ? "Open workspace" : "Sign in")}</button>
           : <button type="button" className="pf-global-nav-cta" onClick={workspace}>{t("Open workspace")} <span>↗</span></button>}
       </div>
     </header>

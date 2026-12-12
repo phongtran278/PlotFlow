@@ -41,7 +41,7 @@ const FLOW = [
   { key: "output", eyebrow: "OUTPUT", title: "Sales-ready design", body: "Overview + Detail", meta: "PNG · PDF · batch export" },
 ];
 
-export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, publicProjects, onViewProject }) {
+export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, showWorkspaceAction, publicProjects, onViewProject }) {
   const [filter, setFilter] = useState("All");
   const [feedback, setFeedback] = useState("");
   const [openFaq, setOpenFaq] = useState(0);
@@ -78,6 +78,7 @@ export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, pu
     <div className="pf-home">
       <GlobalNav
         onSignIn={onSignIn}
+        showWorkspaceAction={showWorkspaceAction}
         active="product"
         onProduct={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         onProjects={onOpenProject}

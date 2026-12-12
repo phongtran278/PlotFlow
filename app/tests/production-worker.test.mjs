@@ -99,7 +99,7 @@ test('production forwards profile, artwork versions and Sales only for the confi
   assert.equal((await worker.fetch(new Request(origin + path + '/units/TL6-23/unknown'), env)).status, 404);
 });
 
-test('Google Sheets tab lookup accepts a verified Access session cookie without an injected assertion', async (t) => {
+test('the public homepage and Google Sheets tab lookup reuse a verified Access session cookie', async (t) => {
   const team = 'https://example.cloudflareaccess.com';
   const audience = 'plotflow-workspace-test';
   const alg = { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' };
@@ -126,13 +126,21 @@ items.push({name: "Giỏ chung", pageUrl: "https://docs.google.com/spreadsheets/
 </script>`, { headers: { 'Content-Type': 'text/html' } });
   });
 
-  const env = { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: audience };
+  const env = {
+    ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: audience,
+    ASSETS: { fetch: () => new Response('<main>PlotFlow</main>') },
+  };
   const request = headers => worker.fetch(new Request(origin + '/v1/google-sheet-tabs?id=fixture', { headers }), env);
   assert.equal((await request({})).status, 401);
   assert.equal((await request({ Cookie: 'CF_Authorization=invalid' })).status, 401);
   assert.equal((await request({ Cookie: 'CF_Authorization=' + await sign('other-application') })).status, 401);
   assert.equal(googleRequests.length, 0);
   const token = await sign(audience);
+  const headers = { Cookie: 'CF_Authorization=' + token };
+  const home = await worker.fetch(new Request(origin + '/', { headers }), env);
+  assert.equal(home.status, 200);
+  assert.equal(home.headers.get('set-cookie'), null);
+  assert.equal((await worker.fetch(new Request(origin + '/site/session', { headers }), env)).status, 204);
   assert.deepEqual(await (await request({ Cookie: 'other=one; CF_Authorization=' + token })).json(),
     { tabs: [{ gid: '72', name: 'Giỏ chung' }] });
   assert.equal((await request({ 'Cf-Access-Jwt-Assertion': token })).status, 200);
