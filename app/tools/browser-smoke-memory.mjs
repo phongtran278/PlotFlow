@@ -290,11 +290,11 @@ try {
   const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit#gid=41";
   const literalUnitCode = 'TQ1-03 &amp; "Góc"';
   const fixtureCsv = [
-    "unitCode,handover,landArea,constructionArea,houseModel,priceOriginal,priceBeforeVat,priceAllIn",
+    "unitCode,handover,landArea,constructionArea,houseModel,priceOriginal,priceBeforeVat,priceAllIn,VOS",
     "TQ1-01,Thô,50,140,HOUSE_CH53_LK,4123456789",
     "TQ1-02,Xây thô,60,150",
     `"${literalUnitCode.replaceAll('"', '""')}",Hoàn thiện,70,160,,,5123456789,6123456789`,
-    "AS83-32,Gian xay,80,170",
+    "AS83-32,Gian xay,80,170,,,,,VOS",
     "TQ1-05,,90,180",
   ].join("\n");
   await context.route("https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/export?**", route => route.fulfill({
@@ -628,6 +628,15 @@ try {
   if (await workspaceRows.count() !== 5) throw Error("Opening all Sheet rows must be explicit");
   results.sheetSelection = { viewport: "1100×720", rows: 5, initialWorkspaceRows: 0, firstWorkspaceRows: 1, groupRows: 2, png: png.suggestedFilename(), zip: Object.keys(zip.files) };
   await detail.getByRole("button", { name: "Mở căn AS83-32", exact: true }).click();
+  const whiteLogo = poster.locator('.poster-logo img[src*="logo_white"]');
+  await whiteLogo.waitFor({ state: "visible" });
+  await poster.locator('.campaign-artwork-item img[src$="/hotdeal.png"]').waitFor({ state: "visible" });
+  const earlyMoveInBadge = poster.locator('.campaign-artwork-item img[src$="/veosom.png"]');
+  await earlyMoveInBadge.waitFor({ state: "visible" });
+  await campaign.locator(".campaign-toggle-grid button").filter({ hasText: "Về ở sớm" }).click();
+  await earlyMoveInBadge.waitFor({ state: "detached" });
+  await campaign.getByRole("button", { name: "Dùng nhãn mặc định", exact: true }).click();
+  await earlyMoveInBadge.waitFor({ state: "visible" });
   const easternHouse = poster.locator('img.house-image-ready[src*="/CH13_LK."]');
   await easternHouse.waitFor({ state: "visible" });
   await detail.waitForFunction(() => document.querySelector('img.house-image-ready[src*="/CH13_LK."]')?.naturalWidth > 0);
@@ -679,6 +688,9 @@ try {
   await detail.getByRole("button", { name: "Mở 1 căn", exact: true }).click();
   await poster.getByText("9.123", { exact: true }).waitFor({ state: "visible" });
   if (await floorInput.inputValue() !== "3") throw Error("Confirmed floors should be shared across inventories");
+  await whiteLogo.waitFor({ state: "visible" });
+  await poster.locator('.campaign-artwork-item img[src$="/hotdeal.png"]').waitFor({ state: "visible" });
+  if (await earlyMoveInBadge.count()) throw Error("VOS in the common Sheet should not turn on the exclusive poster badge");
   await secondAmenityTrigger.click();
   await assetPicker.getByText("AMENITY_VSP_FASHION_TOWN", { exact: true }).click();
   await manualAmenity.waitFor({ state: "visible" });

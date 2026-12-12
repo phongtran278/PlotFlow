@@ -1,3 +1,4 @@
+import { hasVosTag } from "../../data/posterSalesDefaults.js";
 import { normalizeRow as normalizeSalesRow, parseCSV } from "./unitImport.js";
 import { normalizeUnitCode } from "../../floorplan/unitCode.js";
 
@@ -110,7 +111,7 @@ export async function parseProjectSalesCSV(text, sheetFormat) {
     seen.add(unitCode);
     const prices = Object.fromEntries(exclusivePrices.map(([key, label]) => [key, pick(row, [label])]));
     const unit = normalizeProjectSalesRow({ ...row, ...prices, unitCode });
-    const isVos = /\bVOS\b/i.test(unit.sourceFeature);
+    const isVos = hasVosTag(unit);
     return {
       ...unit,
       overview: { ...unit.overview, isVos },
