@@ -118,6 +118,10 @@ jobs:
           VITE_GOOGLE_DRIVE_CLIENT_ID: ${{ vars.PLOTFLOW_GOOGLE_DRIVE_CLIENT_ID }}
           VITE_CLOUD_PROJECT_ID: 'vinhomes-saigon-park'
         run: node tools/build-private-state-staging.mjs
+      - name: Verify staging homepage story on desktop and mobile
+        run: |
+          export PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/plotflow-browser/node_modules/playwright/index.mjs"
+          node tools/browser-home-story.mjs
       - name: Security release gate
         run: |
           node --input-type=module -e 'import fs from "node:fs";for(const f of ["dependency-audit.json","dependency-audit-runtime.json"]){const v=JSON.parse(fs.readFileSync(f)).metadata?.vulnerabilities;if(!v||v.high||v.critical)throw Error("Unresolved high/critical findings: "+f);}'
