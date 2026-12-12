@@ -643,6 +643,26 @@ try {
   await detail.reload();
   await easternHouse.waitFor({ state: "visible" });
   results.houseAutoReset = { unit: "AS83-32", automatic: "CH13_LK", manual: "CH53_LK", resetSurvivesReload: true };
+  const firstAmenity = poster.locator('img[src*="vsp-little-hong-kong.webp"]');
+  const secondAmenity = poster.locator('img[src*="vsp-global-village.webp"]');
+  await firstAmenity.waitFor({ state: "visible" });
+  await secondAmenity.waitFor({ state: "visible" });
+  const secondAmenityTrigger = detail.getByRole("button", { name: /^Tiện ích 02/ });
+  await secondAmenityTrigger.click();
+  const resetAmenity = assetPicker.getByRole("button", { name: "Dùng lại tiện ích tự động", exact: true });
+  if (await resetAmenity.count()) throw Error("Automatic second amenity should not offer reset");
+  await assetPicker.getByText("AMENITY_VSP_FASHION_TOWN", { exact: true }).click();
+  const manualAmenity = poster.locator('img[src*="vsp-fashion-town.webp"]');
+  await manualAmenity.waitFor({ state: "visible" });
+  await detail.reload();
+  await manualAmenity.waitFor({ state: "visible" });
+  await secondAmenityTrigger.click();
+  await resetAmenity.click();
+  await detail.reload();
+  await secondAmenity.waitFor({ state: "visible" });
+  await firstAmenity.waitFor({ state: "visible" });
+  results.amenityAutoReset = { unit: "AS83-32", primary: "Little Hong Kong", secondary: "Global Village", resetSurvivesReload: true };
+
   await detail.getByRole("button", { name: "Tổng quan", exact: true }).click();
   const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
   await handoverTabs.getByRole("button", { name: "Hoàn thiện 1 căn", exact: true }).click();

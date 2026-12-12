@@ -25,7 +25,7 @@ import {
   logoCatalog,
   pinAssets,
 } from "./data/assetCatalog";
-import { automaticSaigonParkAmenity } from "./data/saigonParkAmenities.js";
+import { matchSaigonParkAmenities, resolveAmenitySlots } from "./data/saigonParkAmenities.js";
 import { brandFont, buildBrandFontCss } from "./data/brandConfig";
 import { getMemoryProfile } from "./runtime/memoryProfile";
 import InventoryTabs from "./product/InventoryTabs.jsx";
@@ -94,6 +94,7 @@ const EMPTY_ASSIGNMENT = {
   houseId: null,
   amenity1Id: null,
   amenity2Id: null,
+  amenitySuggestions: [],
   logoId: null,
   badges: [],
   pin3DVisible: false,
@@ -115,7 +116,7 @@ function truthy(value) {
   return ["1", "TRUE", "YES", "Y", "X", "ON"].includes(String(value || "").trim().toUpperCase());
 }
 
-function resolveDesignAssignment(unit, designAssignments, automaticAmenity = null) {
+function resolveDesignAssignment(unit, designAssignments, rankings = [], matchIndex) {
   if (!unit?.unitCode) return EMPTY_ASSIGNMENT;
   const code = normalizeUnitCode(unit.unitCode);
   const saved = designAssignments[code] || {};
@@ -129,8 +130,10 @@ function resolveDesignAssignment(unit, designAssignments, automaticAmenity = nul
 
   return {
     houseId: saved.houseId ?? null,
-    amenity1Id: saved.amenity1Id ?? automaticAmenity ?? (Object.hasOwn(saved, "amenity1Id") ? null : amenity1FromSheet?.id ?? null),
-    amenity2Id: Object.prototype.hasOwnProperty.call(saved, "amenity2Id") ? saved.amenity2Id : (amenity2FromSheet?.id ?? null),
+    ...resolveAmenitySlots(rankings, matchIndex, saved, {
+      amenity1Id: amenity1FromSheet?.id ?? null,
+      amenity2Id: amenity2FromSheet?.id ?? null,
+    }),
     logoId: Object.prototype.hasOwnProperty.call(saved, "logoId") ? saved.logoId : (logoFromSheet?.id ?? null),
     badges: Object.prototype.hasOwnProperty.call(saved, "badges") ? saved.badges : sheetBadges,
     pin3DVisible: saved.pin3DVisible ?? false,
@@ -498,26 +501,29 @@ function InventoryWorkspace() {
     return () => { active = false; };
   }, [isSaigonPark, selectedCode, amenityManifest]);
 
-  function automaticAmenityFor(unit, manifest) {
-    if (!isSaigonPark) return null;
-    const code = normalizeUnitCode(unit?.unitCode);
-    // Saved crop candidates only refer to this index in bundled masterplan mode.
-    const matchIndex = usesBundledLocator ? overrides[code]?.selectedMatchIndex : undefined;
-    return automaticSaigonParkAmenity(code, manifest, matchIndex);
-  }
-
   const usesBundledLocator = Boolean(pdfDocRef.current?.__plotflowPreparedMasterplan);
-  const automaticAmenity = useMemo(
-    () => isSaigonPark ? automaticSaigonParkAmenity(
-      selectedCode, amenityManifest, usesBundledLocator ? overrides[selectedCode]?.selectedMatchIndex : undefined,
-    ) : null,
-    [isSaigonPark, selectedCode, amenityManifest, usesBundledLocator, overrides]
+  const selectedAmenityRankings = useMemo(
+    () => isSaigonPark ? matchSaigonParkAmenities(selectedCode, amenityManifest) : [],
+    [isSaigonPark, selectedCode, amenityManifest]
   );
+  // Saved crop candidates refer to this index only in bundled masterplan mode.
+  const selectedMatchIndex = usesBundledLocator ? overrides[selectedCode]?.selectedMatchIndex : undefined;
   const selectedLocator = selectedCode ? locatorResults[selectedCode] || null : null;
   const selectedAssignment = useMemo(
-    () => selectedUnit ? resolveDesignAssignment(selectedUnit, designAssignments, automaticAmenity) : EMPTY_ASSIGNMENT,
-    [selectedUnit, designAssignments, automaticAmenity]
+    () => resolveDesignAssignment(selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex),
+    [selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex]
   );
+  const isFirstAmenity = assetPickerType === "amenity1";
+  const amenityField = isFirstAmenity ? "amenity1Id" : "amenity2Id";
+  const amenitySuggestion = selectedAssignment.amenitySuggestions[isFirstAmenity ? 0 : 1];
+
+  function assignmentForExport(unit, manifest) {
+    const code = normalizeUnitCode(unit.unitCode);
+    return resolveDesignAssignment(
+      unit, designAssignments, matchSaigonParkAmenities(code, manifest),
+      usesBundledLocator ? overrides[code]?.selectedMatchIndex : undefined,
+    );
+  }
   const selectedHouse = findCatalogAsset(houseCatalog, selectedAssignment.houseId)
     || findCatalogAsset(houseCatalog, selectedUnit?.houseModel);
   const selectedAssets = useMemo(
@@ -672,11 +678,13 @@ function InventoryWorkspace() {
     if (!selectedUnit) return;
     const code = normalizeUnitCode(selectedUnit.unitCode);
     const assignments = loadLocalJson("plotflow-design-assignments-r1", {});
-    const current = resolveDesignAssignment(selectedUnit, assignments);
-    const next = { ...current, ...patch };
-    // Keep a derived photo out of storage when editing an unrelated design field.
-    if (isSaigonPark && !Object.hasOwn(assignments[code] ?? {}, "amenity1Id") && !Object.hasOwn(patch, "amenity1Id")) {
-      delete next.amenity1Id;
+    const next = { ...resolveDesignAssignment(selectedUnit, assignments), ...patch };
+    delete next.amenitySuggestions;
+    // Preserve explicit choices without saving defaults as manual selections.
+    if (isSaigonPark) {
+      for (const field of ["amenity1Id", "amenity2Id"]) {
+        if (!Object.hasOwn(assignments[code] ?? {}, field) && !Object.hasOwn(patch, field)) delete next[field];
+      }
     }
     saveDesignAssignments({ ...assignments, [code]: next });
   }
@@ -1264,7 +1272,7 @@ function InventoryWorkspace() {
 
   async function renderArtworkVersion(unit) {
     const manifest = amenityManifest ?? (isSaigonPark ? await loadBundledManifest().catch(() => null) : null);
-    const assignment = resolveDesignAssignment(unit, designAssignments, automaticAmenityFor(unit, manifest));
+    const assignment = assignmentForExport(unit, manifest);
     const { images, overlay } = await floorplanForExport(unit, 3);
     const canvas = await renderUnitToCanvas(projectId, unit, images, assignment, overlay, 3, {});
     let smaller;
@@ -1303,7 +1311,7 @@ function InventoryWorkspace() {
       for (const [index, unit] of targets.entries()) {
         setExportProgress({ current: index + 1, total });
         setExportMessage(uiText("Đang xuất {{1}}/{{2}} · {{3}}", index + 1, total, unit.unitCode));
-        const assignment = resolveDesignAssignment(unit, designAssignments, automaticAmenityFor(unit, manifest));
+        const assignment = assignmentForExport(unit, manifest);
         const { images, overlay } = await floorplanForExport(unit, exportScale);
         const filename = `${unit.unitCode}.png`;
         const canvas = await renderUnitToCanvas(projectId, unit, images, assignment, overlay, exportScale, reusable);
@@ -1663,16 +1671,17 @@ function InventoryWorkspace() {
         onClose={() => setAssetPickerType(null)} />
       <AssetPicker collaboration={assetCollaboration} presence={unitPresence}
         open={assetPickerType === "amenity1" || assetPickerType === "amenity2"}
-        title={uiText(assetPickerType === "amenity1" ? "Choose Amenity 01" : "Choose Amenity 02")}
-        subtitle={assetPickerType === "amenity1" && automaticAmenity
-          ? uiText("Tiện ích gần nhất trên mặt bằng: {{1}}", amenityCatalog.find(item => item.id === automaticAmenity)?.name)
+        title={uiText(isFirstAmenity ? "Choose Amenity 01" : "Choose Amenity 02")}
+        subtitle={amenitySuggestion
+          ? uiText(isFirstAmenity ? "Tiện ích gần nhất trên mặt bằng: {{1}}" : "Tiện ích gần tiếp theo trên mặt bằng: {{1}}",
+            amenityCatalog.find(item => item.id === amenitySuggestion)?.name)
           : uiText("Featured amenities only.")}
         catalog={amenityCatalog}
-        value={assetPickerType === "amenity1" ? selectedAssignment.amenity1Id : selectedAssignment.amenity2Id}
-        resetLabel={assetPickerType === "amenity1" && automaticAmenity && designAssignments[selectedCode]?.amenity1Id
+        value={selectedAssignment[amenityField]}
+        resetLabel={amenitySuggestion && designAssignments[selectedCode]?.[amenityField]
           ? uiText("Dùng lại tiện ích tự động") : undefined}
         onSelect={(id) => {
-          patchSelectedAssignment(assetPickerType === "amenity1" ? { amenity1Id: id } : { amenity2Id: id });
+          patchSelectedAssignment({ [amenityField]: id });
           setAssetPickerType(null);
         }}
         onClose={() => setAssetPickerType(null)} />
