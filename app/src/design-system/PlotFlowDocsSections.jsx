@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DocsIcon } from "./PlotFlowDocsIcon.jsx";
 import { PFButton, PFSelect, PFToolbar, PFToolbarGroup } from "./PlotFlowControls.jsx";
 
 export const references = {
@@ -6,6 +7,8 @@ export const references = {
   layout: ["Apple HIG · Layout", "https://developer.apple.com/design/human-interface-guidelines/layout"],
   materials: ["Apple HIG · Materials", "https://developer.apple.com/design/human-interface-guidelines/materials"],
   toolbars: ["Apple HIG · Toolbars", "https://developer.apple.com/design/human-interface-guidelines/toolbars"],
+  buttons: ["Apple HIG · Buttons", "https://developer.apple.com/design/human-interface-guidelines/buttons"],
+  motion: ["Apple HIG · Motion", "https://developer.apple.com/design/human-interface-guidelines/motion"],
   patterns: ["W3C · ARIA Authoring Practices", "https://www.w3.org/WAI/ARIA/apg/patterns/"],
 };
 
@@ -45,9 +48,9 @@ export function UnitDetailExample({ vi }) {
         </div>
         <PFToolbar className="pf-docs-plan-toolbar" leading={
           <PFToolbarGroup label={label("Thu phóng", "Zoom")}>
-            <PFButton icon="−" iconOnly aria-label={label("Thu nhỏ", "Zoom out")} disabled={zoom === 80} onClick={() => setZoom(zoom - 20)} />
+            <PFButton icon={<DocsIcon name="zoomOut" />} iconOnly aria-label={label("Thu nhỏ", "Zoom out")} disabled={zoom === 80} onClick={() => setZoom(zoom - 20)} />
             <span className="pf-docs-zoom">{zoom}%</span>
-            <PFButton icon="+" iconOnly aria-label={label("Phóng to", "Zoom in")} disabled={zoom === 140} onClick={() => setZoom(zoom + 20)} />
+            <PFButton icon={<DocsIcon name="zoomIn" />} iconOnly aria-label={label("Phóng to", "Zoom in")} disabled={zoom === 140} onClick={() => setZoom(zoom + 20)} />
           </PFToolbarGroup>
         } />
       </div>
@@ -78,6 +81,8 @@ export function Bibliography({ vi }) {
     ["layout", vi ? "Phân nhóm và bố cục. Thang khoảng cách cụ thể do PlotFlow quy định." : "Grouping and layout. PlotFlow defines its own spacing scale."],
     ["materials", vi ? "Phân lớp công cụ và nội dung bằng độ trong, độ tương phản và chiều sâu." : "Separate controls and content using translucency, contrast, and depth."],
     ["toolbars", vi ? "Gom nhóm thao tác liên quan và ưu tiên công cụ hay dùng." : "Group related actions and prioritize frequently used tools."],
+    ["buttons", vi ? "Vai trò, nhãn và thứ bậc của nút." : "Button roles, labels, and hierarchy."],
+    ["motion", vi ? "Chuyển động có mục đích và hỗ trợ giảm chuyển động." : "Purposeful motion and support for reduced motion."],
     ["patterns", vi ? "Vai trò, trạng thái và thao tác bàn phím cho component web." : "Roles, states, and keyboard interactions for web components."],
   ];
   return <section className="pf-ds-section" id="references">
