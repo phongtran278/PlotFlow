@@ -1,3 +1,4 @@
+import { INVENTORY_ROUTE, readProjectInventory, validateInventory, writeProjectInventory } from './project-inventory.js';
 import { isDesignStorageKey } from './design-storage.js';
 import { WORKSPACE_RECORD_ROUTE, workspaceAccess, handleWorkspaceRecord } from './workspace-records.js';
 export { WorkspaceRecords } from './workspace-records.js';
@@ -87,6 +88,8 @@ export function createApp({
   checkUnitState = checkVspUnitState,
   checkUnitWrites = checkVspUnitWrites,
   writeUnits = writeVspUnits,
+  readInventory = readProjectInventory,
+  writeInventory = writeProjectInventory,
 } = {}) {
   return async function handle(request, env) {
     const origin = request.headers.get('Origin');
@@ -139,12 +142,13 @@ export function createApp({
       return reply({ error: 'websocket_required' }, 400);
     }
     const record = url.origin === PRODUCTION_UI_ORIGIN && WORKSPACE_RECORD_ROUTE.exec(path);
-    const match = record || presence || /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres(?:\/units)?)$/.exec(path);
+    const inventory = INVENTORY_ROUTE.exec(path);
+    const match = record || presence || inventory || /^\/v1\/projects\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(state|diagnostics\/postgres(?:\/units)?)$/.exec(path);
     if (!match) return reply({ error: 'not_found' }, 404);
-    const isUnitCheck = !presence && match[2] === 'diagnostics/postgres/units';
+    const isUnitCheck = !presence && !inventory && match[2] === 'diagnostics/postgres/units';
     if (isUnitCheck && match[1] !== VSP_PROJECT) return reply({ error: 'not_found' }, 404);
-    const isPostgresCheck = isUnitCheck || (!presence && match[2] === 'diagnostics/postgres');
-    const vsp = !presence && !isPostgresCheck && match[1] === VSP_PROJECT;
+    const isPostgresCheck = isUnitCheck || (!presence && !inventory && match[2] === 'diagnostics/postgres');
+    const vsp = !presence && !inventory && !isPostgresCheck && match[1] === VSP_PROJECT;
     const manualDesign = !record && vsp && url.origin === PRODUCTION_UI_ORIGIN;
     const designSave = url.searchParams.get('design-save') === '1';
     if (designSave && !manualDesign) return reply({ error: 'not_found' }, 404);
@@ -153,7 +157,7 @@ export function createApp({
       return reply({ error: 'invalid_design_request' }, 403);
     }
     const workflow = !designSave && vsp && workspaceOrigin && url.searchParams.get('workflow') === '1';
-    const methods = cursor ? ['GET'] : presence ? ['POST', 'DELETE'] : isUnitCheck ? ['GET']
+    const methods = inventory ? ['GET', 'PUT'] : cursor ? ['GET'] : presence ? ['POST', 'DELETE'] : isUnitCheck ? ['GET']
       : isPostgresCheck || workflow ? ['GET', 'POST'] : ['GET', 'PUT', ...(match[1] === VSP_PROJECT && usesPostgres(env, VSP_PROJECT) ? ['PATCH'] : [])];
     if (!record && !methods.includes(request.method)) {
       return reply({ error: 'method_not_allowed' }, 405, { allow: methods.join(', ') });
@@ -173,7 +177,7 @@ export function createApp({
     catch (error) { return reply({ error: error instanceof AccessConfigError ? 'access_config_invalid' : 'authentication_unavailable' }, 503); }
     if (!identity) return reply({ error: 'unauthorized' }, 401);
     const productionVsp = url.origin === PRODUCTION_UI_ORIGIN && match[1] === VSP_PROJECT;
-    const roleEnv = productionVsp
+    const roleEnv = (productionVsp || (inventory && url.origin === PRODUCTION_UI_ORIGIN))
       ? { PROJECT_ACL_JSON: env.PRODUCTION_PROJECT_ACL_JSON }
       : env;
     const recordsEnv = productionVsp ? { ...env, ...roleEnv } : env;
@@ -198,6 +202,31 @@ export function createApp({
     }
     if (role === 'sales' || (role === 'viewer' && (request.method === 'PUT' || request.method === 'PATCH' || (workflow && request.method === 'POST') || isPostgresCheck))) {
       return reply({ error: 'forbidden' }, 403);
+    }
+    if (inventory) {
+      const [ , ...scope] = inventory;
+      if (!env.HYPERDRIVE) return reply({ error: 'postgres_not_configured' }, 503);
+      const respond = result => result.status === 200
+        ? reply({ ...result.inventory, canWrite: role !== 'viewer' }, 200, { etag: result.etag })
+        : reply({ error: result.error, ...(result.unitCode && { unitCode: result.unitCode }) }, result.status);
+      try {
+        if (request.method === 'GET') return respond(await readInventory(env.HYPERDRIVE, scope));
+        if (origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') {
+          return reply({ error: 'origin_not_allowed' }, 403);
+        }
+        const expected = request.headers.get('If-Match');
+        if (!/^"inventory-(?:empty|[0-9a-f-]{36})"$/.test(expected ?? '')) return reply({ error: 'etag_required' }, 428);
+        const limit = 2 * 1024 * 1024;
+        if (Number(request.headers.get('Content-Length')) > limit) return reply({ error: 'too_large' }, 413);
+        const bytes = await request.arrayBuffer();
+        if (bytes.byteLength > limit) return reply({ error: 'too_large' }, 413);
+        let payload;
+        try { payload = JSON.parse(new TextDecoder().decode(bytes)); }
+        catch { return reply({ error: 'invalid_json' }, 400); }
+        const valid = validateInventory(payload);
+        if (valid.error) return reply(valid, 400);
+        return respond(await writeInventory(env.HYPERDRIVE, scope, valid.inventory, expected));
+      } catch { return reply({ error: 'inventory_unavailable' }, 503); }
     }
     if (presence) {
       try { return await updateUnitPresence(request, env, access.name ? { ...identity, displayName: access.name } : identity, role, match[1], match[2], match[3]); }

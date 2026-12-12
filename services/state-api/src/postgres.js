@@ -15,7 +15,7 @@ export const MAX_STATE_BYTES = 256 * 1024;
 const SMOKE_PROJECT = 'plotflow-postgres-smoke';
 const STATE_ETAG = /^"pg-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"$/;
 
-async function withPostgres(hyperdrive, callback) {
+export async function withPostgres(hyperdrive, callback) {
   const client = new Client({
     connectionString: hyperdrive.connectionString,
     connectionTimeoutMillis: 5000,
@@ -202,7 +202,7 @@ export function checkVspUnitState(hyperdrive) {
   return withPostgres(hyperdrive, compareVspUnitState);
 }
 
-async function inTransaction(client, callback) {
+export async function inTransaction(client, callback) {
   await client.query('BEGIN');
   try {
     const result = await callback();

@@ -56,3 +56,21 @@ project opted into PostgreSQL fails closed if PostgreSQL is unavailable. To
 switch an active PostgreSQL project back to Blob, first reconcile its latest
 PostgreSQL state to Blob so saved changes survive the switch.
 
+
+## Project inventory workspace
+
+The Green Paradise workspace reads and updates
+`/v1/projects/<projectId>/inventories/<zoneId>/<inventoryId>`. The API uses the
+project from the route for its Access check and all database operations. Its
+PostgreSQL tables store the canonical unit once per `(project_id, unit_code)`,
+and offers and source Sheets per project, zone and inventory. Across different
+zones in one project, a repeated unit code rejects the import. Within a zone,
+multiple inventories may refer to the same unit and keep their own offers.
+
+Before enabling the workspace in an environment, apply
+`migrations/005_project_inventories.sql` to that environment's verified
+PostgreSQL target and grant Green Paradise membership in the matching project
+ACL (`PROJECT_ACL_JSON` on staging or `PRODUCTION_PROJECT_ACL_JSON` on the public
+production host). Verify the State API using the same-origin workspace before
+pointing users to it. The migration adds the Green Paradise inventory scopes
+without migrating the existing Saigon Park editor and artwork data.
