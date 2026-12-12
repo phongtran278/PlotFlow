@@ -31,15 +31,19 @@ async function publicEntry(request, assets) {
   return response;
 }
 
-async function workspaceSession(request, env) {
-  const headers = { "Cache-Control": "no-store" };
-  if (request.method !== "GET") return new Response(null, { status: 405, headers: { ...headers, Allow: "GET" } });
+function verifyWorkspaceSessionCookie(request, env) {
   const cookie = request.headers.get("Cookie") || "";
   const token = cookie.split(";").map(pair => pair.trim()).find(pair => pair.startsWith("CF_Authorization="))
     ?.slice("CF_Authorization=".length);
-  const identity = token && await verifyAccessJwt(new Request(request.url, {
+  return token ? verifyAccessJwt(new Request(request.url, {
     headers: { "Cf-Access-Jwt-Assertion": token },
-  }), env).catch(() => null);
+  }), env).catch(() => null) : null;
+}
+
+async function workspaceSession(request, env) {
+  const headers = { "Cache-Control": "no-store" };
+  if (request.method !== "GET") return new Response(null, { status: 405, headers: { ...headers, Allow: "GET" } });
+  const identity = await verifyWorkspaceSessionCookie(request, env);
   return new Response(null, { status: identity ? 204 : 401, headers });
 }
 
@@ -59,7 +63,8 @@ export default {
     }
     if (url.pathname === "/site/session") return workspaceSession(request, env);
     if (url.pathname === "/v1/google-sheet-tabs") {
-      const identity = await verifyAccessJwt(request, env).catch(() => null);
+      const identity = await verifyAccessJwt(request, env).catch(() => null)
+        || await verifyWorkspaceSessionCookie(request, env);
       return sheetTabsResponse(request, identity);
     }
     const entry = await publicEntry(request, env.ASSETS);
