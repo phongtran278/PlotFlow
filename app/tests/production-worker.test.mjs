@@ -98,3 +98,43 @@ test('production forwards profile, artwork versions and Sales only for the confi
   assert.equal((await worker.fetch(new Request(origin + '/v1/projects/other/profile'), env)).status, 404);
   assert.equal((await worker.fetch(new Request(origin + path + '/units/TL6-23/unknown'), env)).status, 404);
 });
+
+test('Google Sheets tab lookup accepts a verified Access session cookie without an injected assertion', async (t) => {
+  const team = 'https://example.cloudflareaccess.com';
+  const audience = 'plotflow-workspace-test';
+  const alg = { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' };
+  const { privateKey, publicKey } = await crypto.subtle.generateKey(alg, true, ['sign', 'verify']);
+  const jwk = await crypto.subtle.exportKey('jwk', publicKey);
+  const asJwtSegment = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const sign = async aud => {
+    const segments = [
+      asJwtSegment({ alg: 'RS256', kid: 'test-key' }),
+      asJwtSegment({ iss: team, aud, sub: 'user', email: 'test@example.org', exp: Math.floor(Date.now() / 1000) + 300 }),
+    ].join('.');
+    const signature = await crypto.subtle.sign(alg, privateKey, Buffer.from(segments));
+    return segments + '.' + Buffer.from(signature).toString('base64url');
+  };
+
+  const googleRequests = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (String(url) === team + '/cdn-cgi/access/certs') return Response.json({ keys: [{ ...jwk, kid: 'test-key' }] });
+    assert.equal(String(url), 'https://docs.google.com/spreadsheets/d/fixture/htmlview');
+    assert.equal(options.headers, undefined);
+    googleRequests.push(String(url));
+    return new Response(`<script>var items = [];
+items.push({name: "Giỏ chung", pageUrl: "https://docs.google.com/spreadsheets/d/fixture/htmlview/sheet?gid=72", gid: "72"});
+</script>`, { headers: { 'Content-Type': 'text/html' } });
+  });
+
+  const env = { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: audience };
+  const request = headers => worker.fetch(new Request(origin + '/v1/google-sheet-tabs?id=fixture', { headers }), env);
+  assert.equal((await request({})).status, 401);
+  assert.equal((await request({ Cookie: 'CF_Authorization=invalid' })).status, 401);
+  assert.equal((await request({ Cookie: 'CF_Authorization=' + await sign('other-application') })).status, 401);
+  assert.equal(googleRequests.length, 0);
+  const token = await sign(audience);
+  assert.deepEqual(await (await request({ Cookie: 'other=one; CF_Authorization=' + token })).json(),
+    { tabs: [{ gid: '72', name: 'Giỏ chung' }] });
+  assert.equal((await request({ 'Cf-Access-Jwt-Assertion': token })).status, 200);
+  assert.equal(googleRequests.length, 2);
+});
