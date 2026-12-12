@@ -21,6 +21,13 @@ function pick(row, aliases = []) {
   return "";
 }
 
+const unitCodeAliases = ["unitCode", "Mã lô", "Mã căn", "Mã sản phẩm", "Mã SP", "Mã"];
+const unitCodeHeaderKeys = new Set(unitCodeAliases.map(normKey));
+
+function findSalesHeader(rows) {
+  return rows.findIndex(row => row.some(value => unitCodeHeaderKeys.has(normKey(value))));
+}
+
 function text(value) {
   return String(value ?? "").trim();
 }
@@ -36,7 +43,7 @@ export function canonicalHandoverGroup(value = "") {
 
 export function normalizeOverviewRow(row) {
   const sales = normalizeSalesRow(row);
-  const code = sales.unitCode || text(pick(row, ["unitCode", "Mã lô", "Mã căn", "Mã sản phẩm", "Mã SP", "Mã"]));
+  const code = sales.unitCode || text(pick(row, unitCodeAliases));
   if (!code) return null;
   return {
     code,
@@ -99,7 +106,9 @@ function findExclusiveHeader(rows) {
 }
 
 export async function parseProjectSalesCSV(text, sheetFormat) {
-  if (sheetFormat !== "vsp-exclusive") return parseCSV(text, normalizeProjectSalesRow);
+  if (sheetFormat !== "vsp-exclusive") {
+    return parseCSV(text, normalizeProjectSalesRow, { findHeader: findSalesHeader });
+  }
 
   let exclusiveHeader = false;
   const seen = new Set();
