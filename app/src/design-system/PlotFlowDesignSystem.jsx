@@ -8,14 +8,21 @@ import "./PlotFlowDocs.css";
 import "./PlotFlowDocsGallery.css";
 import { ButtonGallery, IconGallery, LayoutGallery, MotionGallery } from "./PlotFlowDocsGallery.jsx";
 import { DocsIcon } from "./PlotFlowDocsIcon.jsx";
+import PlotFlowComponentLab from "./PlotFlowComponentLab.jsx";
+import "./PlotFlowComponentLab.css";
 import "./PlotFlowAdoption.css";
 
 const groups = ["Hoàn thiện", "Giãn xây", "Xây thô"];
 
+const chapterIcons = {
+  overview: "overview", foundations: "foundations", components: "components", buttons: "buttons",
+  icons: "icons", layout: "layout", motion: "motion", patterns: "patterns", "unit-detail": "detail", references: "book",
+};
+
 const chapters = [
   ["overview", "Tổng quan", "Overview"],
+  ["components", "Component", "Components"],
   ["foundations", "Nền tảng", "Foundations"],
-  ["components", "Điều khiển", "Controls"],
   ["buttons", "Button", "Buttons"],
   ["icons", "Icon", "Icons"],
   ["layout", "Bố cục và thanh công cụ", "Layout and toolbars"],
@@ -41,14 +48,21 @@ export default function PlotFlowDesignSystem() {
     <aside className="pf-docs-sidebar">
       <a className="pf-docs-brand" href="#overview"><strong>PlotFlow</strong><span>Design System</span></a>
       <nav aria-label={vi ? "Mục lục" : "Table of contents"}>
-        {chapters.map(([id, vn, en]) => <a key={id} href={`#${id}`} aria-current={current === id ? "location" : undefined}>{vi ? vn : en}</a>)}
+        {chapters.map(([id, vn, en]) => <a key={id} href={`#${id}`} aria-current={current === id ? "location" : undefined}><DocsIcon name={chapterIcons[id]} /><span>{vi ? vn : en}</span></a>)}
       </nav>
     </aside>
     <main className="pf-docs-content">
       <div className="pf-docs-language"><LanguageSwitch /></div>
-    <header className="pf-ds-page-head" id="overview"><div><span>{uiText("PLOTFLOW DESIGN SYSTEM")}</span><h1>{uiText("One visual language.")}<br/>{uiText("Across every PlotFlow surface.")}</h1></div><p>{uiText("Home and Detail keep PlotFlow's identity. Platform-native typography and macOS interaction discipline make controls, hierarchy, layout and states predictable.")}</p></header>
+    <header className="pf-ds-page-head pf-docs-intro" id="overview">
+      <div>
+        <span>PlotFlow Design System</span>
+        <h1>{vi ? "Thiết kế cho cách bạn làm việc." : "Designed for the way you work."}</h1>
+        <p>{vi ? "Từ mặt bằng đến từng căn. Khám phá các thành phần, bố cục và chuyển động của PlotFlow qua những mẫu dùng được ngay." : "From the masterplan to each unit. Explore PlotFlow components, layouts and motion through interactive examples."}</p>
+        <a className="pf-docs-intro-link" href="#components">{vi ? "Thử component" : "Explore components"} <span aria-hidden="true">↓</span></a>
+      </div>
+    </header>
+    <section className="pf-ds-section" id="components"><div className="pf-ds-section-head"><div><h2>{vi ? "Component" : "Components"}</h2></div></div><PlotFlowComponentLab vi={vi} /><div className="pf-ds-showcase-grid"><article className="pf-ds-showcase-card"><strong>{uiText("Pop-up / Select")}</strong><p>{uiText("One mutually exclusive choice when conserving space matters.")}</p><PFSelect label={uiText("Handover type")} value={group} onChange={(e)=>setGroup(e.target.value)}>{groups.map(item=><option key={item}>{item}</option>)}</PFSelect></article><article className="pf-ds-showcase-card"><strong>{uiText("Segmented control")}</strong><p>{uiText("Use only when a small set benefits from staying visible.")}</p><PFSegmentedControl label={uiText("View")} value={segment} onChange={setSegment} options={[{value:"overview",label:uiText("Overview")},{value:"detail",label:uiText("Detail")}]}/></article><article className="pf-ds-showcase-card"><strong>{uiText("Text fields")}</strong><p>{uiText("Labels stay outside values. Focus state is consistent everywhere.")}</p><PFTextField label={uiText("Unit code")} defaultValue="TL3219" hint={uiText("Stable domain identifier")}/></article><article className="pf-ds-showcase-card"><strong>{uiText("Boolean controls")}</strong><p>{uiText("Checkbox for inclusion; switch for an immediate on/off setting.")}</p><div className="pf-ds-stack"><PFCheckbox label={uiText("Include connectors")} defaultChecked/><PFSwitch label={uiText("Snap guides")} defaultChecked/></div></article></div><p className="pf-docs-source-note"><DocsReference name="patterns" /></p></section>
     <section className="pf-ds-section" id="foundations"><div className="pf-ds-section-head"><div><span>{uiText("FOUNDATIONS")}</span><h2>{uiText("Typography · spacing · surfaces")}</h2></div></div><div className="pf-ds-foundation-grid"><article className="pf-ds-type-card"><strong>{uiText("UI type scale")}</strong><div className="pf-ds-type-stack"><b className="is-title1">{uiText("Title 1")}</b><b className="is-title2">{uiText("Title 2")}</b><b className="is-title3">{uiText("Title 3")}</b><b className="is-headline">{uiText("Headline")}</b><span className="is-body">{uiText("Body — clear, compact product information.")}</span><small>{uiText("Caption / metadata")}</small></div><em>{uiText("Native system UI font on macOS and Windows. Brand typography remains available for editorial surfaces.")}</em></article><article><strong>{uiText("Spacing")}</strong><div className="pf-ds-space-demo"><i/><i/><i/><i/></div><small>4 · 8 · 12 · 16 · 24 · 32</small></article><article><strong>{uiText("Radius")}</strong><div className="pf-ds-radius-demo"><i/><i/><i/></div><small>{uiText("Control · Button · Card")}</small></article><article><strong>{uiText("Surface")}</strong><div className="pf-ds-surface-demo"><i/><i/><i/></div><small>{uiText("Canvas · Soft · Raised")}</small></article></div><TypographySpecimen vi={vi} /><p className="pf-docs-source-note"><DocsReference name="typography" /> <DocsReference name="layout" /></p></section>
-    <section className="pf-ds-section" id="components"><div className="pf-ds-section-head"><div><span>{uiText("COMPONENTS")}</span><h2>{uiText("Core controls")}</h2></div></div><div className="pf-ds-showcase-grid"><article className="pf-ds-showcase-card"><strong>{uiText("Pop-up / Select")}</strong><p>{uiText("One mutually exclusive choice when conserving space matters.")}</p><PFSelect label={uiText("Handover type")} value={group} onChange={(e)=>setGroup(e.target.value)}>{groups.map(item=><option key={item}>{item}</option>)}</PFSelect></article><article className="pf-ds-showcase-card"><strong>{uiText("Segmented control")}</strong><p>{uiText("Use only when a small set benefits from staying visible.")}</p><PFSegmentedControl label={uiText("View")} value={segment} onChange={setSegment} options={[{value:"overview",label:uiText("Overview")},{value:"detail",label:uiText("Detail")}]}/></article><article className="pf-ds-showcase-card"><strong>{uiText("Text fields")}</strong><p>{uiText("Labels stay outside values. Focus state is consistent everywhere.")}</p><PFTextField label={uiText("Unit code")} defaultValue="TL3219" hint={uiText("Stable domain identifier")}/></article><article className="pf-ds-showcase-card"><strong>{uiText("Boolean controls")}</strong><p>{uiText("Checkbox for inclusion; switch for an immediate on/off setting.")}</p><div className="pf-ds-stack"><PFCheckbox label={uiText("Include connectors")} defaultChecked/><PFSwitch label={uiText("Snap guides")} defaultChecked/></div></article></div><p className="pf-docs-source-note"><DocsReference name="patterns" /></p></section>
     <ButtonGallery vi={vi} />
     <IconGallery vi={vi} />
     <section className="pf-ds-section" id="layout"><div className="pf-ds-section-head"><div><span>{uiText("LAYOUT")}</span><h2>{uiText("Toolbar · panel · popover")}</h2></div></div><LayoutGallery vi={vi} /><div className="pf-ds-layout-stack"><PFToolbar leading={<PFToolbarGroup label={uiText("History")}><PFButton icon={<DocsIcon name="undo" />} iconOnly aria-label={uiText("Undo")}/><PFButton icon={<DocsIcon name="redo" />} iconOnly aria-label={uiText("Redo")}/></PFToolbarGroup>} center={<PFSegmentedControl value={segment} onChange={setSegment} options={[{value:"overview",label:uiText("Overview")},{value:"detail",label:uiText("Detail")}]}/>} trailing={<><PFButton variant="quiet">{uiText("Guides")}</PFButton><PFButton variant="primary">{uiText("Export")}</PFButton></>}/><div className="pf-ds-layout-grid"><PFPanel title={uiText("Object audit")} subtitle={uiText("Current handover type")} footer={<PFButton variant="quiet">{uiText("Reveal all")}</PFButton>}><div className="pf-ds-list"><button>{uiText("Cards") + " "}<b>12</b></button><button>{uiText("Connectors") + " "}<b>11</b></button><button>{uiText("Highlights") + " "}<b>3</b></button></div></PFPanel><PFPopover title={uiText("Export")}><PFSelect label={uiText("Format")} defaultValue="png"><option value="png">PNG</option><option value="pdf">PDF</option></PFSelect><PFTextField label={uiText("Width")} defaultValue="2400"/><PFButton variant="primary">{uiText("Export image")}</PFButton></PFPopover></div></div><p className="pf-docs-source-note"><DocsReference name="toolbars" /></p></section>
