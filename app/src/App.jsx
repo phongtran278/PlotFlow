@@ -1,3 +1,5 @@
+import { posterUnitCode, readInventoryPosterMap } from "./project/InventoryPoster.js";
+import { detailPriceRows } from "./core/sales/detailPriceRows.js";
 import { checkPublishedPrices } from "./project/WorkspaceRecords.js";
 import ArtworkVersions from "./project/ArtworkVersions.jsx";
 import { t as uiText } from "./i18n/language.js";
@@ -65,6 +67,7 @@ const ARTWORK_VERSION_MAX_BYTES = 8 * 1024 * 1024;
 const NO_SALES_SOURCE_MESSAGE = "Dán link Google Sheet để tải danh sách căn.";
 
 const EMPTY_UNITS = [];
+const SHARED_PROFILE = { physicalOnly: true };
 const EMPTY_PREVIEW_UNIT = {
   unitCode: "",
   type: "",
@@ -249,9 +252,9 @@ function statusLabel(status, overridden) {
   return { icon: "·", text: uiText("Chưa dò"), className: "unindexed" };
 }
 
-function loadOverrides() {
+function loadOverrides(inventoryId) {
   try {
-    return JSON.parse(localStorage.getItem("plotflow-floorplan-overrides-v6") || "{}");
+    return readInventoryPosterMap(loadLocalJson("plotflow-floorplan-overrides-v6", {}), inventoryId);
   } catch {
     return {};
   }
@@ -293,9 +296,9 @@ function extractFilenameFromDisposition(value = "") {
   try { return decodeURIComponent(raw).replace(/\.csv$/i, "").trim(); } catch { return raw.replace(/\.csv$/i, "").trim(); }
 }
 
-function loadManuallyLocated() {
+function loadManuallyLocated(inventoryId) {
   return Object.fromEntries(
-    Object.entries(loadLocalJson("plotflow-manual-floorplans-v1", {}))
+    Object.entries(readInventoryPosterMap(loadLocalJson("plotflow-manual-floorplans-v1", {}), inventoryId))
       .filter(([, item]) => item?.dataUrl?.startsWith("data:image/"))
       .map(([code]) => [code, true])
   );
@@ -325,7 +328,7 @@ function InventoryWorkspace() {
   const sheetFormat = profile?.sales?.inventories?.find(({ id }) => id === inventoryId)?.sheetFormat;
   const historyDomain = inventoryStorageDomain("sheet-history", inventoryId);
   const inventoryLinkDomain = inventoryStorageDomain("sheet-link", inventoryId);
-  const usesProjectArtwork = historyDomain === "sheet-history";
+  const usesCommonSheetHistory = historyDomain === "sheet-history";
   const workspaceKey = `plotflow-detail-workspace:${inventoryStorageDomain(projectId, inventoryId)}`;
   const [salesSource, setSalesSource] = useState(() => readSalesSource(projectId, inventoryId));
   const activeDataset = activeSalesDataset(salesSource);
@@ -337,10 +340,10 @@ function InventoryWorkspace() {
   const [profileError, setProfileError] = useState("");
   const [reviewedProfileCode, setReviewedProfileCode] = useState(null);
   const sheetUnits = useMemo(() => sourceUnits.map(unit => {
-    const resolved = withUnitProfile(unit, unitProfiles);
+    const resolved = { ...withUnitProfile(unit, unitProfiles, SHARED_PROFILE), posterCode: posterUnitCode(inventoryId, unit.unitCode) };
     return projectId === "vinhomes-saigon-park" && !String(resolved.floors ?? "").trim()
       ? { ...resolved, floors: "4" } : resolved;
-  }), [sourceUnits, unitProfiles, projectId]);
+  }), [sourceUnits, unitProfiles, projectId, inventoryId]);
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [restoredWorkspace] = useState(() => readDetailWorkspace(workspaceKey));
   const [selectedUnitCode, setSelectedUnitCode] = useState(restoredWorkspace.selected);
@@ -376,8 +379,17 @@ function InventoryWorkspace() {
   const previewZoomRef = useRef(0.38);
   const previewZoomLabelRef = useRef(null);
   const [exportScale, setExportScale] = useState(3);
-  const [designAssignments, setDesignAssignments] = useState(() => loadLocalJson("plotflow-design-assignments-r1", {}));
-  const [lotOverlays, setLotOverlays] = useState(() => loadLocalJson("plotflow-lot-overlays-r1-v9", {}));
+  function readPosterMap(key) {
+    return readInventoryPosterMap(loadLocalJson(key, {}), inventoryId);
+  }
+
+  function writePosterEntry(key, code, value) {
+    const saved = loadLocalJson(key, {});
+    localStorage.setItem(key, JSON.stringify({ ...saved, [posterUnitCode(inventoryId, code)]: value }));
+  }
+
+  const [designAssignments, setDesignAssignments] = useState(() => readPosterMap("plotflow-design-assignments-r1"));
+  const [lotOverlays, setLotOverlays] = useState(() => readPosterMap("plotflow-lot-overlays-r1-v9"));
   const [assetPickerType, setAssetPickerType] = useState(null);
   function toggleAssetPicker(type) {
     setAssetPickerType(current => current === type ? null : type);
@@ -408,19 +420,19 @@ function InventoryWorkspace() {
   const floorplanImages = useMemo(() => Object.fromEntries(
     Object.entries(floorplanPreviews).map(([code, preview]) => [code, preview.dataUrl]),
   ), [floorplanPreviews]);
-  const [overrides, setOverrides] = useState(loadOverrides);
-  const [manuallyLocated, setManuallyLocated] = useState(loadManuallyLocated);
+  const [overrides, setOverrides] = useState(() => loadOverrides(inventoryId));
+  const [manuallyLocated, setManuallyLocated] = useState(() => loadManuallyLocated(inventoryId));
   useEffect(() => {
     function applyReconciledUnitSettings() {
-      setDesignAssignments(loadLocalJson("plotflow-design-assignments-r1", {}));
-      setLotOverlays(loadLocalJson("plotflow-lot-overlays-r1-v9", {}));
-      setOverrides(loadOverrides());
-      setManuallyLocated(loadManuallyLocated());
+      setDesignAssignments(readPosterMap("plotflow-design-assignments-r1"));
+      setLotOverlays(readPosterMap("plotflow-lot-overlays-r1-v9"));
+      setOverrides(loadOverrides(inventoryId));
+      setManuallyLocated(loadManuallyLocated(inventoryId));
       setUnitProfiles(readUnitProfiles(projectId));
     }
     window.addEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
     return () => window.removeEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
-  }, [projectId]);
+  }, [projectId, inventoryId]);
   const [manualLocateRequest, setManualLocateRequest] = useState(null);
   const issuesDialogRef = useRef(null);
   const [boundaryFailures, setBoundaryFailures] = useState({});
@@ -451,14 +463,14 @@ function InventoryWorkspace() {
     if (watchingCloud) return watchCloudProjectState(projectId);
   }, [projectId, watchingCloud]);
   const profileSource = sourceUnits.find(unit => unit.unitCode === selectedUnit?.unitCode);
-  const profileChanges = unitProfileChanges(profileSource, unitProfiles);
+  const profileChanges = unitProfileChanges(profileSource, unitProfiles, SHARED_PROFILE);
   const hasProfile = Object.hasOwn(unitProfiles, selectedCode);
   const ambiguousProfile = selectedCode && sourceUnits.filter(unit => normalizeUnitCode(unit.unitCode) === selectedCode).length > 1;
 
   function confirmUnitProfile() {
     if (!profileSource || ambiguousProfile || !canEditUnitProfiles()) return;
     try {
-      const next = saveUnitProfile(projectId, profileSource, profileChanges);
+      const next = saveUnitProfile(projectId, profileSource, profileChanges, SHARED_PROFILE);
       setUnitProfiles(next || readUnitProfiles(projectId));
       setProfileError(next ? "" : uiText("Hồ sơ vừa thay đổi. Hãy xem lại thông số trước khi lưu."));
     } catch {
@@ -545,10 +557,10 @@ function InventoryWorkspace() {
     floorplanPreviews[selectedCode], floorplanPreviewSignature(selectedCode, selectedLocator), lotOverlays[selectedCode],
   ) : null;
   const profileOpen = Boolean(selectedCode && reviewedProfileCode === selectedCode);
-  const profileReview = profileOpen ? unitProfileReview(profileSource, unitProfiles) : [];
-  const posterText = profileOpen ? readQuickTextOverride(selectedUnit?.unitCode) : {};
+  const profileReview = profileOpen ? unitProfileReview(profileSource, unitProfiles, SHARED_PROFILE) : [];
+  const posterText = profileOpen ? readQuickTextOverride(selectedUnit?.posterCode) : {};
   const profileAssignment = designAssignments[selectedCode];
-  const savedProfilePin = selectedCode ? readSavedUnitPin(selectedUnit.unitCode) : null;
+  const savedProfilePin = selectedCode ? readSavedUnitPin(selectedUnit.posterCode) : null;
   const profileAssets = [
     [uiText("Ảnh nhà"), houseCatalog, profileAssignment?.houseId],
     [uiText("Ảnh tiện ích 1"), amenityCatalog, profileAssignment?.amenity1Id],
@@ -587,7 +599,7 @@ function InventoryWorkspace() {
 
   useEffect(() => {
     if (autoConnectSheetRef.current) return;
-    if (!usesProjectArtwork) {
+    if (!usesCommonSheetHistory) {
       const assignedUrl = storage.readJson(inventoryLinkDomain);
       const targetUrl = typeof assignedUrl === "string" ? assignedUrl : connectedSheetUrl || restoredWorkspace.sheetUrl;
       if (!targetUrl) return;
@@ -605,7 +617,7 @@ function InventoryWorkspace() {
     if (!targetUrl) return;
     autoConnectSheetRef.current = true;
     void connectGoogleSheet(targetUrl, { restore: true });
-  }, [connectedSheetUrl, restoredWorkspace, sheetHistory, projectId, inventoryId, usesProjectArtwork, storage, inventoryLinkDomain]);
+  }, [connectedSheetUrl, restoredWorkspace, sheetHistory, projectId, inventoryId, usesCommonSheetHistory, storage, inventoryLinkDomain]);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(SALES_EVENT, {
@@ -669,16 +681,11 @@ function InventoryWorkspace() {
     return () => window.removeEventListener("keydown", keydown);
   }, []);
 
-  function saveDesignAssignments(next) {
-    setDesignAssignments(next);
-    localStorage.setItem("plotflow-design-assignments-r1", JSON.stringify(next));
-  }
-
   function patchSelectedAssignment(patch) {
     if (!selectedUnit) return;
     const code = normalizeUnitCode(selectedUnit.unitCode);
-    const assignments = loadLocalJson("plotflow-design-assignments-r1", {});
-    const next = { ...resolveDesignAssignment(selectedUnit, assignments), ...patch };
+    const assignments = readPosterMap("plotflow-design-assignments-r1");
+    const next = { ...assignments[code], ...resolveDesignAssignment(selectedUnit, assignments), ...patch };
     delete next.amenitySuggestions;
     // Preserve explicit choices without saving defaults as manual selections.
     if (isSaigonPark) {
@@ -686,7 +693,8 @@ function InventoryWorkspace() {
         if (!Object.hasOwn(assignments[code] ?? {}, field) && !Object.hasOwn(patch, field)) delete next[field];
       }
     }
-    saveDesignAssignments({ ...assignments, [code]: next });
+    writePosterEntry("plotflow-design-assignments-r1", code, next);
+    setDesignAssignments({ ...assignments, [code]: next });
   }
 
   function selectHouse(houseId) {
@@ -783,13 +791,14 @@ function InventoryWorkspace() {
       const { units: importedUnits, displayName } = await fetchSheetData(targetUrl, request.signal);
       if (request.signal.aborted) return;
       let releaseCheckFailed = false;
-      if (usesProjectArtwork && canEditUnitProfiles()) {
+      if (canEditUnitProfiles()) {
         const byCode = new Map(importedUnits.map(row => {
           const unit = row.detail || row;
-          const prices = [unit.priceOriginal, unit.priceStandard, unit.priceEarly, unit.price18, unit.price24].map(formatPriceBillions);
+          const prices = detailPriceRows(unit).map(row => formatPriceBillions(row.value));
+          if (prices.length === 4) prices.unshift("—");
           return [normalizeUnitCode(unit.unitCode), prices];
         }));
-        try { await checkPublishedPrices(projectId, byCode); }
+        try { await checkPublishedPrices(projectId, byCode, inventoryId); }
         catch { releaseCheckFailed = true; }
       }
       if (request.signal.aborted) return;
@@ -800,7 +809,7 @@ function InventoryWorkspace() {
       });
       if (!restore) {
         saveSheetHistoryEntry(targetUrl, displayName);
-        if (!usesProjectArtwork) storage.writeJson(inventoryLinkDomain, targetUrl);
+        if (!usesCommonSheetHistory) storage.writeJson(inventoryLinkDomain, targetUrl);
       }
       const restoringSelection = restore && (
         !restoredWorkspace.sheetUrl || restoredWorkspace.sheetUrl === targetUrl
@@ -831,7 +840,7 @@ function InventoryWorkspace() {
   function disconnectGoogleSheet() {
     if (sourceBusyRef.current || !connectedSheetUrl) return;
     const saved = commitSalesSource(disconnectSalesSheet(salesSource));
-    if (!usesProjectArtwork) storage.writeJson(inventoryLinkDomain, "");
+    if (!usesCommonSheetHistory) storage.writeJson(inventoryLinkDomain, "");
     setSheetUrl("");
     resetWorkspaceSelection();
     setConnectionState("idle");
@@ -1116,13 +1125,13 @@ function InventoryWorkspace() {
     if (request !== fineTuneRequestRef.current) return;
     const signature = cropSignature(match, fineTuneCandidateIndex, view);
     if (roadWidth) saveMapField(code, "roadWidth", roadWidth);
-    const nextOverrides = { ...loadOverrides(), [code]: { selectedMatchIndex: fineTuneCandidateIndex, view } };
-    const nextLots = { ...loadLocalJson("plotflow-lot-overlays-r1-v9", {}), [code]: { ...overlay, cropSignature: signature, stale: false } };
+    const nextOverrides = { ...loadOverrides(inventoryId), [code]: { selectedMatchIndex: fineTuneCandidateIndex, view } };
+    const nextLots = { ...readPosterMap("plotflow-lot-overlays-r1-v9"), [code]: { ...overlay, cropSignature: signature, stale: false } };
     previewGenerationRef.current += 1;
     setOverrides(nextOverrides);
     setLotOverlays(nextLots);
-    localStorage.setItem("plotflow-floorplan-overrides-v6", JSON.stringify(nextOverrides));
-    localStorage.setItem("plotflow-lot-overlays-r1-v9", JSON.stringify(nextLots));
+    writePosterEntry("plotflow-floorplan-overrides-v6", code, nextOverrides[code]);
+    writePosterEntry("plotflow-lot-overlays-r1-v9", code, nextLots[code]);
     commitFloorplanPreview(code, signature, hq.dataUrl, nextLots[code]);
     closeFineTune();
   }
@@ -1357,7 +1366,7 @@ function InventoryWorkspace() {
       : sourceClass === "loading" ? uiText("Đang tải") : uiText("Chưa có nguồn dữ liệu");
 
   return (
-    <div className="plotflow-shell" ref={collaborationWorkspaceRef}>
+    <div className="plotflow-shell" data-detail-inventory={inventoryId} ref={collaborationWorkspaceRef}>
       <CollaboratorCursors connection={cursorConnection} surface="workspace" surfaceRef={collaborationWorkspaceRef}
         localSurfaces={[assetPickerType || cursorSurface]} participants={participants} />
       <dialog ref={issuesDialogRef} className="unit-review-dialog" aria-label={uiText("Vấn đề bản đồ")}>
@@ -1559,8 +1568,8 @@ function InventoryWorkspace() {
               <div className="stage-actions">
                 <strong>{selectedUnit?.unitCode || "NO DATA"}</strong>
                 {unitPresence}
-                {usesProjectArtwork && selectedUnit && !isLayoutEditing && <ArtworkProfile projectId={projectId} unit={selectedUnit.unitCode} canvasRef={componentCanvasRef} />}
-                {selectedUnit && !isLayoutEditing && <ArtworkVersions projectId={projectId} code={selectedCode} allowSavedVersions={usesProjectArtwork}
+                {selectedUnit && !isLayoutEditing && <ArtworkProfile inventoryId={inventoryId} projectId={projectId} unit={selectedCode} canvasRef={componentCanvasRef} />}
+                {selectedUnit && !isLayoutEditing && <ArtworkVersions projectId={projectId} code={selectedCode} inventoryId={inventoryId}
                   readSnapshot={readArtworkVersion} capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} />}
                 {!isLayoutEditing && (
                   <div className="preview-zoom-controls">

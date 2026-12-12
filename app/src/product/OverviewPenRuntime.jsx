@@ -422,7 +422,7 @@ export default function OverviewPenRuntime() {
       if (autoButton) autoButton.disabled = true;
       status?.("Detecting shape…");
       try {
-        const pagePoints=await detectOverviewShape(code,current);
+        const pagePoints=await detectOverviewShape(code,current,stage.dataset.overviewInventory);
         if(!pagePoints||!current()) return;
         const b=overviewBounds();
         if(!b || draft.length || vertexDrag || transformDrag) throw Error("Overview changed; retry Auto Shape");

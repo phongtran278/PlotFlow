@@ -663,6 +663,32 @@ try {
   await firstAmenity.waitFor({ state: "visible" });
   results.amenityAutoReset = { unit: "AS83-32", primary: "Little Hong Kong", secondary: "Global Village", resetSurvivesReload: true };
 
+  // The same real unit code can be imported into two separate poster inventories.
+  const exclusiveSheet = "https://docs.google.com/spreadsheets/d/plotflow-exclusive-qa/edit#gid=72";
+  await context.route("https://docs.google.com/spreadsheets/d/plotflow-exclusive-qa/export?**", route => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "*" },
+    contentType: "text/csv; charset=utf-8",
+    body: "MÃ CĂN,HÌNH THỨC BÀN GIAO,Giá thanh toán chuẩn,Giá thanh toán sớm,Giá thanh toán vay 70% 18T,Giá thanh toán vay 70% 24T\nAS83-32,Giãn xây,9123456789,8823456789,9223456789,9423456789",
+  }));
+  await detail.getByRole("button", { name: "Giỏ độc quyền", exact: true }).click();
+  await sheetInput.fill(exclusiveSheet);
+  await sheetInput.press("Enter");
+  await setup.getByRole("checkbox", { name: "AS83-32", exact: true }).check();
+  await detail.getByRole("button", { name: "Mở 1 căn", exact: true }).click();
+  await poster.getByText("9.123", { exact: true }).waitFor({ state: "visible" });
+  await secondAmenityTrigger.click();
+  await assetPicker.getByText("AMENITY_VSP_FASHION_TOWN", { exact: true }).click();
+  await manualAmenity.waitFor({ state: "visible" });
+  await detail.getByRole("button", { name: "Giỏ hàng chung", exact: true }).click();
+  await secondAmenity.waitFor({ state: "visible" });
+  if (await manualAmenity.count()) throw Error("Exclusive poster change leaked into common inventory");
+  await detail.getByRole("button", { name: "Giỏ độc quyền", exact: true }).click();
+  await manualAmenity.waitFor({ state: "visible" });
+  await detail.getByRole("button", { name: "Giỏ hàng chung", exact: true }).click();
+  await secondAmenity.waitFor({ state: "visible" });
+  results.inventoryPosterIsolation = { unit: "AS83-32", common: "Global Village", exclusive: "Fashion Town" };
+
+
   await detail.getByRole("button", { name: "Tổng quan", exact: true }).click();
   const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
   await handoverTabs.getByRole("button", { name: "Hoàn thiện 1 căn", exact: true }).click();

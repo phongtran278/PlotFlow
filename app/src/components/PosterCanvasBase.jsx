@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { architectureChoices } from "../data/architectureAutoMatch.js";
 import { templateAsset } from "../data/assetCatalog.js";
+import { readPosterValue } from "../project/InventoryPoster.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import FloorplanCompass from "./FloorplanCompass.jsx";
@@ -132,14 +133,23 @@ export default function PosterCanvas({
   }
 
   function saveLayout() {
+    if (unit?.posterCode) {
+      const key = "plotflow-design-assignments-r1";
+      const all = JSON.parse(localStorage.getItem(key) || "{}");
+      const current = readPosterValue(all, unit.posterCode);
+      localStorage.setItem(key, JSON.stringify({ ...all, [unit.posterCode]: { ...current, posterLayout: layout, posterGrid: grid } }));
+      return;
+    }
     localStorage.setItem("plotflow-layout-round1-v9", JSON.stringify(layout));
     localStorage.setItem("plotflow-grid-round1-v9", JSON.stringify(grid));
   }
 
   useEffect(() => {
     try {
-      const savedLayout = localStorage.getItem("plotflow-layout-round1-v9");
-      const savedGrid = localStorage.getItem("plotflow-grid-round1-v9");
+      const all = JSON.parse(localStorage.getItem("plotflow-design-assignments-r1") || "{}");
+      const draft = unit?.posterCode ? readPosterValue(all, unit.posterCode) : null;
+      const savedLayout = draft?.posterLayout ? JSON.stringify(draft.posterLayout) : localStorage.getItem("plotflow-layout-round1-v9");
+      const savedGrid = draft?.posterGrid ? JSON.stringify(draft.posterGrid) : localStorage.getItem("plotflow-grid-round1-v9");
       if (savedLayout) {
         const parsed = JSON.parse(savedLayout);
         setLayout(parsed);

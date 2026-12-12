@@ -1,3 +1,4 @@
+import { displayPosterCode, posterInventory } from "./InventoryPoster.js";
 import { t } from "../i18n/language.js";
 import { canUseArtworkWorkflow } from "./CloudProjectState.js";
 
@@ -34,12 +35,13 @@ export function writeWorkspaceRecord(path, body) {
 
 // Prices come from the Sheet. Revoke a published image if its approved prices
 // differ from the refreshed inventory or its unit is no longer listed.
-export async function checkPublishedPrices(projectId, pricesByCode) {
+export async function checkPublishedPrices(projectId, pricesByCode, inventoryId = "common") {
   if (!canUseWorkspaceRecords(projectId)) return;
-  const { items } = await readWorkspaceRecord("sales");
+  const sales = await readWorkspaceRecord("sales");
+  const items = sales.items.filter(item => posterInventory(item.code) === inventoryId);
   for (let index = 0; index < items.length; index += 400) {
     const entries = items.slice(index, index + 400).map(({ id, code }) => ({
-      id, code, prices: pricesByCode.get(code) ?? null,
+      id, code, prices: pricesByCode.get(displayPosterCode(code)) ?? null,
     }));
     await writeWorkspaceRecord("sales", { action: "check-prices", entries });
   }

@@ -206,7 +206,7 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChang
       </div>
 
       <div className="price-grid">
-        {prices.map(({ key, label, value }) => <PriceBox key={key} label={label} value={value} />)}
+        {prices.map(({ key, label, value }) => <PriceBox key={key} field={key} label={label} value={value} />)}
       </div>
 
       <div className="unit-note">
@@ -217,10 +217,10 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChang
   );
 }
 
-function PriceBox({ label, value }) {
+function PriceBox({ field, label, value }) {
   const text = formatPriceBillions(value);
   return (
-    <div className="price-box">
+    <div className="price-box" data-price-field={field}>
       <span className="price-label">{label}</span>
       <div className="price-value">
         <strong>{text}</strong>

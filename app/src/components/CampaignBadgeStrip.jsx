@@ -1,3 +1,4 @@
+import { readPosterValue } from "../project/InventoryPoster.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -93,7 +94,7 @@ function normalizeConfig(config, sourceBadges = []) {
 function readConfig(unitCode, sourceBadges = []) {
   const code = normalizeUnitCode(unitCode);
   if (!code) return defaultConfig(sourceBadges);
-  return normalizeConfig(readAllConfigs()[code], sourceBadges);
+  return normalizeConfig(readPosterValue(readAllConfigs(), code), sourceBadges);
 }
 
 function saveConfig(unitCode, config) {
