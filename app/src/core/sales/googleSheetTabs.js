@@ -20,3 +20,19 @@ export function matchingSheetTab(directory, input) {
   if (!selection || directory?.id !== selection.id || !Array.isArray(directory.tabs)) return null;
   return directory.tabs.find(tab => tab.gid === (selection.gid ?? "0")) || null;
 }
+
+// Google labels CSV exports from Office workbooks as "<workbook>.xlsx - <tab>".
+export function sheetTabNameFromExport(label) {
+  return label?.match(/^.+?\.(?:xlsx|xlsm|xlsb|xls|ods)\s+[–—-]\s+(.+)$/iu)?.[1].trim() || "";
+}
+
+export function knownSheetTabs(id, sources) {
+  const tabs = new Map();
+  for (const source of sources) {
+    const selection = googleSheetSelection(source?.url);
+    if (selection?.id !== id) continue;
+    const name = source.tabName || sheetTabNameFromExport(source.label);
+    if (name) tabs.set(selection.gid ?? "0", { gid: selection.gid ?? "0", name });
+  }
+  return [...tabs.values()];
+}

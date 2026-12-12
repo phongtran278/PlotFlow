@@ -4,7 +4,9 @@ export const interfaceMessages = {
   "Tab cần kết nối": {"en": "Tab to connect", "vi": "Tab cần kết nối"},
   "Chọn một tab": {"en": "Choose a tab", "vi": "Chọn một tab"},
   "Đang tải danh sách tab…": {"en": "Loading tabs…", "vi": "Đang tải danh sách tab…"},
-  "Không đọc được danh sách tab. Hãy dán link có gid của tab cần dùng.": {"en": "Could not list tabs. Paste the link with the gid of the tab you want.", "vi": "Không đọc được danh sách tab. Hãy dán link có gid của tab cần dùng."},
+  "Không đọc được danh sách tab. Mở tab cần dùng trong Google Sheets rồi sao chép link.": {"en": "Could not list tabs. Open the tab you need in Google Sheets and copy its link.", "vi": "Không đọc được danh sách tab. Mở tab cần dùng trong Google Sheets rồi sao chép link."},
+  "Đang hiện các tab đã dùng. Để thêm tab khác, hãy mở tab đó trong Google Sheets và sao chép link.": {"en": "Showing previously used tabs. To add another, open it in Google Sheets and copy its link.", "vi": "Đang hiện các tab đã dùng. Để thêm tab khác, hãy mở tab đó trong Google Sheets và sao chép link."},
+  "Nguồn đang dùng": {"en": "Connected source", "vi": "Nguồn đang dùng"},
   "Tab đang dùng": {"en": "Connected tab", "vi": "Tab đang dùng"},
 
   "Dùng nhãn mặc định": {"en": "Use default badges", "vi": "Dùng nhãn mặc định"},

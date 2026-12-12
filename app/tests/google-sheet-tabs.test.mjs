@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { googleSheetSelection, googleSheetTabUrl, matchingSheetTab } from "../src/core/sales/googleSheetTabs.js";
+import { googleSheetSelection, googleSheetTabUrl, knownSheetTabs, matchingSheetTab, sheetTabNameFromExport } from "../src/core/sales/googleSheetTabs.js";
 import { parseSheetTabs, sheetTabsResponse } from "../workers/sheet-tabs.mjs";
 
 const id = "fixture-sheet";
@@ -47,4 +47,16 @@ test("serves viewer metadata only to signed-in users without following Google re
   assert.equal((await sheetTabsResponse(request, null, rejectFetch)).status, 401);
   assert.equal((await sheetTabsResponse(new Request(endpoint + "%2Fother"), true, rejectFetch)).status, 400);
   assert.equal((await sheetTabsResponse(request, true, async () => Response.redirect("https://accounts.google.com"))).status, 502);
+});
+
+test("recovers names for existing Office workbook connections when the tab list is unavailable", () => {
+  const label = "MKT - GIỎ HÀNG SAIGON PARK IH.xlsx - GIỎ HÀNG ĐQ - 02";
+  assert.equal(sheetTabNameFromExport(label), "GIỎ HÀNG ĐQ - 02");
+  assert.equal(sheetTabNameFromExport("Workbook - Some tab"), "");
+  assert.deepEqual(knownSheetTabs(id, [
+    null,
+    { url: editUrl + "#gid=72", label },
+    { url: editUrl + "#gid=41", tabName: "Giỏ chung" },
+    { url: editUrl.replace(id, "other") + "#gid=16", tabName: "Other workbook" },
+  ]), [{ gid: "72", name: "GIỎ HÀNG ĐQ - 02" }, { gid: "41", name: "Giỏ chung" }]);
 });
