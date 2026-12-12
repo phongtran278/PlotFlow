@@ -3,7 +3,8 @@ export function normalizeRow(row) {
   return {
     unitCode: String(row.unitCode ?? row.MA_CAN ?? row["MÃ CĂN"] ?? row["Mã căn"] ?? "").trim(),
     type: String(row.type ?? row.LOAI_HINH_SAN_PHAM ?? row["LOẠI HÌNH SẢN PHẨM"] ?? row["Loại hình sản phẩm"] ?? row["LOẠI CĂN"] ?? "").trim(),
-    sourceFeature: String(row.sourceFeature ?? row["ĐẶC ĐIỂM"] ?? "").trim(),
+    sourceFeature: String(row.sourceFeature || row["ĐẶC ĐIỂM"] || row["Đặc điểm"] || row.DAC_DIEM || "").trim(),
+    vos: String(row.vos ?? row.VOS ?? "").trim(),
     floors: row.floors ?? row.SO_TANG ?? row["SỐ TẦNG"] ?? row["Số tầng"] ?? "",
     handover: String(row.handover ?? row.TIEU_CHUAN_BAN_GIAO ?? row["TIÊU CHUẨN BÀN GIAO"] ?? row["HÌNH THỨC\nBÀN GIAO"] ?? row["HÌNH THỨC BÀN GIAO"] ?? "").trim(),
     landArea: row.landArea ?? row.DT_DAT_M2 ?? row["DT ĐẤT M2"] ?? row["DIỆN TÍCH"] ?? "",

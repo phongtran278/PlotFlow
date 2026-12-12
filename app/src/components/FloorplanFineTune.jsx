@@ -83,11 +83,16 @@ export default function FloorplanFineTune({
   startManual,
   presence,
   onPresenceDetail,
+  posterBranding,
 }) {
   const renderPreviewRef = useRef(onRenderVectorPreview);
   renderPreviewRef.current = onRenderVectorPreview;
   const stableRenderPreview = useCallback((view) => renderPreviewRef.current?.(view), []);
   const posterAssets = resolvePosterAssets(unit);
+  if (posterBranding) {
+    posterAssets.logoImage = posterBranding.logoImage;
+    posterAssets.badges = posterBranding.badges;
+  }
   const [autoDraftRevision, setAutoDraftRevision] = useState(0);
   const previewingAuto = autoDraftRevision > 0;
 

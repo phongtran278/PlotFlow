@@ -1,3 +1,4 @@
+import { campaignBadgeVisibility } from "../data/posterSalesDefaults.js";
 import { readPosterValue } from "../project/InventoryPoster.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useState } from "react";
@@ -66,13 +67,14 @@ function readAllConfigs() {
   }
 }
 
-function normalizeConfig(config, sourceBadges = []) {
+function normalizeConfig(config, sourceBadges = [], automaticBranding = false) {
   const defaults = defaultConfig(sourceBadges);
   const byId = new Map((config?.badges || []).map((item) => [item.id, item]));
   let goldSeen = false;
   const badges = defaults.badges.map((fallback) => {
     const saved = byId.get(fallback.id) || {};
-    let enabled = typeof saved.enabled === "boolean" ? saved.enabled : fallback.enabled;
+    const managed = automaticBranding && (fallback.id === "hotdeal" || fallback.id === "veosom");
+    let enabled = campaignBadgeVisibility(saved, fallback.enabled, managed);
     if (GOLD_IDS.includes(fallback.id) && enabled) {
       if (goldSeen) enabled = false;
       else goldSeen = true;
@@ -80,6 +82,7 @@ function normalizeConfig(config, sourceBadges = []) {
     return {
       id: fallback.id,
       enabled,
+      ...(managed && typeof saved.visibilityOverride === "boolean" ? { visibilityOverride: saved.visibilityOverride } : {}),
       order: Number.isFinite(Number(saved.order)) ? Number(saved.order) : fallback.order,
       scale: Number.isFinite(Number(saved.scale)) ? Math.max(.4, Math.min(2.2, Number(saved.scale))) : 1,
     };
@@ -91,10 +94,10 @@ function normalizeConfig(config, sourceBadges = []) {
   };
 }
 
-function readConfig(unitCode, sourceBadges = []) {
+function readConfig(unitCode, sourceBadges = [], automaticBranding = false) {
   const code = normalizeUnitCode(unitCode);
   if (!code) return defaultConfig(sourceBadges);
-  return normalizeConfig(readPosterValue(readAllConfigs(), code), sourceBadges);
+  return normalizeConfig(readPosterValue(readAllConfigs(), code), sourceBadges, automaticBranding);
 }
 
 function saveConfig(unitCode, config) {
@@ -176,29 +179,30 @@ export default function CampaignBadgeStrip({
   isEditing = false,
   unitCode,
   sourceBadges = [],
+  automaticBranding = false,
 }) {
   const sourceSignature = (Array.isArray(sourceBadges) ? sourceBadges : [])
     .map((item) => typeof item === "string" ? item : item?.id)
     .filter(Boolean)
     .sort()
     .join("|");
-  const [config, setConfig] = useState(() => readConfig(unitCode, sourceBadges));
+  const [config, setConfig] = useState(() => readConfig(unitCode, sourceBadges, automaticBranding));
   const [failed, setFailed] = useState({});
   const [boundsById, setBoundsById] = useState({});
 
   useEffect(() => {
     const code = normalizeUnitCode(unitCode);
-    setConfig(readConfig(unitCode, sourceBadges));
+    setConfig(readConfig(unitCode, sourceBadges, automaticBranding));
     setFailed({});
     setBoundsById({});
     const sync = (event) => {
       const eventCode = normalizeUnitCode(event?.detail?.unitCode);
       if (eventCode && eventCode !== code) return;
-      setConfig(normalizeConfig(event?.detail?.config || readConfig(unitCode, sourceBadges), sourceBadges));
+      setConfig(normalizeConfig(event?.detail?.config || readConfig(unitCode, sourceBadges, automaticBranding), sourceBadges, automaticBranding));
     };
     const storage = (event) => {
       if (event?.key && event.key !== STORAGE_KEY) return;
-      setConfig(readConfig(unitCode, sourceBadges));
+      setConfig(readConfig(unitCode, sourceBadges, automaticBranding));
     };
     window.addEventListener("plotflow-campaign-badges-updated", sync);
     window.addEventListener("storage", storage);
@@ -208,7 +212,7 @@ export default function CampaignBadgeStrip({
       window.removeEventListener("storage", storage);
       window.removeEventListener("plotflow-unit-settings-reconciled", sync);
     };
-  }, [unitCode, sourceSignature]);
+  }, [unitCode, sourceSignature, automaticBranding]);
 
   useEffect(() => {
     const legacy = quickControlsTarget?.querySelector(".dock-badges");
@@ -219,13 +223,17 @@ export default function CampaignBadgeStrip({
   }, [quickControlsTarget]);
 
   function commit(next) {
-    const normalized = normalizeConfig(next, sourceBadges);
+    const normalized = normalizeConfig(next, sourceBadges, automaticBranding);
     setConfig(normalized);
     saveConfig(unitCode, normalized);
   }
 
   function patchBadge(id, patch) {
     commit({ ...config, badges: config.badges.map((item) => item.id === id ? { ...item, ...patch } : item) });
+  }
+
+  function useDefaultBadges() {
+    commit({ ...config, badges: config.badges.map(item => ({ ...item, visibilityOverride: undefined })) });
   }
 
   function setGoldChoice(nextId) {
@@ -359,9 +367,12 @@ export default function CampaignBadgeStrip({
         {["hotdeal", "veosom"].map((id) => {
           const item = config.badges.find((badge) => badge.id === id);
           const asset = BADGES.find((badge) => badge.id === id);
-          return <button key={id} type="button" className={item?.enabled ? "active" : ""} onClick={() => patchBadge(id, { enabled: !item?.enabled })}><span>{item?.enabled ? "✓" : "+"}</span>{asset?.name}</button>;
+          return <button key={id} type="button" className={item?.enabled ? "active" : ""} aria-pressed={Boolean(item?.enabled)} onClick={() => patchBadge(id, { enabled: !item?.enabled, visibilityOverride: !item?.enabled })}><span>{item?.enabled ? "✓" : "+"}</span>{asset?.name}</button>;
         })}
       </div>
+
+      {automaticBranding && config.badges.some(item => typeof item.visibilityOverride === "boolean") &&
+        <button type="button" onClick={useDefaultBadges}>{uiText("Dùng nhãn mặc định")}</button>}
 
       <label className="campaign-gold-field">
         <span>{uiText("TẶNG VÀNG")}</span>

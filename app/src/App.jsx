@@ -1,3 +1,4 @@
+import { resolvePosterSalesDefaults } from "./data/posterSalesDefaults.js";
 import { posterUnitCode, readInventoryPosterMap } from "./project/InventoryPoster.js";
 import { detailPriceRows } from "./core/sales/detailPriceRows.js";
 import { checkPublishedPrices } from "./project/WorkspaceRecords.js";
@@ -115,30 +116,20 @@ function loadLocalJson(key, fallback = {}) {
   }
 }
 
-function truthy(value) {
-  return ["1", "TRUE", "YES", "Y", "X", "ON"].includes(String(value || "").trim().toUpperCase());
-}
-
-function resolveDesignAssignment(unit, designAssignments, rankings = [], matchIndex) {
+function resolveDesignAssignment(unit, designAssignments, rankings = [], matchIndex, isSaigonPark = false) {
   if (!unit?.unitCode) return EMPTY_ASSIGNMENT;
   const code = normalizeUnitCode(unit.unitCode);
   const saved = designAssignments[code] || {};
   const amenity1FromSheet = findCatalogAsset(amenityCatalog, unit?.amenity1);
   const amenity2FromSheet = findCatalogAsset(amenityCatalog, unit?.amenity2);
   const logoFromSheet = findCatalogAsset(logoCatalog, unit?.logoVariant);
-  const sheetBadges = [
-    truthy(unit?.showHotDeal) ? "BADGE_HOT_DEAL" : null,
-    truthy(unit?.showEarlyMoveIn) ? "BADGE_VE_O_SOM" : null,
-  ].filter(Boolean);
-
   return {
     houseId: saved.houseId ?? null,
     ...resolveAmenitySlots(rankings, matchIndex, saved, {
       amenity1Id: amenity1FromSheet?.id ?? null,
       amenity2Id: amenity2FromSheet?.id ?? null,
     }),
-    logoId: Object.prototype.hasOwnProperty.call(saved, "logoId") ? saved.logoId : (logoFromSheet?.id ?? null),
-    badges: Object.prototype.hasOwnProperty.call(saved, "badges") ? saved.badges : sheetBadges,
+    ...resolvePosterSalesDefaults(unit, saved, logoFromSheet?.id ?? null, isSaigonPark),
     pin3DVisible: saved.pin3DVisible ?? false,
   };
 }
@@ -522,8 +513,8 @@ function InventoryWorkspace() {
   const selectedMatchIndex = usesBundledLocator ? overrides[selectedCode]?.selectedMatchIndex : undefined;
   const selectedLocator = selectedCode ? locatorResults[selectedCode] || null : null;
   const selectedAssignment = useMemo(
-    () => resolveDesignAssignment(selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex),
-    [selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex]
+    () => resolveDesignAssignment(selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex, isSaigonPark),
+    [selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex, isSaigonPark]
   );
   const isFirstAmenity = assetPickerType === "amenity1";
   const amenityField = isFirstAmenity ? "amenity1Id" : "amenity2Id";
@@ -533,7 +524,7 @@ function InventoryWorkspace() {
     const code = normalizeUnitCode(unit.unitCode);
     return resolveDesignAssignment(
       unit, designAssignments, matchSaigonParkAmenities(code, manifest),
-      usesBundledLocator ? overrides[code]?.selectedMatchIndex : undefined,
+      usesBundledLocator ? overrides[code]?.selectedMatchIndex : undefined, isSaigonPark,
     );
   }
   const selectedHouse = findCatalogAsset(houseCatalog, selectedAssignment.houseId)
@@ -689,7 +680,7 @@ function InventoryWorkspace() {
     delete next.amenitySuggestions;
     // Preserve explicit choices without saving defaults as manual selections.
     if (isSaigonPark) {
-      for (const field of ["amenity1Id", "amenity2Id"]) {
+      for (const field of ["amenity1Id", "amenity2Id", "logoId", "badges"]) {
         if (!Object.hasOwn(assignments[code] ?? {}, field) && !Object.hasOwn(patch, field)) delete next[field];
       }
     }
@@ -705,7 +696,7 @@ function InventoryWorkspace() {
   function toggleBadge(id) {
     const current = selectedAssignment.badges || [];
     const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id].slice(-2);
-    patchSelectedAssignment({ badges: next });
+    patchSelectedAssignment({ badges: next, badgeOverride: true });
   }
 
   function viewSignature(view) {
@@ -1546,7 +1537,8 @@ function InventoryWorkspace() {
           fineTuneLoading ? <div className="finetune-loading">{uiText("Rendering PDF page…")}</div> : (
             <FloorplanFineTune
               key={`${fineTuneUnitCode}-${fineTuneCandidateIndex}`}
-              unit={fineTuneUnit} locatorResult={fineTuneResult} pageRender={fineTunePageRender}
+              unit={fineTuneUnit} posterBranding={fineTuneUnit ? getAssetsForUnit(fineTuneUnit, {}, assignmentForExport(fineTuneUnit, amenityManifest)) : null}
+              locatorResult={fineTuneResult} pageRender={fineTunePageRender}
               initialView={fineTuneInitialView}
               initialOverlay={editingSavedCandidate ? lotOverlayForCrop(fineTuneUnitCode) : null}
               canEditRoadWidth={canEditMapFields(fineTuneUnitCode)}
@@ -1694,7 +1686,7 @@ function InventoryWorkspace() {
           setAssetPickerType(null);
         }}
         onClose={() => setAssetPickerType(null)} />
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title={uiText("Choose Project Logo")} subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title={uiText("Choose Project Logo")} subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id, logoOverride: true }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
     </div>
   );
 }
