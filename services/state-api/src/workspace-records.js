@@ -1,3 +1,5 @@
+import { releaseReviewLimit, validateReleaseReview } from "./release-review.js";
+
 const roles = new Set(['viewer', 'editor', 'admin', 'sales', 'revoked']);
 const avatars = new Set(['initials', 'sphere', 'rings', 'tiles']);
 const languages = new Set(['en', 'vi']);
@@ -15,7 +17,7 @@ const fail = (status, error) => json({ error }, status);
 const plainText = (value, max) => typeof value === 'string' && value.trim() &&
   value.trim().length <= max && !/[\p{Cc}\p{Cf}]/u.test(value.trim()) ? value.trim() : '';
 
-export const WORKSPACE_RECORD_ROUTE = /^\/v1\/projects\/(vinhomes-saigon-park)\/(profile|members|units\/([A-Z0-9][A-Z0-9-]{0,39})\/versions(?:\/([0-9a-f-]{36}))?|sales(?:\/([A-Z0-9][A-Z0-9-]{0,39})\/([a-f0-9-]{36}))?)$/;
+export const WORKSPACE_RECORD_ROUTE = /^\/v1\/projects\/(vinhomes-saigon-park)\/(profile|members|release-review|units\/([A-Z0-9][A-Z0-9-]{0,39})\/versions(?:\/([0-9a-f-]{36}))?|sales(?:\/([A-Z0-9][A-Z0-9-]{0,39})\/([a-f0-9-]{36}))?)$/;
 
 function configuredMembers(env, projectId) {
   return Object.fromEntries(Object.entries(JSON.parse(env.PROJECT_ACL_JSON || '{}')[projectId] || {})
@@ -54,6 +56,21 @@ export async function handleWorkspaceRecord(request, env, projectId, record, ide
     return fail(403, 'origin_not_allowed');
   }
   const profile = { email: identity.email, name: access.name, avatar: access.avatar, language: access.language, role: access.role };
+  if (record[2] === 'release-review') {
+    if (access.role !== 'admin') return fail(403, 'forbidden');
+    if (!isWrite) return access.stub.fetch('https://records.internal/release-review');
+    if (request.method !== 'POST') return fail(405, 'method_not_allowed');
+    const bytes = await readBounded(request, releaseReviewLimit);
+    if (!bytes) return fail(413, 'review_capacity');
+    let review;
+    try { review = JSON.parse(new TextDecoder().decode(bytes)); }
+    catch { return fail(400, 'invalid_release_review'); }
+    if (!validateReleaseReview(review)) return fail(400, 'invalid_release_review');
+    return access.stub.fetch('https://records.internal/release-review', {
+      method: 'POST',
+      body: JSON.stringify({ revision: review.revision, items: review.items, updatedBy: access.name || identity.email }),
+    });
+  }
   if (record[2] === 'profile') {
     if (!isWrite) return json(profile);
     if (request.method !== 'POST') return fail(405, 'method_not_allowed');
@@ -215,6 +232,20 @@ export class WorkspaceRecords {
   async fetch(request) {
     const url = new URL(request.url);
     const path = url.pathname;
+    if (path === '/release-review') {
+      const key = 'release-review';
+      if (request.method === 'GET') return json(await this.storage.get(key) || { revision: 0, items: null });
+      if (request.method !== 'POST') return fail(405, 'method_not_allowed');
+      const input = await request.json();
+      return this.storage.transaction(async txn => {
+        const current = await txn.get(key);
+        if ((current?.revision || 0) !== input.revision) return fail(409, 'stale_release_review');
+        const saved = { revision: input.revision + 1, items: input.items,
+          updatedBy: input.updatedBy, updatedAt: new Date().toISOString() };
+        await txn.put(key, saved);
+        return json(saved);
+      });
+    }
     if (path === '/access') {
       const { email } = await request.json();
       const keys = ['role:' + email, 'profile:' + email];

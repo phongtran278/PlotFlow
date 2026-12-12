@@ -22,3 +22,13 @@ test('only the stable staging project route forwards the original request', asyn
   assert.equal((await worker.fetch(new Request(origin + '/v1/projects/other/state'), env)).status, 404);
   assert.equal((await worker.fetch(new Request('https://preview.example' + path), env)).status, 404);
 });
+
+test('the staging release review forwards unchanged to the authorized records service', async () => {
+  const request = new Request('https://plotflow-ui-staging.phongtran7076.workers.dev/v1/projects/vinhomes-saigon-park/release-review');
+  const env = { STATE_API: { fetch: incoming => {
+    assert.equal(incoming, request);
+    return Response.json({ revision: 0, items: null });
+  } } };
+  assert.deepEqual(await (await worker.fetch(request, env)).json(), { revision: 0, items: null });
+  assert.equal((await worker.fetch(new Request(request.url.replace('vinhomes-saigon-park', 'other-project')), env)).status, 404);
+});

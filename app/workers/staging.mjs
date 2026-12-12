@@ -21,7 +21,7 @@ async function publicEntry(request, assets) {
 const STAGING_ORIGIN = "https://plotflow-ui-staging.phongtran7076.workers.dev";
 const PROJECT_PATH = "/v1/projects/vinhomes-saigon-park";
 const STATE_PATH = `${PROJECT_PATH}/state`;
-const RECORDS_PATH = /^\/(?:profile|members|sales(?:\/[A-Z0-9][A-Z0-9-]{0,39}\/[a-f0-9-]{36})?|units\/[A-Z0-9][A-Z0-9-]{0,39}\/versions(?:\/[a-f0-9-]{36})?)$/;
+const RECORDS_PATH = /^\/(?:profile|members|release-review|sales(?:\/[A-Z0-9][A-Z0-9-]{0,39}\/[a-f0-9-]{36})?|units\/[A-Z0-9][A-Z0-9-]{0,39}\/versions(?:\/[a-f0-9-]{36})?)$/;
 const PRESENCE_PATH = /^\/units\/[A-Z0-9][A-Z0-9-]{0,31}\/(?:presence|cursor)$/;
 
 export default {

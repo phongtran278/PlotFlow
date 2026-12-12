@@ -153,3 +153,28 @@ test('Sales can only retrieve the published approved PNG and loses access when t
   assert.equal((await request('sales/TL6-23/' + id, viewer)).status, 404);
   assert.equal((await request('units/TL6-23/versions/' + id, editor)).status, 200);
 });
+
+test('staging release review is admin-only and rejects stale or incomplete approvals', async () => {
+  const request = fixture();
+  const path = 'release-review';
+  const item = { id: 'sharp-export', title: 'Xuất nét', screen: 'detail', status: 'review',
+    notes: 'Xem nét chữ khi xuất 2×', checks: [{ label: 'Chữ rõ', done: false }] };
+  const save = (email, revision, update, options = {}) =>
+    request(path, email, { method: 'POST', body: { revision, items: [update] }, ...options });
+  assert.deepEqual(await (await request(path, admin)).json(), { revision: 0, items: null });
+  assert.equal((await request(path, null)).status, 401);
+  assert.equal((await request(path, viewer)).status, 403);
+  assert.equal((await request(path, admin, { host: 'https://plotflow.phongtran.tech' })).status, 404);
+  assert.equal((await save(editor, 0, item)).status, 403);
+  assert.equal((await save(admin, 0, item, { requestOrigin: 'https://example.org' })).status, 403);
+  assert.equal((await save(admin, 0, { ...item, status: 'approved' })).status, 400);
+  const first = await (await save(admin, 0, item)).json();
+  assert.equal(first.revision, 1);
+  assert.equal(first.updatedBy, 'admin');
+  assert.equal((await save(admin, 0, { ...item, notes: 'stale overwrite' })).status, 409);
+  const approved = { ...item, status: 'approved', checks: [{ label: 'Chữ rõ', done: true }] };
+  assert.equal((await save(admin, 1, approved)).status, 200);
+  const latest = await (await request(path, admin)).json();
+  assert.equal(latest.revision, 2);
+  assert.deepEqual(latest.items, [approved]);
+});
