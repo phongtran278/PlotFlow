@@ -21,6 +21,3 @@ assets/template/template.png -filter -diff -merge -text
 
 # Optimized Saigon Park amenity images ship with the UI.
 assets/amenities/vsp-*.webp -filter -diff -merge -text
-
-# Small staging homepage images are part of the UI bundle.
-app/src/assets/home-preview-*.webp -filter -diff -merge -text
