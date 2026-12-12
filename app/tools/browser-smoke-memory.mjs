@@ -288,7 +288,9 @@ try {
   await verifyForeign("detail");
   // A mocked CSV retains every row, including units the user doesn't want to export.
   const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit";
+  let sheetTabListUnavailable = false;
   await context.route("**/v1/google-sheet-tabs?id=plotflow-synthetic-qa", route => route.fulfill({
+    status: sheetTabListUnavailable ? 502 : 200,
     json: { tabs: [{ gid: "41", name: "Kho chung QA" }, { gid: "72", name: "Kho độc quyền QA" }] },
   }));
   const literalUnitCode = 'TQ1-03 &amp; "Góc"';
@@ -685,7 +687,11 @@ try {
   const floorInput = poster.getByRole("combobox", { name: "Số tầng", exact: true });
   await floorInput.selectOption("3");
   await context.route("https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/export?format=csv&gid=72", route => route.fulfill({
-    headers: { "Access-Control-Allow-Origin": "*" },
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Expose-Headers": "Content-Disposition",
+      "Content-Disposition": "attachment; filename*=UTF-8''" + encodeURIComponent("PlotFlow QA.xlsx - Kho độc quyền QA.csv"),
+    },
     contentType: "text/csv; charset=utf-8",
     body: "MÃ CĂN,HÌNH THỨC BÀN GIAO,Giá thanh toán chuẩn,Giá thanh toán sớm,Giá thanh toán vay 70% 18T,Giá thanh toán vay 70% 24T\nAS83-32,Giãn xây,9123456789,8823456789,9223456789,9423456789",
   }));
@@ -716,6 +722,26 @@ try {
   await activeSheetTab.getByRole("link", { name: "Kho chung QA", exact: true }).waitFor();
   results.sharedSheetTabs = { common: "41", exclusive: "72", retainedAfterReload: true };
   results.inventoryPosterIsolation = { unit: "AS83-32", common: "Global Village", exclusive: "Fashion Town" };
+  // A pre-existing link still shows its exported tab name if Google cannot list the workbook.
+  await detail.getByRole("button", { name: "Giỏ độc quyền", exact: true }).click();
+  await activeSheetTab.getByRole("link", { name: "Kho độc quyền QA", exact: true }).waitFor();
+  await detail.evaluate(() => {
+    localStorage.removeItem("plotflow:vinhomes-saigon-park:sheet-tab-directory:v1");
+    const key = Object.keys(localStorage).find(key => key.startsWith("plotflow-sales-source-v1:vinhomes-saigon-park-inventory-"));
+    const saved = JSON.parse(localStorage.getItem(key));
+    delete saved.sheet.tabName;
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  sheetTabListUnavailable = true;
+  await detail.reload();
+  await activeSheetTab.getByRole("link", { name: "Kho độc quyền QA", exact: true }).waitFor();
+  await detail.getByRole("button", { name: "Chọn tab Google Sheet", exact: true }).click();
+  await detail.getByText(/Đang hiện các tab đã dùng/).waitFor();
+  await sheetTabPicker.getByRole("option", { name: "Kho độc quyền QA", exact: true }).waitFor({ state: "attached" });
+  await sheetTabPicker.getByRole("option", { name: "Kho chung QA", exact: true }).waitFor({ state: "attached" });
+  await detail.getByRole("button", { name: "Giỏ hàng chung", exact: true }).click();
+  results.legacySheetTabName = { fromExport: true, availableWithFailedTabList: true };
+
 
 
   await detail.getByRole("button", { name: "Tổng quan", exact: true }).click();

@@ -1,4 +1,4 @@
-import { googleSheetSelection, googleSheetTabUrl, matchingSheetTab } from "./core/sales/googleSheetTabs.js";
+import { googleSheetSelection, googleSheetTabUrl, knownSheetTabs, matchingSheetTab, sheetTabNameFromExport } from "./core/sales/googleSheetTabs.js";
 import { resolvePosterSalesDefaults } from "./data/posterSalesDefaults.js";
 import { posterUnitCode, readInventoryPosterMap } from "./project/InventoryPoster.js";
 import { detailPriceRows } from "./core/sales/detailPriceRows.js";
@@ -347,12 +347,23 @@ function InventoryWorkspace() {
   const [tabLookup, setTabLookup] = useState("");
   const tabRequestRef = useRef(null);
   const sheetInputSelection = googleSheetSelection(sheetUrl);
-  const pickerTabs = sheetDirectory?.id === sheetInputSelection?.id ? sheetDirectory?.tabs || [] : [];
+  const listedTabs = sheetDirectory?.id === sheetInputSelection?.id ? sheetDirectory?.tabs || [] : [];
+  const inventories = profile?.sales?.inventories;
+  const cachedSheets = useMemo(() => (inventories || []).filter(item => item.id !== inventoryId)
+    .map(({ id }) => {
+      const source = readSalesSource(projectId, id).sheet;
+      return source && { url: source.url, tabName: source.tabName, label: source.label };
+    }), [inventories, inventoryId, projectId]);
+  const rememberedTabs = sheetInputSelection && tabPickerOpen
+    ? knownSheetTabs(sheetInputSelection.id, [...cachedSheets, salesSource.sheet]) : [];
+  const pickerTabs = listedTabs.length ? listedTabs : rememberedTabs;
   const connectedSheetSelection = googleSheetSelection(connectedSheetUrl);
   const savedSheetTab = matchingSheetTab(sheetDirectory, connectedSheetUrl);
   const connectedTabLabel = savedSheetTab?.name || salesSource.sheet?.tabName
-    || (connectedSheetSelection ? `gid=${connectedSheetSelection.gid ?? "0"}` : salesSource.sheet?.label);
-  const hasSharedWorkbook = Boolean(sheetDirectory?.id && sheetDirectory.id !== sheetInputSelection?.id);
+    || sheetTabNameFromExport(salesSource.sheet?.label);
+  const sharedWorkbookId = sheetDirectory?.id || googleSheetSelection(cachedSheets.find(source =>
+    googleSheetSelection(source?.url))?.url)?.id;
+  const hasSharedWorkbook = Boolean(sharedWorkbookId && sharedWorkbookId !== sheetInputSelection?.id);
   const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set(restoredWorkspace.codes));
   const [draftUnitCodes, setDraftUnitCodes] = useState(null);
   const [exportUnitCodes, setExportUnitCodes] = useState(() => new Set());
@@ -871,7 +882,8 @@ function InventoryWorkspace() {
       }
       if (request.signal.aborted) return;
       const resolvedTab = tabName || matchingSheetTab(sheetDirectory, targetUrl)?.name
-        || (salesSource.sheet?.url === targetUrl ? salesSource.sheet.tabName : undefined);
+        || (salesSource.sheet?.url === targetUrl ? salesSource.sheet.tabName : undefined)
+        || sheetTabNameFromExport(displayName);
       const saved = commitSalesSource({
         ...salesSource,
         active: "sheet",
@@ -1479,13 +1491,13 @@ function InventoryWorkspace() {
                 disabled={sourceClass === "loading" || isExporting} required />
               <button type="submit" disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting
                 || tabLookup === "loading" || (sheetInputSelection?.gid === null && tabLookup === "unavailable" && !selectedSheetTab)
-                || (tabPickerOpen && pickerTabs.length > 0 && !pickerTabs.some(tab => tab.gid === selectedSheetTab))}>{uiText("Kết nối")}</button>
+                || (tabPickerOpen && sheetInputSelection?.gid === null && !selectedSheetTab)}>{uiText("Kết nối")}</button>
             </div>
             <div className="sheet-connect-actions">
               <button type="button" className="refresh-button" onClick={() => openSheetTabPicker()}
                 disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting || tabLookup === "loading"}>{uiText("Chọn tab Google Sheet")}</button>
               {hasSharedWorkbook && <button type="button" className="refresh-button" disabled={sourceClass === "loading" || isExporting}
-                onClick={() => openSheetTabPicker(`https://docs.google.com/spreadsheets/d/${sheetDirectory.id}/edit`, { reuse: true })}>{uiText("Dùng file chung")}</button>}
+                onClick={() => openSheetTabPicker(`https://docs.google.com/spreadsheets/d/${sharedWorkbookId}/edit`, { reuse: true })}>{uiText("Dùng file chung")}</button>}
             </div>
             {tabPickerOpen && pickerTabs.length > 0 && (
               <label className="sheet-tab-picker">
@@ -1499,14 +1511,16 @@ function InventoryWorkspace() {
             )}
             {tabLookup === "loading" && <small role="status">{uiText("Đang tải danh sách tab…")}</small>}
             {tabLookup === "invalid" && <small role="alert">{uiText("Invalid Google Sheets link. Copy the link from the Sheet you want to use.")}</small>}
-            {tabLookup === "unavailable" && <small role="status">{uiText("Không đọc được danh sách tab. Hãy dán link có gid của tab cần dùng.")}</small>}
+            {tabLookup === "unavailable" && <small role="status">{uiText(pickerTabs.length
+              ? "Đang hiện các tab đã dùng. Để thêm tab khác, hãy mở tab đó trong Google Sheets và sao chép link."
+              : "Không đọc được danh sách tab. Mở tab cần dùng trong Google Sheets rồi sao chép link.")}</small>}
           </form>
           {connectedSheetUrl && (
-            <p className="sheet-active-tab"><span>{uiText("Tab đang dùng")}</span>
+            <p className="sheet-active-tab"><span>{uiText(connectedTabLabel ? "Tab đang dùng" : "Nguồn đang dùng")}</span>
               {connectedSheetSelection
                 ? <a href={googleSheetTabUrl(connectedSheetSelection.id, connectedSheetSelection.gid ?? "0")}
-                    target="_blank" rel="noopener noreferrer" title={connectedTabLabel}>{connectedTabLabel}</a>
-                : <strong>{connectedTabLabel}</strong>}
+                    target="_blank" rel="noopener noreferrer" title={connectedTabLabel || salesSource.sheet?.label}>{connectedTabLabel || salesSource.sheet?.label}</a>
+                : <strong>{connectedTabLabel || salesSource.sheet?.label}</strong>}
             </p>
           )}
           {connectedSheetUrl && (
