@@ -73,14 +73,25 @@ export function normalizeOverviewRow(row) {
   };
 }
 
+const paymentPriceColumns = [
+  ["priceStandard", "Giá thanh toán chuẩn"],
+  ["priceEarly", "Giá thanh toán sớm"],
+  ["price18", "Giá thanh toán vay 70% 18T"],
+  ["price24", "Giá thanh toán vay 70% 24T"],
+];
+
 // Both screens project the same accepted source row. Keep explicit Overview
 // prices alongside the Detail fields rather than inferring one from the other.
 export function normalizeProjectSalesRow(row) {
   const detail = normalizeSalesRow(row);
   const overview = normalizeOverviewRow(row);
   if (!overview) return detail;
+  const paymentPrices = Object.fromEntries(paymentPriceColumns.map(([key, header]) => [
+    key, text(detail[key]) ? detail[key] : pick(row, [header]),
+  ]));
   return {
     ...detail,
+    ...paymentPrices,
     unitCode: overview.code,
     landArea: detail.landArea === "" ? overview.land : detail.landArea,
     constructionArea: detail.constructionArea === "" ? overview.floor : detail.constructionArea,
@@ -90,18 +101,11 @@ export function normalizeProjectSalesRow(row) {
   };
 }
 
-const exclusivePrices = [
-  ["priceStandard", "Giá thanh toán chuẩn"],
-  ["priceEarly", "Giá thanh toán sớm"],
-  ["price18", "Giá thanh toán vay 70% 18T"],
-  ["price24", "Giá thanh toán vay 70% 24T"],
-];
-
 function findExclusiveHeader(rows) {
   return rows.findIndex(row => {
     const keys = new Set(row.map(normKey));
     return keys.has(normKey("MÃ CĂN")) && keys.has(normKey("HÌNH THỨC BÀN GIAO"))
-      && exclusivePrices.every(([, label]) => keys.has(normKey(label)));
+      && paymentPriceColumns.every(([, label]) => keys.has(normKey(label)));
   });
 }
 
@@ -118,7 +122,7 @@ export async function parseProjectSalesCSV(text, sheetFormat) {
     if (!/^[A-Z]+[0-9]+[A-Z]*-[0-9]+[A-Z]*$/.test(unitCode)) return {};
     if (seen.has(unitCode)) throw new Error(`Mã căn trùng trong Google Sheet: ${unitCode}.`);
     seen.add(unitCode);
-    const prices = Object.fromEntries(exclusivePrices.map(([key, label]) => [key, pick(row, [label])]));
+    const prices = Object.fromEntries(paymentPriceColumns.map(([key, label]) => [key, pick(row, [label])]));
     const unit = normalizeProjectSalesRow({ ...row, ...prices, unitCode });
     const isVos = hasVosTag(unit);
     return {
@@ -127,7 +131,7 @@ export async function parseProjectSalesCSV(text, sheetFormat) {
       logoVariant: "LOGO_WHITE",
       showHotDeal: "true",
       showEarlyMoveIn: isVos ? "true" : "",
-      sheetPriceFields: exclusivePrices.map(([key]) => key),
+      sheetPriceFields: paymentPriceColumns.map(([key]) => key),
     };
   }, {
     findHeader(rows) {
