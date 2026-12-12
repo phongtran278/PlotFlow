@@ -12,6 +12,7 @@ import CollaboratorCursors, { useCollaboratorCursors } from "./components/Collab
 import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components/UnitPresence.jsx";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
 import DetailUnitSelection from "./components/DetailUnitSelection.jsx";
+import PriceLayoutPreview from "./components/PriceLayoutPreview.jsx";
 import UnitReviewBar from "./components/UnitReviewBar.jsx";
 import AssetPicker from "./components/AssetPicker";
 import { readSavedUnitPin } from "./components/QuickPinOverlay.jsx";
@@ -340,6 +341,7 @@ function InventoryWorkspace() {
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [restoredWorkspace] = useState(() => readDetailWorkspace(workspaceKey));
   const [selectedUnitCode, setSelectedUnitCode] = useState(restoredWorkspace.selected);
+  const [pricePreviewCount, setPricePreviewCount] = useState(0);
   const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);
   const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set(restoredWorkspace.codes));
   const [draftUnitCodes, setDraftUnitCodes] = useState(null);
@@ -1192,6 +1194,7 @@ function InventoryWorkspace() {
     setDraftUnitCodes(null);
     setExportUnitCodes(new Set());
     setSelectedUnitCode("");
+    setPricePreviewCount(0);
     setExportMessage("");
     setAssetPickerType(null);
     setIsLayoutEditing(false);
@@ -1507,9 +1510,9 @@ function InventoryWorkspace() {
               <div className="stage-actions">
                 <strong>{selectedUnit?.unitCode || "NO DATA"}</strong>
                 {unitPresence}
-                {usesProjectArtwork && selectedUnit && !isLayoutEditing && <ArtworkProfile projectId={projectId} unit={selectedUnit.unitCode} canvasRef={componentCanvasRef} />}
+                {usesProjectArtwork && selectedUnit && !isLayoutEditing && <ArtworkProfile projectId={projectId} unit={selectedUnit.unitCode} canvasRef={componentCanvasRef} disabled={pricePreviewCount > 0} />}
                 {selectedUnit && !isLayoutEditing && <ArtworkVersions projectId={projectId} code={selectedCode} allowSavedVersions={usesProjectArtwork}
-                  readSnapshot={readArtworkVersion} capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} />}
+                  readSnapshot={readArtworkVersion} capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} disabled={pricePreviewCount > 0} />}
                 {!isLayoutEditing && (
                   <div className="preview-zoom-controls">
                     <button type="button" onClick={fitPreview}>{uiText("Fit")}</button>
@@ -1539,6 +1542,7 @@ function InventoryWorkspace() {
                 compassControlsTarget={compassControlsTarget}
                 compassLocalOnly={!profileWritable}
                 unit={previewUnit}
+                pricePreviewCount={pricePreviewCount}
                 assets={selectedAssets}
                 isEditing={isLayoutEditing}
                 floorplanStatus={selectedLocator?.status}
@@ -1558,6 +1562,7 @@ function InventoryWorkspace() {
               {selectedUnit && !isLayoutEditing && (
                 <aside className="design-assignment-dock">
                   <div className="dock-heading"><span>{uiText("DESIGN ASSIGNMENT")}</span><strong>{selectedUnit.unitCode}</strong></div>
+                  <PriceLayoutPreview count={pricePreviewCount} onChange={setPricePreviewCount} />
                   <p className="dock-profile-status">{profileStatus}</p>
                   <details className="dock-unit-profile" key={selectedCode} onToggle={(event) => {
                     setReviewedProfileCode(event.currentTarget.open ? selectedCode : null);

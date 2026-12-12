@@ -4081,6 +4081,10 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
   color: #fff1b9;
 }
 
+.poster-unit-info .unit-info-card:is([data-price-preview="3"], [data-price-preview="4"]) .price-value strong {
+  font-size: min(var(--pf-price-value-size), 27px) !important;
+}
+
 .price-layout-preview {
   display: grid;
   gap: 4px;

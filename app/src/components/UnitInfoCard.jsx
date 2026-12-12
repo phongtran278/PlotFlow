@@ -152,7 +152,8 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChang
         value,
       }))
     : detailPriceRows(unit);
-  const priceLayout = prices.length <= 2 ? "bottom" : prices.length === 6 ? "grid" : "stack";
+  const bottomPriceLimit = pricePreviewCount ? 4 : 2;
+  const priceLayout = prices.length <= bottomPriceLimit ? "bottom" : prices.length === 6 ? "grid" : "stack";
   const singlePrice = prices.length === 1;
 
   return (

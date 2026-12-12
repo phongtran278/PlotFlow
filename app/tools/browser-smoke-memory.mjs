@@ -347,6 +347,19 @@ try {
   }
   await detail.getByRole("button", { name: "Mở 1 căn", exact: true }).click();
   await poster.waitFor({ state: "attached" });
+  const priceDemo = detail.locator(".price-layout-preview select");
+  for (const count of [1, 2, 3, 4, 5, 6]) {
+    await priceDemo.selectOption(String(count));
+    const card = poster.locator(`[data-price-preview="${count}"]`);
+    await card.waitFor({ state: "attached" });
+    const layout = count <= 4 ? "bottom" : count === 5 ? "stack" : "grid";
+    if (await card.getAttribute("data-price-layout") !== layout || await card.locator(".price-box").count() !== count) {
+      throw Error("Unexpected price demo layout for " + count + " prices");
+    }
+  }
+  await priceDemo.selectOption("0");
+  if (await poster.locator("[data-price-preview]").count()) throw Error("Price demo should return to Sheet prices");
+
   if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
     throw Error("Only the confirmed lot may appear in the workspace");
   }
