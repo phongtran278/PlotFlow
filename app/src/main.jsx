@@ -169,9 +169,9 @@ function PlotFlowExperience({ legacyReady }) {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  function openWorkspace() {
+  function openWorkspace(projectId) {
     const url = new URL(window.location.href);
-    url.pathname = "/projects";
+    url.pathname = typeof projectId === "string" ? `/projects/${encodeURIComponent(projectId)}` : "/projects";
     url.searchParams.delete("workspace");
     url.searchParams.delete("project");
     url.searchParams.delete("mode");
@@ -210,7 +210,7 @@ function PlotFlowExperience({ legacyReady }) {
   }
 
   if (view === "pricing") return <PricingPage onBack={backHome} onOpenWorkspace={openWorkspace} />;
-  if (view === "home") return <HomeLanding onOpenProject={openWorkspace} onOpenPricing={openPricing} />;
+  if (view === "home") return <HomeLanding onOpenProject={openWorkspace} onViewProject={openWorkspace} onOpenPricing={openPricing} />;
   return <ProductShell onExitWorkspace={exitWorkspace} exclusiveEditor={floorplanEditing} legacyReady={legacyReady} prepareLegacy={prepareLegacyWorkspace}><PreviewInteractionsRuntime disabled={floorplanEditing || lotHighlightEditing}/><App/>{!floorplanEditing && <WorkspaceAuxiliaryRuntimes/>}</ProductShell>;
 }
 
@@ -222,10 +222,11 @@ function RootExperience({ salesOnly, legacyReady }) {
   return <PlotFlowExperience legacyReady={legacyReady} />;
 }
 
-function currentInventoryWorkspace() {
+function currentProjectSkipsLegacyStartup() {
   const parts = location.pathname.split("/").filter(Boolean);
   const id = parts[0] === "projects" ? projectRouteId(parts[1]) : new URLSearchParams(location.search).get("project");
-  return Boolean(getProjectById(id)?.profile?.inventoryWorkspace);
+  const project = getProjectById(id);
+  return Boolean(project?.previewOnly || project?.profile?.inventoryWorkspace);
 }
 
 let legacyStartup;
@@ -237,14 +238,14 @@ function prepareLegacyWorkspace() {
 async function initializeLegacyWorkspace() {
   if (canUseWorkspaceRecords(workspaceProjectId) && /^\/projects(?:\/|$)/.test(location.pathname)) {
     const profile = await readWorkspaceRecord("profile", { signal: AbortSignal.timeout(4000) }).catch(() => null);
-    if (profile?.role === "sales" && !currentInventoryWorkspace()) {
+    if (profile?.role === "sales" && !currentProjectSkipsLegacyStartup()) {
       location.replace(salesPath);
       return false;
     }
   }
   await bootstrapCloudProjectState();
   if (import.meta.env.VITE_PLOTFLOW_PRIVATE_PRODUCTION === "1"
-    && /^\/projects(?:\/|$)/.test(location.pathname) && !currentInventoryWorkspace()) {
+    && /^\/projects(?:\/|$)/.test(location.pathname) && !currentProjectSkipsLegacyStartup()) {
     const redirect = workspaceSessionRedirect(window.__plotflowCloudStateStatus?.diagnostic, location);
     if (redirect) {
       location.replace(redirect);
@@ -257,9 +258,9 @@ async function initializeLegacyWorkspace() {
 async function startPlotFlow() {
   const salesOnly = canUseWorkspaceRecords(workspaceProjectId)
     && (location.pathname === salesPath || location.pathname === salesPath + "/");
-  const inventory = currentInventoryWorkspace();
-  const legacyReady = salesOnly || inventory ? false : await prepareLegacyWorkspace();
-  if (salesOnly || inventory || legacyReady) {
+  const skipLegacyStartup = salesOnly || currentProjectSkipsLegacyStartup();
+  const legacyReady = skipLegacyStartup ? false : await prepareLegacyWorkspace();
+  if (skipLegacyStartup || legacyReady) {
     createRoot(document.getElementById("root")).render(<RootExperience salesOnly={salesOnly} legacyReady={legacyReady} />);
   }
 }

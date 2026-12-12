@@ -32,16 +32,16 @@ export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, o
           <span aria-hidden="true">←</span> {t("All Projects")}
         </button>
       </div>
-      <nav className="pf-shell-nav-modes" aria-label={t("Project navigation")}>
+      {!project?.previewOnly && <nav className="pf-shell-nav-modes" aria-label={t("Project navigation")}>
         <button type="button" className={mode === "landing" ? "active" : ""} onClick={() => onMode("landing")}>{t("Project Home")}</button>
         <button type="button" className={mode === "overview" ? "active" : ""} onClick={() => onMode("overview")}>{t("Overview")}</button>
         <button type="button" className={mode === "detail" ? "active" : ""} onClick={() => onMode("detail")}>{t("Detail")}</button>
-      </nav>
+      </nav>}
       <div className="pf-shell-nav-right">
         <div className="pf-shell-nav-context">{project?.name || "Project"}</div>
         <LanguageSwitch />
         {onSignIn ? <button type="button" className="pf-global-nav-signin" onClick={onSignIn} aria-haspopup="dialog">{t("Sign in")}</button>
-          : <>{canUseWorkspaceRecords(project?.id) ? <WorkspaceAccount /> : <ArtworkProfile projectId={project?.id} />}{project?.id === "vinhomes-saigon-park" && (mode === "overview" || mode === "detail") && <DesignSaveControls />}{!project?.profile?.inventoryWorkspace && <CloudSaveStatus compact />}</>}
+          : !project?.previewOnly && <>{canUseWorkspaceRecords(project?.id) ? <WorkspaceAccount /> : <ArtworkProfile projectId={project?.id} />}{project?.id === "vinhomes-saigon-park" && (mode === "overview" || mode === "detail") && <DesignSaveControls />}{!project?.profile?.inventoryWorkspace && <CloudSaveStatus compact />}</>}
       </div>
     </header>
   );

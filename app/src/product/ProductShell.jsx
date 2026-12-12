@@ -11,7 +11,7 @@ import GuestDetail from "./GuestDetail.jsx";
 import WorkspaceNav from "./WorkspaceNav.jsx";
 import OverviewWorkspace from "./OverviewWorkspace.jsx";
 import { ALL_OVERVIEW_GROUP, overviewUnitsForGroup } from "./overviewHandoverGroups.js";
-import { PROJECTS } from "./projectCatalog.js";
+import { PROJECTS, WORKSPACE_PROJECTS } from "./projectCatalog.js";
 import { overviewSalesUnits, readSalesSource, SALES_EVENT } from "../core/sales/projectSalesSource.js";
 import { ProjectProvider } from "../project/ProjectContext.jsx";
 import { canMountLegacyWorkspace, projectRouteId } from "../project/ProjectWorkspacePolicy.js";
@@ -34,7 +34,7 @@ function readProductRoute(basePath) {
   if (`/${parts[0]}` === basePath) {
     const projectId = projectRouteId(parts[1]);
     const project = PROJECTS.find((item) => item.id === projectId) || PROJECTS[0];
-    const mode = VALID_MODES.has(parts[2]) ? parts[2] : "landing";
+    const mode = !project.previewOnly && VALID_MODES.has(parts[2]) ? parts[2] : "landing";
     const screen = projectId && PROJECTS.some((item) => item.id === projectId) ? "project" : "home";
     return { screen, project, mode, handover, legacy: false };
   }
@@ -42,7 +42,7 @@ function readProductRoute(basePath) {
   // Compatibility for the short-lived query-param routes shipped before slugs.
   const projectId = params.get("project") || "";
   const project = PROJECTS.find((item) => item.id === projectId) || PROJECTS[0];
-  const mode = VALID_MODES.has(params.get("mode")) ? params.get("mode") : "landing";
+  const mode = !project.previewOnly && VALID_MODES.has(params.get("mode")) ? params.get("mode") : "landing";
   const screen = projectId && PROJECTS.some(item => item.id === projectId) ? "project" : "home";
   return { screen, project, mode, handover, legacy: Boolean(params.get("workspace") || projectId || params.get("mode")) };
 }
@@ -287,7 +287,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }
 
   function openMode(nextMode) {
-    const safeMode = VALID_MODES.has(nextMode) ? nextMode : "landing";
+    const safeMode = !project.previewOnly && VALID_MODES.has(nextMode) ? nextMode : "landing";
     writeProductRoute("project", project, safeMode, { basePath, handover: requestedGroup });
     setScreen("project");
     setMode(safeMode);
@@ -345,7 +345,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
               <h1>{t("All projects.")}<br /><em>{t("One visual system.")}</em></h1>
               <p>{t("Move from project data and masterplan to Overview and Detail without losing context — while keeping every workspace inside the same design language.")}</p>
             </div>
-            <div className="pf-hub-stat"><strong>{PROJECTS.length}</strong><span>{t("projects in workspace")}</span><small>{t("Project Home → Overview → Detail")}</small></div>
+            <div className="pf-hub-stat"><strong>{WORKSPACE_PROJECTS.length}</strong><span>{t("projects in workspace")}</span><small>{t("Project Home → Overview → Detail")}</small></div>
           </section>
           <section className="pf-hub-library">
             <div className="pf-hub-section-head"><div><span>{t("PROJECT LIBRARY")}</span><h2>{t("Your projects")}</h2></div><small>{t("{{1}} shown", filteredProjects.length)}</small></div>
@@ -358,7 +358,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         </main>
       )}
 
-      {!exclusiveEditor && screen === "project" && mode === "landing" && <ProjectLanding project={project} onOverview={() => openMode("overview")} onDetail={() => openMode("detail")} />}
+      {!exclusiveEditor && screen === "project" && mode === "landing" && <ProjectLanding project={project} onOverview={() => openMode("overview")} onDetail={() => openMode("detail")} onProjects={openProjects} />}
       {!exclusiveEditor && !inventoryWorkspace && !legacyLoading && screen === "project" && mode === "overview" && (
         <OverviewWorkspace
           project={project}

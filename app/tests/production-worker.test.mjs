@@ -32,7 +32,7 @@ test('only known marketing assets use the public fallback', async () => {
   assert.equal((await request('/site/assets/index-build.js')).status, 200);
   assert.equal((await request('/site/missing')).status, 404);
   assert.equal((await request('/du-an/unknown')).status, 404);
-  assert.equal((await request('/du-an/the-global-city')).status, 404);
+  assert.equal(await (await request('/du-an/the-global-city')).text(), '/site/index.html');
   const session = await request('/site/session', { Cookie: 'CF_Authorization=invalid' });
   assert.equal(session.status, 401);
   assert.equal(session.headers.get('cache-control'), 'no-store');

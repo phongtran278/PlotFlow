@@ -19,6 +19,7 @@ const openHome = () => location.assign("/");
 const openPricing = () => location.assign("/pricing");
 const featured = PROJECTS.slice(0, 3).map(project => ({
   ...project, status: project.masterplan ? "active" : "soon",
+  signal: project.previewOnly ? "Project preview" : undefined,
 }));
 
 function PublicSite() {
