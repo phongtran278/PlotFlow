@@ -46,18 +46,16 @@ function distanceToOutlineSquared(x, y, outline) {
   return inside ? 0 : closest;
 }
 
+function rankAmenities(x, y) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return [];
+  return saigonParkAmenityAreas.map(({ assetId, outlines }) => ({
+    assetId,
+    distance: Math.min(...outlines.map(outline => distanceToOutlineSquared(x, y, outline))),
+  })).sort((a, b) => a.distance - b.distance).map(area => area.assetId);
+}
+
 export function nearestSaigonParkAmenity(x, y) {
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-  let closest = Infinity;
-  let assetId = null;
-  for (const area of saigonParkAmenityAreas) {
-    const distance = Math.min(...area.outlines.map(outline => distanceToOutlineSquared(x, y, outline)));
-    if (distance < closest) {
-      closest = distance;
-      assetId = area.assetId;
-    }
-  }
-  return assetId;
+  return rankAmenities(x, y)[0] ?? null;
 }
 
 export function matchSaigonParkAmenities(unitCode, manifest) {
@@ -71,15 +69,35 @@ export function matchSaigonParkAmenities(unitCode, manifest) {
     const x = bbox ? (bbox.x0 + bbox.x1) / 2 : match.x + match.width / 2;
     const y = bbox ? (bbox.y0 + bbox.y1) / 2 : page?.height - match.y - match.height / 2;
     if (!(x >= 0 && x <= page?.width && y >= 0 && y <= page?.height)) return null;
-    return { x, y, assetId: nearestSaigonParkAmenity(x, y) };
+    return rankAmenities(x, y);
   });
 }
 
-export function automaticSaigonParkAmenity(unitCode, manifest, selectedMatchIndex) {
-  const matches = matchSaigonParkAmenities(unitCode, manifest);
-  if (Number.isInteger(selectedMatchIndex) && selectedMatchIndex >= 0 && matches.length) {
-    return matches[Math.min(selectedMatchIndex, matches.length - 1)]?.assetId ?? null;
+function sameAmenity(a, b) {
+  const canonical = id => id === "AMENITY_HONGKONG" ? "AMENITY_VSP_LITTLE_HONG_KONG" : id;
+  return canonical(a) === canonical(b);
+}
+
+function agreedAmenity(rankings, excluded) {
+  const best = ranking => ranking?.find(id => !sameAmenity(id, excluded));
+  const candidate = best(rankings[0]);
+  return candidate && rankings.every(ranking => best(ranking) === candidate) ? candidate : null;
+}
+
+export function automaticSaigonParkAmenity(unitCode, manifest) {
+  return agreedAmenity(matchSaigonParkAmenities(unitCode, manifest));
+}
+
+export function resolveAmenitySlots(rankings, selectedMatchIndex, saved, sheet) {
+  if (Number.isInteger(selectedMatchIndex) && selectedMatchIndex >= 0 && rankings.length) {
+    rankings = [rankings[Math.min(selectedMatchIndex, rankings.length - 1)]];
   }
-  const assetId = matches[0]?.assetId;
-  return assetId && matches.every(match => match?.assetId === assetId) ? assetId : null;
+
+  const suggestion1 = agreedAmenity(rankings, saved.amenity2Id);
+  const amenity1Id = saved.amenity1Id ?? suggestion1
+    ?? (Object.hasOwn(saved, "amenity1Id") ? null : sheet.amenity1Id);
+  const suggestion2 = agreedAmenity(rankings, amenity1Id);
+  const amenity2Id = saved.amenity2Id ?? suggestion2
+    ?? (Object.hasOwn(saved, "amenity2Id") ? null : sheet.amenity2Id);
+  return { amenity1Id, amenity2Id, amenitySuggestions: [suggestion1, suggestion2] };
 }
