@@ -468,7 +468,7 @@ try {
       // Keep the pin away from the house pixel sampled by the later export check.
       await detail.mouse.click(houseBounds.x + houseBounds.width / 4, houseBounds.y + houseBounds.height / 2);
       await detail.waitForFunction(() => Boolean(
-        JSON.parse(localStorage.getItem("plotflow-unit-pin-layouts-v1") || "{}")["TQ1-01"]
+        JSON.parse(localStorage.getItem("plotflow-unit-pin-layouts-v1") || "{}")["PFCO-TQ1-01"]
       ));
     } else {
       await detail.keyboard.press("Escape");
@@ -662,6 +662,35 @@ try {
   await secondAmenity.waitFor({ state: "visible" });
   await firstAmenity.waitFor({ state: "visible" });
   results.amenityAutoReset = { unit: "AS83-32", primary: "Little Hong Kong", secondary: "Global Village", resetSurvivesReload: true };
+
+  // The same real unit code can be imported into two separate poster inventories.
+  const floorInput = poster.getByRole("combobox", { name: "Số tầng", exact: true });
+  await floorInput.selectOption("3");
+  const exclusiveSheet = "https://docs.google.com/spreadsheets/d/plotflow-exclusive-qa/edit#gid=72";
+  await context.route("https://docs.google.com/spreadsheets/d/plotflow-exclusive-qa/export?**", route => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "*" },
+    contentType: "text/csv; charset=utf-8",
+    body: "MÃ CĂN,HÌNH THỨC BÀN GIAO,Giá thanh toán chuẩn,Giá thanh toán sớm,Giá thanh toán vay 70% 18T,Giá thanh toán vay 70% 24T\nAS83-32,Giãn xây,9123456789,8823456789,9223456789,9423456789",
+  }));
+  await detail.getByRole("button", { name: "Giỏ độc quyền", exact: true }).click();
+  await sheetInput.fill(exclusiveSheet);
+  await sheetInput.press("Enter");
+  await setup.getByRole("checkbox", { name: "AS83-32", exact: true }).check();
+  await detail.getByRole("button", { name: "Mở 1 căn", exact: true }).click();
+  await poster.getByText("9.123", { exact: true }).waitFor({ state: "visible" });
+  if (await floorInput.inputValue() !== "3") throw Error("Confirmed floors should be shared across inventories");
+  await secondAmenityTrigger.click();
+  await assetPicker.getByText("AMENITY_VSP_FASHION_TOWN", { exact: true }).click();
+  await manualAmenity.waitFor({ state: "visible" });
+  await detail.getByRole("button", { name: "Giỏ hàng chung", exact: true }).click();
+  await secondAmenity.waitFor({ state: "visible" });
+  if (await manualAmenity.count()) throw Error("Exclusive poster change leaked into common inventory");
+  await detail.getByRole("button", { name: "Giỏ độc quyền", exact: true }).click();
+  await manualAmenity.waitFor({ state: "visible" });
+  await detail.getByRole("button", { name: "Giỏ hàng chung", exact: true }).click();
+  await secondAmenity.waitFor({ state: "visible" });
+  results.inventoryPosterIsolation = { unit: "AS83-32", common: "Global Village", exclusive: "Fashion Town" };
+
 
   await detail.getByRole("button", { name: "Tổng quan", exact: true }).click();
   const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });

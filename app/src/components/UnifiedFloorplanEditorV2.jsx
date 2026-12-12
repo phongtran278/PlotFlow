@@ -149,7 +149,7 @@ export default function UnifiedFloorplanEditorV2({
   onPresenceDetail,
 }) {
   const originalRoadWidth = String(unit?.profileFields?.includes("roadWidth")
-    ? unit.roadWidth : readQuickTextOverride(unit?.unitCode).roadWidth ?? unit?.roadWidth ?? "");
+    ? unit.roadWidth : readQuickTextOverride(unit?.posterCode || unit?.unitCode).roadWidth ?? unit?.roadWidth ?? "");
   const [roadInput, setRoadInput] = useState(null);
   const roadWidth = roadInput ?? originalRoadWidth;
   const roadEdited = roadInput !== null && roadInput.trim() !== originalRoadWidth.trim();

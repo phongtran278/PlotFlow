@@ -1,3 +1,4 @@
+import { posterUnitCode, readPosterValue } from "../project/InventoryPoster.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -41,6 +42,11 @@ function pinAtScale(existing, scale) {
   };
 }
 
+function pinStorageCode(code) {
+  const inventory = document.querySelector(".plotflow-shell[data-detail-inventory]")?.dataset.detailInventory;
+  return posterUnitCode(inventory, code);
+}
+
 function selectedUnitCode() {
   return normalizeCode(document.querySelector(".unit-selector .unit-select.active .unit-main strong")?.textContent || "");
 }
@@ -80,7 +86,7 @@ export default function PinScaleControl() {
       const code = selectedUnitCode();
       setUnitCode(code);
       setUnitCount(allUnitCodes().length);
-      const pin = readAll()[code] || DEFAULT_PIN;
+      const pin = readPosterValue(readAll(), pinStorageCode(code)) || DEFAULT_PIN;
       setScale(scaleFromPin(pin));
     }
 
@@ -104,11 +110,12 @@ export default function PinScaleControl() {
     if (!code) return;
     const safe = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.round(Number(nextScale) || 100)));
     const all = readAll();
-    const nextPin = pinAtScale(all[code] || DEFAULT_PIN, safe);
-    all[code] = nextPin;
+    const scoped = pinStorageCode(code);
+    const nextPin = pinAtScale(readPosterValue(all, scoped) || DEFAULT_PIN, safe);
+    all[scoped] = nextPin;
     localStorage.setItem(UNIT_PIN_KEY, JSON.stringify(all));
     setScale(safe);
-    window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated", { detail: { unitCode: code, pin: nextPin } }));
+    window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated", { detail: { unitCode: scoped, pin: nextPin } }));
   }
 
   function applyAll() {
@@ -116,10 +123,11 @@ export default function PinScaleControl() {
     if (!codes.length) return;
     const all = readAll();
     codes.forEach((code) => {
-      all[code] = pinAtScale(all[code] || DEFAULT_PIN, scale);
+      const scoped = pinStorageCode(code);
+      all[scoped] = pinAtScale(readPosterValue(all, scoped) || DEFAULT_PIN, scale);
     });
     localStorage.setItem(UNIT_PIN_KEY, JSON.stringify(all));
-    const current = selectedUnitCode() || unitCode;
+    const current = pinStorageCode(selectedUnitCode() || unitCode);
     window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated", { detail: { unitCode: current, pin: all[current] } }));
     setApplied(true);
     window.setTimeout(() => setApplied(false), 1600);

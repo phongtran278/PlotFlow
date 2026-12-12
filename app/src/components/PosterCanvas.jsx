@@ -1,3 +1,4 @@
+import { readPosterValue } from "../project/InventoryPoster.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -33,13 +34,13 @@ function readJson(key) {
 
 function readManualFloorplan(unitCode) {
   const code = normalizeCode(unitCode);
-  return code ? (readJson(MANUAL_FLOORPLAN_KEY)?.[code]?.dataUrl || null) : null;
+  return code ? (readPosterValue(readJson(MANUAL_FLOORPLAN_KEY), code)?.dataUrl || null) : null;
 }
 
 function readManualHouse(unitCode) {
   const code = normalizeCode(unitCode);
   if (!code) return null;
-  const savedHouseId = readJson(DESIGN_ASSIGNMENT_KEY)?.[code]?.houseId;
+  const savedHouseId = readPosterValue(readJson(DESIGN_ASSIGNMENT_KEY), code)?.houseId;
   return findCatalogAsset(houseCatalog, savedHouseId);
 }
 
@@ -88,9 +89,9 @@ export default function PosterCanvas({
 }) {
   const [quickPinMode, setQuickPinMode] = useState(false);
   const [manualLocatorOpen, setManualLocatorOpen] = useState(false);
-  const [manualFloorplanImage, setManualFloorplanImage] = useState(() => placeholderMode ? null : readManualFloorplan(unit?.unitCode));
+  const [manualFloorplanImage, setManualFloorplanImage] = useState(() => placeholderMode ? null : readManualFloorplan(unit?.posterCode || unit?.unitCode));
   const [manualLocatorBusy, setManualLocatorBusy] = useState(false);
-  const [quickTextOverride, setQuickTextOverride] = useState(() => placeholderMode ? null : readQuickTextOverride(unit?.unitCode));
+  const [quickTextOverride, setQuickTextOverride] = useState(() => placeholderMode ? null : readQuickTextOverride(unit?.posterCode || unit?.unitCode));
   const hostRef = useRef(null);
   const [posterTarget, setPosterTarget] = useState(null);
   const [quickControlsTarget, setQuickControlsTarget] = useState(null);
@@ -104,9 +105,9 @@ export default function PosterCanvas({
     const syncQuickText = (event) => {
       const eventCode = normalizeCode(event?.detail?.unitCode);
       if (eventCode && eventCode !== normalizeCode(unit?.unitCode)) return;
-      setQuickTextOverride(readQuickTextOverride(unit?.unitCode));
+      setQuickTextOverride(readQuickTextOverride(unit?.posterCode || unit?.unitCode));
     };
-    setQuickTextOverride(readQuickTextOverride(unit?.unitCode));
+    setQuickTextOverride(readQuickTextOverride(unit?.posterCode || unit?.unitCode));
     window.addEventListener("plotflow-quick-text-updated", syncQuickText);
     window.addEventListener("storage", syncQuickText);
     window.addEventListener("plotflow-unit-settings-reconciled", syncQuickText);
@@ -120,7 +121,7 @@ export default function PosterCanvas({
   useEffect(() => {
     setQuickPinMode(false);
     setManualLocatorOpen(false);
-    const syncManualFloorplan = () => setManualFloorplanImage(placeholderMode ? null : readManualFloorplan(unit?.unitCode));
+    const syncManualFloorplan = () => setManualFloorplanImage(placeholderMode ? null : readManualFloorplan(unit?.posterCode || unit?.unitCode));
     syncManualFloorplan();
     window.addEventListener("plotflow-unit-settings-reconciled", syncManualFloorplan);
     return () => window.removeEventListener("plotflow-unit-settings-reconciled", syncManualFloorplan);
@@ -175,7 +176,7 @@ export default function PosterCanvas({
   const resolvedUnit = placeholderMode ? dataResolvedUnit : applyQuickTextOverride(dataResolvedUnit, quickTextOverride);
   const effectivePinSrc = placeholderMode ? null : (assets.pin3D || pinAssets.pin3D);
 
-  const manualHouse = placeholderMode ? null : readManualHouse(unit?.unitCode);
+  const manualHouse = placeholderMode ? null : readManualHouse(unit?.posterCode || unit?.unitCode);
   const sheetHouse = placeholderMode ? null : findCatalogAsset(houseCatalog, unit?.houseModel);
   const houseResolution = placeholderMode ? { asset: null, suggestedHouseModel: "", expectedAssetKey: "" } : resolveArchitectureHouseAsset(resolvedUnit, houseCatalog);
   const resolvedHouse = manualHouse || sheetHouse || houseResolution.asset || null;
@@ -216,7 +217,7 @@ export default function PosterCanvas({
         embedForExport: true,
       });
       const payload = { dataUrl: crop.dataUrl, pageNumber, x, y, zoom };
-      saveManualFloorplan(unit?.unitCode, payload);
+      saveManualFloorplan(unit?.posterCode || unit?.unitCode, payload);
       setManualFloorplanImage(crop.dataUrl);
       setManualLocatorOpen(false);
       onManualFloorplanLocated?.(normalizeCode(unit?.unitCode));
@@ -295,10 +296,10 @@ export default function PosterCanvas({
             artboard={posterTarget}
             quickControlsTarget={quickControlsTarget}
             isEditing={isEditing}
-            unitCode={unit?.unitCode}
+            unitCode={unit?.posterCode || unit?.unitCode}
             sourceBadges={baseAssets.badges}
           />
-          <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} onPlaced={() => setQuickPinMode(false)} unitCode={unit?.unitCode} />
+          <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} onPlaced={() => setQuickPinMode(false)} unitCode={unit?.posterCode || unit?.unitCode} />
           <PolicyImageOverlay handover={unit?.handover} />
         </>,
         posterTarget

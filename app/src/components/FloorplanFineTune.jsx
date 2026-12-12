@@ -1,3 +1,4 @@
+import { readPosterValue } from "../project/InventoryPoster.js";
 import { useCallback, useRef, useState } from "react";
 import UnifiedFloorplanEditor, { DEFAULT_FLOORPLAN_VIEW } from "./UnifiedFloorplanEditorV2.jsx";
 import "./UnifiedFloorplanEntry.css";
@@ -32,7 +33,7 @@ function truthy(value) {
 function resolvePosterAssets(unit) {
   if (!unit) return { badges: [], pin2D: pinAssets.pin2D };
   const code = normalizeUnitCode(unit.unitCode);
-  const saved = loadJson(DESIGN_ASSIGNMENT_KEY, {})[code] || {};
+  const saved = readPosterValue(loadJson(DESIGN_ASSIGNMENT_KEY, {}), unit?.posterCode || code) || {};
 
   const explicitHouse = findCatalogAsset(houseCatalog, unit.houseModel);
   const autoHouse = resolveArchitectureHouseAsset(unit, houseCatalog).asset;

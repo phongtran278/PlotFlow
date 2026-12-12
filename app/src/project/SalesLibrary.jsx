@@ -1,3 +1,4 @@
+import { displayPosterCode, posterInventory } from "./InventoryPoster.js";
 import { useEffect, useState } from "react";
 import { t } from "../i18n/language.js";
 import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
@@ -31,7 +32,7 @@ export default function SalesLibrary() {
     };
   }, []);
 
-  const visible = (items || []).filter(item => item.code.includes(query.trim().toUpperCase()));
+  const visible = (items || []).filter(item => displayPosterCode(item.code).includes(query.trim().toUpperCase()));
   return <div className="pf-sales-library">
     <header>
       <div><strong>PlotFlow</strong><small>Vinhomes Saigon Park</small></div>
@@ -49,7 +50,8 @@ export default function SalesLibrary() {
       <div className="pf-sales-grid">{visible.map(item => {
         const path = `sales/${item.code}/${item.id}`;
         return <article key={item.id}>
-          <h2>{item.code}</h2>
+          <h2>{displayPosterCode(item.code)}</h2>
+          <small>{t(posterInventory(item.code) === "exclusive" ? "Giỏ độc quyền" : "Giỏ hàng chung")}</small>
           <p>{item.name}</p>
           <div className="pf-share-actions">
             <a href={`/v1/projects/vinhomes-saigon-park/${path}`} target="_blank" rel="noopener">{t("View PNG")}</a>
@@ -57,7 +59,7 @@ export default function SalesLibrary() {
               {t(selected === item.id ? "Đóng" : "Share artwork")}
             </button>
           </div>
-          {selected === item.id && <ShareArtwork code={item.code} id={item.id} path={path} />}
+          {selected === item.id && <ShareArtwork code={displayPosterCode(item.code)} id={item.id} path={path} />}
         </article>;
       })}</div>
     </main>
