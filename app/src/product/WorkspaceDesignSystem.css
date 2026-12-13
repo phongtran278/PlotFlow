@@ -5,11 +5,11 @@
 
 body.pf-workspace-design .pf-overview-header-actions .pf-overview-header-view.pf-glass-control,
 body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-glass-control {
-  background: var(--pf-workspace-glass);
-  border: 1px solid var(--pf-workspace-glass-border);
+  background: var(--pf-workspace-glass) !important;
+  border: 1px solid var(--pf-workspace-glass-border) !important;
   border-radius: var(--pf-radius-control);
   backdrop-filter: var(--pf-workspace-glass-filter);
-  box-shadow: var(--pf-workspace-glass-shadow);
+  box-shadow: var(--pf-workspace-glass-shadow) !important;
 }
 
 .pf-workspace-design .pf-editor-tools button:has(.pf-ds-icon) { display: inline-grid; place-items: center; }
@@ -101,7 +101,7 @@ body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-
 
 @media (prefers-reduced-motion: no-preference) {
   .pf-workspace-design .pf-overview-intro-copy,
-  .pf-workspace-design .detail-preview-stage > .stage-header > div:first-child {
+  .pf-workspace-design .detail-preview-stage > .stage-header .stage-actions {
     animation: pf-workspace-view-enter var(--pf-workspace-view-duration) cubic-bezier(.2,.8,.25,1) both;
   }
 }
@@ -113,7 +113,7 @@ body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   body.pf-workspace-design .pf-overview-header-actions .pf-overview-header-view.pf-glass-control,
   body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-glass-control {
-    background: var(--pf-surface-raised);
+    background: var(--pf-surface-raised) !important;
     backdrop-filter: none;
   }
 }
