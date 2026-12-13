@@ -1,4 +1,7 @@
 import { useRef } from "react";
+import { PFSelect } from "../design-system/PlotFlowControls.jsx";
+import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
+import { InventorySourceButton } from "./InventorySourceDialog.jsx";
 import OverviewArtworkCoverage from "./OverviewArtworkCoverage.jsx";
 import { overviewUnitsForGroup } from "./overviewHandoverGroups.js";
 import { t } from "../i18n/language.js";
@@ -36,9 +39,12 @@ export default function OverviewWorkspace({
     return uniqueUnitCount(overviewUnitsForGroup(sellUnits, group));
   };
 
+  const hierarchical = workspaceDesignEnabled && !guest && overviewConfigured && inventories.length > 1;
+  const inventoryLabel = inventories.find(item => item.id === inventoryId)?.label;
+
   return (
     <main className={guest ? "pf-overview pf-guest-overview" : "pf-overview"}>
-      <header className={inventories.length > 1 ? "pf-overview-intro has-inventories" : "pf-overview-intro"}>
+      <header className={hierarchical ? "pf-overview-intro pf-overview-hierarchy" : inventories.length > 1 ? "pf-overview-intro has-inventories" : "pf-overview-intro"}>
         <div className="pf-overview-intro-copy">
           <h1>{project.name}</h1>
           {salesSource && sellUnits.length > 0 && (
@@ -49,6 +55,20 @@ export default function OverviewWorkspace({
           )}
         </div>
 
+        {hierarchical ? <>
+          <div className="pf-overview-inventory-context">
+            <div className="pf-overview-inventory-parent">
+              <span>{t("Giỏ hàng")}</span>
+              <InventoryTabs inventories={inventories} inventoryId={inventoryId} onInventory={onInventory} disabled={salesStatus === "loading"} />
+            </div>
+            <PFSelect className="pf-animated-select" label={t("Tiêu chuẩn bàn giao trong giỏ {{1}}", t(inventoryLabel || ""))}
+              value={overviewGroup} onChange={event => onOverviewGroup(event.target.value)} disabled={salesStatus === "loading"}>
+              {overviewGroups.map(group => <option key={group} value={group}>{t(group)} · {countForGroup(group)} {t("căn")}</option>)}
+            </PFSelect>
+            {onManageSource && <InventorySourceButton disabled={salesStatus === "loading"} />}
+          </div>
+          <div className="pf-overview-header-actions" aria-label="Overview view controls" />
+        </> : <>
         <InventoryTabs inventories={inventories} inventoryId={inventoryId} onInventory={onInventory} disabled={salesStatus === "loading"} />
 
         {!guest && overviewConfigured && (
@@ -73,6 +93,7 @@ export default function OverviewWorkspace({
             <div className="pf-overview-header-actions" aria-label="Overview view controls" />
           </div>
         )}
+        </>}
       </header>
 
       {guest ? <GuestOverviewPreview onManageSource={onManageSource} /> : (

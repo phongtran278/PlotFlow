@@ -1,3 +1,5 @@
+import { InventorySourceButton, InventorySourceDialog } from "./product/InventorySourceDialog.jsx";
+import { workspaceDesignEnabled } from "./design-system/workspaceDesign.js";
 import { loadPolicyImageForExport } from "./components/PolicyImageOverlay.jsx";
 import { checkPublishedPrices } from "./project/WorkspaceRecords.js";
 import ArtworkVersions from "./project/ArtworkVersions.jsx";
@@ -1314,6 +1316,52 @@ function InventoryWorkspace() {
     : sourceClass === "connected" ? "Google Sheet" : sourceClass === "excel" ? "Excel"
       : sourceClass === "loading" ? uiText("Đang tải") : uiText("Chưa có nguồn dữ liệu");
 
+  const inventoryLabel = uiText(profile?.sales?.inventories?.find(item => item.id === inventoryId)?.label || "Giỏ hàng");
+  const sheetConnection = (
+    <div className="sheet-connect">
+      <form className="sheet-connect-form" onSubmit={(event) => {
+        event.preventDefault();
+        void connectGoogleSheet(sheetUrl, { refresh: sheetUrl.trim() === connectedSheetUrl });
+      }}>
+        <label htmlFor="detail-sheet-url">{uiText("Link Google Sheet")}</label>
+        <div className="sheet-connect-row">
+          <input id="detail-sheet-url" ref={sheetInputRef} type="url" value={sheetUrl}
+            onChange={(event) => setSheetUrl(event.target.value)} placeholder={uiText("Dán link Google Sheet")}
+            disabled={sourceClass === "loading" || isExporting} required />
+          <button type="submit" disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting}>{uiText("Kết nối")}</button>
+        </div>
+      </form>
+      {connectedSheetUrl && (
+        <div className="sheet-connect-actions">
+          <button type="button" className="refresh-button" onClick={() => connectGoogleSheet(connectedSheetUrl, { refresh: true })} disabled={sourceClass === "loading" || isExporting}>{uiText("Cập nhật từ Sheet")}</button>
+          <button type="button" className="refresh-button" onClick={disconnectGoogleSheet} disabled={sourceClass === "loading" || isExporting}>{uiText("Ngắt kết nối")}</button>
+        </div>
+      )}
+      {sheetHistory.length > 0 && (
+        <details className="sheet-history">
+          <summary>{uiText("Sheet gần đây ·") + " "}{sheetHistory.length}</summary>
+          {sheetHistory.slice(0, 10).map((item) => (
+            <div className={`sheet-history-row ${connectedSheetUrl === item.url ? "active" : ""}`} key={item.url}>
+              <button type="button" className="sheet-history-open" title={item.url} onClick={() => connectGoogleSheet(item.url)} disabled={sourceBusyRef.current || isExporting}>
+                <strong>{item.name || fallbackSheetName(item.url)}</strong>
+                <small>{extractSheetId(item.url).slice(-8) || uiText("Link đã lưu")}</small>
+              </button>
+              <button type="button" className="sheet-history-icon" title={uiText("Đổi tên")} onClick={() => renameSheetHistory(item.url)}>✎</button>
+              <button type="button" className="sheet-history-icon danger" title={uiText("Xóa khỏi danh sách gần đây")} onMouseDown={(e) => e.preventDefault()} onClick={() => removeSheetHistory(item.url)}>×</button>
+            </div>
+          ))}
+        </details>
+      )}
+      <div className={`connection-status ${sourceClass}`} role="status">
+        <div className="status-line"><span className="status-dot" /><strong>{connectionLabel}</strong></div>
+        {activeDataset && <p>{activeDataset.label} · {selectableUnits.length}{" " + uiText("căn")}</p>}
+        {!activeDataset && <p>{message || uiText(NO_SALES_SOURCE_MESSAGE)}</p>}
+        {message && activeDataset && <small>{message}</small>}
+        {activeDataset?.updatedAt && <small>{uiText("Lần tải thành công:") + " "}{formatTime(new Date(activeDataset.updatedAt))}</small>}
+      </div>
+    </div>
+  );
+
   return (
     <div className="plotflow-shell" ref={collaborationWorkspaceRef}>
       <CollaboratorCursors connection={cursorConnection} surface="workspace" surfaceRef={collaborationWorkspaceRef}
@@ -1342,48 +1390,13 @@ function InventoryWorkspace() {
 
         <InventoryTabs inventories={profile?.sales?.inventories || []} inventoryId={inventoryId}
           onInventory={onInventory} disabled={sourceClass === "loading" || isExporting || Boolean(fineTuneUnitCode)} />
-        <div className="sheet-connect">
-          <form className="sheet-connect-form" onSubmit={(event) => {
-            event.preventDefault();
-            void connectGoogleSheet(sheetUrl, { refresh: sheetUrl.trim() === connectedSheetUrl });
-          }}>
-            <label htmlFor="detail-sheet-url">{uiText("Link Google Sheet")}</label>
-            <div className="sheet-connect-row">
-              <input id="detail-sheet-url" ref={sheetInputRef} type="url" value={sheetUrl}
-                onChange={(event) => setSheetUrl(event.target.value)} placeholder={uiText("Dán link Google Sheet")}
-                disabled={sourceClass === "loading" || isExporting} required />
-              <button type="submit" disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting}>{uiText("Kết nối")}</button>
-            </div>
-          </form>
-          {connectedSheetUrl && (
-            <div className="sheet-connect-actions">
-              <button type="button" className="refresh-button" onClick={() => connectGoogleSheet(connectedSheetUrl, { refresh: true })} disabled={sourceClass === "loading" || isExporting}>{uiText("Cập nhật từ Sheet")}</button>
-              <button type="button" className="refresh-button" onClick={disconnectGoogleSheet} disabled={sourceClass === "loading" || isExporting}>{uiText("Ngắt kết nối")}</button>
-            </div>
-          )}
-          {sheetHistory.length > 0 && (
-            <details className="sheet-history">
-              <summary>{uiText("Sheet gần đây ·") + " "}{sheetHistory.length}</summary>
-              {sheetHistory.slice(0, 10).map((item) => (
-                <div className={`sheet-history-row ${connectedSheetUrl === item.url ? "active" : ""}`} key={item.url}>
-                  <button type="button" className="sheet-history-open" title={item.url} onClick={() => connectGoogleSheet(item.url)} disabled={sourceBusyRef.current || isExporting}>
-                    <strong>{item.name || fallbackSheetName(item.url)}</strong>
-                    <small>{extractSheetId(item.url).slice(-8) || uiText("Link đã lưu")}</small>
-                  </button>
-                  <button type="button" className="sheet-history-icon" title={uiText("Đổi tên")} onClick={() => renameSheetHistory(item.url)}>✎</button>
-                  <button type="button" className="sheet-history-icon danger" title={uiText("Xóa khỏi danh sách gần đây")} onMouseDown={(e) => e.preventDefault()} onClick={() => removeSheetHistory(item.url)}>×</button>
-                </div>
-              ))}
-            </details>
-          )}
-          <div className={`connection-status ${sourceClass}`} role="status">
-            <div className="status-line"><span className="status-dot" /><strong>{connectionLabel}</strong></div>
-            {activeDataset && <p>{activeDataset.label} · {selectableUnits.length}{" " + uiText("căn")}</p>}
-            {!activeDataset && <p>{message || uiText(NO_SALES_SOURCE_MESSAGE)}</p>}
-            {message && activeDataset && <small>{message}</small>}
-            {activeDataset?.updatedAt && <small>{uiText("Lần tải thành công:") + " "}{formatTime(new Date(activeDataset.updatedAt))}</small>}
+        {workspaceDesignEnabled ? <>
+          <div className="pf-detail-source-entry">
+            <InventorySourceButton disabled={isExporting || Boolean(fineTuneUnitCode)} />
+            <small>{connectionLabel}{activeDataset ? " · " + selectableUnits.length + " " + uiText("căn") : ""}</small>
           </div>
-        </div>
+          <InventorySourceDialog scope={inventoryLabel}>{sheetConnection}</InventorySourceDialog>
+        </> : sheetConnection}
 
         {!choosingWorkspace && <>
         <div className="export-panel">

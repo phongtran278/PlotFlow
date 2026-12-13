@@ -1,3 +1,4 @@
+import { InventorySourceButton, InventorySourceDialog } from "./InventorySourceDialog.jsx";
 import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
 import { useEffect, useRef, useState } from "react";
 import { fetchInventorySheet } from "../core/sales/projectInventoryImport.js";
@@ -93,11 +94,31 @@ function InventoryScope({ project, zone, inventory, mode, onMode }) {
   const selected = rows.find(({ unit }) => unit.unitCode === selectedCode);
   const visible = rows.filter(({ unit }) => unit.unitCode.includes(normalizeUnitCode(query)));
 
+  const sheetForm = snapshot && (
+    <form className="sheet-connect" onSubmit={submitSheet}>
+      <div className="sheet-connect-form">
+        <label htmlFor="detail-sheet-url">Link Google Sheet</label>
+        <div className="sheet-connect-row">
+          <input id="detail-sheet-url" type="url" value={sheetUrl} placeholder="Dán link tab Google Sheet" required
+            readOnly={!snapshot.canWrite} disabled={loading || importing} onChange={event => setSheetUrl(event.target.value)} />
+          {snapshot.canWrite && <button type="submit" disabled={loading || importing}>
+            {importing ? "Đang nạp…" : "Nạp Sheet"}
+          </button>}
+        </div>
+      </div>
+    </form>
+  );
+
   return (
     <div className="pf-inventory-content">
       {loading && <p role="status">Đang tải giỏ hàng…</p>}
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
+      {workspaceDesignEnabled && snapshot && <InventorySourceDialog scope={zone.label + " · " + inventory.label}>
+        {sheetForm}
+        {error && <p role="alert">{error}</p>}
+        {message && <p role="status">{message}</p>}
+      </InventorySourceDialog>}
       {mode === "overview" ? (
         <section className="detail-workspace-setup pf-inventory-summary">
           <h2>{rows.length.toLocaleString("vi-VN")} căn</h2>
@@ -105,23 +126,13 @@ function InventoryScope({ project, zone, inventory, mode, onMode }) {
           <button className="pf-inventory-action" type="button" onClick={() => onMode("detail")}>
             {rows.length ? "Mở danh sách căn" : "Mở giỏ hàng"}
           </button>
+          {workspaceDesignEnabled && snapshot && <InventorySourceButton />}
           {error && <button className="pf-inventory-action" type="button" disabled={loading || importing} onClick={reloadInventory}>Tải lại giỏ</button>}
         </section>
       ) : (
         <div className="pf-inventory-detail">
           <aside className="pf-inventory-sidebar" aria-label="Nguồn dữ liệu và danh sách căn">
-            {snapshot && <form className="sheet-connect" onSubmit={submitSheet}>
-              <div className="sheet-connect-form">
-                <label htmlFor="detail-sheet-url">Link Google Sheet</label>
-                <div className="sheet-connect-row">
-                  <input id="detail-sheet-url" type="url" value={sheetUrl} placeholder="Dán link tab Google Sheet" required
-                    readOnly={!snapshot.canWrite} disabled={loading || importing} onChange={event => setSheetUrl(event.target.value)} />
-                  {snapshot.canWrite && <button type="submit" disabled={loading || importing}>
-                    {importing ? "Đang nạp…" : "Nạp Sheet"}
-                  </button>}
-                </div>
-              </div>
-            </form>}
+            {workspaceDesignEnabled ? snapshot && <InventorySourceButton /> : sheetForm}
             <button className="pf-inventory-action" type="button" onClick={reloadInventory} disabled={loading || importing}>Tải lại giỏ</button>
             {rows.length > 0 && <>
               <div className="unit-list-header"><span>Danh sách căn</span><strong>{visible.length}</strong></div>

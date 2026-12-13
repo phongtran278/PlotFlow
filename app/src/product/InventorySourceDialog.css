@@ -1,0 +1,21 @@
+.pf-inventory-source-dialog {
+  box-sizing: border-box;
+  width: min(540px, calc(100vw - 28px));
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  border: 1px solid var(--pf-line);
+  border-radius: var(--pf-radius-panel);
+  background: var(--pf-surface-raised);
+  color: var(--pf-ink);
+  box-shadow: var(--pf-shadow-floating);
+}
+.pf-inventory-source-dialog::backdrop { background: #10251b61; }
+.pf-inventory-source-dialog > header { display: flex; justify-content: space-between; align-items: start; gap: 16px; margin-bottom: 14px; }
+.pf-inventory-source-dialog h2 { margin: 0; font-size: 20px; }
+.pf-inventory-source-dialog header p { margin: 5px 0 0; font-size: 13px; color: var(--pf-muted); }
+.pf-inventory-source-dialog .sheet-connect { margin: 0; }
+.pf-inventory-source-dialog .sheet-connect-row { display: flex; align-items: stretch; flex-wrap: wrap; gap: 8px; }
+.pf-inventory-source-dialog .sheet-connect-row input { flex: 1 1 225px; min-width: 0; }
+.pf-inventory-source-dialog .sheet-connect-row button { flex: 0 0 auto; }
+.pf-detail-source-entry { display: grid; justify-items: start; gap: 6px; margin: 10px 0 14px; }
+.pf-detail-source-entry small { color: var(--pf-muted); font-size: 12px; }

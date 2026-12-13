@@ -6,6 +6,7 @@ import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import "./ProductShell.css";
 import "./WorkspaceDesignSystem.css";
+import { openInventorySource } from "./InventorySourceDialog.jsx";
 import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
 import "./OverviewCallouts.css";
 import ProjectLanding from "./ProjectLanding.jsx";
@@ -369,13 +370,18 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
           overviewGroups={overviewGroups}
           inventoryId={inventoryId}
           inventories={legacyWorkspace ? inventories : []}
-          onInventory={selectInventory}
+          onInventory={id => {
+            selectInventory(id);
+            if (workspaceDesignEnabled) selectOverviewGroup(ALL_OVERVIEW_GROUP);
+          }}
           overviewGroup={overviewGroup}
           onOverviewGroup={selectOverviewGroup}
           sellUnits={legacyWorkspace ? sellUnits : []}
           salesStatus={currentSalesView?.status}
           salesSource={legacyWorkspace ? (currentSalesView?.source ?? readSalesSource(project.id, inventoryId).active) : null}
-          onManageSource={canMountLegacyWorkspace(project, screen) || (guest && project.profile?.inventoryWorkspace) ? () => openMode("detail") : undefined}
+          onManageSource={workspaceDesignEnabled && !guest && legacyWorkspace
+            ? openInventorySource
+            : canMountLegacyWorkspace(project, screen) || (guest && project.profile?.inventoryWorkspace) ? () => openMode("detail") : undefined}
           guest={guest}
           visibleSellUnits={legacyWorkspace ? visibleSellUnits : []}
         />

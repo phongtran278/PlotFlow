@@ -76,3 +76,31 @@ body.pf-product-overview .pf-overview-intro.has-inventories .pf-overview-handove
     grid-row: 4;
   }
 }
+
+/* The inventory chooses the dataset. The labelled select filters that dataset. */
+body.pf-product-overview .pf-overview-intro.pf-overview-hierarchy {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 8px;
+}
+
+body.pf-product-overview .pf-overview-hierarchy > .pf-overview-header-actions {
+  grid-column: 1;
+  grid-row: auto;
+}
+
+.pf-overview-inventory-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 18px;
+}
+
+.pf-overview-inventory-parent { display: grid; gap: 5px; }
+.pf-overview-inventory-parent > span { color: var(--pf-ink-2); font: 650 12px/1.2 var(--pf-font-ui); }
+.pf-overview-inventory-context .pf-ds-select { width: min(100%, 300px); }
+.pf-overview-inventory-context .pf-ds-field-label { color: var(--pf-muted); text-transform: none; letter-spacing: 0; }
+.pf-overview-inventory-context .pf-inventory-source-button { margin-inline-start: auto; }
+
+@media (max-width: 760px) {
+  .pf-overview-inventory-context .pf-inventory-source-button { margin-inline-start: 0; }
+}

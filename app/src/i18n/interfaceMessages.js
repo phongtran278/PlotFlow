@@ -1,4 +1,6 @@
 export const interfaceMessages = {
+  "Nguồn dữ liệu giỏ": {"en": "Inventory data source", "vi": "Nguồn dữ liệu giỏ"},
+  "Tiêu chuẩn bàn giao trong giỏ {{1}}": {"en": "Handover standard in {{1}}", "vi": "Tiêu chuẩn bàn giao trong {{1}}"},
   "Dán link Google Sheet": {"en": "Paste a Google Sheets link", "vi": "Dán link Google Sheet"},
   "Dán link Google Sheet để tải danh sách căn.": {"en": "Paste a Google Sheets link to load units.", "vi": "Dán link Google Sheet để tải danh sách căn."},
   "ON DEMAND": {"en": "ON DEMAND", "vi": "KHI CẦN"},
