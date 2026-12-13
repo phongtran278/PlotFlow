@@ -10,6 +10,8 @@ export const messages = {
   "Pan the PDF": {"en":"Pan the map","vi":"Kéo bản đồ (H)"},
   "Select and move cards": {"en":"Select and move cards","vi":"Chọn và di chuyển nhãn (V)"},
   "Drag to zoom (Z)": {"en":"Drag to zoom (Z)","vi":"Kéo để thu phóng (Z)"},
+  "Could not save the original policy image in this browser.": {"en":"Could not save the original policy image in this browser.","vi":"Không lưu được ảnh chính sách gốc trên trình duyệt này."},
+  "Ảnh chính sách đang dùng bản xem trước. Tải lại ảnh gốc trên trình duyệt này để xuất nét hơn.": {"en":"The policy image uses its preview. Upload the original in this browser for a sharper export.","vi":"Ảnh chính sách đang dùng bản xem trước. Tải lại ảnh gốc trên trình duyệt này để xuất nét hơn."},
   "No policy image uploaded": {"en":"No policy image uploaded","vi":"Chưa tải ảnh chính sách"},
   "Upload policy image": {"en":"Upload policy image","vi":"Tải ảnh chính sách"},
   "Apply policy size and position to all": {"en":"Apply size and position to all groups","vi":"Áp dụng kích thước và vị trí cho tất cả"},

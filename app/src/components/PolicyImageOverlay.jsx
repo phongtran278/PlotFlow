@@ -2,6 +2,7 @@ import { t as uiText } from "../i18n/language.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
+import { readPolicyImageOriginal, savePolicyImageOriginal } from "../data/policyImageOriginals.js";
 import "./PolicyImageOverlay.css";
 
 const POLICY_LABELS = {
@@ -33,6 +34,8 @@ const STORAGE_KEY = "plotflow-policy-images-r2";
 // Budget for three group images plus one shared policy in that same snapshot.
 const MAX_POLICY_DATA_URL_LENGTH = 44 * 1024;
 const MAX_POLICY_EDGE = 1600;
+const MAX_ORIGINAL_BYTES = 12 * 1024 * 1024;
+const MAX_ORIGINAL_PIXELS = 24_000_000;
 const POLICY_IMAGE_TYPES = "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp";
 
 function readImageDataUrl(file) {
@@ -47,6 +50,7 @@ function readImageDataUrl(file) {
 async function preparePolicyImage(file) {
   if (!/^image\/(png|jpeg|webp)$/.test(file.type) &&
       (file.type || !/\.(png|jpe?g|webp)$/i.test(file.name))) throw new Error("image");
+  if (file.size > MAX_ORIGINAL_BYTES) throw new Error("size");
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();
@@ -54,21 +58,19 @@ async function preparePolicyImage(file) {
     await image.decode();
     const edge = Math.max(image.naturalWidth, image.naturalHeight);
     if (!edge) throw new Error("image");
+    if (image.naturalWidth * image.naturalHeight > MAX_ORIGINAL_PIXELS) throw new Error("size");
     const aspect = image.naturalWidth / image.naturalHeight;
-    if (file.type && edge <= MAX_POLICY_EDGE && file.size <= 30 * 1024) {
-      return { dataUrl: await readImageDataUrl(file), aspect };
-    }
 
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("image");
-    const format = file.type === "image/jpeg" ? "image/jpeg" : "image/webp";
     for (const maxEdge of [MAX_POLICY_EDGE, 1200, 900, 675, 500, 375, 280]) {
       const ratio = Math.min(1, maxEdge / edge);
       canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
       canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+      ctx.imageSmoothingQuality = "high";
       ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const encoded = canvas.toDataURL(format, 0.86);
+      const encoded = canvas.toDataURL("image/webp", 0.86);
       if (encoded.startsWith("data:image/") && encoded.length <= MAX_POLICY_DATA_URL_LENGTH) return { dataUrl: encoded, aspect };
     }
     throw new Error("size");
@@ -103,6 +105,7 @@ function normalizePolicyEntry(saved) {
   saved ||= {};
   return {
     dataUrl: typeof saved.dataUrl === "string" ? saved.dataUrl : "",
+    originalId: typeof saved.originalId === "string" ? saved.originalId : "",
     name: typeof saved.name === "string" ? saved.name : "",
     aspect: Number.isFinite(saved.aspect) && saved.aspect > 0 ? saved.aspect : null,
     updatedAt: Number.isSafeInteger(saved.updatedAt) && saved.updatedAt > 0 && saved.updatedAt <= 8.64e15
@@ -127,7 +130,20 @@ function policyFrame(aspect, scalePercent, offsetY) {
   };
 }
 
-export default function PolicyImageOverlay({ handover }) {
+export async function loadPolicyImageForExport(handover) {
+  const policyKey = resolvePolicyKey(handover);
+  const settings = readPolicySettings();
+  const entry = settings[settings.ALL?.enabled === true ? "ALL" : policyKey];
+  if (!policyKey || !entry?.dataUrl) return null;
+  const original = await readPolicyImageOriginal(entry.originalId);
+  return {
+    ...entry,
+    dataUrl: original ? await readImageDataUrl(original) : entry.dataUrl,
+    previewOnly: !original && (Boolean(entry.originalId) || entry.dataUrl.startsWith("data:image/webp;")),
+  };
+}
+
+export default function PolicyImageOverlay({ handover, exportImage }) {
   const policyKey = resolvePolicyKey(handover);
   const anchorRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -142,8 +158,8 @@ export default function PolicyImageOverlay({ handover }) {
   const activeKey = commonEnabled ? "ALL" : policyKey;
   const editKey = scope === "ALL" && !commonEnabled ? policyKey : scope || policyKey;
   const srcFor = key => settings[key]?.dataUrl;
-  const src = srcFor(activeKey);
-  const entry = normalizePolicyEntry(settings[activeKey]);
+  const src = exportImage?.dataUrl || srcFor(activeKey);
+  const entry = normalizePolicyEntry(exportImage || settings[activeKey]);
   const editEntry = normalizePolicyEntry(settings[editKey]);
   const updatedAt = entry.dataUrl ? entry.updatedAt : null;
   const editUpdatedAt = editEntry.dataUrl ? editEntry.updatedAt : null;
@@ -222,7 +238,15 @@ export default function PolicyImageOverlay({ handover }) {
     setStatus("");
     try {
       const image = await preparePolicyImage(file);
-      if (persist(editKey, { ...image, name: file.name, updatedAt: Date.now() })) {
+      const type = file.type || (/\.png$/i.test(file.name) ? "image/png" : /\.webp$/i.test(file.name) ? "image/webp" : "image/jpeg");
+      let originalId;
+      try {
+        originalId = await savePolicyImageOriginal(file.slice(0, file.size, type));
+      } catch {
+        setStatus(uiText("Could not save the original policy image in this browser."));
+        return;
+      }
+      if (persist(editKey, { ...image, originalId, name: file.name, updatedAt: Date.now() })) {
         setStatus(uiText("Policy image replaced for {{1}}.", uiText(editKey === "ALL" ? "Shared sales policy" : POLICY_LABELS[editKey])));
       }
     } catch (error) {
