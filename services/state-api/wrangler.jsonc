@@ -18,6 +18,10 @@
       {
         "name": "UNIT_PRESENCE",
         "class_name": "UnitPresenceRoom"
+      },
+      {
+        "name": "WORKSPACE_RECORDS",
+        "class_name": "WorkspaceRecords"
       }
     ]
   },
@@ -26,6 +30,12 @@
       "tag": "unit-presence-v1",
       "new_sqlite_classes": [
         "UnitPresenceRoom"
+      ]
+    },
+    {
+      "tag": "workspace-records-v1",
+      "new_sqlite_classes": [
+        "WorkspaceRecords"
       ]
     }
   ],
