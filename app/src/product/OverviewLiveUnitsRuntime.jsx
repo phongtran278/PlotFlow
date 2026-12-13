@@ -1,3 +1,5 @@
+import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
+import { readFreestyleUnits } from "../core/sales/freestyleUnits.js";
 import vosBadgeUrl from "./overviewVosBadge.png";
 import { applyOverviewCardCorners } from "./overviewCardCorners.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
@@ -81,9 +83,14 @@ export default function OverviewLiveUnitsRuntime() {
 
     function visibleUnits() {
       const inventoryId = currentInventory();
-      const all = salesView?.inventoryId === inventoryId
+      const drafts = workspaceDesignEnabled && projectId === "vinhomes-saigon-park" && inventoryId === "common"
+        ? readFreestyleUnits(projectId, inventoryId) : [];
+      const snapshot = salesView?.inventoryId === inventoryId
         ? salesView.units
         : overviewSalesUnits(readSalesSource(projectId, inventoryId), readUnitProfiles(projectId));
+      const byCode = new Map(snapshot.filter(unit => !unit.freestyle).map(unit => [unit.code, unit]));
+      for (const draft of drafts) byCode.set(draft.unitCode, draft.overview);
+      const all = [...byCode.values()];
       const group = currentGroup();
       if (!group || (group !== ALL_OVERVIEW_GROUP && !all.some((item) => item.handover))) return all;
       return overviewUnitsForGroup(all, group);

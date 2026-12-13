@@ -1,3 +1,4 @@
+import { readFreestyleUnits } from "../core/sales/freestyleUnits.js";
 import DesignSaveControls from "../project/DesignSaveControls.jsx";
 import { t } from "../i18n/language.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
@@ -150,7 +151,11 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }
   const [salesView, setSalesView] = useState(null);
   const currentSalesView = salesView?.projectId === project.id && salesView.inventoryId === inventoryId ? salesView : null;
-  const sellUnits = legacyWorkspace ? (currentSalesView?.units ?? overviewSalesUnits(readSalesSource(project.id, inventoryId), readUnitProfiles(project.id))) : [];
+  const fallbackFreestyleUnits = workspaceDesignEnabled && project.id === "vinhomes-saigon-park" && inventoryId === "common"
+    ? readFreestyleUnits(project.id, inventoryId) : [];
+  const sellUnits = legacyWorkspace ? (
+    currentSalesView?.units ?? overviewSalesUnits(readSalesSource(project.id, inventoryId), readUnitProfiles(project.id), fallbackFreestyleUnits)
+  ) : [];
   const workspaceRef = useRef(null);
   const overviewSyncReadyRef = useRef(false);
 
