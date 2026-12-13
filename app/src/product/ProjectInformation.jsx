@@ -8,46 +8,29 @@ const SECTIONS = [
   { id: "project-amenities", label: "Tiện ích" },
   { id: "project-documents", label: "Tài liệu" },
   { id: "project-legal", label: "Pháp lý" },
-  { id: "project-faq", label: "Câu hỏi thường gặp" },
 ];
-
-function ProjectPhoto({ image, eager = false }) {
-  return (
-    <figure className="pf-info-photo">
-      <img src={image.src} alt={image.alt} width="450" height="300"
-        loading={eager ? "eager" : "lazy"} decoding="async" />
-      <figcaption>Ảnh phối cảnh · Vinhomes Market</figcaption>
-    </figure>
-  );
-}
 
 function InformationCards({ items }) {
   return (
     <div className="pf-info-grid">
       {items.map(item => (
         <article className="pf-info-card" key={item.name}>
-          {item.image && <ProjectPhoto image={item.image} />}
           {item.label && <small>{item.label}</small>}
           <h3>{item.name}</h3>
           <p>{item.text}</p>
-          {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer"
-            aria-label={`Xem thêm về ${item.name} trên Vinhomes Market`}>Xem trên Vinhomes Market <span aria-hidden="true">↗</span></a>}
         </article>
       ))}
     </div>
   );
 }
 
-function SourceLinks({ items }) {
+function DocumentList({ items }) {
   return (
-    <ul className="pf-info-links">
+    <ul className="pf-info-documents" role="list">
       {items.map(item => (
-        <li key={item.url}>
-          <a href={item.url} target="_blank" rel="noopener noreferrer">
-            <strong>{item.name}</strong>
-            <small>{item.text}</small>
-            <span aria-hidden="true">↗</span>
-          </a>
+        <li key={item.name}>
+          <strong>{item.name}</strong>
+          <p>{item.text}</p>
         </li>
       ))}
     </ul>
@@ -69,7 +52,6 @@ export default function ProjectInformation({ project, information, onOverview, o
             <button type="button" className="quiet" onClick={onOverview}>Tổng quan giỏ hàng</button>
           </div>
         </div>
-        <ProjectPhoto image={information.hero} eager />
       </section>
 
       <section id="project-summary" data-project-section className="pf-project-landing-section">
@@ -98,27 +80,12 @@ export default function ProjectInformation({ project, information, onOverview, o
 
       <section id="project-documents" data-project-section className="pf-project-landing-section">
         <h2>Tài liệu dự án</h2>
-        <SourceLinks items={information.documents} />
+        <DocumentList items={information.documents} />
       </section>
 
       <section id="project-legal" data-project-section className="pf-project-landing-section">
         <h2>Hồ sơ pháp lý</h2>
-        <SourceLinks items={information.legal} />
-      </section>
-
-      <section id="project-faq" data-project-section className="pf-project-landing-section">
-        <h2>Câu hỏi thường gặp</h2>
-        <div className="pf-info-faq">
-          {information.faq.map(item => (
-            <details key={item.question}>
-              <summary>{item.question}</summary>
-              <p>{item.answer}</p>
-            </details>
-          ))}
-        </div>
-        <p className="pf-info-source">
-          Nguồn thông tin và ảnh phối cảnh <a href={information.sourceUrl} target="_blank" rel="noopener noreferrer">Vinhomes Market ↗</a>
-        </p>
+        <DocumentList items={information.legal} />
       </section>
     </main>
   );
