@@ -32,3 +32,16 @@ test('the staging release review forwards unchanged to the authorized records se
   assert.deepEqual(await (await worker.fetch(request, env)).json(), { revision: 0, items: null });
   assert.equal((await worker.fetch(new Request(request.url.replace('vinhomes-saigon-park', 'other-project')), env)).status, 404);
 });
+
+test('Green Paradise inventory forwards only on the stable staging origin', async () => {
+  const origin = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
+  const path = '/v1/projects/vinhomes-green-paradise/inventories/vinh-ngoc/common';
+  const request = new Request(origin + path);
+  const env = { STATE_API: { fetch: incoming => {
+    assert.equal(incoming, request);
+    return Response.json({ rows: [] });
+  } } };
+  assert.deepEqual(await (await worker.fetch(request, env)).json(), { rows: [] });
+  assert.equal((await worker.fetch(new Request('https://preview.example' + path), env)).status, 404);
+  assert.equal((await worker.fetch(new Request(origin + path.replace('vinhomes-green-paradise', 'vinhomes-saigon-park')), env)).status, 404);
+});

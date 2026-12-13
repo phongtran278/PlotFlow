@@ -22,6 +22,7 @@ const STAGING_ORIGIN = "https://plotflow-ui-staging.phongtran7076.workers.dev";
 const PROJECT_PATH = "/v1/projects/vinhomes-saigon-park";
 const STATE_PATH = `${PROJECT_PATH}/state`;
 const RECORDS_PATH = /^\/(?:profile|members|release-review|sales(?:\/[A-Z0-9][A-Z0-9-]{0,39}\/[a-f0-9-]{36})?|units\/[A-Z0-9][A-Z0-9-]{0,39}\/versions(?:\/[a-f0-9-]{36})?)$/;
+const GREEN_PARADISE_INVENTORY_PATH = /^\/v1\/projects\/vinhomes-green-paradise\/inventories\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PRESENCE_PATH = /^\/units\/[A-Z0-9][A-Z0-9-]{0,31}\/(?:presence|cursor)$/;
 
 export default {
@@ -30,7 +31,7 @@ export default {
     if (!pathname.startsWith("/v1/")) return (await publicEntry(request, env.ASSETS)) || env.ASSETS.fetch(request);
     const resource = pathname.startsWith(PROJECT_PATH) ? pathname.slice(PROJECT_PATH.length) : "";
     const isWorkspaceResource = PRESENCE_PATH.test(resource) || RECORDS_PATH.test(resource);
-    if (origin !== STAGING_ORIGIN || (pathname !== STATE_PATH && !isWorkspaceResource)) {
+    if (origin !== STAGING_ORIGIN || (pathname !== STATE_PATH && !isWorkspaceResource && !GREEN_PARADISE_INVENTORY_PATH.test(pathname))) {
       return new Response("Not Found", { status: 404 });
     }
     // State API verifies the Access assertion, staging ACL and ETag.

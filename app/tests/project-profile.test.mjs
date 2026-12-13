@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PROJECTS } from '../src/product/projectCatalog.js';
+import { PROJECTS, WORKSPACE_PROJECTS } from '../src/product/projectCatalog.js';
 import { createProjectProfile, PROJECT_PROFILE_SCHEMA_VERSION } from '../src/project/ProjectProfile.js';
 
 test('profiles preserve safe defaults without replacing unrelated properties', () => {
@@ -17,7 +17,16 @@ test('profiles preserve safe defaults without replacing unrelated properties', (
 });
 
 test('project catalog keeps unique route IDs and workspace profiles', () => {
-  assert.ok(PROJECTS.length > 0);
+  assert.deepEqual(WORKSPACE_PROJECTS.map(({ id }) => id), ['vinhomes-saigon-park', 'vinhomes-green-paradise']);
+  assert.ok(PROJECTS.length > WORKSPACE_PROJECTS.length);
+  for (const project of PROJECTS.filter(({ previewOnly }) => previewOnly)) {
+    assert.equal(project.status, 'Project preview');
+    assert.equal(project.profile.legacyStorage, false);
+    assert.equal(project.profile.inventoryWorkspace, undefined);
+    assert.equal(project.profile.overview.configured, false);
+  }
+  const names = new Set(PROJECTS.map(({ name }) => name.trim().toLowerCase()));
+  assert.equal(names.size, PROJECTS.length);
   const ids = PROJECTS.map((project) => project.id);
   assert.equal(new Set(ids).size, ids.length, 'project IDs must be unique');
   assert.ok(ids.includes('vinhomes-saigon-park'));

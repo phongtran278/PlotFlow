@@ -1,3 +1,4 @@
+import { PROJECTS } from "../product/projectCatalog.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./HomeLanding.css";
@@ -9,20 +10,7 @@ import Button from "./Button.jsx";
 import HomeFeedback from "./HomeFeedback.jsx";
 import GlobalNav from "./GlobalNav.jsx";
 
-const PROJECTS = [
-  { id: "vh-green-paradise", name: "Vinhomes Green Paradise", developer: "Vinhomes", location: "TP.HCM", status: "active", signal: "Active workspace", get phase() { return uiText("Đang triển khai"); }, tone: "forest", featured: true },
-  { id: "global-city", name: "The Global City", developer: "Masterise", location: "TP.HCM", status: "hot", signal: "Hot right now", get phase() { return uiText("Đang được quan tâm"); }, tone: "stone", featured: true },
-  { id: "eaton-park", name: "Eaton Park", developer: "Gamuda", location: "TP.HCM", status: "launching", get signal() { return uiText("Sắp mở bán"); }, get phase() { return uiText("Chuẩn bị mở bán"); }, tone: "sand", featured: true },
-  { id: "vh-grand-park", name: "Vinhomes Grand Park", developer: "Vinhomes", location: "TP.HCM", status: "soon", get signal() { return uiText("Coming soon"); }, get phase() { return uiText("Workspace kế tiếp"); }, tone: "mist", featured: true },
-  { id: "waterpoint", name: "Waterpoint", developer: "Nam Long", location: "Long An", status: "soon", get signal() { return uiText("Coming soon"); }, get phase() { return uiText("Đang chuẩn hóa dữ liệu"); }, tone: "graphite", featured: true },
-  { id: "vh-op2", name: "Vinhomes Ocean Park 2", developer: "Vinhomes", location: "Hưng Yên", status: "soon", get signal() { return uiText("Coming soon"); }, phase: "Reference queue", tone: "mist" },
-  { id: "vh-op3", name: "Vinhomes Ocean Park 3", developer: "Vinhomes", location: "Hưng Yên", status: "soon", get signal() { return uiText("Coming soon"); }, phase: "Reference queue", tone: "stone" },
-  { id: "masteri-centre-point", name: "Masteri Centre Point", developer: "Masterise", location: "TP.HCM", status: "soon", get signal() { return uiText("Coming soon"); }, phase: "Reference queue", tone: "graphite" },
-  { id: "lumiere-riverside", name: "LUMIÈRE Riverside", developer: "Masterise", location: "TP.HCM", status: "soon", get signal() { return uiText("Coming soon"); }, phase: "Reference queue", tone: "mist" },
-  { id: "celadon-city", name: "Celadon City", developer: "Gamuda", location: "TP.HCM", status: "soon", get signal() { return uiText("Coming soon"); }, phase: "Reference queue", tone: "forest" },
-  { id: "elysian", name: "Elysian", developer: "Gamuda", location: "TP.HCM", status: "soon", get signal() { return uiText("Coming soon"); }, phase: "Reference queue", tone: "sand" },
-  { id: "mizuki-park", name: "Mizuki Park", developer: "Nam Long", location: "TP.HCM", status: "soon", get signal() { return uiText("Coming soon"); }, phase: "Reference queue", tone: "stone" },
-];
+
 
 const FAQ = [
   ["PlotFlow được xây để giải quyết chính xác việc gì?", "Một việc rất cụ thể: biến dữ liệu bán hàng bất động sản thành artwork có thể review và xuất bản mà không bắt designer lặp lại cùng một chuỗi thao tác cho hàng chục hay hàng trăm căn. PlotFlow không cố trở thành phần mềm thiết kế cho mọi thứ. Nó tối ưu thật sâu đoạn đường từ data → masterplan → composition → output."],
@@ -64,8 +52,8 @@ export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, pu
   const [filter, setFilter] = useState("All");
   const [openFaq, setOpenFaq] = useState(0);
   const [projectLibraryOpen, setProjectLibraryOpen] = useState(false);
-  const developers = ["All", "Vinhomes", "Masterise", "Gamuda", "Nam Long"];
-  const featuredProjects = publicProjects ?? PROJECTS.filter((project) => project.featured).slice(0, 5);
+  const developers = ["All", ...new Set(PROJECTS.map(({ developer }) => developer))];
+  const featuredProjects = publicProjects ?? PROJECTS.slice(0, 3);
   const filtered = useMemo(() => (filter === "All" ? PROJECTS : PROJECTS.filter((project) => project.developer === filter)), [filter]);
 
   return (
@@ -106,7 +94,7 @@ export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, pu
         <section className="pf-home-projects" id="projects">
           <div className="pf-home-section-head compact pf-featured-project-heading"><div>{publicProjects ? <h2>{uiText("Featured projects")}</h2> : <><span>{uiText("FEATURED PROJECTS")}</span><h2>{uiText("A few projects worth")} <em>{uiText("watching now.")}</em></h2><p>{uiText("Home chỉ ưu tiên những project đang active, đang được quan tâm hoặc sắp bước vào giai đoạn bán hàng. Toàn bộ library nằm trong một project space riêng để trang chủ luôn gọn.")}</p></>}</div><Button variant="secondary" className="pf-view-library" onClick={publicProjects ? onOpenProject : () => setProjectLibraryOpen(true)}>{uiText("View all projects")} <span>↗</span></Button></div>
           <div className="pf-project-card-grid">
-            {featuredProjects.map((project, index) => <ProjectCard key={project.id} project={project} index={index} actionLabel={publicProjects ? uiText("View project") : undefined} onOpenLibrary={publicProjects ? () => onViewProject(project.id) : () => setProjectLibraryOpen(true)} />)}
+            {featuredProjects.map((project, index) => <ProjectCard key={project.id} project={project} index={index} actionLabel={publicProjects ? uiText("View project") : undefined} onOpenLibrary={onViewProject ? () => onViewProject(project.id) : () => setProjectLibraryOpen(true)} />)}
           </div>
         </section>
 
@@ -120,7 +108,7 @@ export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, pu
 
       <footer className="pf-home-footer"><div className="pf-home-signature"><span>{uiText("Personal note by Phong Trần")}</span><em>{uiText("Đời lắm phong trần.")}</em></div><div className="pf-home-footer-brand">PlotFlow</div><div className="pf-home-footer-meta"><div><strong>{uiText("Real-estate design operations.")}</strong><span>{uiText("One focused workflow, deeply optimized.")}</span></div><div><span>{uiText("Product principle")}</span><strong>{uiText("Automate repetition. Keep judgment human.")}</strong></div><div className="right"><span>{uiText("Product preview")}</span><strong>2026</strong></div></div></footer>
 
-      {projectLibraryOpen && <div className="pf-project-library-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setProjectLibraryOpen(false); }}><section className="pf-project-library pf-liquid-glass" role="dialog" aria-modal="true" aria-label={uiText("Project library")}><header><div><span>{uiText("PROJECT SPACE")}</span><h2>{uiText("Browse the full library.")}</h2><p>{uiText("Filter theo chủ đầu tư để tìm nhanh project cần xem. Home chỉ giữ featured projects; mọi thứ còn lại nằm ở đây.")}</p></div><Button variant="secondary" size="sm" iconOnly onClick={() => setProjectLibraryOpen(false)} aria-label={uiText("Close project library")}>×</Button></header><div className="pf-project-library-filters" role="group" aria-label={uiText("Filter projects by developer")}>{developers.map((item) => <Button variant={filter === item ? "selected" : "quiet"} size="sm" key={item} onClick={() => setFilter(item)}>{uiText(item)}</Button>)}<span>{uiText("{{1}} projects", filtered.length)}</span></div><div className="pf-project-library-list">{filtered.map((project, index) => <article key={project.id} className={project.status}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{project.name}</strong><small>{project.developer} · {project.location}</small></div><em>{uiText(project.signal)}</em>{project.status === "active" ? <Button variant="primary" size="sm" onClick={onOpenProject}>{uiText("Open") + " "}<b>↗</b></Button> : <Button variant="secondary" size="sm" disabled>{uiText("Coming soon")}</Button>}</article>)}</div></section></div>}
+      {projectLibraryOpen && <div className="pf-project-library-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setProjectLibraryOpen(false); }}><section className="pf-project-library pf-liquid-glass" role="dialog" aria-modal="true" aria-label={uiText("Project library")}><header><div><span>{uiText("PROJECT SPACE")}</span><h2>{uiText("Browse the full library.")}</h2><p>{uiText("Filter theo chủ đầu tư để tìm nhanh project cần xem. Home chỉ giữ featured projects; mọi thứ còn lại nằm ở đây.")}</p></div><Button variant="secondary" size="sm" iconOnly onClick={() => setProjectLibraryOpen(false)} aria-label={uiText("Close project library")}>×</Button></header><div className="pf-project-library-filters" role="group" aria-label={uiText("Filter projects by developer")}>{developers.map((item) => <Button variant={filter === item ? "selected" : "quiet"} size="sm" key={item} onClick={() => setFilter(item)}>{uiText(item)}</Button>)}<span>{uiText("{{1}} projects", filtered.length)}</span></div><div className="pf-project-library-list">{filtered.map((project, index) => <article key={project.id} className={project.status}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{project.name}</strong><small>{project.developer} · {project.location}</small></div><em>{uiText(project.signal)}</em><Button variant="secondary" size="sm" onClick={onViewProject ? () => onViewProject(project.id) : onOpenProject}>{uiText("Open") + " "}<b>↗</b></Button></article>)}</div></section></div>}
     </div>
   );
 }

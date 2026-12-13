@@ -1,4 +1,4 @@
-import { normalizeRow as normalizeSalesRow, parseCSV } from "./unitImport.js";
+import { assertUniqueUnitCodes, normalizeRow as normalizeSalesRow, parseCSV } from "./unitImport.js";
 import { normalizeUnitCode } from "../../floorplan/unitCode.js";
 
 function normKey(value = "") {
@@ -18,6 +18,12 @@ function pick(row, aliases = []) {
     if (column) return row[column.key];
   }
   return "";
+}
+
+const unitCodeHeaders = new Set(["unitCode", "Mã lô", "Mã căn", "Mã sản phẩm", "Mã SP", "Mã"].map(normKey));
+
+export function findSalesHeader(rows) {
+  return rows.findIndex(row => row.some(value => unitCodeHeaders.has(normKey(value))));
 }
 
 function text(value) {
@@ -71,8 +77,12 @@ export function normalizeProjectSalesRow(row) {
   const detail = normalizeSalesRow(row);
   const overview = normalizeOverviewRow(row);
   if (!overview) return detail;
+  const paymentPrices = Object.fromEntries(exclusivePrices.map(([key, label]) => [
+    key, text(detail[key]) ? detail[key] : pick(row, [label]),
+  ]));
   return {
     ...detail,
+    ...paymentPrices,
     unitCode: overview.code,
     landArea: detail.landArea === "" ? overview.land : detail.landArea,
     constructionArea: detail.constructionArea === "" ? overview.floor : detail.constructionArea,
@@ -98,7 +108,7 @@ function findExclusiveHeader(rows) {
 }
 
 export async function parseProjectSalesCSV(text, sheetFormat) {
-  if (sheetFormat !== "vsp-exclusive") return parseCSV(text, normalizeProjectSalesRow);
+  if (sheetFormat !== "vsp-exclusive") return assertUniqueUnitCodes(await parseCSV(text, normalizeProjectSalesRow, { findHeader: findSalesHeader }));
 
   let exclusiveHeader = false;
   const seen = new Set();
