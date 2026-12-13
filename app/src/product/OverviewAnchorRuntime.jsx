@@ -1,3 +1,4 @@
+import { readFreestyleAnchor, writeFreestyleAnchor } from "../core/sales/freestyleUnits.js";
 import { overviewCameraScope, readOverviewCamera } from "./overviewCameraSession.js";
 import { isCardInOverviewGroup } from "./overviewHandoverGroups.js";
 import { subscribeLanguage, t as uiText } from "../i18n/language.js";
@@ -30,7 +31,7 @@ function saveAnchors(storage, value) {
 }
 
 export default function OverviewAnchorRuntime() {
-  const { storage } = useProjectContext();
+  const { storage, projectId } = useProjectContext();
 
   useEffect(() => {
     const windows = isWindows();
@@ -78,8 +79,27 @@ export default function OverviewAnchorRuntime() {
       return shape ? interiorHighlightPoint(Array.from(shape.points, ({ x, y }) => ({ x, y }))) : null;
     }
 
+    function anchorSetting(code) {
+      return anchorForCode(code)?.dataset.freestyle === "1" ? readFreestyleAnchor(projectId, code) : anchors[code];
+    }
+
+    function setAnchorSetting(code, value) {
+      if (anchorForCode(code)?.dataset.freestyle === "1") {
+        try { writeFreestyleAnchor(projectId, code, value); }
+        catch {
+          setStatus("Không lưu được vị trí thử trên trình duyệt.");
+          return false;
+        }
+      } else {
+        if (value) anchors[code] = value;
+        else delete anchors[code];
+        saveAnchors(storage, anchors);
+      }
+      return true;
+    }
+
     function savedPoint(code) {
-      const saved = anchors[code];
+      const saved = anchorSetting(code);
       if (typeof saved?.shapeId === "string") return highlightPoint(saved.shapeId);
       return Number.isFinite(saved?.x) && Number.isFinite(saved?.y) ? saved : null;
     }
@@ -128,7 +148,7 @@ export default function OverviewAnchorRuntime() {
         return;
       }
       delete anchor.dataset.pfShapeFallback;
-      if (anchors[code].shapeId) anchor.dataset.pfLinkedHighlight = anchors[code].shapeId;
+      if (anchorSetting(code)?.shapeId) anchor.dataset.pfLinkedHighlight = anchorSetting(code).shapeId;
       else delete anchor.dataset.pfLinkedHighlight;
       anchor.style.left = `${saved.x}%`;
       anchor.style.top = `${saved.y}%`;
@@ -197,14 +217,13 @@ export default function OverviewAnchorRuntime() {
         return;
       }
       const auto = captureAutoAnchor(code);
-      if (!auto && !anchors[code]?.shapeId) {
+      if (!auto && !anchorSetting(code)?.shapeId) {
         setStatus("Auto-detected PDF anchor is still resolving · try again in a moment");
         return;
       }
       const autoX = auto?.x ?? 50;
       const autoY = auto?.y ?? 50;
-      delete anchors[code];
-      saveAnchors(storage, anchors);
+      if (!setAnchorSetting(code, null)) return;
       pendingDraft = null;
       setDraftUi(false);
       anchor.style.left = `${autoX}%`;
@@ -224,20 +243,20 @@ export default function OverviewAnchorRuntime() {
     function saveDraft() {
       if (!pendingDraft) return;
       const { code, x, y } = pendingDraft;
-      anchors[code] = { x: Number(x.toFixed(5)), y: Number(y.toFixed(5)) };
-      saveAnchors(storage, anchors);
+      const point = { x: Number(x.toFixed(5)), y: Number(y.toFixed(5)) };
+      if (!setAnchorSetting(code, point)) return;
       const anchor = anchorForCode(code);
       if (anchor) {
         anchor.dataset.saved = "1";
         delete anchor.dataset.pfLinkedHighlight;
-        anchor.dataset.pfCommittedX = String(anchors[code].x);
-        anchor.dataset.pfCommittedY = String(anchors[code].y);
+        anchor.dataset.pfCommittedX = String(point.x);
+        anchor.dataset.pfCommittedY = String(point.y);
         delete anchor.dataset.pfAnchorDraft;
       }
       pendingDraft = null;
       setDraftUi(false);
       setStatus("Position saved · Auto Arrange will use this PDF anchor");
-      window.dispatchEvent(new CustomEvent("pf-overview-anchor-changed", { detail: { code, ...anchors[code], saved: true } }));
+      window.dispatchEvent(new CustomEvent("pf-overview-anchor-changed", { detail: { code, ...point, saved: true } }));
     }
 
     function cancelDraft() {
@@ -288,7 +307,7 @@ export default function OverviewAnchorRuntime() {
       const point = currentEndpointPoint(code);
       if (!anchor || !point) return;
       setActive(code);
-      const verified = anchor.dataset?.located === "1" || Boolean(anchors[code]);
+      const verified = anchor.dataset?.located === "1" || Boolean(anchorSetting(code));
       setStatus(point.source === "draft" ? uiText("Đang xem điểm nối chưa lưu") : verified ? "" : code + " · needs placement");
       window.dispatchEvent(new CustomEvent("pf-overview-focus-request", { detail: { code, x: point.x, y: point.y, scale: FOCUS_SCALE, located: verified, source: point.source } }));
     }
@@ -417,7 +436,7 @@ export default function OverviewAnchorRuntime() {
       if (pendingDraft && pendingDraft.code !== code) cancelDraft();
       const startX = Number.parseFloat(anchor.style.left || "50");
       const startY = Number.parseFloat(anchor.style.top || "50");
-      const committed = anchors[code];
+      const committed = anchorSetting(code);
       pendingDraft = {
         code,
         originX: Number.isFinite(committed?.x) ? committed.x : startX,
@@ -548,8 +567,7 @@ export default function OverviewAnchorRuntime() {
       const { code, id } = event.detail || {};
       if (!codes().includes(code) || typeof id !== "string" || !highlightPoint(id)) return;
       if (pendingDraft) restoreDraftOrigin();
-      anchors[code] = { shapeId: id };
-      saveAnchors(storage, anchors);
+      if (!setAnchorSetting(code, { shapeId: id })) return;
       setActive(code);
       setStatus(uiText("Connector linked to highlight for {{1}}.", code));
       window.dispatchEvent(new Event("pf-overview-connector-geometry-request"));
@@ -632,7 +650,7 @@ export default function OverviewAnchorRuntime() {
       cancelAnimationFrame(highlightFrame);
       detachStage();
     };
-  }, [storage]);
+  }, [storage, projectId]);
 
   return null;
 }

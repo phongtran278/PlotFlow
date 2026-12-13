@@ -1,3 +1,5 @@
+import { FreestyleUnitButton, FreestyleUnitDialog } from "./product/FreestyleUnitDialog.jsx";
+import { mergeFreestyleUnits, readFreestyleUnits, writeFreestyleUnits } from "./core/sales/freestyleUnits.js";
 import { InventorySourceButton, InventorySourceDialog } from "./product/InventorySourceDialog.jsx";
 import { workspaceDesignEnabled } from "./design-system/workspaceDesign.js";
 import { loadPolicyImageForExport } from "./components/PolicyImageOverlay.jsx";
@@ -332,7 +334,10 @@ function InventoryWorkspace() {
   const workspaceKey = `plotflow-detail-workspace:${inventoryStorageDomain(projectId, inventoryId)}`;
   const [salesSource, setSalesSource] = useState(() => readSalesSource(projectId, inventoryId));
   const activeDataset = activeSalesDataset(salesSource);
-  const sourceUnits = activeDataset?.units ?? EMPTY_UNITS;
+  const freestyleAllowed = workspaceDesignEnabled && projectId === "vinhomes-saigon-park" && inventoryId === "common";
+  const [freestyleUnits, setFreestyleUnits] = useState(() => freestyleAllowed ? readFreestyleUnits(projectId, inventoryId) : EMPTY_UNITS);
+  const importedUnits = activeDataset?.units ?? EMPTY_UNITS;
+  const sourceUnits = useMemo(() => mergeFreestyleUnits(importedUnits, freestyleUnits), [importedUnits, freestyleUnits]);
   const [unitProfiles, setUnitProfiles] = useState(() => readUnitProfiles(projectId));
   const [profileWritable, setProfileWritable] = useState(canEditUnitProfiles);
   const [draftWritable, setDraftWritable] = useState(canEditWorkspaceDrafts);
@@ -340,6 +345,7 @@ function InventoryWorkspace() {
   const [profileError, setProfileError] = useState("");
   const [reviewedProfileCode, setReviewedProfileCode] = useState(null);
   const sheetUnits = useMemo(() => sourceUnits.map(unit => {
+    if (unit.freestyle) return unit;
     const resolved = withUnitProfile(unit, unitProfiles);
     return projectId === "vinhomes-saigon-park" && !String(resolved.floors ?? "").trim()
       ? { ...resolved, floors: "4" } : resolved;
@@ -351,6 +357,20 @@ function InventoryWorkspace() {
   const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);
   const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set(restoredWorkspace.codes));
   const [draftUnitCodes, setDraftUnitCodes] = useState(null);
+  function saveFreestyleUnit(unit) {
+    const next = mergeFreestyleUnits(readFreestyleUnits(projectId, inventoryId), [unit]);
+    writeFreestyleUnits(projectId, inventoryId, next);
+    setFreestyleUnits(next);
+    setWorkspaceUnitCodes(codes => new Set([...codes, unit.unitCode]));
+    setSelectedUnitCode(unit.unitCode);
+    setDraftUnitCodes(null);
+    setPricePreviewCount(0);
+  }
+  function removeFreestyleUnit(code) {
+    const next = readFreestyleUnits(projectId, inventoryId).filter(unit => unit.unitCode !== code);
+    writeFreestyleUnits(projectId, inventoryId, next);
+    setFreestyleUnits(next);
+  }
   const [exportUnitCodes, setExportUnitCodes] = useState(() => new Set());
   const selectableUnits = useMemo(() => {
     const seen = new Set();
@@ -579,9 +599,9 @@ function InventoryWorkspace() {
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(SALES_EVENT, {
-      detail: { projectId, inventoryId, units: overviewSalesUnits(salesSource, unitProfiles), status: connectionState, source: salesSource.active },
+      detail: { projectId, inventoryId, units: overviewSalesUnits(salesSource, unitProfiles, freestyleUnits), status: connectionState, source: salesSource.active },
     }));
-  }, [projectId, inventoryId, salesSource, unitProfiles, connectionState]);
+  }, [projectId, inventoryId, salesSource, unitProfiles, connectionState, freestyleUnits]);
 
   const locatorSummary = useMemo(() => {
     const values = units.map((unit) => locatorResults[normalizeUnitCode(unit.unitCode)]).filter(Boolean);
@@ -766,7 +786,7 @@ function InventoryWorkspace() {
       if (!refresh && !restoringSelection) {
         resetWorkspaceSelection();
       } else {
-        const importedCodes = new Set(importedUnits.map((unit) => unit.unitCode));
+        const importedCodes = new Set([...importedUnits, ...freestyleUnits].map((unit) => unit.unitCode));
         const keepImported = (previous) => previous && new Set([...previous].filter((code) => importedCodes.has(code)));
         setWorkspaceUnitCodes(keepImported);
         setDraftUnitCodes(keepImported);
@@ -1364,6 +1384,7 @@ function InventoryWorkspace() {
 
   return (
     <div className="plotflow-shell" ref={collaborationWorkspaceRef}>
+      {freestyleAllowed && <FreestyleUnitDialog units={sheetUnits} houses={houseCatalog} amenities={amenityCatalog} onSave={saveFreestyleUnit} onRemove={removeFreestyleUnit} />}
       <CollaboratorCursors connection={cursorConnection} surface="workspace" surfaceRef={collaborationWorkspaceRef}
         localSurfaces={[assetPickerType || cursorSurface]} participants={participants} />
       <dialog ref={issuesDialogRef} className="unit-review-dialog" aria-label={uiText("Vấn đề bản đồ")}>
@@ -1393,6 +1414,7 @@ function InventoryWorkspace() {
         {workspaceDesignEnabled ? <>
           <div className="pf-detail-source-entry">
             <InventorySourceButton disabled={isExporting || Boolean(fineTuneUnitCode)} />
+            {freestyleAllowed && <FreestyleUnitButton disabled={isExporting || Boolean(fineTuneUnitCode)} />}
             <small>{connectionLabel}{activeDataset ? " · " + selectableUnits.length + " " + uiText("căn") : ""}</small>
           </div>
           <InventorySourceDialog scope={inventoryLabel}>{sheetConnection}</InventorySourceDialog>

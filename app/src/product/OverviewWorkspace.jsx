@@ -1,3 +1,4 @@
+import { FreestyleUnitButton } from "./FreestyleUnitDialog.jsx";
 import { useRef } from "react";
 import { PFSelect } from "../design-system/PlotFlowControls.jsx";
 import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
@@ -66,6 +67,7 @@ export default function OverviewWorkspace({
               {overviewGroups.map(group => <option key={group} value={group}>{t(group)} · {countForGroup(group)} {t("căn")}</option>)}
             </PFSelect>
             {onManageSource && <InventorySourceButton disabled={salesStatus === "loading"} />}
+            {onManageSource && inventoryId === "common" && project.id === "vinhomes-saigon-park" && <FreestyleUnitButton />}
           </div>
           <div className="pf-overview-header-actions" aria-label="Overview view controls" />
         </> : <>

@@ -151,8 +151,12 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChang
         label: `PTTT ${index + 1}`,
         value,
       }))
-    : detailPriceRows(unit);
-  const bottomPriceLimit = pricePreviewCount ? 4 : 2;
+    : unit.freestyle
+      ? (unit.freestylePrices || []).map((price, index) => ({
+          key: index, value: price.value, label: [price.label, price.note].filter(Boolean).join(" · "),
+        }))
+      : detailPriceRows(unit);
+  const bottomPriceLimit = pricePreviewCount || unit.freestyle ? 4 : 2;
   const priceLayout = prices.length <= bottomPriceLimit ? "bottom" : prices.length === 6 ? "grid" : "stack";
   const singlePrice = prices.length === 1;
 
@@ -206,14 +210,14 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChang
         ))}
       </div>
 
-      <div className="price-grid">
+      {(!unit.freestyle || prices.length > 0) && <div className="price-grid">
         {prices.map(({ key, label, value }) => <PriceBox key={key} label={label} value={value} />)}
-      </div>
+      </div>}
 
-      <div className="unit-note">
+      {(!unit.freestyle || pricePreviewCount > 0) && <div className="unit-note">
         {pricePreviewCount && !singlePrice ? "GIÁ MINH HỌA · DEMO BỐ CỤC" : PRICE_NOTE}
         {singlePrice && pricePreviewCount > 0 && <strong>GIÁ MINH HỌA</strong>}
-      </div>
+      </div>}
     </section>
   );
 }

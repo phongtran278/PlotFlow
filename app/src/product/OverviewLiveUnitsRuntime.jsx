@@ -259,6 +259,7 @@ export default function OverviewLiveUnitsRuntime() {
         const anchor = makeNode("button", "pf-map-anchor pf-live-map-anchor");
         anchor.type = "button";
         anchor.dataset.unitCode = unit.code;
+        if (unit.freestyle) anchor.dataset.freestyle = "1";
         anchor.dataset.located = "0";
         anchor.dataset.anchorMode = "detail-pending";
         anchor.textContent = unit.code;
@@ -303,6 +304,7 @@ export default function OverviewLiveUnitsRuntime() {
         card.querySelector("[data-sales-handover]").textContent = canonicalHandoverGroup(unit.handover || "—");
         card.querySelector("[data-sales-price-before]").textContent = formatUnitPrice(unit.priceBeforeVat);
         card.querySelector("[data-sales-price-all]").textContent = formatUnitPrice(unit.priceAllIn);
+        if (unit.freestyle) card.querySelector(".pf-sell-card-pricebox").remove();
         if (unit.isVos) {
           const badge = makeNode("img", "pf-overview-vos-tag");
           badge.src = vosBadgeUrl;
