@@ -141,7 +141,7 @@ jobs:
           bundle="$RUNNER_TEMP/plotflow-staging-bundle"
           mkdir -p "$bundle"
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist" || c.main !== "workers/staging.mjs" || c.services?.length !== 1 || c.services[0]?.binding !== "STATE_API" || c.services[0]?.service !== "plotflow-state-api-staging-isolated") process.exit(1)'
-          tar -czf "$bundle/staging.tar.gz" dist wrangler.jsonc workers/staging.mjs src/product/projectCatalog.js src/project/ProjectProfile.js
+          tar -czf "$bundle/staging.tar.gz" dist wrangler.jsonc workers/staging.mjs src/product/projectCatalog.js src/project/ProjectProfile.js src/projects
           tar -C ../services/state-api -czf "$bundle/state-api.tar.gz" src wrangler.jsonc package.json package-lock.json
           printf '%s\n' "$GITHUB_SHA" > "$bundle/source-commit.txt"
           cd "$bundle"
@@ -202,6 +202,7 @@ jobs:
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist" || c.main !== "workers/staging.mjs" || c.services?.length !== 1 || c.services[0]?.binding !== "STATE_API" || c.services[0]?.service !== "plotflow-state-api-staging-isolated") process.exit(1)'
           test -f dist/index.html
           test -f workers/staging.mjs
+          node --input-type=module -e 'await import("./workers/staging.mjs")'
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("../staging-state-api/wrangler.jsonc", "utf8")); if (c.name !== "plotflow-state-api-staging-isolated" || c.keep_vars !== true || c.main !== "src/index.js") process.exit(1)'
       - name: Install Wrangler without deployment credentials
         run: npm install --prefix "$RUNNER_TEMP/plotflow-wrangler" --no-audit --no-fund wrangler@4.102.0
