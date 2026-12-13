@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { PFButton } from "./PlotFlowControls.jsx";
 import { DocsIcon } from "./PlotFlowDocsIcon.jsx";
 import { DocsReference } from "./PlotFlowDocsSections.jsx";
+import { GlassButtonSpecimen } from "./PlotFlowControlSpecimens.jsx";
 
 function GalleryHeading({ id, title, children }) {
   return <header className="pf-docs-gallery-heading">
@@ -32,6 +33,7 @@ export function ButtonGallery({ vi }) {
       "Các vai trò trong cùng một bộ nút. Rê chuột, nhấn hoặc dùng Tab để xem phản hồi.",
       "Button roles from the shared control. Hover, press, or use Tab to inspect feedback."
     )}</GalleryHeading>
+    <GlassButtonSpecimen vi={vi} />
     <div className="pf-docs-button-grid">
       {buttons.map(([variant, title, caption, hint]) => <article key={variant}>
         <div className="pf-docs-sample-pad"><PFButton variant={variant}>{caption}</PFButton></div>
@@ -62,45 +64,35 @@ export function ButtonGallery({ vi }) {
 }
 
 export function IconGallery({ vi }) {
-  const items = [
-    ["select", "Chọn", "Select"],
-    ["move", "Di chuyển", "Pan"],
-    ["zoomIn", "Phóng to", "Zoom in"],
-    ["zoomOut", "Thu nhỏ", "Zoom out"],
-    ["fit", "Vừa khung", "Fit to view"],
-    ["inspector", "Bảng thuộc tính", "Inspector"],
-    ["export", "Xuất", "Export"],
-    ["check", "Hoàn tất", "Complete"],
+  const groups = [
+    ["Mặt bằng", "Canvas", [
+      ["select", "Chọn", "Select"], ["move", "Di chuyển", "Pan"],
+      ["zoomIn", "Phóng to", "Zoom in"], ["zoomOut", "Thu nhỏ", "Zoom out"],
+      ["fit", "Vừa khung", "Fit to view"], ["guides", "Đường gióng", "Guides"],
+    ]],
+    ["Tổng quan", "Overview", [
+      ["findUnit", "Tìm mã căn", "Find unit"], ["filter", "Lọc nhóm bàn giao", "Filter handover group"],
+      ["layout", "Bố cục thẻ", "Card layout"], ["audit", "Kiểm tra đối tượng", "Object audit"],
+      ["undo", "Hoàn tác", "Undo"], ["redo", "Làm lại", "Redo"],
+    ]],
+    ["Chi tiết & xuất file", "Detail & export", [
+      ["inspector", "Bảng thuộc tính", "Inspector"], ["save", "Lưu", "Save"],
+      ["refresh", "Cập nhật từ Sheet", "Refresh from Sheets"],
+      ["pdf", "Xuất PDF", "Export PDF"], ["image", "Xuất PNG", "Export PNG"], ["export", "Tải xuống", "Download"],
+    ]],
   ];
   return <section className="pf-ds-section pf-docs-gallery" id="icons" aria-labelledby="icons-title">
     <GalleryHeading id="icons-title" title="Icon">{vi
-      ? "Material Symbols Rounded dùng chung cho mục lục và công cụ. Nút chỉ có icon đi kèm tên thao tác."
-      : "Material Symbols Rounded is shared across documentation navigation and tools. Icon-only actions have an accessible name."}</GalleryHeading>
-    <ul className="pf-docs-icon-grid">
-      {items.map(([name, vn, en]) => <li key={name}><span><DocsIcon name={name} /></span><strong>{vi ? vn : en}</strong></li>)}
-    </ul>
+      ? "Bảng đề xuất Material Symbols Rounded theo các nhóm công cụ của PlotFlow. Nút chỉ có icon đi kèm tên thao tác."
+      : "Proposed Material Symbols Rounded mapping for PlotFlow tools. Icon-only actions have an accessible name."}</GalleryHeading>
+    {groups.map(([vnTitle, enTitle, items]) => <div className="pf-docs-icon-group" key={enTitle}>
+      <h3>{vi ? vnTitle : enTitle}</h3>
+      <ul className="pf-docs-icon-grid">
+        {items.map(([name, vn, en]) => <li key={name}><span><DocsIcon name={name} /></span><strong>{vi ? vn : en}</strong></li>)}
+      </ul>
+    </div>)}
     <p className="pf-docs-source-note"><DocsReference name="symbols" /></p>
   </section>;
-}
-
-export function LayoutGallery({ vi }) {
-  const [compact, setCompact] = useState(false);
-  return <div className="pf-docs-gallery pf-docs-layout-sample">
-    <div className="pf-docs-demo-top">
-      <div><strong>{vi ? "Bố cục workspace" : "Workspace layout"}</strong>
-        <p>{vi ? "So sánh vị trí các vùng ở hai chiều rộng." : "Compare how the regions fit at two widths."}</p></div>
-      <div className="pf-docs-demo-actions">
-        <PFButton aria-pressed={!compact} variant={!compact ? "selected" : "quiet"} onClick={() => setCompact(false)}>{vi ? "Rộng" : "Wide"}</PFButton>
-        <PFButton aria-pressed={compact} variant={compact ? "selected" : "quiet"} onClick={() => setCompact(true)}>{vi ? "Gọn" : "Compact"}</PFButton>
-      </div>
-    </div>
-    <div className="pf-docs-layout-wireframe" data-compact={compact}>
-      <div className="pf-docs-wire-toolbar">{vi ? "Điều hướng và công cụ" : "Navigation and tools"}</div>
-      <div className="pf-docs-wire-projects">{vi ? "Danh sách căn" : "Unit list"}</div>
-      <div className="pf-docs-wire-canvas">{vi ? "Mặt bằng" : "Canvas"}</div>
-      <div className="pf-docs-wire-inspector">{vi ? "Thuộc tính căn" : "Unit properties"}</div>
-    </div>
-  </div>;
 }
 
 export function MotionGallery({ vi }) {

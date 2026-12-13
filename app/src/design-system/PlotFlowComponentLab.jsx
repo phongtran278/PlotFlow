@@ -37,6 +37,7 @@ export default function PlotFlowComponentLab({ vi }) {
     ["house", text("Mẫu nhà", "House type"), ["A1", "A2"]],
   ];
 
+  const selectClass = proposal ? "pf-docs-animated-select" : undefined;
   const viewPicker = <div className="pf-lab-switch" role="group" aria-label={text("Chế độ xem", "Workspace view")}>
     <PFButton variant="quiet" icon={proposal ? <DocsIcon name="overview" /> : undefined} aria-pressed={!isDetail} onClick={() => setDetail(false)}>{text("Tổng quan", "Overview")}</PFButton>
     <PFButton variant="quiet" icon={proposal ? <DocsIcon name="detail" /> : undefined} aria-pressed={isDetail} onClick={() => setDetail(true)}>{text("Chi tiết", "Detail")}</PFButton>
@@ -82,13 +83,13 @@ export default function PlotFlowComponentLab({ vi }) {
         <div className="pf-lab-fields">
           {isDetail ? <>
             <strong>TL11-07</strong>
-            {fields.map(([id, label, options]) => <PFSelect key={id} label={label} value={detailFields[id]}
+            {fields.map(([id, label, options]) => <PFSelect key={id} className={selectClass} label={label} value={detailFields[id]}
               onChange={event => setDetailFields({ ...detailFields, [id]: event.target.value })}>
               {options.map(option => <option key={option}>{option}</option>)}
             </PFSelect>)}
           </> : <>
             <strong>{text("Hiển thị mặt bằng", "Masterplan display")}</strong>
-            <PFSelect label={text("Nhóm bàn giao", "Handover group")} value={layer} onChange={event => setLayer(event.target.value)}>
+            <PFSelect className={selectClass} label={text("Nhóm bàn giao", "Handover group")} value={layer} onChange={event => setLayer(event.target.value)}>
               {layers.map(([id, vn, en]) => <option key={id} value={id}>{text(vn, en)}</option>)}
             </PFSelect>
           </>}
