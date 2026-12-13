@@ -247,13 +247,24 @@ try {
     localStorage.removeItem("plotflow-house-catalog-generated-only-v1");
     localStorage.removeItem("phongflow-overview-v2-anchor-migrated-1");
   }, synthetic);
+  await page.route("**/v1/projects/vinhomes-green-paradise/inventories/**", async route => {
+    if (route.request().method() !== "GET") throw new Error("Expected read-only inventory navigation");
+    await route.fulfill({
+      status: 200,
+      headers: { ETag: '"qa-inventory"' },
+      json: { rows: [], sheetUrl: "", canWrite: false },
+    });
+  });
   results.projectIsolation=[];
   async function verifyForeign(mode) {
     await page.locator('[data-active-project="vinhomes-green-paradise"][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
     if(await page.locator(".pf-product-workspace > *").count())throw Error("Legacy editor mounted in another project");
-    if(mode==="overview")await page.locator('[data-overview-render-mode="wireframe"]').waitFor({state:"visible"});
+    if(mode==="overview")await page.locator(".pf-project-inventory .pf-inventory-summary").waitFor({state:"visible"});
     if(await page.locator(".pf-overview-masterplan-header").count())throw Error("VSP header leaked into another project");
-    if(mode==="detail")await page.locator('[data-project-detail-unconfigured="true"]').waitFor({state:"visible"});
+    if(mode==="detail") {
+      await page.locator(".pf-project-inventory .pf-inventory-detail").waitFor({state:"visible"});
+      await page.getByText("Giỏ này chưa có căn.", { exact: true }).waitFor({state:"visible"});
+    }
     const saved=await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)])),Object.keys(synthetic));
     if(JSON.stringify(saved)!==JSON.stringify(synthetic))throw Error("Foreign project changed legacy data");
     results.projectIsolation.push({mode,legacyMounted:false,legacyValuesUnchanged:true});
