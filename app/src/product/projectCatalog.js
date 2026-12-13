@@ -1,4 +1,5 @@
 import { createProjectProfile } from "../project/ProjectProfile.js";
+import { greenParadiseInformation } from "../projects/vinhomes-green-paradise/information.js";
 import { greenParadise } from "../projects/vinhomes-green-paradise/profile.js";
 const DEFAULT_LANDING = {
   positioning: "Project positioning statement goes here — one clear promise designed to make the right buyer want to keep exploring.",
@@ -129,7 +130,7 @@ export const PROJECTS = [
       detail: { template: "sales-poster-v1" },
     },
   }, VINHOMES_SAIGON_PARK_LANDING),
-  withLanding(greenParadise, { positioning: "Workspace dữ liệu bán hàng Vinhomes Green Paradise, Cần Giờ." }),
+  withLanding(greenParadise, { information: greenParadiseInformation }),
   ...PROJECT_PREVIEWS.map(project => withLanding({ ...project, previewOnly: true, status: "Project preview" })),
 ];
 

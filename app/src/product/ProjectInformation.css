@@ -1,0 +1,100 @@
+.pf-project-information h2 {
+  margin: 0 0 clamp(24px, 4vw, 42px);
+}
+
+.pf-project-information .pf-project-landing-hero {
+  min-height: 0;
+}
+
+.pf-info-photo {
+  margin: 0;
+}
+
+.pf-info-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 16px;
+  background: var(--pf-project-tone);
+  color: var(--pf-project-copy);
+}
+
+.pf-info-photo figcaption,
+.pf-info-card small,
+.pf-info-links small,
+.pf-info-facts dt,
+.pf-info-source {
+  color: var(--pf-project-copy);
+  font-size: .875rem;
+}
+
+.pf-info-photo figcaption { margin-top: 8px; }
+
+.pf-info-facts,
+.pf-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 16px;
+}
+
+.pf-info-facts {
+  margin: 0 0 24px;
+}
+
+.pf-info-facts div,
+.pf-info-card {
+  padding: clamp(16px, 2.5vw, 26px);
+  border: 1px solid var(--pf-project-border);
+  border-radius: 16px;
+}
+
+.pf-info-facts dd {
+  margin: 8px 0 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.pf-info-card h3 { margin: 8px 0; }
+
+.pf-info-card p,
+.pf-info-intro,
+.pf-info-faq p {
+  color: var(--pf-project-copy);
+  line-height: 1.65;
+}
+
+.pf-info-intro { max-width: 70ch; margin: 0 0 24px; }
+.pf-info-card .pf-info-photo { margin-bottom: 16px; }
+
+.pf-info-card a,
+.pf-info-source a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+.pf-info-links { padding: 0; margin: 0; list-style: none; }
+
+.pf-info-links a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 20px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--pf-project-border);
+  color: inherit;
+  text-decoration: none;
+}
+
+.pf-info-links a:hover strong { text-decoration: underline; }
+.pf-info-links small { grid-column: 1; }
+.pf-info-links a span { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+
+.pf-info-faq details {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--pf-project-border);
+}
+
+.pf-info-faq summary { cursor: pointer; font-weight: 650; }
+.pf-info-source { margin: 28px 0 0; }
