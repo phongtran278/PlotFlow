@@ -2,6 +2,9 @@ import { t as uiText } from "../i18n/language.js";
 import { useMemo, useState } from "react";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 
+import { PFSelect } from "../design-system/PlotFlowControls.jsx";
+import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
+
 const ALL_UNITS = "";
 function searchKey(value) {
   return value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -35,6 +38,13 @@ export default function DetailUnitSelection({
 
   if (!units.length) return null;
 
+  const groupOptions = <>
+    <option value={ALL_UNITS}>{uiText("Tất cả ·") + " "}{units.length}{" " + uiText("căn")}</option>
+    {Array.from(groups, ([name, members]) => (
+      <option key={name} value={name}>{uiText(name)} · {members.length}{" " + uiText("căn")}</option>
+    ))}
+  </>;
+
   return (
     <section className="detail-unit-selection" aria-label={onOpen ? uiText("Chọn căn để xem và xuất") : uiText("Danh sách căn trong Sheet")}>
       <label className="detail-unit-group">
@@ -42,15 +52,15 @@ export default function DetailUnitSelection({
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
           placeholder={uiText("Ví dụ TL6-23")} disabled={disabled} />
       </label>
-      <label className="detail-unit-group">
-        <span>{uiText("Handover group")}</span>
-        <select value={activeGroup} onChange={(event) => setGroup(event.target.value)} disabled={disabled}>
-          <option value={ALL_UNITS}>{uiText("Tất cả ·") + " "}{units.length}{" " + uiText("căn")}</option>
-          {Array.from(groups, ([name, members]) => (
-            <option key={name} value={name}>{uiText(name)} · {members.length}{" " + uiText("căn")}</option>
-          ))}
-        </select>
-      </label>
+      {workspaceDesignEnabled
+        ? <PFSelect className="pf-animated-select" label={uiText("Handover group")} value={activeGroup}
+            onChange={event => setGroup(event.target.value)} disabled={disabled}>
+            {groupOptions}
+          </PFSelect>
+        : <label className="detail-unit-group">
+            <span>{uiText("Handover group")}</span>
+            <select value={activeGroup} onChange={event => setGroup(event.target.value)} disabled={disabled}>{groupOptions}</select>
+          </label>}
       <div className="detail-unit-selection-actions">
         <button type="button" disabled={disabled || !visibleCodes.length}
           onClick={() => onSelectionChange(visibleCodes, !allVisibleSelected)}>

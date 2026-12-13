@@ -1,0 +1,50 @@
+.pf-animated-select { --pf-picker-time: var(--pf-picker-duration); --pf-picker-shift: var(--pf-picker-offset); --pf-picker-ease: cubic-bezier(.2, .8, .25, 1); }
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .pf-animated-select select, .pf-animated-select select::picker(select) { appearance: base-select; }
+  .pf-animated-select select { align-items: center; justify-content: space-between; padding-inline: var(--pf-control-padding-x); }
+  .pf-animated-select .pf-ds-select-control > span { display: none; }
+  .pf-animated-select select::picker-icon { color: var(--pf-muted); transition: rotate var(--pf-picker-time) var(--pf-picker-ease); }
+  .pf-animated-select select:open::picker-icon { rotate: 180deg; }
+  .pf-animated-select select::picker(select) {
+    margin-block: 5px;
+    padding: 5px;
+    color: var(--pf-ink-2);
+    background: #fbfefb;
+    border: 1px solid #d1e2d7;
+    border-radius: 10px;
+    box-shadow: 0 14px 28px #14362c28;
+    opacity: 0;
+    transform: translateY(var(--pf-picker-shift)) scale(.98);
+    transform-origin: top;
+    transition:
+      opacity var(--pf-picker-time) var(--pf-picker-ease),
+      transform var(--pf-picker-time) var(--pf-picker-ease),
+      display var(--pf-picker-time) allow-discrete,
+      overlay var(--pf-picker-time) allow-discrete;
+  }
+  .pf-animated-select select:open::picker(select) { opacity: 1; transform: none; }
+  @starting-style {
+    .pf-animated-select select:open::picker(select) { opacity: 0; transform: translateY(var(--pf-picker-shift)) scale(.98); }
+  }
+  .pf-animated-select option { padding: 9px 10px; border-radius: 6px; }
+  .pf-animated-select option:checked { background: #e2f0e6; color: #174635; }
+  .pf-animated-select option:is(:hover, :focus-visible) { background: #dcece1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-animated-select:not([data-preview-motion="true"] *) { --pf-picker-time: 0ms; --pf-picker-shift: 0px; }
+}
+
+.pf-glass-control {
+  background: var(--pf-workspace-glass);
+  backdrop-filter: var(--pf-workspace-glass-filter);
+  border-color: var(--pf-workspace-glass-border);
+  box-shadow: var(--pf-workspace-glass-shadow);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .pf-workspace-design .pf-glass-control {
+    background: var(--pf-surface-raised);
+    backdrop-filter: none;
+  }
+}

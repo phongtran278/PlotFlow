@@ -2,6 +2,19 @@
 
 :root {
   /* PlotFlow visual source of truth. System UI follows the host platform; brand/editorial type remains available. */
+  --pf-workspace-view-duration: 220ms;
+  --pf-picker-duration: 180ms;
+  --pf-picker-offset: -6px;
+  --pf-workspace-glass: linear-gradient(180deg, #fffdf0da, #e7f7efac);
+  --pf-workspace-glass-filter: blur(7px) saturate(150%);
+  --pf-workspace-glass-border: #e8fff2aa;
+  --pf-workspace-glass-shadow: inset 0 1px 0 #fffdf4, 0 7px 18px #142d2f33;
+  --pf-workspace-grid-gutter: 24px;
+  --pf-workspace-grid-margin: 32px;
+  --pf-workspace-grid-gutter-tablet: 16px;
+  --pf-workspace-grid-margin-tablet: 24px;
+  --pf-workspace-grid-gutter-mobile: 12px;
+  --pf-workspace-grid-margin-mobile: 16px;
   --pf-brand-accent: #0f7a64;
   --pf-brand-accent-soft: #e6f1ed;
   --pf-bg-canvas: #f5f4f1;

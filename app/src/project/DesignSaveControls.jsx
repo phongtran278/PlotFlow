@@ -1,3 +1,6 @@
+import { PFButton } from "../design-system/PlotFlowControls.jsx";
+import { PlotFlowIcon } from "../design-system/PlotFlowIcon.jsx";
+import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
 import { useEffect, useRef, useState } from "react";
 import { getLanguage, t } from "../i18n/language.js";
 import { discardDesignDraft, getDesignDraftStatus, saveDesignDraft, usesManualDesignSave } from "./CloudProjectState.js";
@@ -23,7 +26,9 @@ export default function DesignSaveControls() {
     window.addEventListener("plotflow-design-draft", update);
     window.addEventListener("plotflow-cloud-state-status", update);
     update();
-    return () => {
+    const SaveButton = workspaceDesignEnabled ? PFButton : "button";
+
+  return () => {
       window.removeEventListener("plotflow-design-draft", update);
       window.removeEventListener("plotflow-cloud-state-status", update);
     };
@@ -64,9 +69,9 @@ export default function DesignSaveControls() {
   return (
     <details className="pf-design-save" ref={popover}>
       <summary ref={trigger} className="pf-design-save-trigger" aria-label={triggerLabel} title={triggerLabel}>
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {workspaceDesignEnabled ? <PlotFlowIcon name="save" /> : <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M5 3h12l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v6h9V3M7 21v-8h10v8"/>
-        </svg>
+        </svg>}
         {state.dirty && <span className="pf-design-save-dot" aria-hidden="true" />}
       </summary>
       <div className="pf-design-save-panel">
@@ -78,9 +83,9 @@ export default function DesignSaveControls() {
           <button type="button" disabled={state.saving} onClick={discardDesignDraft}>
             {t("Discard changes")}
           </button>
-          {state.writable && <button type="button" className="pf-design-save-primary" onClick={save} disabled={state.saving}>
+          {state.writable && <SaveButton {...(workspaceDesignEnabled ? { variant: "primary" } : {})} type="button" className="pf-design-save-primary" onClick={save} disabled={state.saving}>
             {t(state.saving ? "Saving…" : "Save")}
-          </button>}
+          </SaveButton>}
         </div>}
       </div>
     </details>

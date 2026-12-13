@@ -9,40 +9,6 @@
 .pf-docs-specimen .pf-docs-demo-top { padding-inline: 0; }
 .pf-docs-specimen-note { margin: 12px 0 0; color: var(--pf-muted); font-size: 13px; line-height: 1.55; }
 .pf-docs-dropdowns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.pf-docs-animated-select { --pf-picker-time: 180ms; --pf-picker-shift: -6px; --pf-picker-ease: cubic-bezier(.2, .8, .25, 1); }
-
-@supports (appearance: base-select) and selector(::picker(select)) {
-  .pf-docs-animated-select select, .pf-docs-animated-select select::picker(select) { appearance: base-select; }
-  .pf-docs-animated-select select { align-items: center; justify-content: space-between; padding-inline: var(--pf-control-padding-x); }
-  .pf-docs-animated-select .pf-ds-select-control > span { display: none; }
-  .pf-docs-animated-select select::picker-icon { color: var(--pf-muted); transition: rotate var(--pf-picker-time) var(--pf-picker-ease); }
-  .pf-docs-animated-select select:open::picker-icon { rotate: 180deg; }
-  .pf-docs-animated-select select::picker(select) {
-    margin-block: 5px;
-    padding: 5px;
-    color: var(--pf-ink-2);
-    background: #fbfefb;
-    border: 1px solid #d1e2d7;
-    border-radius: 10px;
-    box-shadow: 0 14px 28px #14362c28;
-    opacity: 0;
-    transform: translateY(var(--pf-picker-shift)) scale(.98);
-    transform-origin: top;
-    transition:
-      opacity var(--pf-picker-time) var(--pf-picker-ease),
-      transform var(--pf-picker-time) var(--pf-picker-ease),
-      display var(--pf-picker-time) allow-discrete,
-      overlay var(--pf-picker-time) allow-discrete;
-  }
-  .pf-docs-animated-select select:open::picker(select) { opacity: 1; transform: none; }
-  @starting-style {
-    .pf-docs-animated-select select:open::picker(select) { opacity: 0; transform: translateY(var(--pf-picker-shift)) scale(.98); }
-  }
-  .pf-docs-animated-select option { padding: 9px 10px; border-radius: 6px; }
-  .pf-docs-animated-select option:checked { background: #e2f0e6; color: #174635; }
-  .pf-docs-animated-select option:is(:hover, :focus-visible) { background: #dcece1; }
-}
-
 .pf-docs-glass-surfaces {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -62,8 +28,6 @@
   border-color: #e8fff2aa;
   background: linear-gradient(180deg, #fffdf0bd, #c9f7df73);
   color: #112c23;
-  backdrop-filter: blur(7px) saturate(150%);
-  box-shadow: inset 0 1px 0 #fffdf4, 0 7px 18px #142d2f48;
   transition: background 180ms ease, box-shadow 180ms ease, transform 150ms cubic-bezier(.2,.8,.25,1);
 }
 .pf-docs-glass-surfaces .pf-docs-glass-button:hover { background: linear-gradient(180deg, #fffff0df, #dff9e5b3); }

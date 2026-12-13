@@ -1,0 +1,119 @@
+/* Staging adopts the shared primitives on the existing workspace surfaces. */
+.pf-workspace-design .pf-ds-icon { flex: none; width: 17px; height: 17px; }
+.pf-workspace-design .pf-shell-nav-modes button { display: inline-flex; align-items: center; gap: var(--pf-space-1); }
+.pf-workspace-design .pf-shell-nav-modes button[aria-current="page"] { color: var(--pf-brand-accent); }
+
+body.pf-workspace-design .pf-overview-header-actions .pf-overview-header-view.pf-glass-control,
+body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-glass-control {
+  background: var(--pf-workspace-glass);
+  border: 1px solid var(--pf-workspace-glass-border);
+  border-radius: var(--pf-radius-control);
+  backdrop-filter: var(--pf-workspace-glass-filter);
+  box-shadow: var(--pf-workspace-glass-shadow);
+}
+
+.pf-workspace-design .pf-editor-tools button:has(.pf-ds-icon) { display: inline-grid; place-items: center; }
+.pf-workspace-design .design-assignment-dock,
+.pf-workspace-design .pf-overview-control-rail {
+  border-radius: var(--pf-radius-panel);
+}
+
+.pf-workspace-design .detail-unit-selection > .pf-animated-select { margin-block: var(--pf-space-2); }
+.pf-workspace-design .pf-animated-select select:focus-visible { outline: 2px solid var(--pf-brand-accent); outline-offset: -2px; }
+
+@media (min-width: 1200px) {
+  body.pf-workspace-design.pf-product-overview .pf-overview-editor-shell:has(> .pf-overview-control-rail) {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: var(--pf-workspace-grid-gutter);
+    padding-inline: var(--pf-workspace-grid-margin);
+  }
+  .pf-workspace-design .pf-overview-control-rail { grid-column: span 3; }
+  .pf-workspace-design .pf-overview-control-rail + .pf-overview-layout { grid-column: span 9; }
+
+  body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-preview-stage) {
+    box-sizing: border-box;
+    grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+    column-gap: var(--pf-workspace-grid-gutter);
+    padding-inline: var(--pf-workspace-grid-margin);
+  }
+  .pf-workspace-design .plotflow-shell:has(> .detail-preview-stage) > .unit-sidebar { grid-column: span 3; }
+  .pf-workspace-design .plotflow-shell > .detail-preview-stage { grid-column: span 9; min-width: 0; }
+
+  body.pf-workspace-design:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
+    .detail-preview-stage > .round1-canvas:has(> .design-assignment-dock) {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    column-gap: var(--pf-workspace-grid-gutter);
+  }
+
+  body.pf-workspace-design:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
+    .detail-preview-stage > .round1-canvas:has(> .design-assignment-dock) > .plotflow-poster-host > .layout-studio {
+    grid-column: span 6;
+  }
+  body.pf-workspace-design:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
+    .detail-preview-stage > .round1-canvas > .design-assignment-dock {
+    grid-column: span 3;
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 861px) and (max-width: 1199px) {
+  body.pf-workspace-design.pf-product-overview .pf-overview-editor-shell:has(> .pf-overview-control-rail) {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: var(--pf-workspace-grid-gutter-tablet);
+    padding-inline: var(--pf-workspace-grid-margin-tablet);
+  }
+  .pf-workspace-design .pf-overview-editor-shell > .pf-overview-control-rail { grid-column: span 3; }
+  .pf-workspace-design .pf-overview-control-rail + .pf-overview-layout { grid-column: span 5; }
+  body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-preview-stage) {
+    grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+    gap: var(--pf-workspace-grid-gutter-tablet);
+  }
+  .pf-workspace-design .plotflow-shell:has(> .detail-preview-stage) > .unit-sidebar { grid-column: span 3; }
+  .pf-workspace-design .plotflow-shell > .detail-preview-stage { grid-column: span 5; min-width: 0; }
+}
+@media (max-width: 860px) {
+  body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-preview-stage) {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: var(--pf-workspace-grid-gutter-mobile);
+  }
+  .pf-workspace-design .plotflow-shell:has(> .detail-preview-stage) > .unit-sidebar,
+  .pf-workspace-design .plotflow-shell > .detail-preview-stage { grid-column: 1 / -1; min-width: 0; }
+}
+@media (max-width: 760px) {
+  body.pf-workspace-design.pf-product-overview .pf-overview-editor-shell:has(> .pf-overview-control-rail) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--pf-workspace-grid-gutter-mobile);
+    padding-inline: var(--pf-workspace-grid-margin-mobile);
+  }
+  .pf-workspace-design .pf-overview-editor-shell > .pf-overview-control-rail,
+  .pf-workspace-design .pf-overview-control-rail + .pf-overview-layout { grid-column: 1 / -1; }
+}
+
+@media (min-width: 1200px) {
+  .pf-workspace-design .pf-inventory-detail {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: var(--pf-workspace-grid-gutter);
+  }
+  .pf-workspace-design .pf-inventory-sidebar { grid-column: span 3; }
+  .pf-workspace-design .pf-inventory-detail > section { grid-column: span 9; min-width: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pf-workspace-design .pf-overview-intro-copy,
+  .pf-workspace-design .detail-preview-stage > .stage-header > div:first-child {
+    animation: pf-workspace-view-enter var(--pf-workspace-view-duration) cubic-bezier(.2,.8,.25,1) both;
+  }
+}
+@keyframes pf-workspace-view-enter {
+  from { opacity: .65; translate: 0 5px; }
+  to { opacity: 1; translate: 0; }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  body.pf-workspace-design .pf-overview-header-actions .pf-overview-header-view.pf-glass-control,
+  body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-glass-control {
+    background: var(--pf-surface-raised);
+    backdrop-filter: none;
+  }
+}

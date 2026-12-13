@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import "./styles/plotflow-tokens.css";
+import "./design-system/PlotFlowWorkspaceControls.css";
 import "./components/CommercialShell.css";
 import "./components/WorkspaceReturn.css";
 // Historical anchor reset is intentionally not run at boot; migration requires explicit review.

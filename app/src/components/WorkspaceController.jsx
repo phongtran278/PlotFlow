@@ -1,3 +1,5 @@
+import { PlotFlowIcon } from "../design-system/PlotFlowIcon.jsx";
+import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
 import { FIT_FRAME_PATH } from "./viewportControlIcons.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -422,26 +424,26 @@ export default function WorkspaceController() {
 
   return <>
     {createPortal(
-      <div className="workspace-controls" aria-label={uiText("Công cụ xem poster")}>
+      <div className={workspaceDesignEnabled ? "workspace-controls pf-glass-control" : "workspace-controls"} aria-label={uiText("Công cụ xem poster")}>
         <div className="workspace-tool-toggle">
-          <button type="button" className={tool === "select" ? "active" : ""} onClick={() => setTool("select")} title={uiText("Select tool")}>↖</button>
-          <button type="button" className={`workspace-hand-toggle ${tool === "hand" ? "active" : ""}`} onClick={() => setTool((current) => current === "hand" ? "select" : "hand")} aria-label={uiText("Kéo poster")} aria-pressed={tool === "hand"} title={uiText("Kéo poster · Giữ Space để kéo tạm")}>✋</button>
+          <button type="button" className={tool === "select" ? "active" : ""} onClick={() => setTool("select")} title={uiText("Select tool")} aria-label={uiText("Select tool")}>{workspaceDesignEnabled ? <PlotFlowIcon name="select" /> : "↖"}</button>
+          <button type="button" className={`workspace-hand-toggle ${tool === "hand" ? "active" : ""}`} onClick={() => setTool((current) => current === "hand" ? "select" : "hand")} aria-label={uiText("Kéo poster")} aria-pressed={tool === "hand"} title={uiText("Kéo poster · Giữ Space để kéo tạm")}>{workspaceDesignEnabled ? <PlotFlowIcon name="move" /> : "✋"}</button>
         </div>
         <button type="button" className="workspace-fit" onClick={fitArtwork} aria-label={uiText("Vừa khung")} title={uiText("Vừa khung")}>
-          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          {workspaceDesignEnabled ? <PlotFlowIcon name="fit" /> : <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d={FIT_FRAME_PATH}/>
-          </svg>
+          </svg>}
         </button>
-        <button type="button" className="workspace-zoom-step" aria-label={uiText("Thu nhỏ poster")} onClick={() => applyZoom(zoom - 10)}>−</button>
+        <button type="button" className="workspace-zoom-step" aria-label={uiText("Thu nhỏ poster")} onClick={() => applyZoom(zoom - 10)}>{workspaceDesignEnabled ? <PlotFlowIcon name="zoomOut" /> : "−"}</button>
         <label className="workspace-zoom-field" title={uiText("Nhập tỷ lệ thu phóng poster")}>
           <input aria-label={uiText("Thu phóng poster (%)")} type="number" min={MIN_ZOOM} max={MAX_ZOOM} value={zoom} onChange={(event) => applyZoom(event.target.value)} />
           <span>%</span>
         </label>
-        <button type="button" className="workspace-zoom-step" aria-label={uiText("Phóng to poster")} onClick={() => applyZoom(zoom + 10)}>+</button>
+        <button type="button" className="workspace-zoom-step" aria-label={uiText("Phóng to poster")} onClick={() => applyZoom(zoom + 10)}>{workspaceDesignEnabled ? <PlotFlowIcon name="zoomIn" /> : "+"}</button>
         <button ref={navigatorButtonRef} type="button" className={`workspace-map-toggle ${navigatorOpen ? "active" : ""}`}
           onClick={() => setNavigatorOpen((value) => !value)} aria-expanded={navigatorOpen}
           aria-controls={navigatorOpen ? navigatorId : undefined} aria-label={uiText("Sơ đồ poster")} title={uiText("Xem vị trí hiện tại trên toàn poster")}><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><rect x="9" y="7" width="5" height="4" rx="1"/></svg></button>
-        <button type="button" className={`workspace-panel-toggle ${panelCollapsed ? "active" : ""}`} onClick={() => setPanelCollapsed((value) => !value)} aria-expanded={!panelCollapsed} aria-label={panelCollapsed ? uiText("Mở công cụ thiết kế") : uiText("Ẩn công cụ thiết kế")}>{uiText("Thiết kế") + " "}</button>
+        <button type="button" className={`workspace-panel-toggle ${panelCollapsed ? "active" : ""}`} onClick={() => setPanelCollapsed((value) => !value)} aria-expanded={!panelCollapsed} aria-label={panelCollapsed ? uiText("Mở công cụ thiết kế") : uiText("Ẩn công cụ thiết kế")}>{workspaceDesignEnabled && <PlotFlowIcon name="inspector" />}{uiText("Thiết kế") + " "}</button>
       </div>,
       target
     )}

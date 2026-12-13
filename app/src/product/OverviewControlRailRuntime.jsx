@@ -1,3 +1,4 @@
+import { setWorkspaceSymbol } from "../design-system/workspaceDesign.js";
 import { isCardInOverviewGroup } from "./overviewHandoverGroups.js";
 import { FIT_FRAME_PATH } from "../components/viewportControlIcons.js";
 import { getLanguage, localizeRuntime, subscribeLanguage, t as uiText } from "../i18n/language.js";
@@ -179,7 +180,16 @@ export default function OverviewControlRailRuntime() {
       }
       let view = bar.querySelector(":scope > .pf-overview-header-view");
       if (!view) { view = document.createElement("div"); view.className = "pf-overview-header-view"; view.innerHTML = '<button type="button" data-header-view="fit"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg></button><button type="button" data-header-view="out">−</button><output>100%</output><button type="button" data-header-view="in">+</button>'; view.addEventListener("click", (event) => { const action = event.target.closest?.("[data-header-view]")?.dataset?.headerView; if (action) toolbar.querySelector(`[data-action="${action}"]`)?.click(); }); }
-      view.querySelector("svg path").setAttribute("d", FIT_FRAME_PATH);
+      const designSystem = document.body.classList.contains("pf-workspace-design");
+      if (designSystem) {
+        view.classList.add("pf-glass-control");
+        for (const [action, icon] of [["fit", "fit"], ["out", "zoomOut"], ["in", "zoomIn"]]) {
+          setWorkspaceSymbol(view.querySelector(`[data-header-view="${action}"]`), icon);
+        }
+        toolbar.querySelector(".pf-stroke-control")?.classList.add("pf-animated-select");
+      } else {
+        view.querySelector("svg path").setAttribute("d", FIT_FRAME_PATH);
+      }
       for (const [action, label] of [["fit", "Fit"], ["out", "Zoom out"], ["in", "Zoom in"]]) {
         const button = view.querySelector(`[data-header-view="${action}"]`);
         button.title = uiText(label);
@@ -187,6 +197,12 @@ export default function OverviewControlRailRuntime() {
       }
       const sourceOutput = toolbar.querySelector(".pf-editor-view-tools output"); const output = view.querySelector("output"); if (sourceOutput && output) output.textContent = sourceOutput.textContent || "100%";
       const tools = toolbar.querySelector(".pf-editor-tools") || header.querySelector(".pf-editor-tools");
+      if (designSystem) {
+        for (const [selector, icon] of [
+          ['[data-tool="select"]', "select"], ['[data-tool="hand"]', "move"], ['[data-tool="zoom"]', "zoomIn"],
+          ['[data-action="undo"]', "undo"], ['[data-action="redo"]', "redo"],
+        ]) setWorkspaceSymbol(tools?.querySelector(selector), icon);
+      }
       const arrange = ensureAutoArrangeProxy(bar);
       const exportMenu = document.querySelector(".pf-export-menu");
       [tools, arrange, guides, view, exportMenu].forEach((node) => moveTo(node, bar));

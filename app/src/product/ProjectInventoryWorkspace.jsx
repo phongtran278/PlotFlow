@@ -1,3 +1,4 @@
+import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
 import { useEffect, useRef, useState } from "react";
 import { fetchInventorySheet } from "../core/sales/projectInventoryImport.js";
 import { normalizeUnitCode } from "../floorplan/unitCode.js";
@@ -170,7 +171,7 @@ export default function ProjectInventoryWorkspace({ project, mode, onMode }) {
     <main className="pf-overview pf-project-inventory">
       <header className="pf-overview-intro">
         <h1>{project.name}</h1>
-        <label className="pf-inventory-zone">
+        <label className={workspaceDesignEnabled ? "pf-inventory-zone pf-animated-select" : "pf-inventory-zone"}>
           Vịnh
           <select value={zone.id} onChange={event => {
             const next = zones.find(({ id }) => id === event.target.value);

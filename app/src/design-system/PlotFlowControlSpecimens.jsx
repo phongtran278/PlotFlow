@@ -15,12 +15,12 @@ export function DropdownSpecimen({ vi }) {
       </PFButton>
     </div>
     <div className="pf-docs-dropdowns">
-      <PFSelect className="pf-docs-animated-select" label={vi ? "Nhóm bàn giao" : "Handover group"} value={group} onChange={e => setGroup(e.target.value)}>
+      <PFSelect className="pf-animated-select" label={vi ? "Nhóm bàn giao" : "Handover group"} value={group} onChange={e => setGroup(e.target.value)}>
         <option value="all">{vi ? "Tất cả" : "All units"}</option>
         <option value="finished">{vi ? "Hoàn thiện" : "Finished"}</option>
         <option value="shell">{vi ? "Xây thô" : "Shell"}</option>
       </PFSelect>
-      <PFSelect className="pf-docs-animated-select" label={vi ? "Mẫu nhà" : "House type"} value={house} onChange={e => setHouse(e.target.value)}>
+      <PFSelect className="pf-animated-select" label={vi ? "Mẫu nhà" : "House type"} value={house} onChange={e => setHouse(e.target.value)}>
         <option>A1</option><option>A2</option><option>B1</option>
       </PFSelect>
     </div>
@@ -41,7 +41,7 @@ export function GlassButtonSpecimen({ vi }) {
       <div><span>{vi ? "Nút nền đặc" : "Solid button"}</span>
         <PFButton aria-pressed={active} icon={<DocsIcon name={active ? "check" : "detail"} />} onClick={() => setActive(!active)}>{title}</PFButton></div>
       <div><span>Liquid Glass</span>
-        <PFButton className="pf-docs-glass-button" aria-pressed={active} icon={<DocsIcon name={active ? "check" : "detail"} />} onClick={() => setActive(!active)}>{title}</PFButton></div>
+        <PFButton className="pf-docs-glass-button pf-glass-control" aria-pressed={active} icon={<DocsIcon name={active ? "check" : "detail"} />} onClick={() => setActive(!active)}>{title}</PFButton></div>
     </div>
     <p className="pf-docs-specimen-note">{vi ? "Mẫu kính dành cho nút nổi trên mặt bằng. Nút Lưu trong form dùng nền đặc để giữ thứ bậc rõ." : "The glass style is for controls floating over the plan. The form’s Save button uses a solid fill for clear hierarchy."}</p>
   </div>;

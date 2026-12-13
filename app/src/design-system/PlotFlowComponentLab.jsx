@@ -37,7 +37,7 @@ export default function PlotFlowComponentLab({ vi }) {
     ["house", text("Mẫu nhà", "House type"), ["A1", "A2"]],
   ];
 
-  const selectClass = proposal ? "pf-docs-animated-select" : undefined;
+  const selectClass = proposal ? "pf-animated-select" : undefined;
   const viewPicker = <div className="pf-lab-switch" role="group" aria-label={text("Chế độ xem", "Workspace view")}>
     <PFButton variant="quiet" icon={proposal ? <DocsIcon name="overview" /> : undefined} aria-pressed={!isDetail} onClick={() => setDetail(false)}>{text("Tổng quan", "Overview")}</PFButton>
     <PFButton variant="quiet" icon={proposal ? <DocsIcon name="detail" /> : undefined} aria-pressed={isDetail} onClick={() => setDetail(true)}>{text("Chi tiết", "Detail")}</PFButton>

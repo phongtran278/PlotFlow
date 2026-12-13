@@ -5,6 +5,8 @@ import { readUnitProfiles } from "../core/sales/unitProfiles.js";
 import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import "./ProductShell.css";
+import "./WorkspaceDesignSystem.css";
+import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
 import "./OverviewCallouts.css";
 import ProjectLanding from "./ProjectLanding.jsx";
 import GuestDetail from "./GuestDetail.jsx";
@@ -185,9 +187,10 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
     document.body.classList.toggle("pf-product-project", screen === "project" && mode === "landing");
     document.body.classList.toggle("pf-product-overview", screen === "project" && mode === "overview");
     document.body.classList.toggle("pf-product-detail", screen === "project" && mode === "detail" && !inventoryWorkspace);
+    document.body.classList.toggle("pf-workspace-design", workspaceDesignEnabled && !guest && screen === "project");
     window.dispatchEvent(new CustomEvent("plotflow-product-view-changed", { detail }));
-    return () => document.body.classList.remove("pf-product-home", "pf-product-project", "pf-product-overview", "pf-product-detail");
-  }, [screen, mode, exclusiveEditor, project.id, legacyWorkspace, inventoryWorkspace]);
+    return () => document.body.classList.remove("pf-product-home", "pf-product-project", "pf-product-overview", "pf-product-detail", "pf-workspace-design");
+  }, [screen, mode, exclusiveEditor, project.id, legacyWorkspace, inventoryWorkspace, guest]);
 
   const developers = useMemo(() => ["All", ...Array.from(new Set(PROJECTS.map((item) => item.developer)))], []);
   const filteredProjects = useMemo(() => {
@@ -308,6 +311,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
           onExitWorkspace={onExitWorkspace}
           onProjects={openProjects}
           onMode={openMode}
+          useDesignSystem={workspaceDesignEnabled && !guest}
           onSignIn={guest ? onSignIn : undefined}
         />
       )}

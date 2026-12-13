@@ -1,10 +1,12 @@
 import { useLanguage } from "../i18n/LanguageSwitch.jsx";
 
+import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
+
 export default function PriceLayoutPreview({ count, onChange }) {
   const isVietnamese = useLanguage() === "vi";
 
   return (
-    <label className="price-layout-preview">
+    <label className={workspaceDesignEnabled ? "price-layout-preview pf-animated-select" : "price-layout-preview"}>
       <span>{isVietnamese ? "Demo bố cục giá" : "Price layout demo"}</span>
       <select value={count} onChange={(event) => onChange(Number(event.target.value))}>
         <option value={0}>{isVietnamese ? "Giá từ Google Sheet" : "Prices from Google Sheet"}</option>
