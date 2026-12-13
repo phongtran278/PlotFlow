@@ -21,6 +21,7 @@ const openProjects = () => location.assign("/du-an");
 const openProject = id => location.assign(`/du-an/${id}`);
 const featured = PROJECTS.slice(0, 3).map(project => ({
   ...project, status: project.masterplan ? "active" : "soon",
+  signal: project.previewOnly ? "Project preview" : undefined,
 }));
 
 function PublicSite() {

@@ -86,3 +86,12 @@ Các đường tương thích `GET` và `PUT` dùng ETag của snapshot tổng h
 áp dụng trên từng request. Nếu snapshot tổng hợp vượt giới hạn 256 KiB của bản
 cũ, lệnh tắt dừng và giữ nguyên chế độ trực tiếp cùng dữ liệu. Đo kích thước
 snapshot, thời gian chờ khóa và p95 trước khi mở rộng pilot.
+
+## Green Paradise inventory on isolated staging
+
+Apply `migrations/005_project_inventories.sql` as the PostgreSQL administrator
+on `plotflow_staging_isolated`. The API uses the existing staging Hyperdrive and
+its `plotflow_vsp_isolated_app` role. Grant intended staging users project
+membership for `vinhomes-green-paradise` in the isolated Worker's runtime
+`PROJECT_ACL_JSON`. Keep existing memberships intact. The staging UI proxies
+its inventory requests same-origin to the isolated State API.

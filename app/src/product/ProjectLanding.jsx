@@ -13,7 +13,41 @@ function SectionLabel({ children }) {
   return <span className="pf-project-landing-label">{children}</span>;
 }
 
-export default function ProjectLanding({ project, onOverview, onDetail }) {
+export default function ProjectLanding({ project, onOverview, onDetail, onProjects }) {
+  if (project.previewOnly) {
+    return (
+      <main className="pf-project-landing" data-tone={project.tone}>
+        <section className="pf-project-landing-hero">
+          <div className="pf-project-landing-hero-copy">
+            <SectionLabel>{t("Project preview")}</SectionLabel>
+            <h1>{project.name}</h1>
+            <p className="pf-project-landing-positioning">{project.developer} · {project.location}</p>
+            <p>{t("This project is listed for preview. Its workspace has yet to be set up.")}</p>
+            <div className="pf-project-landing-actions">
+              <button type="button" className="primary" onClick={onProjects}>{t("Back to projects")}</button>
+            </div>
+          </div>
+          <div className="pf-project-landing-hero-media" aria-hidden="true" />
+        </section>
+      </main>
+    );
+  }
+  if (project.profile?.inventoryWorkspace) {
+    return (
+      <main className="pf-project-landing" data-tone={project.tone}>
+        <section className="pf-project-landing-hero">
+          <div className="pf-project-landing-hero-copy">
+            <h1>{project.name}</h1>
+            <p className="pf-project-landing-positioning">{project.location}</p>
+            <div className="pf-project-landing-actions">
+              <button type="button" className="primary" onClick={onDetail}>Mở giỏ hàng <span aria-hidden="true">→</span></button>
+              <button type="button" className="quiet" onClick={onOverview}>{t("Overview")}</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    );
+  }
   const landing = project.landing;
   const sectionNav = [
     { id: "project-introduction", label: "Introduction" },

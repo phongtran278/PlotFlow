@@ -1,3 +1,5 @@
+import { normalizeUnitCode } from "../../floorplan/unitCode.js";
+
 export function normalizeRow(row) {
   row = Object.fromEntries(Object.entries(row).map(([header, value]) => [header.trim(), value]));
   return {
@@ -50,9 +52,19 @@ export function normalizeRow(row) {
   };
 }
 
-export async function parseCSV(text, mapRow = normalizeRow, { findHeader } = {}) {
+export function assertUniqueUnitCodes(units) {
+  const seen = new Set();
+  for (const unit of units) {
+    const code = normalizeUnitCode(unit.unitCode);
+    if (seen.has(code)) throw new Error(`Mã căn bị trùng trong dữ liệu: ${code}.`);
+    seen.add(code);
+  }
+  return units;
+}
+
+export async function parseCSV(text, mapRow = normalizeRow, { findHeader, raw = false } = {}) {
   const XLSX = await import("xlsx");
-  const workbook = XLSX.read(text, { type: "string" });
+  const workbook = XLSX.read(text, { type: "string", raw });
   const worksheet = workbook.Sheets[workbook.SheetNames[0]];
   if (!worksheet?.["!ref"]) return [];
   const range = XLSX.utils.decode_range(worksheet["!ref"]);
@@ -78,9 +90,9 @@ export function parseWorkbookUnits(workbook, XLSX, mapRow = normalizeRow) {
     const rows = XLSX.utils.sheet_to_json(worksheet, { defval: "", raw: false });
     const units = rows.map(mapRow).filter((unit) => unit.unitCode);
     if (units.length > best.units.length) best = { units, sheetName };
-    if (preferred.includes(normalizedName(sheetName)) && units.length) return { units, sheetName };
+    if (preferred.includes(normalizedName(sheetName)) && units.length) return { units: assertUniqueUnitCodes(units), sheetName };
   }
-  return best;
+  return { ...best, units: assertUniqueUnitCodes(best.units) };
 }
 
 export function getGoogleSheetCSVUrl(input) {

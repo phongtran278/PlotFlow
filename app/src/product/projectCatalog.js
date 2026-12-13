@@ -1,4 +1,5 @@
 import { createProjectProfile } from "../project/ProjectProfile.js";
+import { greenParadise } from "../projects/vinhomes-green-paradise/profile.js";
 const DEFAULT_LANDING = {
   positioning: "Project positioning statement goes here — one clear promise designed to make the right buyer want to keep exploring.",
   valuePillars: [
@@ -94,6 +95,19 @@ const VINHOMES_SAIGON_PARK_LANDING = {
   ],
 };
 
+const PROJECT_PREVIEWS = [
+  { id: "vinhomes-grand-park", code: "VGP2", name: "Vinhomes Grand Park", developer: "Vinhomes", location: "TP. Thủ Đức, TP.HCM", tone: "sky" },
+  { id: "the-global-city", code: "TGC", name: "The Global City", developer: "Masterise Homes", location: "TP. Thủ Đức, TP.HCM", tone: "sand" },
+  { id: "lumiere-riverside", code: "LR", name: "Lumière Riverside", developer: "Masterise Homes", location: "TP. Thủ Đức, TP.HCM", tone: "mist" },
+  { id: "eaton-park", code: "EP", name: "Eaton Park", developer: "Gamuda Land", location: "TP. Thủ Đức, TP.HCM", tone: "olive" },
+  { id: "akari-city", code: "AC", name: "Akari City", developer: "Nam Long", location: "Bình Tân, TP.HCM", tone: "peach" },
+  { id: "waterpoint", code: "WP", name: "Waterpoint", developer: "Nam Long", location: "Long An", tone: "lake" },
+  { id: "celesta-rise", code: "CR", name: "Celesta Rise", developer: "Keppel Land", location: "Nhà Bè, TP.HCM", tone: "stone" },
+  { id: "gladia-by-the-waters", code: "GW", name: "Gladia by the Waters", developer: "Khang Điền", location: "TP. Thủ Đức, TP.HCM", tone: "mint" },
+  { id: "metropole-thu-thiem", code: "MTT", name: "The Metropole Thủ Thiêm", developer: "SonKim Land", location: "TP. Thủ Đức, TP.HCM", tone: "clay" },
+  { id: "eco-retreat", code: "ER", name: "Eco Retreat", developer: "Ecopark", location: "Long An", tone: "forest" },
+];
+
 export const PROJECTS = [
   withLanding({
     id: "vinhomes-saigon-park",
@@ -115,18 +129,11 @@ export const PROJECTS = [
       detail: { template: "sales-poster-v1" },
     },
   }, VINHOMES_SAIGON_PARK_LANDING),
-  withLanding({ id: "vinhomes-green-paradise", code: "VGP", name: "Vinhomes Green Paradise", developer: "Vinhomes", location: "Cần Giờ, TP.HCM", status: "Active", tone: "sea" }),
-  withLanding({ id: "vinhomes-grand-park", code: "VGP2", name: "Vinhomes Grand Park", developer: "Vinhomes", location: "TP. Thủ Đức, TP.HCM", status: "Active", tone: "sky" }),
-  withLanding({ id: "the-global-city", code: "TGC", name: "The Global City", developer: "Masterise Homes", location: "TP. Thủ Đức, TP.HCM", status: "Active", tone: "sand" }),
-  withLanding({ id: "lumiere-riverside", code: "LR", name: "Lumière Riverside", developer: "Masterise Homes", location: "TP. Thủ Đức, TP.HCM", status: "Active", tone: "mist" }),
-  withLanding({ id: "eaton-park", code: "EP", name: "Eaton Park", developer: "Gamuda Land", location: "TP. Thủ Đức, TP.HCM", status: "Active", tone: "olive" }),
-  withLanding({ id: "akari-city", code: "AC", name: "Akari City", developer: "Nam Long", location: "Bình Tân, TP.HCM", status: "Active", tone: "peach" }),
-  withLanding({ id: "waterpoint", code: "WP", name: "Waterpoint", developer: "Nam Long", location: "Long An", status: "Active", tone: "lake" }),
-  withLanding({ id: "celesta-rise", code: "CR", name: "Celesta Rise", developer: "Keppel Land", location: "Nhà Bè, TP.HCM", status: "Active", tone: "stone" }),
-  withLanding({ id: "gladia-by-the-waters", code: "GW", name: "Gladia by the Waters", developer: "Khang Điền", location: "TP. Thủ Đức, TP.HCM", status: "Active", tone: "mint" }),
-  withLanding({ id: "metropole-thu-thiem", code: "MTT", name: "The Metropole Thủ Thiêm", developer: "SonKim Land", location: "TP. Thủ Đức, TP.HCM", status: "Active", tone: "clay" }),
-  withLanding({ id: "eco-retreat", code: "ER", name: "Eco Retreat", developer: "Ecopark", location: "Long An", status: "Planning", tone: "forest" }),
+  withLanding(greenParadise, { positioning: "Workspace dữ liệu bán hàng Vinhomes Green Paradise, Cần Giờ." }),
+  ...PROJECT_PREVIEWS.map(project => withLanding({ ...project, previewOnly: true, status: "Project preview" })),
 ];
+
+export const WORKSPACE_PROJECTS = PROJECTS.filter(project => !project.previewOnly);
 
 export function getProjectById(id) {
   return PROJECTS.find((project) => project.id === id) || null;
