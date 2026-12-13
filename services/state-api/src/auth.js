@@ -56,6 +56,11 @@ export function projectRole(env, projectId, identity) {
   const role = permissions?.[projectId]?.[identity.email];
   if (role === 'admin' || role === 'editor') return role;
 
+  if (projectId === 'vinhomes-green-paradise' && env.PLOTFLOW_ISOLATED_VSP === '1' && !role) {
+    const editors = String(env.GREEN_PARADISE_STAGING_EDITOR_EMAILS || '').split(/[,\n]/);
+    if (editors.some(email => email.trim().toLowerCase() === identity.email)) return 'editor';
+  }
+
   if (projectId === 'vinhomes-saigon-park' && env.STAGING_UI_ACCESS_AUD) {
     const editors = String(env.VSP_STAGING_EDITOR_EMAILS || '').split(/[\n,]/);
     if (editors.some(email => email.trim().toLowerCase() === identity.email)) return 'editor';

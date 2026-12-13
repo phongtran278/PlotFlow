@@ -74,3 +74,18 @@ test('inventory accepts a canonical Sheet link and rejects invalid codes, URL or
     sheetUrl, rows: [{ ...rows[0], offer: { ...rows[0].offer, prices: { priceStandard: '1,000' } } }],
   }).error);
 });
+
+test('isolated staging may grant Green Paradise editor access without replacing the project ACL', async () => {
+  const app = createApp({
+    authenticate: async () => ({ email: account }),
+    readInventory: async () => result,
+  });
+  const approved = { ...env(undefined), GREEN_PARADISE_STAGING_EDITOR_EMAILS: account.toUpperCase() };
+  const response = await app(new Request(url), approved);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).canWrite, true);
+  assert.equal((await app(new Request(url), { ...approved, PLOTFLOW_ISOLATED_VSP: '0' })).status, 403);
+  assert.equal((await app(new Request(url), { ...approved, GREEN_PARADISE_STAGING_EDITOR_EMAILS: 'other@example.com' })).status, 403);
+  const viewer = await app(new Request(url), { ...approved, PROJECT_ACL_JSON: env('viewer').PROJECT_ACL_JSON });
+  assert.equal((await viewer.json()).canWrite, false);
+});

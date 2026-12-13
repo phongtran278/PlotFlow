@@ -93,5 +93,7 @@ Apply `migrations/005_project_inventories.sql` as the PostgreSQL administrator
 on `plotflow_staging_isolated`. The API uses the existing staging Hyperdrive and
 its `plotflow_vsp_isolated_app` role. Grant intended staging users project
 membership for `vinhomes-green-paradise` in the isolated Worker's runtime
-`PROJECT_ACL_JSON`. Keep existing memberships intact. The staging UI proxies
+`PROJECT_ACL_JSON`. The isolated Worker can also use the separate runtime Secret
+`GREEN_PARADISE_STAGING_EDITOR_EMAILS` for exact test-account addresses.
+Keep existing memberships intact. The staging UI proxies
 its inventory requests same-origin to the isolated State API.
