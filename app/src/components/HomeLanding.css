@@ -61,7 +61,7 @@ html:has(.pf-home){scroll-behavior:smooth;scroll-padding-top:78px}
 .pf-title-secondary{font-size:clamp(60px,4.9vw,84px);font-weight:600;line-height:1.02}
 .pf-title-design{font-size:clamp(74px,6vw,106px);font-weight:700;line-height:.99}
 .pf-home-hero-copy>p{max-width:700px;margin:0;color:#626971;font-size:17px;line-height:1.78}
-.pf-home-hero-actions{margin-top:36px;display:flex;align-items:center;gap:24px}.pf-home-hero-actions button{height:46px;padding:0 18px;border:0;border-radius:11px;background:#17191d;color:#fff;font-size:10px;font-weight:600;cursor:pointer;box-shadow:0 14px 30px rgba(18,21,27,.13);transition:transform .35s var(--pf-glass-ease),box-shadow .35s ease}.pf-home-hero-actions button:hover{transform:translateY(-2px);box-shadow:0 20px 40px rgba(18,21,27,.18)}.pf-home-hero-actions button:active{transform:translateY(0) scale(.98);transition-duration:.12s}.pf-home-hero-actions button span{margin-left:14px}.pf-home-hero-actions a{color:#535960;text-decoration:none;font-size:10px;font-weight:600;line-height:1.4}
+.pf-home-hero-actions{margin-top:36px;display:flex;align-items:center;gap:24px}.pf-home-hero-actions a{color:#535960;text-decoration:none;font-size:10px;font-weight:600;line-height:1.4}
 .pf-home-proof{margin-top:55px;padding-top:21px;border-top:1px solid var(--pf-line);display:flex;gap:26px;flex-wrap:wrap}.pf-home-proof span{display:flex;align-items:center;gap:7px;color:#858a90;font-size:8px;font-weight:600;line-height:1.4;text-transform:uppercase;letter-spacing:.06em}.pf-home-proof b{color:#1b1d21}
 .pf-home-hero-visual{min-width:0;width:100%;max-width:100%;min-height:760px;display:flex;align-items:center;justify-content:center;overflow:visible}
 
