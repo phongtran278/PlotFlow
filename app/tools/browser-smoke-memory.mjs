@@ -657,7 +657,19 @@ try {
   const resetHouse = assetPicker.getByRole("button", { name: "Dùng lại mẫu tự động", exact: true });
   if (await resetHouse.count()) throw Error("An automatic house without an override should not offer reset");
   await assetPicker.getByText("HOUSE_CH53_LK", { exact: true }).click();
-  await poster.locator('img.house-image-ready[src*="/CH53_LK."]').waitFor({ state: "visible" });
+  try {
+    await poster.locator('img.house-image-ready[src*="/CH53_LK."]').waitFor({ state: "visible", timeout: 10000 });
+  } catch (err) {
+    const diag = await detail.evaluate(() => ({
+      imgs: [...document.querySelectorAll('.component-stage .poster-canvas img')].map(i => ({ src: i.getAttribute('src'), cls: i.className, w: i.naturalWidth, complete: i.complete })),
+      loading: Boolean(document.querySelector('.poster-house-loading')),
+      pickerOpen: Boolean(document.querySelector('[role="dialog"]')),
+      designLegacy: localStorage.getItem('plotflow-design-assignments-r1'),
+      designScoped: localStorage.getItem('plotflow:vinhomes-saigon-park:design-assignments:v1'),
+    }));
+    console.error("DIAG_CH53_LK:", JSON.stringify(diag));
+    throw err;
+  }
   await houseTrigger.click();
   await resetHouse.click();
   await assetPicker.waitFor({ state: "hidden" });
