@@ -396,10 +396,12 @@ function InventoryWorkspace() {
   }
 
   const [amenityManifest, setAmenityManifest] = useState(null);
-  const isSaigonPark = projectId === "vinhomes-saigon-park";
+  const automaticAmenities = Boolean(profile?.detail?.automaticAmenities);
+  const automaticBranding = Boolean(profile?.detail?.automaticBranding);
+  const editableArchitecture = Boolean(profile?.detail?.editableArchitecture);
 
   useEffect(() => {
-    if (!isSaigonPark || !selectedCode || amenityManifest) return;
+    if (!automaticAmenities || !selectedCode || amenityManifest) return;
     let active = true;
     loadBundledManifest().then(manifest => {
       if (active) setAmenityManifest(manifest);
@@ -407,15 +409,15 @@ function InventoryWorkspace() {
       if (active) console.warn("Saigon Park amenity locations unavailable", error);
     });
     return () => { active = false; };
-  }, [isSaigonPark, selectedCode, amenityManifest]);
+  }, [automaticAmenities, selectedCode, amenityManifest]);
 
   const selectedAmenityRankings = useMemo(
-    () => isSaigonPark ? matchSaigonParkAmenities(selectedCode, amenityManifest) : [],
-    [isSaigonPark, selectedCode, amenityManifest]
+    () => automaticAmenities ? matchSaigonParkAmenities(selectedCode, amenityManifest) : [],
+    [automaticAmenities, selectedCode, amenityManifest]
   );
   const selectedAssignment = useMemo(
-    () => resolveDesignAssignment(selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex, isSaigonPark),
-    [selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex, isSaigonPark]
+    () => resolveDesignAssignment(selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex, automaticBranding),
+    [selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex, automaticBranding]
   );
   const isFirstAmenity = assetPickerType === "amenity1";
   const amenityField = isFirstAmenity ? "amenity1Id" : "amenity2Id";
@@ -424,8 +426,8 @@ function InventoryWorkspace() {
   function assignmentForExport(unit, manifest) {
     const code = normalizeUnitCode(unit.unitCode);
     return resolveDesignAssignment(
-      unit, designAssignments, matchSaigonParkAmenities(code, manifest),
-      usesBundledLocator ? overrides[code]?.selectedMatchIndex : undefined, isSaigonPark,
+      unit, designAssignments, automaticAmenities ? matchSaigonParkAmenities(code, manifest) : [],
+      usesBundledLocator ? overrides[code]?.selectedMatchIndex : undefined, automaticBranding,
     );
   }
   const selectedHouse = findCatalogAsset(houseCatalog, selectedAssignment.houseId)
@@ -523,7 +525,7 @@ function InventoryWorkspace() {
     const next = { ...assignments[code], ...resolveDesignAssignment(selectedUnit, assignments), ...patch };
     delete next.amenitySuggestions;
     // Preserve explicit choices without saving defaults as manual selections.
-    if (isSaigonPark) {
+    if (automaticBranding || automaticAmenities) {
       for (const field of ["amenity1Id", "amenity2Id", "logoId", "badges"]) {
         if (!Object.hasOwn(assignments[code] ?? {}, field) && !Object.hasOwn(patch, field)) delete next[field];
       }
@@ -586,7 +588,7 @@ function InventoryWorkspace() {
   }
 
   async function renderArtworkVersion(unit) {
-    const manifest = amenityManifest ?? (isSaigonPark ? await loadBundledManifest().catch(() => null) : null);
+    const manifest = amenityManifest ?? (automaticAmenities ? await loadBundledManifest().catch(() => null) : null);
     const assignment = assignmentForExport(unit, manifest);
     return renderArtworkVersionBlob({ projectId, unit, assignment, floorplanForExport });
   }
@@ -599,7 +601,7 @@ function InventoryWorkspace() {
       setIsExporting(true);
       setIsLayoutEditing(false);
       setExportProgress({ current: 0, total: targets.length });
-      const manifest = amenityManifest ?? (isSaigonPark ? await loadBundledManifest().catch(() => null) : null);
+      const manifest = amenityManifest ?? (automaticAmenities ? await loadBundledManifest().catch(() => null) : null);
       await exportDetailPngBatch({
         projectId,
         targets,
@@ -894,10 +896,11 @@ function InventoryWorkspace() {
               <PosterCanvas
                 key={selectedCode}
                 projectId={projectId}
+                automaticBranding={automaticBranding}
                 canAdjustCompass={draftWritable && !isExporting}
                 onChangeFloors={selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting
                   ? value => saveMapField(selectedCode, "floors", value) : null}
-                onChangeArchitecture={projectId === "vinhomes-saigon-park" && selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting
+                onChangeArchitecture={editableArchitecture && selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting
                   ? saveSelectedArchitecture : null}
                 compassControlsTarget={compassControlsTarget}
                 compassLocalOnly={!profileWritable}

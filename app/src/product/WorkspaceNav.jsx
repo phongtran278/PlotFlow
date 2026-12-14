@@ -41,7 +41,7 @@ export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, o
         <div className="pf-shell-nav-context">{project?.name || "Project"}</div>
         <LanguageSwitch />
         {onSignIn ? <button type="button" className="pf-global-nav-signin" onClick={onSignIn} aria-haspopup="dialog">{t("Sign in")}</button>
-          : <>{canUseWorkspaceRecords(project?.id) ? <WorkspaceAccount /> : <ArtworkProfile projectId={project?.id} />}{project?.id === "vinhomes-saigon-park" && (mode === "overview" || mode === "detail") && <DesignSaveControls />}<CloudSaveStatus compact /></>}
+          : <>{canUseWorkspaceRecords(project?.id) ? <WorkspaceAccount /> : <ArtworkProfile projectId={project?.id} />}{project?.profile?.features?.designSaveControls && (mode === "overview" || mode === "detail") && <DesignSaveControls />}<CloudSaveStatus compact /></>}
       </div>
     </header>
   );
