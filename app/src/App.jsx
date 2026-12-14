@@ -6,7 +6,7 @@ import { t as uiText } from "./i18n/language.js";
 import ArtworkProfile, { artworkSnapshot } from "./project/ArtworkProfile.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { exportDetailPngBatch, getAssetsForUnit, renderArtworkVersionBlob } from "./product/detailPosterExport.jsx";
-import { useProjectSalesInventory } from "./product/useProjectSalesInventory.js";
+import { extractSheetId, fallbackSheetName, useProjectSalesInventory } from "./product/useProjectSalesInventory.js";
 
 import "./App.css";
 import PosterCanvas from "./components/PosterCanvas";
@@ -460,10 +460,6 @@ function InventoryWorkspace() {
     : hasProfile ? uiText("Đang dùng hồ sơ đã lưu")
     : hasSavedDesign ? uiText("Có thiết lập đã lưu · Hồ sơ chưa chốt") : uiText("Hồ sơ căn chưa chốt");
   const previewUnit = selectedUnit || EMPTY_PREVIEW_UNIT;
-
-  useEffect(() => {
-    setSheetHistory(readProjectSheetHistory(storage, historyDomain));
-  }, [storage, historyDomain]);
 
   useEffect(() => {
     function syncProfiles(event) {
@@ -1137,7 +1133,7 @@ function InventoryWorkspace() {
               <summary>{uiText("Sheet gần đây ·") + " "}{sheetHistory.length}</summary>
               {sheetHistory.slice(0, 10).map((item) => (
                 <div className={`sheet-history-row ${connectedSheetUrl === item.url ? "active" : ""}`} key={item.url}>
-                  <button type="button" className="sheet-history-open" title={item.url} onClick={() => connectGoogleSheet(item.url)} disabled={sourceBusyRef.current || isExporting}>
+                  <button type="button" className="sheet-history-open" title={item.url} onClick={() => connectGoogleSheet(item.url)} disabled={sourceClass === "loading" || isExporting}>
                     <strong>{item.name || fallbackSheetName(item.url)}</strong>
                     <small>{extractSheetId(item.url).slice(-8) || uiText("Link đã lưu")}</small>
                   </button>

@@ -52,11 +52,11 @@ function readProjectSheetHistory(storage, historyDomain) {
   }));
 }
 
-function extractSheetId(url = "") {
+export function extractSheetId(url = "") {
   return String(url).match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/)?.[1] || "";
 }
 
-function fallbackSheetName(url = "") {
+export function fallbackSheetName(url = "") {
   const id = extractSheetId(url);
   return id ? `Google Sheet · ${id.slice(-6)}` : "Google Sheet";
 }
@@ -327,6 +327,10 @@ export function useProjectSalesInventory({
     setConnectionState("idle");
     setMessage(saved ? uiText("Đã ngắt Google Sheet.") : uiText("Đã ngắt trong phiên này. Trình duyệt không lưu được thay đổi."));
   }
+
+  useEffect(() => {
+    setSheetHistory(readProjectSheetHistory(storage, historyDomain));
+  }, [storage, historyDomain]);
 
   useEffect(() => () => {
     sheetRequestRef.current?.abort();
