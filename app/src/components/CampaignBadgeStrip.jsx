@@ -1,5 +1,6 @@
 import { campaignBadgeVisibility } from "../data/posterSalesDefaults.js";
 import { readPosterValue } from "../project/InventoryPoster.js";
+import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -59,12 +60,8 @@ function defaultConfig(sourceBadges = []) {
 }
 
 function readAllConfigs() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  } catch {
-    return {};
-  }
+  const raw = getActiveProjectStorage().readJson("campaign-badges", { version: 2, legacyKey: STORAGE_KEY, preserveLegacyKey: true, fallback: {} });
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
 }
 
 function normalizeConfig(config, sourceBadges = [], automaticBranding = false) {
@@ -106,7 +103,7 @@ function saveConfig(unitCode, config) {
   try {
     const all = readAllConfigs();
     all[code] = config;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+    getActiveProjectStorage().writeJson("campaign-badges", all, { version: 2, legacyKey: STORAGE_KEY, preserveLegacyKey: true });
     window.dispatchEvent(new CustomEvent("plotflow-campaign-badges-updated", { detail: { unitCode: code, config } }));
   } catch {
     // Storage is optional; preview should still work.

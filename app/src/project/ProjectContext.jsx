@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo } from "react";
 import { usesManualDesignSave } from "./CloudProjectState.js";
-import { createProjectStorage } from "./ProjectStorage.js";
+import { createProjectStorage, setActiveProjectStorage } from "./ProjectStorage.js";
 import { canUseLegacyProjectStorage } from "./ProjectCloudScope.js";
 
 const ProjectContext = createContext(null);
@@ -9,10 +9,11 @@ export function ProjectProvider({ project, inventoryId = "", onInventory, childr
   const projectId = project?.id || "default";
   const allowLegacyFallback = Boolean(project?.profile?.legacyStorage) && canUseLegacyProjectStorage(projectId);
   const migrateLegacyOnRead = !usesManualDesignSave();
-  const storage = useMemo(
-    () => createProjectStorage(projectId, { allowLegacyFallback, migrateLegacyOnRead }),
-    [projectId, allowLegacyFallback, migrateLegacyOnRead],
-  );
+  const storage = useMemo(() => {
+    const next = createProjectStorage(projectId, { allowLegacyFallback, migrateLegacyOnRead });
+    setActiveProjectStorage(next);
+    return next;
+  }, [projectId, allowLegacyFallback, migrateLegacyOnRead]);
   const value = useMemo(
     () => ({ project, projectId, profile: project?.profile || null, storage, inventoryId, onInventory }),
     [project, projectId, storage, inventoryId, onInventory],

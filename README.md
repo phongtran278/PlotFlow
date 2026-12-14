@@ -14,12 +14,21 @@ The repository is intentionally organized around a small set of canonical roots:
 
 Generated runtime copies such as `app/public/assets/` and `app/public/masterplan/` are recreated by `npm run setup` / `npm run build` and should not be treated as source files.
 
+## Branches and deployments
+
+- `main` is the default branch for changes reviewed through pull requests.
+- `release/direct-production-deploy` runs the production UI deployment.
+- `qa/direct-staging-deploy` is the staging UI deployment branch.
+
+A pull request into `main` can run the browser and masterplan checks. The
+production deployment job requires a push to the production release branch.
+
 ## Local development
 
-From `app/`:
+Install Git LFS and run `git lfs pull` from the repository root. Then, from `app/`:
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 

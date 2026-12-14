@@ -2,21 +2,20 @@ import { FreestyleUnitButton, FreestyleUnitDialog } from "./product/FreestyleUni
 import { mergeFreestyleUnits, readFreestyleUnits, writeFreestyleUnits } from "./core/sales/freestyleUnits.js";
 import { InventorySourceButton, InventorySourceDialog } from "./product/InventorySourceDialog.jsx";
 import { workspaceDesignEnabled } from "./design-system/workspaceDesign.js";
-import { loadPolicyImageForExport } from "./components/PolicyImageOverlay.jsx";
-import { googleSheetSelection, googleSheetTabUrl, knownSheetTabs, matchingSheetTab, sheetTabNameFromExport } from "./core/sales/googleSheetTabs.js";
+import { googleSheetTabUrl } from "./core/sales/googleSheetTabs.js";
 import { resolvePosterSalesDefaults } from "./data/posterSalesDefaults.js";
 import { posterUnitCode, readInventoryPosterMap } from "./project/InventoryPoster.js";
-import { detailPriceRows } from "./core/sales/detailPriceRows.js";
-import { checkPublishedPrices } from "./project/WorkspaceRecords.js";
 import ArtworkVersions from "./project/ArtworkVersions.jsx";
 import { t as uiText } from "./i18n/language.js";
 import ArtworkProfile, { artworkSnapshot } from "./project/ArtworkProfile.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
+import { exportDetailPngBatch, getAssetsForUnit, renderArtworkVersionBlob } from "./product/detailPosterExport.jsx";
+import { DEFAULT_MASTER_PDF_URL, useFloorplanLocator } from "./product/useFloorplanLocator.js";
+import { extractSheetId, fallbackSheetName, useProjectSalesInventory } from "./product/useProjectSalesInventory.js";
 
 import "./App.css";
 import PosterCanvas from "./components/PosterCanvas";
-import { formatPriceBillions, formatUnitPrice } from "./components/UnitInfoCard";
+import { formatUnitPrice } from "./components/UnitInfoCard";
 import CollaboratorCursors, { useCollaboratorCursors } from "./components/CollaboratorCursors.jsx";
 import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components/UnitPresence.jsx";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
@@ -26,53 +25,23 @@ import UnitReviewBar from "./components/UnitReviewBar.jsx";
 import AssetPicker from "./components/AssetPicker";
 import { readSavedUnitPin } from "./components/QuickPinOverlay.jsx";
 import { readQuickTextOverride } from "./components/QuickTextOverride.jsx";
-import { assetLibrary } from "./data/assetLibrary";
 import {
   amenityCatalog,
   badgeCatalog,
   findCatalogAsset,
   houseCatalog,
   logoCatalog,
-  pinAssets,
 } from "./data/assetCatalog";
 import { matchSaigonParkAmenities, resolveAmenitySlots } from "./data/saigonParkAmenities.js";
 import { brandFont, buildBrandFontCss } from "./data/brandConfig";
-import { getMemoryProfile } from "./runtime/memoryProfile";
 import InventoryTabs from "./product/InventoryTabs.jsx";
 import { useProjectContext } from "./project/ProjectContext.jsx";
+import { getActiveProjectStorage } from "./project/ProjectStorage.js";
 import { canEditUnitProfiles, canEditWorkspaceDrafts, watchCloudProjectState } from "./project/CloudProjectState.js";
 import { readUnitProfiles, saveUnitArchitecture, saveUnitMapField, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
-import { parseProjectSalesCSV } from "./core/sales/overviewRow.js";
-import {
-  activeSalesDataset, disconnectSalesSheet, inventoryStorageDomain, isSalesSourceInitialized,
-  overviewSalesUnits, readSalesSource, SALES_EVENT, writeSalesSource,
-} from "./core/sales/projectSalesSource.js";
-import { decodeFloorplanPreview, overlayForFloorplanPreview } from "./floorplan/floorplanPreview.js";
-import { needsLegacyHighlightReview } from "./floorplan/legacyHighlightReview.js";
-import { automaticLotOverlay, detectAutomaticLotOverlay } from "./floorplan/automaticLotOverlay.js";
-import { getGoogleSheetCSVUrl } from "./core/sales/unitImport.js";
-import {
-  attachMatchToPageRender,
-  buildFloorplanIndex,
-  FLOORPLAN_FRAME_ASPECT,
-  loadBundledManifest,
-  normalizeUnitCode,
-  openVectorPdf,
-  renderPdfPageBase,
-  renderPdfRegion,
-  resolvePdfSourceUrl,
-  resolveUnitsAgainstIndex,
-} from "./floorplan/pdfLocator";
+import { inventoryStorageDomain } from "./core/sales/projectSalesSource.js";
+import { loadBundledManifest, normalizeUnitCode } from "./floorplan/pdfLocator";
 
-const MEMORY_PROFILE = getMemoryProfile();
-const PREVIEW_CACHE_LIMIT = Math.max(1, Number(MEMORY_PROFILE.previewCacheTarget) || 2);
-const PAGE_CACHE_LIMIT = Math.max(1, Number(MEMORY_PROFILE.pageCacheTarget) || (MEMORY_PROFILE.lowMemory ? 2 : 4));
-const DEFAULT_MASTER_PDF_URL = "/masterplan/masterplan.pdf";
-const DEFAULT_MASTER_PDF_LABEL = "Masterplan mặc định";
-const LEGACY_SHEET_HISTORY_KEY = "plotflow-sheet-history-r1";
-const SHEET_TAB_DIRECTORY = "sheet-tab-directory";
-
-const ARTWORK_VERSION_MAX_BYTES = 8 * 1024 * 1024;
 const NO_SALES_SOURCE_MESSAGE = "Dán link Google Sheet để tải danh sách căn.";
 
 const EMPTY_UNITS = [];
@@ -116,7 +85,23 @@ function formatTime(date) {
   return new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(date);
 }
 
-function loadLocalJson(key, fallback = {}) {
+const DETAIL_STORAGE_DOMAINS = {
+  "plotflow-design-assignments-r1": { domain: "design-assignments", version: 1 },
+  "plotflow-lot-overlays-r1-v9": { domain: "lot-overlays", version: 9 },
+  "plotflow-floorplan-overrides-v6": { domain: "floorplan-overrides", version: 6 },
+  "plotflow-manual-floorplans-v1": { domain: "manual-floorplans", version: 1 },
+};
+
+function detailStorageSpec(key) {
+  const entry = DETAIL_STORAGE_DOMAINS[key];
+  return entry ? { ...entry, legacyKey: key, preserveLegacyKey: true } : null;
+}
+
+function loadLocalJson(key, fallback = {}, storage = getActiveProjectStorage()) {
+  const spec = detailStorageSpec(key);
+  if (spec) {
+    return storage.readJson(spec.domain, { ...spec, fallback });
+  }
   try {
     return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
   } catch {
@@ -142,110 +127,6 @@ function resolveDesignAssignment(unit, designAssignments, rankings = [], matchIn
   };
 }
 
-function getAssetsForUnit(unit, floorplanImages = {}, assignment = EMPTY_ASSIGNMENT) {
-  if (!unit?.unitCode) {
-    return { houseImage: null, floorplanImage: null, amenity1Image: null, amenity2Image: null, logoImage: null, badges: [], pin3D: null, pin2D: pinAssets.pin2D };
-  }
-  const code = normalizeUnitCode(unit.unitCode);
-  const house = houseCatalog.find((item) => item.id === assignment.houseId);
-  const amenity1 = amenityCatalog.find((item) => item.id === assignment.amenity1Id);
-  const amenity2 = amenityCatalog.find((item) => item.id === assignment.amenity2Id);
-  const logo = logoCatalog.find((item) => item.id === assignment.logoId);
-  const badges = (assignment.badges || []).map((id) => badgeCatalog.find((item) => item.id === id)).filter(Boolean);
-  return {
-    houseImage: house?.src ?? (unit.houseModel ? assetLibrary.houses[unit.houseModel] : null) ?? null,
-    floorplanImage: floorplanImages[code] ?? (unit.floorplan ? assetLibrary.floorplans[unit.floorplan] : null) ?? null,
-    amenity1Image: amenity1?.src ?? (unit.amenity1 ? assetLibrary.amenities[unit.amenity1] : null) ?? null,
-    amenity2Image: amenity2?.src ?? (unit.amenity2 ? assetLibrary.amenities[unit.amenity2] : null) ?? null,
-    logoImage: logo?.src ?? null,
-    badges,
-    pin3D: assignment.pin3DVisible ? pinAssets.pin3D : null,
-    pin2D: pinAssets.pin2D,
-  };
-}
-
-function downloadBlob(blob, fileName) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
-}
-
-function waitTwoFrames() {
-  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-}
-
-async function waitForImages(container) {
-  const images = Array.from(container.querySelectorAll("img"));
-  await Promise.all(images.map((img) => {
-    if (img.complete) return Promise.resolve();
-    return new Promise((resolve) => {
-      const done = () => resolve();
-      img.addEventListener("load", done, { once: true });
-      img.addEventListener("error", done, { once: true });
-    });
-  }));
-}
-
-function encodeDetailPng(canvas) {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error(uiText("Xuất PNG thất bại."))), "image/png");
-  });
-}
-
-async function renderUnitToCanvas(projectId, unit, floorplanImages, assignment, lotOverlay, exportScale, reusable) {
-  const { toCanvas, getFontEmbedCSS } = await import("html-to-image");
-  const policyExportImage = await loadPolicyImageForExport(unit.handover);
-  reusable.policyPreviewOnly ||= policyExportImage?.previewOnly === true;
-  const exportHost = document.createElement("div");
-  Object.assign(exportHost.style, {
-    position: "fixed", left: "-100000px", top: "0", width: "1080px", height: "1920px",
-    overflow: "visible", pointerEvents: "none", opacity: "1", zIndex: "-9999",
-  });
-  document.body.appendChild(exportHost);
-  const root = createRoot(exportHost);
-
-  try {
-    root.render(
-      <PosterCanvas
-        projectId={projectId}
-        unit={unit}
-        assets={getAssetsForUnit(unit, floorplanImages, assignment)}
-        lotOverlay={lotOverlay}
-        isEditing={false}
-        previewZoom={1}
-        exportMode
-        policyExportImage={policyExportImage}
-      />
-    );
-    await waitTwoFrames();
-    exportHost.querySelectorAll("img[loading=lazy]").forEach(image => { image.loading = "eager"; });
-    await Promise.all([waitForImages(exportHost), document.fonts?.ready]);
-    await waitTwoFrames();
-    const posterNode = exportHost.querySelector(".poster-canvas");
-    if (!posterNode) throw new Error(uiText("Không tìm thấy PosterCanvas của {{1}}.", unit.unitCode));
-    const scale = Math.max(1, Math.min(5, Number(exportScale) || 1));
-    reusable.fontEmbedCSS ??= getFontEmbedCSS(posterNode);
-    return await toCanvas(posterNode, {
-      width: 1080,
-      height: 1920,
-      canvasWidth: 1080 * scale,
-      canvasHeight: 1920 * scale,
-      pixelRatio: 1,
-      fontEmbedCSS: await reusable.fontEmbedCSS,
-      backgroundColor: "#087665",
-      style: { transform: "none", margin: "0", boxShadow: "none", borderRadius: "0" },
-    });
-  } finally {
-    root.unmount();
-    exportHost.remove();
-  }
-}
-
 function statusLabel(status, overridden) {
   if (overridden) return { icon: "✎", text: uiText("Đã định vị"), className: "ready" };
   if (status === "ready") return { icon: "✓", text: uiText("Đã định vị"), className: "ready" };
@@ -260,42 +141,6 @@ function loadOverrides(inventoryId) {
   } catch {
     return {};
   }
-}
-
-function normalizeSheetHistory(value) {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((item) => {
-      if (typeof item === "string") return { url: item, name: "", lastUsed: 0 };
-      if (item && typeof item === "object") return item;
-      return null;
-    })
-    .filter((item) => item?.url && /^https?:\/\//i.test(String(item.url)))
-    .slice(0, 10);
-}
-
-function readProjectSheetHistory(storage, historyDomain) {
-  return normalizeSheetHistory(storage.readJson(historyDomain, {
-    version: 1,
-    legacyKey: historyDomain === "sheet-history" ? LEGACY_SHEET_HISTORY_KEY : null,
-    fallback: [],
-  }));
-}
-
-function extractSheetId(url = "") {
-  return String(url).match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/)?.[1] || "";
-}
-
-function fallbackSheetName(url = "") {
-  const id = extractSheetId(url);
-  return id ? `Google Sheet · ${id.slice(-6)}` : "Google Sheet";
-}
-
-function extractFilenameFromDisposition(value = "") {
-  const utf = value.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-  const basic = value.match(/filename=\"?([^\";]+)\"?/i)?.[1];
-  const raw = utf || basic || "";
-  try { return decodeURIComponent(raw).replace(/\.csv$/i, "").trim(); } catch { return raw.replace(/\.csv$/i, "").trim(); }
 }
 
 function loadManuallyLocated(inventoryId) {
@@ -327,57 +172,18 @@ function App() {
 
 function InventoryWorkspace() {
   const { projectId, storage, profile, inventoryId, onInventory } = useProjectContext();
-  const sheetFormat = profile?.sales?.inventories?.find(({ id }) => id === inventoryId)?.sheetFormat;
-  const historyDomain = inventoryStorageDomain("sheet-history", inventoryId);
-  const inventoryLinkDomain = inventoryStorageDomain("sheet-link", inventoryId);
-  const usesCommonSheetHistory = historyDomain === "sheet-history";
   const workspaceKey = `plotflow-detail-workspace:${inventoryStorageDomain(projectId, inventoryId)}`;
-  const [salesSource, setSalesSource] = useState(() => readSalesSource(projectId, inventoryId));
-  const activeDataset = activeSalesDataset(salesSource);
   const freestyleAllowed = workspaceDesignEnabled && projectId === "vinhomes-saigon-park" && inventoryId === "common";
   const [freestyleUnits, setFreestyleUnits] = useState(() => freestyleAllowed ? readFreestyleUnits(projectId, inventoryId) : EMPTY_UNITS);
-  const importedUnits = activeDataset?.units ?? EMPTY_UNITS;
-  const sourceUnits = useMemo(() => mergeFreestyleUnits(importedUnits, freestyleUnits), [importedUnits, freestyleUnits]);
   const [unitProfiles, setUnitProfiles] = useState(() => readUnitProfiles(projectId));
   const [profileWritable, setProfileWritable] = useState(canEditUnitProfiles);
   const [draftWritable, setDraftWritable] = useState(canEditWorkspaceDrafts);
   const [compassControlsTarget, setCompassControlsTarget] = useState(null);
   const [profileError, setProfileError] = useState("");
   const [reviewedProfileCode, setReviewedProfileCode] = useState(null);
-  const sheetUnits = useMemo(() => sourceUnits.map(unit => {
-    if (unit.freestyle) return { ...unit, posterCode: posterUnitCode(inventoryId, unit.unitCode) };
-    const resolved = { ...withUnitProfile(unit, unitProfiles, SHARED_PROFILE), posterCode: posterUnitCode(inventoryId, unit.unitCode) };
-    return projectId === "vinhomes-saigon-park" && !String(resolved.floors ?? "").trim()
-      ? { ...resolved, floors: "4" } : resolved;
-  }), [sourceUnits, unitProfiles, projectId, inventoryId]);
-  const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [restoredWorkspace] = useState(() => readDetailWorkspace(workspaceKey));
   const [selectedUnitCode, setSelectedUnitCode] = useState(restoredWorkspace.selected);
   const [pricePreviewCount, setPricePreviewCount] = useState(0);
-  const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);
-  const [sheetDirectory, setSheetDirectory] = useState(() => storage.readJson(SHEET_TAB_DIRECTORY));
-  const [tabPickerOpen, setTabPickerOpen] = useState(false);
-  const [selectedSheetTab, setSelectedSheetTab] = useState("");
-  const [tabLookup, setTabLookup] = useState("");
-  const tabRequestRef = useRef(null);
-  const sheetInputSelection = googleSheetSelection(sheetUrl);
-  const listedTabs = sheetDirectory?.id === sheetInputSelection?.id ? sheetDirectory?.tabs || [] : [];
-  const inventories = profile?.sales?.inventories;
-  const cachedSheets = useMemo(() => (inventories || []).filter(item => item.id !== inventoryId)
-    .map(({ id }) => {
-      const source = readSalesSource(projectId, id).sheet;
-      return source && { url: source.url, tabName: source.tabName, label: source.label };
-    }), [inventories, inventoryId, projectId]);
-  const rememberedTabs = sheetInputSelection && tabPickerOpen
-    ? knownSheetTabs(sheetInputSelection.id, [...cachedSheets, salesSource.sheet]) : [];
-  const pickerTabs = listedTabs.length ? listedTabs : rememberedTabs;
-  const connectedSheetSelection = googleSheetSelection(connectedSheetUrl);
-  const savedSheetTab = matchingSheetTab(sheetDirectory, connectedSheetUrl);
-  const connectedTabLabel = savedSheetTab?.name || salesSource.sheet?.tabName
-    || sheetTabNameFromExport(salesSource.sheet?.label);
-  const sharedWorkbookId = sheetDirectory?.id || googleSheetSelection(cachedSheets.find(source =>
-    googleSheetSelection(source?.url))?.url)?.id;
-  const hasSharedWorkbook = Boolean(sharedWorkbookId && sharedWorkbookId !== sheetInputSelection?.id);
   const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set(restoredWorkspace.codes));
   const [draftUnitCodes, setDraftUnitCodes] = useState(null);
   function saveFreestyleUnit(unit) {
@@ -395,6 +201,52 @@ function InventoryWorkspace() {
     setFreestyleUnits(next);
   }
   const [exportUnitCodes, setExportUnitCodes] = useState(() => new Set());
+  const {
+    salesSource,
+    activeDataset,
+    sourceUnits,
+    sheetUnits,
+    connectedSheetUrl,
+    connectedSheetSelection,
+    connectedTabLabel,
+    sheetUrl,
+    sheetInputRef,
+    sheetInputSelection,
+    tabPickerOpen,
+    selectedSheetTab,
+    setSelectedSheetTab,
+    tabLookup,
+    pickerTabs,
+    sharedWorkbookId,
+    hasSharedWorkbook,
+    sheetHistory,
+    usesCommonSheetHistory,
+    connectionState,
+    message,
+    updateSheetUrl,
+    openSheetTabPicker,
+    submitSheetConnection,
+    connectGoogleSheet,
+    disconnectGoogleSheet,
+    renameSheetHistory,
+    removeSheetHistory,
+  } = useProjectSalesInventory({
+    projectId,
+    inventoryId,
+    storage,
+    profile,
+    unitProfiles,
+    restoredWorkspace,
+    extraUnits: freestyleUnits,
+    mergeSourceUnits: (imported) => mergeFreestyleUnits(imported, freestyleUnits),
+    onResetWorkspaceSelection: () => resetWorkspaceSelection(),
+    onKeepImportedCodes: (importedCodes) => {
+      const keepImported = (previous) => previous && new Set([...previous].filter((code) => importedCodes.has(code)));
+      setWorkspaceUnitCodes(keepImported);
+      setDraftUnitCodes(keepImported);
+      setExportUnitCodes(keepImported);
+    },
+  });
   const selectableUnits = useMemo(() => {
     const seen = new Set();
     return sheetUnits.filter(({ unitCode }) => {
@@ -411,11 +263,6 @@ function InventoryWorkspace() {
     .filter((unit) => draftUnitCodes?.has(unit.unitCode)).map((unit) => unit.unitCode)), [selectableUnits, draftUnitCodes]);
   const exportUnits = useMemo(() => units.filter((unit) => exportUnitCodes.has(unit.unitCode)), [units, exportUnitCodes]);
   const selectedExportCodes = useMemo(() => new Set(exportUnits.map((unit) => unit.unitCode)), [exportUnits]);
-  const [sheetHistory, setSheetHistory] = useState(() => readProjectSheetHistory(storage, historyDomain));
-  const [connectionState, setConnectionState] = useState("idle");
-  const [message, setMessage] = useState("");
-  const sourceBusyRef = useRef(false);
-  const sheetRequestRef = useRef(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState("");
   const [exportProgress, setExportProgress] = useState({ current: 0, total: 0 });
@@ -424,12 +271,18 @@ function InventoryWorkspace() {
   const previewZoomLabelRef = useRef(null);
   const [exportScale, setExportScale] = useState(3);
   function readPosterMap(key) {
-    return readInventoryPosterMap(loadLocalJson(key, {}), inventoryId);
+    return readInventoryPosterMap(loadLocalJson(key, {}, storage), inventoryId);
   }
 
   function writePosterEntry(key, code, value) {
-    const saved = loadLocalJson(key, {});
-    localStorage.setItem(key, JSON.stringify({ ...saved, [posterUnitCode(inventoryId, code)]: value }));
+    const saved = loadLocalJson(key, {}, storage);
+    const next = { ...saved, [posterUnitCode(inventoryId, code)]: value };
+    const spec = detailStorageSpec(key);
+    if (spec) {
+      storage.writeJson(spec.domain, next, spec);
+      return;
+    }
+    localStorage.setItem(key, JSON.stringify(next));
   }
 
   const [designAssignments, setDesignAssignments] = useState(() => readPosterMap("plotflow-design-assignments-r1"));
@@ -442,28 +295,8 @@ function InventoryWorkspace() {
   const collaborationSurfaceRef = useRef(null);
   const collaborationWorkspaceRef = useRef(null);
   const collaborationCursorRef = useRef(null);
-  const sheetInputRef = useRef(null);
-  const autoConnectSheetRef = useRef(false);
 
-  const pdfDocRef = useRef(null);
-  const pageCacheRef = useRef(new Map());
-  const previewCacheRef = useRef(new Map());
-  const previewInFlightRef = useRef(new Map());
-  const previewGenerationRef = useRef(0);
-  const previewRequestByCodeRef = useRef(new Map());
-  const [locatorFileName, setLocatorFileName] = useState("");
-  const [locatorSourceMode, setLocatorSourceMode] = useState("link");
-  const [locatorUrl, setLocatorUrl] = useState("");
-  const [connectedLocatorUrl, setConnectedLocatorUrl] = useState("");
-  const [locatorState, setLocatorState] = useState("idle");
-  const [locatorMessage, setLocatorMessage] = useState(uiText("Chưa kết nối masterplan. Chỉ index PDF khi bạn chủ động chọn."));
-  const [locatorProgress, setLocatorProgress] = useState({ current: 0, total: 0, codes: 0 });
-  const [floorplanIndex, setFloorplanIndex] = useState({});
-  const [locatorResults, setLocatorResults] = useState({});
-  const [floorplanPreviews, setFloorplanPreviews] = useState({});
-  const floorplanImages = useMemo(() => Object.fromEntries(
-    Object.entries(floorplanPreviews).map(([code, preview]) => [code, preview.dataUrl]),
-  ), [floorplanPreviews]);
+  const issuesDialogRef = useRef(null);
   const [overrides, setOverrides] = useState(() => loadOverrides(inventoryId));
   const [manuallyLocated, setManuallyLocated] = useState(() => loadManuallyLocated(inventoryId));
   useEffect(() => {
@@ -477,23 +310,66 @@ function InventoryWorkspace() {
     window.addEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
     return () => window.removeEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
   }, [projectId, inventoryId]);
-  const [manualLocateRequest, setManualLocateRequest] = useState(null);
-  const issuesDialogRef = useRef(null);
-  const [boundaryFailures, setBoundaryFailures] = useState({});
-  const [legacyHighlightReview, setLegacyHighlightReview] = useState(null);
-  const [fineTuneCandidateIndex, setFineTuneCandidateIndex] = useState(0);
-  const [fineTuneManual, setFineTuneManual] = useState(false);
-  const [floorplanPresence, setFloorplanPresence] = useState("");
-  const fineTuneRequestRef = useRef(0);
-  const [fineTuneUnitCode, setFineTuneUnitCode] = useState(null);
-  const [fineTunePageRender, setFineTunePageRender] = useState(null);
-  const [fineTuneLoading, setFineTuneLoading] = useState(false);
 
   const selectedUnit = useMemo(
     () => units.find((unit) => unit.unitCode === selectedUnitCode) ?? units[0] ?? null,
     [units, selectedUnitCode]
   );
   const selectedCode = normalizeUnitCode(selectedUnit?.unitCode);
+
+  const {
+    pdfDocRef,
+    locatorFileName,
+    locatorSourceMode,
+    setLocatorSourceMode,
+    locatorUrl,
+    setLocatorUrl,
+    connectedLocatorUrl,
+    locatorState,
+    locatorMessage,
+    locatorProgress,
+    locatorSummary,
+    locatorResults,
+    floorplanImages,
+    usesBundledLocator,
+    selectedMatchIndex,
+    selectedLocator,
+    selectedLotOverlay,
+    manualLocateRequest,
+    setManualLocateRequest,
+    setBoundaryFailures,
+    fineTuneCandidateIndex,
+    fineTuneManual,
+    floorplanPresence,
+    setFloorplanPresence,
+    fineTuneUnitCode,
+    fineTunePageRender,
+    fineTuneLoading,
+    connectBundledMasterplan,
+    connectMasterPdfLink,
+    handleMasterPdf,
+    closeFineTune,
+    loadFineTuneCandidate,
+    openFineTune,
+    saveFineTune,
+    renderFineTuneVectorPreview,
+    floorplanForExport,
+    issues,
+  } = useFloorplanLocator({
+    inventoryId,
+    units,
+    selectedCode,
+    lotOverlays,
+    setLotOverlays,
+    overrides,
+    setOverrides,
+    loadOverrides,
+    manuallyLocated,
+    readPosterMap,
+    writePosterEntry,
+    saveMapField: (...args) => saveMapField(...args),
+    setIsLayoutEditing,
+  });
   useEffect(() => {
     if (!selectedUnit) return;
     try {
@@ -557,14 +433,10 @@ function InventoryWorkspace() {
     return () => { active = false; };
   }, [isSaigonPark, selectedCode, amenityManifest]);
 
-  const usesBundledLocator = Boolean(pdfDocRef.current?.__plotflowPreparedMasterplan);
   const selectedAmenityRankings = useMemo(
     () => isSaigonPark ? matchSaigonParkAmenities(selectedCode, amenityManifest) : [],
     [isSaigonPark, selectedCode, amenityManifest]
   );
-  // Saved crop candidates refer to this index only in bundled masterplan mode.
-  const selectedMatchIndex = usesBundledLocator ? overrides[selectedCode]?.selectedMatchIndex : undefined;
-  const selectedLocator = selectedCode ? locatorResults[selectedCode] || null : null;
   const selectedAssignment = useMemo(
     () => resolveDesignAssignment(selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex, isSaigonPark),
     [selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex, isSaigonPark]
@@ -586,20 +458,6 @@ function InventoryWorkspace() {
     () => selectedUnit ? getAssetsForUnit(selectedUnit, floorplanImages, selectedAssignment) : getAssetsForUnit(null),
     [selectedUnit, floorplanImages, selectedAssignment]
   );
-  function lotOverlayForCrop(code) {
-    const saved = lotOverlays[code];
-    if (!saved || saved.stale) return null;
-    if (saved.cropSignature && saved.cropSignature !== floorplanPreviewSignature(code, locatorResults[code])) return null;
-    return saved;
-  }
-  function automaticOverlayForCrop(code) {
-    if (lotOverlays[code]) return null;
-    const cached = previewCacheRef.current.get(code);
-    return cached?.signature === floorplanPreviewSignature(code, locatorResults[code]) ? cached.automaticOverlay : null;
-  }
-  const selectedLotOverlay = selectedCode ? overlayForFloorplanPreview(
-    floorplanPreviews[selectedCode], floorplanPreviewSignature(selectedCode, selectedLocator), lotOverlays[selectedCode],
-  ) : null;
   const profileOpen = Boolean(selectedCode && reviewedProfileCode === selectedCode);
   const profileReview = profileOpen ? unitProfileReview(profileSource, unitProfiles, SHARED_PROFILE) : [];
   const posterText = profileOpen ? readQuickTextOverride(selectedUnit?.posterCode) : {};
@@ -615,10 +473,6 @@ function InventoryWorkspace() {
     : hasProfile ? uiText("Đang dùng hồ sơ đã lưu")
     : hasSavedDesign ? uiText("Có thiết lập đã lưu · Hồ sơ chưa chốt") : uiText("Hồ sơ căn chưa chốt");
   const previewUnit = selectedUnit || EMPTY_PREVIEW_UNIT;
-
-  useEffect(() => {
-    setSheetHistory(readProjectSheetHistory(storage, historyDomain));
-  }, [storage, historyDomain]);
 
   useEffect(() => {
     function syncProfiles(event) {
@@ -638,48 +492,6 @@ function InventoryWorkspace() {
   }, [projectId, storage]);
 
   useEffect(() => { setProfileError(""); }, [selectedCode]);
-
-  useEffect(() => () => {
-    sheetRequestRef.current?.abort();
-    tabRequestRef.current?.abort();
-  }, []);
-
-  useEffect(() => {
-    if (autoConnectSheetRef.current) return;
-    if (!usesCommonSheetHistory) {
-      const assignedUrl = storage.readJson(inventoryLinkDomain);
-      const targetUrl = typeof assignedUrl === "string" ? assignedUrl : connectedSheetUrl || restoredWorkspace.sheetUrl;
-      if (!targetUrl) return;
-      autoConnectSheetRef.current = true;
-      void connectGoogleSheet(targetUrl, { restore: true, refresh: targetUrl === connectedSheetUrl });
-      return;
-    }
-    if (connectedSheetUrl) {
-      autoConnectSheetRef.current = true;
-      void connectGoogleSheet(connectedSheetUrl, { restore: true, refresh: true });
-      return;
-    }
-    if (isSalesSourceInitialized(projectId, inventoryId)) return;
-    const targetUrl = restoredWorkspace.sheetUrl || sheetHistory[0]?.url;
-    if (!targetUrl) return;
-    autoConnectSheetRef.current = true;
-    void connectGoogleSheet(targetUrl, { restore: true });
-  }, [connectedSheetUrl, restoredWorkspace, sheetHistory, projectId, inventoryId, usesCommonSheetHistory, storage, inventoryLinkDomain]);
-
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent(SALES_EVENT, {
-      detail: { projectId, inventoryId, units: overviewSalesUnits(salesSource, unitProfiles, freestyleUnits), status: connectionState, source: salesSource.active },
-    }));
-  }, [projectId, inventoryId, salesSource, unitProfiles, connectionState, freestyleUnits]);
-
-  const locatorSummary = useMemo(() => {
-    const values = units.map((unit) => locatorResults[normalizeUnitCode(unit.unitCode)]).filter(Boolean);
-    return {
-      ready: values.filter((item) => item.status === "ready" || overrides[item.unitCode] || manuallyLocated[item.unitCode]).length,
-      review: values.filter((item) => item.status === "review" && !overrides[item.unitCode]).length,
-      notFound: values.filter((item) => item.status === "not_found" && !manuallyLocated[item.unitCode]).length,
-    };
-  }, [units, locatorResults, overrides, manuallyLocated]);
 
   useEffect(() => {
     if (!brandFont.regular && !brandFont.medium && !brandFont.semibold && !brandFont.bold) return;
@@ -755,605 +567,6 @@ function InventoryWorkspace() {
     patchSelectedAssignment({ badges: next, badgeOverride: true });
   }
 
-  function viewSignature(view) {
-    const v = { ...DEFAULT_FLOORPLAN_VIEW, ...(view || {}) };
-    return JSON.stringify({ zoom: v.zoom, offsetX: v.offsetX, offsetY: v.offsetY });
-  }
-
-  function saveSheetHistoryEntry(url, suggestedName) {
-    const cleanUrl = String(url || "").trim();
-    if (!cleanUrl) return;
-    const current = readProjectSheetHistory(storage, historyDomain);
-    const previous = current.find((item) => item.url === cleanUrl);
-    const entry = {
-      url: cleanUrl,
-      name: previous?.name || suggestedName || fallbackSheetName(cleanUrl),
-      lastUsed: Date.now(),
-    };
-    const next = [entry, ...current.filter((item) => item.url !== cleanUrl)]
-      .sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0))
-      .slice(0, 10);
-    setSheetHistory(next);
-    storage.writeJson(historyDomain, next, { version: 1 });
-  }
-
-  function renameSheetHistory(url) {
-    const current = readProjectSheetHistory(storage, historyDomain);
-    const item = current.find((entry) => entry.url === url);
-    const nextName = window.prompt(uiText("Tên hiển thị của Google Sheet"), item?.name || fallbackSheetName(url));
-    if (!nextName?.trim()) return;
-    const next = current.map((entry) => entry.url === url ? { ...entry, name: nextName.trim() } : entry);
-    setSheetHistory(next);
-    storage.writeJson(historyDomain, next, { version: 1 });
-  }
-
-  function removeSheetHistory(url) {
-    const next = readProjectSheetHistory(storage, historyDomain).filter((entry) => entry.url !== url);
-    setSheetHistory(next);
-    storage.writeJson(historyDomain, next, { version: 1 });
-    window.requestAnimationFrame(() => sheetInputRef.current?.focus({ preventScroll: true }));
-  }
-
-  function updateSheetUrl(input) {
-    tabRequestRef.current?.abort();
-    tabRequestRef.current = null;
-    setTabLookup("");
-    setTabPickerOpen(false);
-    setSelectedSheetTab("");
-    setSheetUrl(input);
-  }
-
-  async function openSheetTabPicker(input = sheetUrl, { reuse = false } = {}) {
-    const selection = googleSheetSelection(input);
-    if (!selection) {
-      setTabLookup("invalid");
-      return;
-    }
-    tabRequestRef.current?.abort();
-    tabRequestRef.current = null;
-    if (reuse) setSheetUrl(input);
-    setTabPickerOpen(true);
-    setSelectedSheetTab(selection.gid ?? "");
-    if (reuse && sheetDirectory?.id === selection.id && sheetDirectory.tabs?.length) {
-      setTabLookup("");
-      return;
-    }
-    const request = new AbortController();
-    tabRequestRef.current = request;
-    setTabLookup("loading");
-    try {
-      const response = await fetch(`/v1/google-sheet-tabs?id=${encodeURIComponent(selection.id)}`, {
-        cache: "no-store", signal: request.signal,
-      });
-      const payload = response.ok ? await response.json() : null;
-      if (!Array.isArray(payload?.tabs) || !payload.tabs.length) throw new Error("Tabs unavailable");
-      if (request.signal.aborted) return;
-      const loaded = { id: selection.id, tabs: payload.tabs };
-      setSheetDirectory(loaded);
-      setTabLookup("");
-    } catch {
-      if (!request.signal.aborted) setTabLookup("unavailable");
-    } finally {
-      if (tabRequestRef.current === request) tabRequestRef.current = null;
-    }
-  }
-
-  function submitSheetConnection(event) {
-    event.preventDefault();
-    const selection = googleSheetSelection(sheetUrl);
-    const tab = pickerTabs.find(item => item.gid === selectedSheetTab);
-    if (selection && tabPickerOpen && tab) {
-      const target = googleSheetTabUrl(selection.id, tab.gid);
-      void connectGoogleSheet(target, { refresh: target === connectedSheetUrl, tabName: tab.name });
-      return;
-    }
-    if (selection && selection.gid === null) {
-      if (!tabPickerOpen) void openSheetTabPicker();
-      return;
-    }
-    void connectGoogleSheet(sheetUrl, { refresh: sheetUrl.trim() === connectedSheetUrl });
-  }
-
-  async function fetchSheetData(sourceUrl, signal) {
-    let csvUrl;
-    try {
-      csvUrl = getGoogleSheetCSVUrl(sourceUrl);
-    } catch {
-      throw new Error(uiText("Invalid Google Sheets link. Copy the link from the Sheet you want to use."));
-    }
-    let response;
-    try {
-      response = await fetch(csvUrl, { cache: "no-store", signal });
-    } catch {
-      throw new Error(uiText("Check your connection and the Google Sheet viewing permissions, then try again."));
-    }
-    if (response.status === 401 || response.status === 403 || (response.ok && response.headers.get("content-type")?.includes("text/html"))) {
-      throw new Error(uiText("PlotFlow cannot read this Sheet. Check that the link grants viewing access or use a different Sheet."));
-    }
-    if (response.status === 404) throw new Error(uiText("Sheet not found. Copy the link from the correct Google Sheets tab."));
-    if (!response.ok) throw new Error(uiText("Không tải được Google Sheet ({{1}}).", response.status));
-    const importedUnits = await parseProjectSalesCSV(await response.text(), sheetFormat);
-    if (!importedUnits.length) throw new Error(uiText("No units found. Check that the selected Sheet tab has data and a unit code column."));
-    const disposition = response.headers?.get?.("content-disposition") || "";
-    const displayName = extractFilenameFromDisposition(disposition) || fallbackSheetName(sourceUrl);
-    return { units: importedUnits, displayName };
-  }
-
-  function commitSalesSource(next) {
-    const saved = writeSalesSource(projectId, next, inventoryId);
-    setSalesSource(next);
-    return saved;
-  }
-
-  async function connectGoogleSheet(sourceUrl = sheetUrl, { restore = false, refresh = false, tabName } = {}) {
-    const targetUrl = sourceUrl.trim();
-    if (!targetUrl || sourceBusyRef.current) return;
-    sourceBusyRef.current = true;
-    const request = new AbortController();
-    sheetRequestRef.current = request;
-    autoConnectSheetRef.current = true;
-    try {
-      setConnectionState("loading");
-      setMessage(refresh ? uiText("Đang làm mới Google Sheet…") : uiText("Đang kết nối Google Sheet…"));
-      const { units: importedUnits, displayName } = await fetchSheetData(targetUrl, request.signal);
-      if (request.signal.aborted) return;
-      let releaseCheckFailed = false;
-      if (canEditUnitProfiles()) {
-        const byCode = new Map(importedUnits.map(row => {
-          const unit = row.detail || row;
-          const prices = detailPriceRows(unit).map(row => formatPriceBillions(row.value));
-          if (prices.length === 4) prices.unshift("—");
-          return [normalizeUnitCode(unit.unitCode), prices];
-        }));
-        try { await checkPublishedPrices(projectId, byCode, inventoryId); }
-        catch { releaseCheckFailed = true; }
-      }
-      if (request.signal.aborted) return;
-      const resolvedTab = tabName || matchingSheetTab(sheetDirectory, targetUrl)?.name
-        || (salesSource.sheet?.url === targetUrl ? salesSource.sheet.tabName : undefined)
-        || sheetTabNameFromExport(displayName);
-      const saved = commitSalesSource({
-        ...salesSource,
-        active: "sheet",
-        sheet: { url: targetUrl, label: displayName, tabName: resolvedTab, units: importedUnits, updatedAt: Date.now() },
-      });
-      if (!restore) {
-        saveSheetHistoryEntry(targetUrl, resolvedTab || displayName);
-        if (sheetDirectory?.id === googleSheetSelection(targetUrl)?.id && resolvedTab) {
-          storage.writeJson(SHEET_TAB_DIRECTORY, sheetDirectory);
-        }
-        setTabPickerOpen(false);
-        setTabLookup("");
-        if (!usesCommonSheetHistory) storage.writeJson(inventoryLinkDomain, targetUrl);
-      }
-      const restoringSelection = restore && (
-        !restoredWorkspace.sheetUrl || restoredWorkspace.sheetUrl === targetUrl
-      );
-      if (!refresh && !restoringSelection) {
-        resetWorkspaceSelection();
-      } else {
-        const importedCodes = new Set([...importedUnits, ...freestyleUnits].map((unit) => unit.unitCode));
-        const keepImported = (previous) => previous && new Set([...previous].filter((code) => importedCodes.has(code)));
-        setWorkspaceUnitCodes(keepImported);
-        setDraftUnitCodes(keepImported);
-        setExportUnitCodes(keepImported);
-      }
-      if (!refresh) setSheetUrl(targetUrl);
-      setConnectionState("idle");
-      setMessage(releaseCheckFailed ? uiText("Sheet refreshed. Unable to verify prices for Sales artwork.") :
-        saved ? "" : uiText("Chỉ dùng dữ liệu trong phiên này vì không lưu được trên trình duyệt."));
-    } catch (error) {
-      if (request.signal.aborted) return;
-      setConnectionState("error");
-      setMessage(error.message || uiText("Không tải được Google Sheet."));
-    } finally {
-      sourceBusyRef.current = false;
-      sheetRequestRef.current = null;
-    }
-  }
-
-  function disconnectGoogleSheet() {
-    if (sourceBusyRef.current || !connectedSheetUrl) return;
-    const saved = commitSalesSource(disconnectSalesSheet(salesSource));
-    setTabPickerOpen(false);
-    setTabLookup("");
-    if (!usesCommonSheetHistory) storage.writeJson(inventoryLinkDomain, "");
-    setSheetUrl("");
-    resetWorkspaceSelection();
-    setConnectionState("idle");
-    setMessage(saved ? uiText("Đã ngắt Google Sheet.") : uiText("Đã ngắt trong phiên này. Trình duyệt không lưu được thay đổi."));
-  }
-
-  async function getPageBase(match) {
-    const key = `${match.pageNumber}`;
-    if (pageCacheRef.current.has(key)) {
-      const cached = pageCacheRef.current.get(key);
-      pageCacheRef.current.delete(key);
-      pageCacheRef.current.set(key, cached);
-      return cached;
-    }
-    while (pageCacheRef.current.size >= PAGE_CACHE_LIMIT) {
-      const oldest = pageCacheRef.current.keys().next().value;
-      pageCacheRef.current.delete(oldest);
-    }
-    const task = renderPdfPageBase(pdfDocRef.current, match.pageNumber);
-    pageCacheRef.current.set(key, task);
-    return task;
-  }
-
-  async function getPageRender(match) {
-    return attachMatchToPageRender(await getPageBase(match), match);
-  }
-
-  function cropSignature(match, index, view) {
-    return `${match.pageNumber}:${index}:${match.x}:${match.y}:${JSON.stringify(match.bbox ?? null)}:${viewSignature(view)}`;
-  }
-
-  function floorplanPreviewSignature(code, result) {
-    if (!result?.matches?.length) return "";
-    const override = overrides[code];
-    const matchIndex = Math.min(override?.selectedMatchIndex ?? result.selectedMatchIndex ?? 0, result.matches.length - 1);
-    const match = result.matches[matchIndex];
-    const view = { ...DEFAULT_FLOORPLAN_VIEW, ...(override?.view || {}) };
-    return cropSignature(match, matchIndex, view);
-  }
-
-  function commitFloorplanPreview(code, signature, dataUrl, overlay, automaticOverlay = null) {
-    const cache = previewCacheRef.current;
-    cache.delete(code);
-    cache.set(code, { signature, dataUrl, overlay, automaticOverlay });
-    while (cache.size > PREVIEW_CACHE_LIMIT) {
-      const oldest = Array.from(cache.keys()).find((key) => key !== selectedCode) || cache.keys().next().value;
-      if (!oldest) break;
-      cache.delete(oldest);
-    }
-    setFloorplanPreviews(Object.fromEntries(cache));
-  }
-
-  async function renderFloorplanPreview(code, results = locatorResults) {
-    if (!code || !pdfDocRef.current) return null;
-    const result = results[code];
-    if (!result?.matches?.length) return null;
-    const signature = floorplanPreviewSignature(code, result);
-    const generation = previewGenerationRef.current;
-    const inFlightKey = `${generation}:${code}:${signature}`;
-    previewRequestByCodeRef.current.set(code, inFlightKey);
-    const cached = previewCacheRef.current.get(code);
-    if (cached?.signature === signature) {
-      previewCacheRef.current.delete(code);
-      previewCacheRef.current.set(code, cached);
-      return cached.dataUrl;
-    }
-
-    if (previewInFlightRef.current.has(inFlightKey)) return previewInFlightRef.current.get(inFlightKey);
-
-    const task = (async () => {
-      const override = overrides[code];
-      const matchIndex = Math.min(override?.selectedMatchIndex ?? result.selectedMatchIndex ?? 0, result.matches.length - 1);
-      const match = result.matches[matchIndex];
-      const pageRender = await getPageRender(match);
-      const view = { ...DEFAULT_FLOORPLAN_VIEW, ...(override?.view || {}) };
-      const preview = await renderPdfRegion(pdfDocRef.current, pageRender, view, {
-        outputWidth: 1084,
-        aspect: FLOORPLAN_FRAME_ASPECT,
-        includeHighlight: false,
-      });
-      if (!preview?.dataUrl) return null; // superseded raster request
-      const isCurrent = () => generation === previewGenerationRef.current
-        && previewRequestByCodeRef.current.get(code) === inFlightKey;
-      if (!isCurrent()) return null;
-      await decodeFloorplanPreview(preview.dataUrl);
-      if (!isCurrent()) return null;
-
-      const auto = !lotOverlays[code] && result.status === "ready" && preview.crop;
-      const pinOverlay = auto ? automaticLotOverlay(pageRender, preview.crop) : null;
-      const saved = lotOverlayForCrop(code);
-      commitFloorplanPreview(code, signature, preview.dataUrl, saved || pinOverlay, pinOverlay);
-      if (auto) {
-        const overlay = await detectAutomaticLotOverlay(pageRender, preview, isCurrent);
-        if (isCurrent() && overlay?.shape) commitFloorplanPreview(code, signature, preview.dataUrl, overlay, overlay);
-      }
-      return preview.dataUrl;
-    })().finally(() => previewInFlightRef.current.delete(inFlightKey));
-
-    previewInFlightRef.current.set(inFlightKey, task);
-    return task;
-  }
-
-  useEffect(() => {
-    if (!pdfDocRef.current || !Object.keys(floorplanIndex).length) return;
-    const nextResults = units.length ? resolveUnitsAgainstIndex(units, floorplanIndex) : {};
-    previewGenerationRef.current += 1;
-    previewCacheRef.current.clear();
-    previewInFlightRef.current.clear();
-    previewRequestByCodeRef.current.clear();
-    setFloorplanPreviews({});
-    setLocatorResults(nextResults);
-  }, [units, floorplanIndex]);
-
-  useEffect(() => {
-    if (!selectedCode || !pdfDocRef.current || !locatorResults[selectedCode]?.matches?.length) return undefined;
-    let cancelled = false;
-    let idleId = null;
-    let timerId = null;
-
-    renderFloorplanPreview(selectedCode, locatorResults)
-      .then(() => {
-        if (cancelled || !MEMORY_PROFILE.preloadNextUnit) return;
-        const selectedIndex = units.findIndex((unit) => normalizeUnitCode(unit.unitCode) === selectedCode);
-        if (selectedIndex < 0) return;
-        const nextUnit = units[selectedIndex + 1];
-        if (!nextUnit) return;
-        const preloadCode = normalizeUnitCode(nextUnit.unitCode);
-        const preload = async () => {
-          if (cancelled) return;
-          try { await renderFloorplanPreview(preloadCode, locatorResults); } catch (error) { console.debug("Preview preload skipped", error); }
-        };
-
-        if (typeof requestIdleCallback === "function") {
-          idleId = requestIdleCallback(() => preload());
-        } else {
-          timerId = setTimeout(preload, 500);
-        }
-      })
-      .catch((error) => {
-        console.error(error);
-        if (!cancelled) setLocatorMessage(uiText("Đã index nhưng có lỗi khi render crop preview."));
-      });
-
-    return () => {
-      cancelled = true;
-      if (idleId != null && typeof cancelIdleCallback === "function") cancelIdleCallback(idleId);
-      if (timerId != null) clearTimeout(timerId);
-    };
-  }, [selectedCode, locatorResults, overrides, units]);
-
-  async function indexMasterPdf(source, sourceLabel, sourceType = "upload") {
-    try {
-      setLocatorState("indexing");
-      setBoundaryFailures({});
-      setLocatorFileName(sourceLabel);
-      setLocatorMessage(sourceType === "link" ? uiText("Đang kết nối PDF từ link...") : sourceType === "local" ? uiText("Đang mở masterplan mặc định...") : uiText("Đang đọc text vector trong PDF..."));
-      pageCacheRef.current.clear();
-      previewGenerationRef.current += 1;
-      previewCacheRef.current.clear();
-      previewInFlightRef.current.clear();
-      previewRequestByCodeRef.current.clear();
-      setFloorplanPreviews({});
-      setLocatorResults({});
-      setFloorplanIndex({});
-
-      const pdfDoc = await openVectorPdf(source);
-      pdfDocRef.current = pdfDoc;
-      setLocatorProgress({ current: 0, total: pdfDoc.numPages, codes: 0 });
-      setLocatorMessage(uiText("PDF connected · {{1}} pages · đang index text...", pdfDoc.numPages));
-
-      const index = await buildFloorplanIndex(pdfDoc, (progress) => {
-        setLocatorProgress({ current: progress.pageNumber, total: progress.totalPages, codes: progress.codes });
-        setLocatorMessage(`Indexing page ${progress.pageNumber}/${progress.totalPages} · ${progress.codes.toLocaleString()} mã`);
-      });
-
-      setFloorplanIndex(index);
-      setLocatorState("ready");
-      setLocatorMessage(`Indexed · ${pdfDoc.numPages} pages · ${Object.keys(index).length.toLocaleString()} unit codes found`);
-      return true;
-    } catch (error) {
-      console.error(error);
-      pdfDocRef.current = null;
-      setLocatorState("error");
-      const rawMessage = String(error?.message || "");
-      const linkHint = sourceType === "link"
-        ? (" " + uiText("Link có thể bị giới hạn quyền truy cập/CORS. Hãy thử link public/direct PDF hoặc Upload PDF."))
-        : "";
-      setLocatorMessage(`${rawMessage || uiText("Không đọc được PDF vector.")}${linkHint}`);
-      return false;
-    }
-  }
-
-  async function connectBundledMasterplan() {
-    if (locatorState === "indexing") return;
-    const ok = await indexMasterPdf(DEFAULT_MASTER_PDF_URL, DEFAULT_MASTER_PDF_LABEL, "local");
-    if (ok) {
-      setConnectedLocatorUrl(DEFAULT_MASTER_PDF_URL);
-      setLocatorFileName(DEFAULT_MASTER_PDF_LABEL);
-    }
-  }
-
-  async function connectMasterPdfLink() {
-    if (!locatorUrl.trim() || locatorState === "indexing") return;
-    try {
-      const resolved = resolvePdfSourceUrl(locatorUrl);
-      const label = (() => {
-        try {
-          const url = new URL(locatorUrl);
-          return url.pathname.split("/").filter(Boolean).pop() || url.hostname;
-        } catch {
-          return "Linked Master PDF";
-        }
-      })();
-      const ok = await indexMasterPdf(resolved, label, "link");
-      if (ok) {
-        setConnectedLocatorUrl(locatorUrl.trim());
-        setLocatorFileName(label);
-      }
-    } catch (error) {
-      setLocatorState("error");
-      setLocatorMessage(error.message || uiText("Link PDF không hợp lệ."));
-    }
-  }
-
-  async function handleMasterPdf(event) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setConnectedLocatorUrl("");
-    await indexMasterPdf(file, file.name, "upload");
-    event.target.value = "";
-  }
-
-  function closeFineTune() {
-    fineTuneRequestRef.current += 1;
-    setFineTuneUnitCode(null);
-    setFloorplanPresence("");
-    setFineTunePageRender(null);
-    setFineTuneLoading(false);
-  }
-
-  async function loadFineTuneCandidate(code, index, manual = false) {
-    const result = locatorResults[code];
-    if (!result?.matches[index]) return;
-    const request = ++fineTuneRequestRef.current;
-    setFineTuneLoading(true);
-    setFineTunePageRender(null);
-    setIsLayoutEditing(false);
-    setFineTuneUnitCode(code);
-    setFineTuneCandidateIndex(index);
-    setFineTuneManual(manual);
-    try {
-      const pageRender = await getPageRender(result.matches[index]);
-      if (request === fineTuneRequestRef.current) setFineTunePageRender(pageRender);
-    } catch (error) {
-      if (request === fineTuneRequestRef.current) {
-        setLocatorMessage(error.message || uiText("Không mở được bản đồ lô đất."));
-        closeFineTune();
-      }
-    } finally {
-      if (request === fineTuneRequestRef.current) setFineTuneLoading(false);
-    }
-  }
-
-  function openFineTune(code = selectedCode, manual = false) {
-    const result = locatorResults[code];
-    if (!result?.matches?.length) return;
-    const index = Math.min(overrides[code]?.selectedMatchIndex ?? result.selectedMatchIndex ?? 0, result.matches.length - 1);
-    return loadFineTuneCandidate(code, index, manual);
-  }
-
-  async function saveFineTune(view, overlay, { roadWidth } = {}) {
-    const code = fineTuneUnitCode;
-    const match = locatorResults[code]?.matches[fineTuneCandidateIndex];
-    if (!match || !fineTunePageRender) return;
-    const request = fineTuneRequestRef.current;
-    const hq = await renderPdfRegion(pdfDocRef.current, fineTunePageRender, view, {
-      outputWidth: 1084, aspect: FLOORPLAN_FRAME_ASPECT, includeHighlight: false,
-    });
-    if (request !== fineTuneRequestRef.current) return;
-    if (!hq?.dataUrl) throw new Error(uiText("Khung bản đồ đã đổi. Hãy chờ tải ảnh rồi lưu lại."));
-    await decodeFloorplanPreview(hq.dataUrl);
-    if (request !== fineTuneRequestRef.current) return;
-    const signature = cropSignature(match, fineTuneCandidateIndex, view);
-    if (roadWidth) saveMapField(code, "roadWidth", roadWidth);
-    const nextOverrides = { ...loadOverrides(inventoryId), [code]: { selectedMatchIndex: fineTuneCandidateIndex, view } };
-    const nextLots = { ...readPosterMap("plotflow-lot-overlays-r1-v9"), [code]: { ...overlay, cropSignature: signature, stale: false } };
-    previewGenerationRef.current += 1;
-    setOverrides(nextOverrides);
-    setLotOverlays(nextLots);
-    writePosterEntry("plotflow-floorplan-overrides-v6", code, nextOverrides[code]);
-    writePosterEntry("plotflow-lot-overlays-r1-v9", code, nextLots[code]);
-    commitFloorplanPreview(code, signature, hq.dataUrl, nextLots[code]);
-    closeFineTune();
-  }
-
-  async function renderFineTuneVectorPreview(view) {
-    if (!pdfDocRef.current || !fineTunePageRender) return null;
-    return renderPdfRegion(pdfDocRef.current, fineTunePageRender, view, {
-      outputWidth: 1640,
-      aspect: FLOORPLAN_FRAME_ASPECT,
-      includeHighlight: false,
-      maxRenderScale: 128,
-    });
-  }
-
-  useEffect(() => {
-    if (!pdfDocRef.current?.__plotflowPreparedMasterplan) return undefined;
-    let cancelled = false;
-    async function checkLegacyHighlights() {
-      const codes = new Set();
-      for (const [code, overlay] of Object.entries(lotOverlays)) {
-        if (cancelled) return;
-        if (overlay?.stale || overlay?.cropSignature || !overlay?.shape?.points?.length) continue;
-        const result = locatorResults[code];
-        if (!result?.matches?.length || manuallyLocated[code]) continue;
-        const override = overrides[code];
-        const index = Math.min(override?.selectedMatchIndex ?? result.selectedMatchIndex ?? 0, result.matches.length - 1);
-        const match = result.matches[index];
-        if (!match || match.bbox) continue;
-        try {
-          const base = await getPageBase(match);
-          if (cancelled) return;
-          if (!base.nativeTextCoordinates) continue;
-          const native = attachMatchToPageRender(base, match);
-          const historical = attachMatchToPageRender({ ...base, nativeTextCoordinates: false }, match);
-          const view = { ...DEFAULT_FLOORPLAN_VIEW, ...(override?.view || {}) };
-          if (needsLegacyHighlightReview(overlay, native, historical, view)) codes.add(code);
-        } catch (error) {
-          console.warn(uiText("Không thể kiểm tra tọa độ highlight cũ:"), code, error);
-        }
-      }
-      if (!cancelled) setLegacyHighlightReview({ codes, locatorResults, lotOverlays, overrides });
-    }
-    void checkLegacyHighlights();
-    return () => { cancelled = true; };
-  }, [locatorResults, lotOverlays, manuallyLocated, overrides]);
-
-  async function floorplanForExport(unit, scale) {
-    const code = normalizeUnitCode(unit?.unitCode);
-    const saved = lotOverlayForCrop(code);
-    const cached = automaticOverlayForCrop(code);
-    const fallback = {
-      images: floorplanImages,
-      overlay: overlayForFloorplanPreview(
-        floorplanPreviews[code], floorplanPreviewSignature(code, locatorResults[code]), lotOverlays[code],
-      ),
-    };
-    if (!pdfDocRef.current) return fallback;
-    const result = locatorResults[code];
-    if (!result?.matches?.length) return fallback;
-    const override = overrides[code];
-    const index = Math.min(override?.selectedMatchIndex ?? result.selectedMatchIndex ?? 0, result.matches.length - 1);
-    const match = result.matches[index];
-    const pageRender = await getPageRender(match);
-    const view = { ...DEFAULT_FLOORPLAN_VIEW, ...(override?.view || {}) };
-    const vector = await renderPdfRegion(pdfDocRef.current, pageRender, view, {
-      outputWidth: Math.max(1084, Math.round(506 * Math.max(1, scale))),
-      independent: true,
-      embedForExport: true,
-      aspect: FLOORPLAN_FRAME_ASPECT,
-      includeHighlight: false,
-      maxRenderScale: 128,
-    });
-    if (!vector?.dataUrl) return fallback;
-    const useAutomatic = !lotOverlays[code] && result.status === "ready";
-    const overlay = useAutomatic
-      ? (cached?.shape ? cached : await detectAutomaticLotOverlay(pageRender, vector, () => true))
-      : saved;
-    return { images: { ...floorplanImages, [code]: vector.dataUrl }, overlay };
-  }
-
-  const legacyReviewCodes = legacyHighlightReview?.locatorResults === locatorResults
-    && legacyHighlightReview.lotOverlays === lotOverlays && legacyHighlightReview.overrides === overrides
-    ? legacyHighlightReview.codes : null;
-
-  const issues = units.flatMap((unit) => {
-    const code = normalizeUnitCode(unit.unitCode);
-    const result = locatorResults[code];
-    if (!result) return [];
-    if (result.status === "not_found") {
-      return manuallyLocated[code] ? [] : [{ code, unitCode: unit.unitCode, text: uiText("Bản đồ · Không tìm thấy mã lô"), action: uiText("Mở bản đồ và chọn vị trí thủ công"), kind: "missing" }];
-    }
-    const items = [];
-    if (result.status === "review" && !overrides[code]) {
-      items.push({ code, unitCode: unit.unitCode, text: uiText("Bản đồ · Có {{1}} vị trí khác nhau có cùng mã", result.positionGroups.length), action: uiText("Mở bản đồ và xác nhận vị trí"), kind: "candidate" });
-    }
-    if (legacyReviewCodes?.has(code) && !manuallyLocated[code]) {
-      items.push({ code, unitCode: unit.unitCode, text: uiText("Highlight · Mã lô nằm ngoài vùng tô cũ"), action: uiText("Mở bản đồ để kiểm tra và dò lại viền"), kind: "legacy-highlight" });
-    }
-    const index = overrides[code]?.selectedMatchIndex ?? result.selectedMatchIndex;
-    if (boundaryFailures[code] === index && !lotOverlayForCrop(code)?.shape?.points?.length) {
-      items.push({ code, unitCode: unit.unitCode, text: uiText("Highlight · Chưa xác định được viền lô"), action: uiText("Mở Highlight thủ công"), kind: "boundary" });
-    }
-    return items;
-  });
-
   function openIssue(issue) {
     issuesDialogRef.current?.close();
     setSelectedUnitCode(issue.unitCode);
@@ -1400,64 +613,28 @@ function InventoryWorkspace() {
   async function renderArtworkVersion(unit) {
     const manifest = amenityManifest ?? (isSaigonPark ? await loadBundledManifest().catch(() => null) : null);
     const assignment = assignmentForExport(unit, manifest);
-    const { images, overlay } = await floorplanForExport(unit, 3);
-    const canvas = await renderUnitToCanvas(projectId, unit, images, assignment, overlay, 3, {});
-    let smaller;
-    try {
-      let blob = await encodeDetailPng(canvas);
-      if (blob.size <= ARTWORK_VERSION_MAX_BYTES) return blob;
-      smaller = document.createElement("canvas");
-      for (const scale of [2, 1]) {
-        smaller.width = 1080 * scale;
-        smaller.height = 1920 * scale;
-        const context = smaller.getContext("2d");
-        context.imageSmoothingQuality = "high";
-        context.drawImage(canvas, 0, 0, smaller.width, smaller.height);
-        blob = await encodeDetailPng(smaller);
-        if (blob.size <= ARTWORK_VERSION_MAX_BYTES) return blob;
-      }
-      return blob;
-    } finally {
-      canvas.width = 0;
-      if (smaller) smaller.width = 0;
-    }
+    return renderArtworkVersionBlob({ projectId, unit, assignment, floorplanForExport });
   }
 
   const readArtworkVersion = () => artworkSnapshot(componentCanvasRef.current?.querySelector(".poster-canvas"));
 
   async function exportDetailPngs(targets) {
     if (!targets.length || isExporting) return;
-    const total = targets.length;
     try {
       setIsExporting(true);
       setIsLayoutEditing(false);
-      setExportProgress({ current: 0, total });
-      const zip = total > 1 ? new (await import("jszip")).default() : null;
-      const reusable = {};
+      setExportProgress({ current: 0, total: targets.length });
       const manifest = amenityManifest ?? (isSaigonPark ? await loadBundledManifest().catch(() => null) : null);
-      for (const [index, unit] of targets.entries()) {
-        setExportProgress({ current: index + 1, total });
-        setExportMessage(uiText("Đang xuất {{1}}/{{2}} · {{3}}", index + 1, total, unit.unitCode));
-        const assignment = assignmentForExport(unit, manifest);
-        const { images, overlay } = await floorplanForExport(unit, exportScale);
-        const filename = `${unit.unitCode}.png`;
-        const canvas = await renderUnitToCanvas(projectId, unit, images, assignment, overlay, exportScale, reusable);
-        const blob = await encodeDetailPng(canvas).finally(() => { canvas.width = 0; });
-        if (zip) zip.file(filename, blob);
-        else {
-          downloadBlob(blob, filename);
-          setExportMessage(uiText("Đã xuất {{1}}", filename));
-        }
-      }
-      if (zip) {
-        setExportMessage(uiText("Đang đóng gói ZIP…"));
-        const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
-        downloadBlob(blob, `PlotFlow_Export_${total}_Units.zip`);
-        setExportMessage(uiText("Đã xuất {{1}} PNG", total));
-      }
-      if (reusable.policyPreviewOnly) {
-        setExportMessage(current => current + " " + uiText("Ảnh chính sách đang dùng bản xem trước. Tải lại ảnh gốc trên trình duyệt này để xuất nét hơn."));
-      }
+      await exportDetailPngBatch({
+        projectId,
+        targets,
+        exportScale,
+        manifest,
+        assignmentForExport,
+        floorplanForExport,
+        onProgress: setExportProgress,
+        onMessage: setExportMessage,
+      });
     } catch (error) { setExportMessage(error.message || uiText("Xuất PNG thất bại.")); }
     finally { setIsExporting(false); }
   }
@@ -1540,7 +717,7 @@ function InventoryWorkspace() {
           <summary>{uiText("Sheet gần đây ·") + " "}{sheetHistory.length}</summary>
           {sheetHistory.slice(0, 10).map((item) => (
             <div className={`sheet-history-row ${connectedSheetUrl === item.url ? "active" : ""}`} key={item.url}>
-              <button type="button" className="sheet-history-open" title={item.url} onClick={() => connectGoogleSheet(item.url)} disabled={sourceBusyRef.current || isExporting}>
+              <button type="button" className="sheet-history-open" title={item.url} onClick={() => connectGoogleSheet(item.url)} disabled={sourceClass === "loading" || isExporting}>
                 <strong>{item.name || fallbackSheetName(item.url)}</strong>
                 <small>{extractSheetId(item.url).slice(-8) || uiText("Link đã lưu")}</small>
               </button>

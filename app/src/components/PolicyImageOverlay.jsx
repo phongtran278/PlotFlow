@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { readPolicyImageOriginal, savePolicyImageOriginal } from "../data/policyImageOriginals.js";
+import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import "./PolicyImageOverlay.css";
 
 const POLICY_LABELS = {
@@ -89,16 +90,12 @@ function resolvePolicyKey(handover) {
 }
 
 function readPolicySettings() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
+  const parsed = getActiveProjectStorage().readJson("policy-images", { version: 2, legacyKey: STORAGE_KEY, preserveLegacyKey: true, fallback: {} });
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
 }
 
 function writePolicySettings(value) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+  getActiveProjectStorage().writeJson("policy-images", value, { version: 2, legacyKey: STORAGE_KEY, preserveLegacyKey: true });
 }
 
 function normalizePolicyEntry(saved) {
@@ -168,7 +165,8 @@ export default function PolicyImageOverlay({ handover, exportImage }) {
 
   useEffect(() => {
     function sync(event) {
-      if (event.type === "storage" && event.key && event.key !== STORAGE_KEY) return;
+      const activeKey = getActiveProjectStorage().getKey("policy-images", { version: 2, legacyKey: STORAGE_KEY, preserveLegacyKey: true });
+      if (event.type === "storage" && event.key && event.key !== activeKey) return;
       const next = readPolicySettings();
       setSettings(next);
       setScope(current => current || (next.ALL?.enabled ? "ALL" : policyKey));
