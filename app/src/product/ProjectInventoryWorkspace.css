@@ -53,12 +53,46 @@
 .pf-inventory-detail dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .pf-inventory-detail dd { margin: 0; font-weight: 600; }
 
-.pf-inventory-poster-stage {
-  margin-top: 16px;
+.pf-inventory-detail-main {
+  display: grid;
+  gap: 16px;
   min-width: 0;
+}
+
+.pf-inventory-unit-card.detail-workspace-setup {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+.pf-inventory-poster-stage {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--pf-line);
+  border-radius: var(--pf-radius-card, 18px);
+  background: var(--pf-surface-raised);
+  display: flex;
+  justify-content: center;
   overflow: auto;
-  border-top: 1px solid var(--pf-line-soft);
-  padding-top: 16px;
+}
+
+.pf-inventory-poster-frame {
+  width: calc(1080px * 0.38);
+  height: calc(1920px * 0.38);
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: var(--pf-shadow-card);
+}
+
+.pf-inventory-poster-frame .poster-canvas {
+  transform: scale(0.38);
+  transform-origin: top left;
+}
+
+.pf-inventory-poster-placeholder {
+  width: 100%;
+  min-width: 0;
 }
 
 @media (max-width: 680px) {
