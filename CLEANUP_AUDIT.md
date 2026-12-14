@@ -22,6 +22,31 @@ This document records cleanup decisions so later edits do not reintroduce retire
 - `FloorplanFineTune.jsx` now imports `UnifiedFloorplanEditorV2.jsx` directly.
 - Canonical floorplan editor ownership remains with the V2 implementation and its existing styles.
 
+## Cleanup batch: Phase 2 dead code & legacy auth removal
+
+### Removed: legacy Supabase auth stack
+
+- `app/src/auth/AuthGate.jsx`
+- `app/src/auth/AuthGate.css`
+- `app/src/auth/supabaseClient.js`
+- `@supabase/supabase-js` dependency from `app/package.json` and `app/package-lock.json`
+  - Verified zero live imports, dynamic imports, or `VITE_SUPABASE_*` references across `app/`, `services/`, and `.github/`. PlotFlow now authenticates via Cloudflare State API sessions.
+
+### Removed: orphan Overview / workspace runtimes
+
+- `app/src/product/OverviewArrangeAutoFitRuntime.jsx`
+- `app/src/product/OverviewArrangeHealthRuntime.jsx`
+- `app/src/product/OverviewArrangeLogicRuntime.jsx`
+- `app/src/product/OverviewArrangeLogicRuntimeV2.jsx` (superseded by `OverviewArrangeLogicRuntimeV3.jsx`)
+- `app/src/product/OverviewLayoutGuardRuntime.jsx` and `OverviewLayoutGuardRuntime.css`
+- `app/src/product/OverviewLayoutPresetRuntime.jsx` and `OverviewLayoutPresetRuntime.css`
+- `app/src/product/OverviewPdfRuntime.jsx` and `OverviewPdfRuntime.css`
+- `app/src/product/OverviewPerformanceRuntime.jsx` and `OverviewPerformanceRuntime.css`
+- `app/src/product/OverviewWindowsGpuGuard.jsx`
+- `app/src/product/OverviewWindowsRasterRuntime.jsx`
+- `app/src/product/EmptyWorkspaceEnhancer.jsx` (note: `EmptyWorkspaceEnhancer.css` is **kept** because `GuestOverviewPreview.jsx` and `DetailEmptyPreview.jsx` import it)
+  - Verified zero static/dynamic imports, route references, CSS imports, or test/tool references.
+
 ## Active legacy debt — KEEP for now
 
 Several filenames look like historical patch layers but are still imported directly by the application. They are therefore active code, not dead code.
