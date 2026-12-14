@@ -34,6 +34,7 @@ import { brandFont, buildBrandFontCss } from "./data/brandConfig";
 import { getMemoryProfile } from "./runtime/memoryProfile";
 import InventoryTabs from "./product/InventoryTabs.jsx";
 import { useProjectContext } from "./project/ProjectContext.jsx";
+import { getActiveProjectStorage } from "./project/ProjectStorage.js";
 import { canEditUnitProfiles, canEditWorkspaceDrafts, watchCloudProjectState } from "./project/CloudProjectState.js";
 import { readUnitProfiles, saveUnitArchitecture, saveUnitMapField, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
 import { parseProjectSalesCSV } from "./core/sales/overviewRow.js";
@@ -110,7 +111,23 @@ function formatTime(date) {
   return new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(date);
 }
 
-function loadLocalJson(key, fallback = {}) {
+const DETAIL_STORAGE_DOMAINS = {
+  "plotflow-design-assignments-r1": { domain: "design-assignments", version: 1 },
+  "plotflow-lot-overlays-r1-v9": { domain: "lot-overlays", version: 9 },
+  "plotflow-floorplan-overrides-v6": { domain: "floorplan-overrides", version: 6 },
+  "plotflow-manual-floorplans-v1": { domain: "manual-floorplans", version: 1 },
+};
+
+function detailStorageSpec(key) {
+  const entry = DETAIL_STORAGE_DOMAINS[key];
+  return entry ? { ...entry, legacyKey: key, preserveLegacyKey: true } : null;
+}
+
+function loadLocalJson(key, fallback = {}, storage = getActiveProjectStorage()) {
+  const spec = detailStorageSpec(key);
+  if (spec) {
+    return storage.readJson(spec.domain, { ...spec, fallback });
+  }
   try {
     return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
   } catch {
@@ -396,12 +413,18 @@ function InventoryWorkspace() {
   const previewZoomLabelRef = useRef(null);
   const [exportScale, setExportScale] = useState(3);
   function readPosterMap(key) {
-    return readInventoryPosterMap(loadLocalJson(key, {}), inventoryId);
+    return readInventoryPosterMap(loadLocalJson(key, {}, storage), inventoryId);
   }
 
   function writePosterEntry(key, code, value) {
-    const saved = loadLocalJson(key, {});
-    localStorage.setItem(key, JSON.stringify({ ...saved, [posterUnitCode(inventoryId, code)]: value }));
+    const saved = loadLocalJson(key, {}, storage);
+    const next = { ...saved, [posterUnitCode(inventoryId, code)]: value };
+    const spec = detailStorageSpec(key);
+    if (spec) {
+      storage.writeJson(spec.domain, next, spec);
+      return;
+    }
+    localStorage.setItem(key, JSON.stringify(next));
   }
 
   const [designAssignments, setDesignAssignments] = useState(() => readPosterMap("plotflow-design-assignments-r1"));

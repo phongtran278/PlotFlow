@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import { architectureChoices } from "../data/architectureAutoMatch.js";
 import { templateAsset } from "../data/assetCatalog.js";
 import { readPosterValue } from "../project/InventoryPoster.js";
+import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import FloorplanCompass from "./FloorplanCompass.jsx";
@@ -133,30 +134,31 @@ export default function PosterCanvas({
   }
 
   function saveLayout() {
+    const storage = getActiveProjectStorage();
     if (unit?.posterCode) {
       const key = "plotflow-design-assignments-r1";
-      const all = JSON.parse(localStorage.getItem(key) || "{}");
+      const all = storage.readJson("design-assignments", { legacyKey: key, preserveLegacyKey: true, fallback: {} });
       const current = readPosterValue(all, unit.posterCode);
-      localStorage.setItem(key, JSON.stringify({ ...all, [unit.posterCode]: { ...current, posterLayout: layout, posterGrid: grid } }));
+      storage.writeJson("design-assignments", { ...all, [unit.posterCode]: { ...current, posterLayout: layout, posterGrid: grid } }, { legacyKey: key, preserveLegacyKey: true });
       return;
     }
-    localStorage.setItem("plotflow-layout-round1-v9", JSON.stringify(layout));
-    localStorage.setItem("plotflow-grid-round1-v9", JSON.stringify(grid));
+    storage.writeJson("poster-layout", layout, { version: 9, legacyKey: "plotflow-layout-round1-v9", preserveLegacyKey: true });
+    storage.writeJson("poster-grid", grid, { version: 9, legacyKey: "plotflow-grid-round1-v9", preserveLegacyKey: true });
   }
 
   useEffect(() => {
     try {
-      const all = JSON.parse(localStorage.getItem("plotflow-design-assignments-r1") || "{}");
+      const storage = getActiveProjectStorage();
+      const all = storage.readJson("design-assignments", { legacyKey: "plotflow-design-assignments-r1", preserveLegacyKey: true, fallback: {} });
       const draft = unit?.posterCode ? readPosterValue(all, unit.posterCode) : null;
-      const savedLayout = draft?.posterLayout ? JSON.stringify(draft.posterLayout) : localStorage.getItem("plotflow-layout-round1-v9");
-      const savedGrid = draft?.posterGrid ? JSON.stringify(draft.posterGrid) : localStorage.getItem("plotflow-grid-round1-v9");
+      const savedLayout = draft?.posterLayout || storage.readJson("poster-layout", { version: 9, legacyKey: "plotflow-layout-round1-v9", preserveLegacyKey: true, fallback: null });
+      const savedGrid = draft?.posterGrid || storage.readJson("poster-grid", { version: 9, legacyKey: "plotflow-grid-round1-v9", preserveLegacyKey: true, fallback: null });
       if (savedLayout) {
-        const parsed = JSON.parse(savedLayout);
-        setLayout(parsed);
-        setHistory([parsed]);
+        setLayout(savedLayout);
+        setHistory([savedLayout]);
         setHistoryIndex(0);
       }
-      if (savedGrid) setGrid((prev) => ({ ...prev, ...JSON.parse(savedGrid) }));
+      if (savedGrid) setGrid((prev) => ({ ...prev, ...savedGrid }));
     } catch (error) {
       console.warn("PlotFlow saved layout could not be loaded", error);
     }

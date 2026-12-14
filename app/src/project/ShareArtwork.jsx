@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { t } from "../i18n/language.js";
 import { workspaceRecord } from "./WorkspaceRecords.js";
 import { driveConfigured, loadDrive, uploadArtworkToDrive } from "./ArtworkDrive.js";
+import { getActiveProjectStorage } from "./ProjectStorage.js";
 
 export default function ShareArtwork({ path, code, id, file, downloadUrl }) {
   return <ShareCard key={id} path={path} code={code} localFile={file} downloadUrl={downloadUrl} />;
@@ -16,8 +17,8 @@ function ShareCard({ path, code, localFile, downloadUrl }) {
   const [busy, setBusy] = useState(false);
   const [driveReady, setDriveReady] = useState(false);
   const [driveFolder, setDriveFolder] = useState(() => {
-    try { return localStorage.getItem("plotflow-drive-folder-name") || "PlotFlow - Vinhomes Saigon Park"; }
-    catch { return "PlotFlow - Vinhomes Saigon Park"; }
+    const saved = getActiveProjectStorage().readJson("drive-folder-name", { legacyKey: "plotflow-drive-folder-name", preserveLegacyKey: true, fallback: "" });
+    return (typeof saved === "string" && saved) || "PlotFlow - Vinhomes Saigon Park";
   });
 
   useEffect(() => {
@@ -65,7 +66,7 @@ function ShareCard({ path, code, localFile, downloadUrl }) {
     setDriveLink("");
     try {
       const link = await uploadArtworkToDrive(file, driveFolder.trim());
-      try { localStorage.setItem("plotflow-drive-folder-name", driveFolder.trim()); } catch { /* optional preference */ }
+      getActiveProjectStorage().writeJson("drive-folder-name", driveFolder.trim(), { legacyKey: "plotflow-drive-folder-name", preserveLegacyKey: true });
       setDriveLink(link);
       setStatus(t("Uploaded to Google Drive."));
     } catch {
