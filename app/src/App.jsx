@@ -1,17 +1,16 @@
-import { googleSheetSelection, googleSheetTabUrl, knownSheetTabs, matchingSheetTab, sheetTabNameFromExport } from "./core/sales/googleSheetTabs.js";
+import { googleSheetTabUrl } from "./core/sales/googleSheetTabs.js";
 import { resolvePosterSalesDefaults } from "./data/posterSalesDefaults.js";
 import { posterUnitCode, readInventoryPosterMap } from "./project/InventoryPoster.js";
-import { detailPriceRows } from "./core/sales/detailPriceRows.js";
-import { checkPublishedPrices } from "./project/WorkspaceRecords.js";
 import ArtworkVersions from "./project/ArtworkVersions.jsx";
 import { t as uiText } from "./i18n/language.js";
 import ArtworkProfile, { artworkSnapshot } from "./project/ArtworkProfile.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { exportDetailPngBatch, getAssetsForUnit, renderArtworkVersionBlob } from "./product/detailPosterExport.jsx";
+import { useProjectSalesInventory } from "./product/useProjectSalesInventory.js";
 
 import "./App.css";
 import PosterCanvas from "./components/PosterCanvas";
-import { formatPriceBillions, formatUnitPrice } from "./components/UnitInfoCard";
+import { formatUnitPrice } from "./components/UnitInfoCard";
 import CollaboratorCursors, { useCollaboratorCursors } from "./components/CollaboratorCursors.jsx";
 import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components/UnitPresence.jsx";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
@@ -35,15 +34,10 @@ import { useProjectContext } from "./project/ProjectContext.jsx";
 import { getActiveProjectStorage } from "./project/ProjectStorage.js";
 import { canEditUnitProfiles, canEditWorkspaceDrafts, watchCloudProjectState } from "./project/CloudProjectState.js";
 import { readUnitProfiles, saveUnitArchitecture, saveUnitMapField, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
-import { parseProjectSalesCSV } from "./core/sales/overviewRow.js";
-import {
-  activeSalesDataset, disconnectSalesSheet, inventoryStorageDomain, isSalesSourceInitialized,
-  overviewSalesUnits, readSalesSource, SALES_EVENT, writeSalesSource,
-} from "./core/sales/projectSalesSource.js";
+import { inventoryStorageDomain } from "./core/sales/projectSalesSource.js";
 import { decodeFloorplanPreview, overlayForFloorplanPreview } from "./floorplan/floorplanPreview.js";
 import { needsLegacyHighlightReview } from "./floorplan/legacyHighlightReview.js";
 import { automaticLotOverlay, detectAutomaticLotOverlay } from "./floorplan/automaticLotOverlay.js";
-import { getGoogleSheetCSVUrl } from "./core/sales/unitImport.js";
 import {
   attachMatchToPageRender,
   buildFloorplanIndex,
@@ -62,8 +56,6 @@ const PREVIEW_CACHE_LIMIT = Math.max(1, Number(MEMORY_PROFILE.previewCacheTarget
 const PAGE_CACHE_LIMIT = Math.max(1, Number(MEMORY_PROFILE.pageCacheTarget) || (MEMORY_PROFILE.lowMemory ? 2 : 4));
 const DEFAULT_MASTER_PDF_URL = "/masterplan/masterplan.pdf";
 const DEFAULT_MASTER_PDF_LABEL = "Masterplan mặc định";
-const LEGACY_SHEET_HISTORY_KEY = "plotflow-sheet-history-r1";
-const SHEET_TAB_DIRECTORY = "sheet-tab-directory";
 
 const NO_SALES_SOURCE_MESSAGE = "Dán link Google Sheet để tải danh sách căn.";
 
@@ -166,42 +158,6 @@ function loadOverrides(inventoryId) {
   }
 }
 
-function normalizeSheetHistory(value) {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((item) => {
-      if (typeof item === "string") return { url: item, name: "", lastUsed: 0 };
-      if (item && typeof item === "object") return item;
-      return null;
-    })
-    .filter((item) => item?.url && /^https?:\/\//i.test(String(item.url)))
-    .slice(0, 10);
-}
-
-function readProjectSheetHistory(storage, historyDomain) {
-  return normalizeSheetHistory(storage.readJson(historyDomain, {
-    version: 1,
-    legacyKey: historyDomain === "sheet-history" ? LEGACY_SHEET_HISTORY_KEY : null,
-    fallback: [],
-  }));
-}
-
-function extractSheetId(url = "") {
-  return String(url).match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/)?.[1] || "";
-}
-
-function fallbackSheetName(url = "") {
-  const id = extractSheetId(url);
-  return id ? `Google Sheet · ${id.slice(-6)}` : "Google Sheet";
-}
-
-function extractFilenameFromDisposition(value = "") {
-  const utf = value.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-  const basic = value.match(/filename=\"?([^\";]+)\"?/i)?.[1];
-  const raw = utf || basic || "";
-  try { return decodeURIComponent(raw).replace(/\.csv$/i, "").trim(); } catch { return raw.replace(/\.csv$/i, "").trim(); }
-}
-
 function loadManuallyLocated(inventoryId) {
   return Object.fromEntries(
     Object.entries(readInventoryPosterMap(loadLocalJson("plotflow-manual-floorplans-v1", {}), inventoryId))
@@ -231,55 +187,60 @@ function App() {
 
 function InventoryWorkspace() {
   const { projectId, storage, profile, inventoryId, onInventory } = useProjectContext();
-  const sheetFormat = profile?.sales?.inventories?.find(({ id }) => id === inventoryId)?.sheetFormat;
-  const historyDomain = inventoryStorageDomain("sheet-history", inventoryId);
-  const inventoryLinkDomain = inventoryStorageDomain("sheet-link", inventoryId);
-  const usesCommonSheetHistory = historyDomain === "sheet-history";
   const workspaceKey = `plotflow-detail-workspace:${inventoryStorageDomain(projectId, inventoryId)}`;
-  const [salesSource, setSalesSource] = useState(() => readSalesSource(projectId, inventoryId));
-  const activeDataset = activeSalesDataset(salesSource);
-  const sourceUnits = activeDataset?.units ?? EMPTY_UNITS;
   const [unitProfiles, setUnitProfiles] = useState(() => readUnitProfiles(projectId));
   const [profileWritable, setProfileWritable] = useState(canEditUnitProfiles);
   const [draftWritable, setDraftWritable] = useState(canEditWorkspaceDrafts);
   const [compassControlsTarget, setCompassControlsTarget] = useState(null);
   const [profileError, setProfileError] = useState("");
   const [reviewedProfileCode, setReviewedProfileCode] = useState(null);
-  const sheetUnits = useMemo(() => sourceUnits.map(unit => {
-    const resolved = { ...withUnitProfile(unit, unitProfiles, SHARED_PROFILE), posterCode: posterUnitCode(inventoryId, unit.unitCode) };
-    return projectId === "vinhomes-saigon-park" && !String(resolved.floors ?? "").trim()
-      ? { ...resolved, floors: "4" } : resolved;
-  }), [sourceUnits, unitProfiles, projectId, inventoryId]);
-  const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [restoredWorkspace] = useState(() => readDetailWorkspace(workspaceKey));
   const [selectedUnitCode, setSelectedUnitCode] = useState(restoredWorkspace.selected);
-  const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);
-  const [sheetDirectory, setSheetDirectory] = useState(() => storage.readJson(SHEET_TAB_DIRECTORY));
-  const [tabPickerOpen, setTabPickerOpen] = useState(false);
-  const [selectedSheetTab, setSelectedSheetTab] = useState("");
-  const [tabLookup, setTabLookup] = useState("");
-  const tabRequestRef = useRef(null);
-  const sheetInputSelection = googleSheetSelection(sheetUrl);
-  const listedTabs = sheetDirectory?.id === sheetInputSelection?.id ? sheetDirectory?.tabs || [] : [];
-  const inventories = profile?.sales?.inventories;
-  const cachedSheets = useMemo(() => (inventories || []).filter(item => item.id !== inventoryId)
-    .map(({ id }) => {
-      const source = readSalesSource(projectId, id).sheet;
-      return source && { url: source.url, tabName: source.tabName, label: source.label };
-    }), [inventories, inventoryId, projectId]);
-  const rememberedTabs = sheetInputSelection && tabPickerOpen
-    ? knownSheetTabs(sheetInputSelection.id, [...cachedSheets, salesSource.sheet]) : [];
-  const pickerTabs = listedTabs.length ? listedTabs : rememberedTabs;
-  const connectedSheetSelection = googleSheetSelection(connectedSheetUrl);
-  const savedSheetTab = matchingSheetTab(sheetDirectory, connectedSheetUrl);
-  const connectedTabLabel = savedSheetTab?.name || salesSource.sheet?.tabName
-    || sheetTabNameFromExport(salesSource.sheet?.label);
-  const sharedWorkbookId = sheetDirectory?.id || googleSheetSelection(cachedSheets.find(source =>
-    googleSheetSelection(source?.url))?.url)?.id;
-  const hasSharedWorkbook = Boolean(sharedWorkbookId && sharedWorkbookId !== sheetInputSelection?.id);
   const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set(restoredWorkspace.codes));
   const [draftUnitCodes, setDraftUnitCodes] = useState(null);
   const [exportUnitCodes, setExportUnitCodes] = useState(() => new Set());
+  const {
+    salesSource,
+    sourceUnits,
+    sheetUnits,
+    connectedSheetUrl,
+    connectedSheetSelection,
+    connectedTabLabel,
+    sheetUrl,
+    sheetInputRef,
+    sheetInputSelection,
+    tabPickerOpen,
+    selectedSheetTab,
+    setSelectedSheetTab,
+    tabLookup,
+    pickerTabs,
+    hasSharedWorkbook,
+    sheetHistory,
+    usesCommonSheetHistory,
+    connectionState,
+    message,
+    updateSheetUrl,
+    openSheetTabPicker,
+    submitSheetConnection,
+    connectGoogleSheet,
+    disconnectGoogleSheet,
+    renameSheetHistory,
+    removeSheetHistory,
+  } = useProjectSalesInventory({
+    projectId,
+    inventoryId,
+    storage,
+    profile,
+    unitProfiles,
+    restoredWorkspace,
+    onResetWorkspaceSelection: () => resetWorkspaceSelection(),
+    onKeepImportedCodes: (importedCodes) => {
+      const keepImported = (previous) => previous && new Set([...previous].filter((code) => importedCodes.has(code)));
+      setWorkspaceUnitCodes(keepImported);
+      setDraftUnitCodes(keepImported);
+      setExportUnitCodes(keepImported);
+    },
+  });
   const selectableUnits = useMemo(() => {
     const seen = new Set();
     return sheetUnits.filter(({ unitCode }) => {
@@ -296,11 +257,6 @@ function InventoryWorkspace() {
     .filter((unit) => draftUnitCodes?.has(unit.unitCode)).map((unit) => unit.unitCode)), [selectableUnits, draftUnitCodes]);
   const exportUnits = useMemo(() => units.filter((unit) => exportUnitCodes.has(unit.unitCode)), [units, exportUnitCodes]);
   const selectedExportCodes = useMemo(() => new Set(exportUnits.map((unit) => unit.unitCode)), [exportUnits]);
-  const [sheetHistory, setSheetHistory] = useState(() => readProjectSheetHistory(storage, historyDomain));
-  const [connectionState, setConnectionState] = useState("idle");
-  const [message, setMessage] = useState("");
-  const sourceBusyRef = useRef(false);
-  const sheetRequestRef = useRef(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState("");
   const [exportProgress, setExportProgress] = useState({ current: 0, total: 0 });
@@ -333,8 +289,6 @@ function InventoryWorkspace() {
   const collaborationSurfaceRef = useRef(null);
   const collaborationWorkspaceRef = useRef(null);
   const collaborationCursorRef = useRef(null);
-  const sheetInputRef = useRef(null);
-  const autoConnectSheetRef = useRef(false);
 
   const pdfDocRef = useRef(null);
   const pageCacheRef = useRef(new Map());
@@ -530,39 +484,6 @@ function InventoryWorkspace() {
 
   useEffect(() => { setProfileError(""); }, [selectedCode]);
 
-  useEffect(() => () => {
-    sheetRequestRef.current?.abort();
-    tabRequestRef.current?.abort();
-  }, []);
-
-  useEffect(() => {
-    if (autoConnectSheetRef.current) return;
-    if (!usesCommonSheetHistory) {
-      const assignedUrl = storage.readJson(inventoryLinkDomain);
-      const targetUrl = typeof assignedUrl === "string" ? assignedUrl : connectedSheetUrl || restoredWorkspace.sheetUrl;
-      if (!targetUrl) return;
-      autoConnectSheetRef.current = true;
-      void connectGoogleSheet(targetUrl, { restore: true, refresh: targetUrl === connectedSheetUrl });
-      return;
-    }
-    if (connectedSheetUrl) {
-      autoConnectSheetRef.current = true;
-      void connectGoogleSheet(connectedSheetUrl, { restore: true, refresh: true });
-      return;
-    }
-    if (isSalesSourceInitialized(projectId, inventoryId)) return;
-    const targetUrl = restoredWorkspace.sheetUrl || sheetHistory[0]?.url;
-    if (!targetUrl) return;
-    autoConnectSheetRef.current = true;
-    void connectGoogleSheet(targetUrl, { restore: true });
-  }, [connectedSheetUrl, restoredWorkspace, sheetHistory, projectId, inventoryId, usesCommonSheetHistory, storage, inventoryLinkDomain]);
-
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent(SALES_EVENT, {
-      detail: { projectId, inventoryId, units: overviewSalesUnits(salesSource, unitProfiles), status: connectionState, source: salesSource.active },
-    }));
-  }, [projectId, inventoryId, salesSource, unitProfiles, connectionState]);
-
   const locatorSummary = useMemo(() => {
     const values = units.map((unit) => locatorResults[normalizeUnitCode(unit.unitCode)]).filter(Boolean);
     return {
@@ -649,210 +570,6 @@ function InventoryWorkspace() {
   function viewSignature(view) {
     const v = { ...DEFAULT_FLOORPLAN_VIEW, ...(view || {}) };
     return JSON.stringify({ zoom: v.zoom, offsetX: v.offsetX, offsetY: v.offsetY });
-  }
-
-  function saveSheetHistoryEntry(url, suggestedName) {
-    const cleanUrl = String(url || "").trim();
-    if (!cleanUrl) return;
-    const current = readProjectSheetHistory(storage, historyDomain);
-    const previous = current.find((item) => item.url === cleanUrl);
-    const entry = {
-      url: cleanUrl,
-      name: previous?.name || suggestedName || fallbackSheetName(cleanUrl),
-      lastUsed: Date.now(),
-    };
-    const next = [entry, ...current.filter((item) => item.url !== cleanUrl)]
-      .sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0))
-      .slice(0, 10);
-    setSheetHistory(next);
-    storage.writeJson(historyDomain, next, { version: 1 });
-  }
-
-  function renameSheetHistory(url) {
-    const current = readProjectSheetHistory(storage, historyDomain);
-    const item = current.find((entry) => entry.url === url);
-    const nextName = window.prompt(uiText("Tên hiển thị của Google Sheet"), item?.name || fallbackSheetName(url));
-    if (!nextName?.trim()) return;
-    const next = current.map((entry) => entry.url === url ? { ...entry, name: nextName.trim() } : entry);
-    setSheetHistory(next);
-    storage.writeJson(historyDomain, next, { version: 1 });
-  }
-
-  function removeSheetHistory(url) {
-    const next = readProjectSheetHistory(storage, historyDomain).filter((entry) => entry.url !== url);
-    setSheetHistory(next);
-    storage.writeJson(historyDomain, next, { version: 1 });
-    window.requestAnimationFrame(() => sheetInputRef.current?.focus({ preventScroll: true }));
-  }
-
-  function updateSheetUrl(input) {
-    tabRequestRef.current?.abort();
-    tabRequestRef.current = null;
-    setTabLookup("");
-    setTabPickerOpen(false);
-    setSelectedSheetTab("");
-    setSheetUrl(input);
-  }
-
-  async function openSheetTabPicker(input = sheetUrl, { reuse = false } = {}) {
-    const selection = googleSheetSelection(input);
-    if (!selection) {
-      setTabLookup("invalid");
-      return;
-    }
-    tabRequestRef.current?.abort();
-    tabRequestRef.current = null;
-    if (reuse) setSheetUrl(input);
-    setTabPickerOpen(true);
-    setSelectedSheetTab(selection.gid ?? "");
-    if (reuse && sheetDirectory?.id === selection.id && sheetDirectory.tabs?.length) {
-      setTabLookup("");
-      return;
-    }
-    const request = new AbortController();
-    tabRequestRef.current = request;
-    setTabLookup("loading");
-    try {
-      const response = await fetch(`/v1/google-sheet-tabs?id=${encodeURIComponent(selection.id)}`, {
-        cache: "no-store", signal: request.signal,
-      });
-      const payload = response.ok ? await response.json() : null;
-      if (!Array.isArray(payload?.tabs) || !payload.tabs.length) throw new Error("Tabs unavailable");
-      if (request.signal.aborted) return;
-      const loaded = { id: selection.id, tabs: payload.tabs };
-      setSheetDirectory(loaded);
-      setTabLookup("");
-    } catch {
-      if (!request.signal.aborted) setTabLookup("unavailable");
-    } finally {
-      if (tabRequestRef.current === request) tabRequestRef.current = null;
-    }
-  }
-
-  function submitSheetConnection(event) {
-    event.preventDefault();
-    const selection = googleSheetSelection(sheetUrl);
-    const tab = pickerTabs.find(item => item.gid === selectedSheetTab);
-    if (selection && tabPickerOpen && tab) {
-      const target = googleSheetTabUrl(selection.id, tab.gid);
-      void connectGoogleSheet(target, { refresh: target === connectedSheetUrl, tabName: tab.name });
-      return;
-    }
-    if (selection && selection.gid === null) {
-      if (!tabPickerOpen) void openSheetTabPicker();
-      return;
-    }
-    void connectGoogleSheet(sheetUrl, { refresh: sheetUrl.trim() === connectedSheetUrl });
-  }
-
-  async function fetchSheetData(sourceUrl, signal) {
-    let csvUrl;
-    try {
-      csvUrl = getGoogleSheetCSVUrl(sourceUrl);
-    } catch {
-      throw new Error(uiText("Invalid Google Sheets link. Copy the link from the Sheet you want to use."));
-    }
-    let response;
-    try {
-      response = await fetch(csvUrl, { cache: "no-store", signal });
-    } catch {
-      throw new Error(uiText("Check your connection and the Google Sheet viewing permissions, then try again."));
-    }
-    if (response.status === 401 || response.status === 403 || (response.ok && response.headers.get("content-type")?.includes("text/html"))) {
-      throw new Error(uiText("PlotFlow cannot read this Sheet. Check that the link grants viewing access or use a different Sheet."));
-    }
-    if (response.status === 404) throw new Error(uiText("Sheet not found. Copy the link from the correct Google Sheets tab."));
-    if (!response.ok) throw new Error(uiText("Không tải được Google Sheet ({{1}}).", response.status));
-    const importedUnits = await parseProjectSalesCSV(await response.text(), sheetFormat);
-    if (!importedUnits.length) throw new Error(uiText("No units found. Check that the selected Sheet tab has data and a unit code column."));
-    const disposition = response.headers?.get?.("content-disposition") || "";
-    const displayName = extractFilenameFromDisposition(disposition) || fallbackSheetName(sourceUrl);
-    return { units: importedUnits, displayName };
-  }
-
-  function commitSalesSource(next) {
-    const saved = writeSalesSource(projectId, next, inventoryId);
-    setSalesSource(next);
-    return saved;
-  }
-
-  async function connectGoogleSheet(sourceUrl = sheetUrl, { restore = false, refresh = false, tabName } = {}) {
-    const targetUrl = sourceUrl.trim();
-    if (!targetUrl || sourceBusyRef.current) return;
-    sourceBusyRef.current = true;
-    const request = new AbortController();
-    sheetRequestRef.current = request;
-    autoConnectSheetRef.current = true;
-    try {
-      setConnectionState("loading");
-      setMessage(refresh ? uiText("Đang làm mới Google Sheet…") : uiText("Đang kết nối Google Sheet…"));
-      const { units: importedUnits, displayName } = await fetchSheetData(targetUrl, request.signal);
-      if (request.signal.aborted) return;
-      let releaseCheckFailed = false;
-      if (canEditUnitProfiles()) {
-        const byCode = new Map(importedUnits.map(row => {
-          const unit = row.detail || row;
-          const prices = detailPriceRows(unit).map(row => formatPriceBillions(row.value));
-          if (prices.length === 4) prices.unshift("—");
-          return [normalizeUnitCode(unit.unitCode), prices];
-        }));
-        try { await checkPublishedPrices(projectId, byCode, inventoryId); }
-        catch { releaseCheckFailed = true; }
-      }
-      if (request.signal.aborted) return;
-      const resolvedTab = tabName || matchingSheetTab(sheetDirectory, targetUrl)?.name
-        || (salesSource.sheet?.url === targetUrl ? salesSource.sheet.tabName : undefined)
-        || sheetTabNameFromExport(displayName);
-      const saved = commitSalesSource({
-        ...salesSource,
-        active: "sheet",
-        sheet: { url: targetUrl, label: displayName, tabName: resolvedTab, units: importedUnits, updatedAt: Date.now() },
-      });
-      if (!restore) {
-        saveSheetHistoryEntry(targetUrl, resolvedTab || displayName);
-        if (sheetDirectory?.id === googleSheetSelection(targetUrl)?.id && resolvedTab) {
-          storage.writeJson(SHEET_TAB_DIRECTORY, sheetDirectory);
-        }
-        setTabPickerOpen(false);
-        setTabLookup("");
-        if (!usesCommonSheetHistory) storage.writeJson(inventoryLinkDomain, targetUrl);
-      }
-      const restoringSelection = restore && (
-        !restoredWorkspace.sheetUrl || restoredWorkspace.sheetUrl === targetUrl
-      );
-      if (!refresh && !restoringSelection) {
-        resetWorkspaceSelection();
-      } else {
-        const importedCodes = new Set(importedUnits.map((unit) => unit.unitCode));
-        const keepImported = (previous) => previous && new Set([...previous].filter((code) => importedCodes.has(code)));
-        setWorkspaceUnitCodes(keepImported);
-        setDraftUnitCodes(keepImported);
-        setExportUnitCodes(keepImported);
-      }
-      if (!refresh) setSheetUrl(targetUrl);
-      setConnectionState("idle");
-      setMessage(releaseCheckFailed ? uiText("Sheet refreshed. Unable to verify prices for Sales artwork.") :
-        saved ? "" : uiText("Chỉ dùng dữ liệu trong phiên này vì không lưu được trên trình duyệt."));
-    } catch (error) {
-      if (request.signal.aborted) return;
-      setConnectionState("error");
-      setMessage(error.message || uiText("Không tải được Google Sheet."));
-    } finally {
-      sourceBusyRef.current = false;
-      sheetRequestRef.current = null;
-    }
-  }
-
-  function disconnectGoogleSheet() {
-    if (sourceBusyRef.current || !connectedSheetUrl) return;
-    const saved = commitSalesSource(disconnectSalesSheet(salesSource));
-    setTabPickerOpen(false);
-    setTabLookup("");
-    if (!usesCommonSheetHistory) storage.writeJson(inventoryLinkDomain, "");
-    setSheetUrl("");
-    resetWorkspaceSelection();
-    setConnectionState("idle");
-    setMessage(saved ? uiText("Đã ngắt Google Sheet.") : uiText("Đã ngắt trong phiên này. Trình duyệt không lưu được thay đổi."));
   }
 
   async function getPageBase(match) {
