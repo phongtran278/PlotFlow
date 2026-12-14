@@ -5,7 +5,7 @@ const DEFAULT_PROFILE = {
   legacyStorage: false,
   topology: { kind: "unspecified", hierarchy: [] },
   sales: { schema: "project-sales-v1", fieldMap: {}, inventories: [] },
-  overview: { configured: false, groups: [] },
+  overview: { configured: false, groups: [], autoShape: false, diagonalLimits: {} },
   detail: {
     template: "sales-poster-v1",
     defaultFloors: "",
