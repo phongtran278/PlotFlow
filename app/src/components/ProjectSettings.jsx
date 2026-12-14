@@ -1,20 +1,26 @@
 import { t as uiText } from "../i18n/language.js";
+import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./ProjectSettings.css";
 
 const PROJECT_FILE_VERSION = 1;
-const PROJECT_STORAGE_KEYS = [
-  "plotflow-design-assignments-r1",
-  "plotflow-lot-overlays-r1-v9",
-  "plotflow-floorplan-overrides-v6",
-  "plotflow-quick-text-overrides-v1",
-  "plotflow-manual-floorplans-v1",
-  "plotflow-unit-pin-layouts-v1",
-  "plotflow-campaign-badges-by-unit-v2",
-  "plotflow-layout-round1-v9",
-  "plotflow-grid-round1-v9",
+const PROJECT_STORAGE_SPECS = [
+  { domain: "design-assignments", version: 1, legacyKey: "plotflow-design-assignments-r1", preserveLegacyKey: true },
+  { domain: "lot-overlays", version: 9, legacyKey: "plotflow-lot-overlays-r1-v9", preserveLegacyKey: true },
+  { domain: "floorplan-overrides", version: 6, legacyKey: "plotflow-floorplan-overrides-v6", preserveLegacyKey: true },
+  { domain: "quick-text-overrides", version: 1, legacyKey: "plotflow-quick-text-overrides-v1", preserveLegacyKey: true },
+  { domain: "manual-floorplans", version: 1, legacyKey: "plotflow-manual-floorplans-v1", preserveLegacyKey: true },
+  { domain: "unit-pin-layouts", version: 1, legacyKey: "plotflow-unit-pin-layouts-v1", preserveLegacyKey: true },
+  { domain: "campaign-badges", version: 2, legacyKey: "plotflow-campaign-badges-by-unit-v2", preserveLegacyKey: true },
+  { domain: "poster-layout", version: 9, legacyKey: "plotflow-layout-round1-v9", preserveLegacyKey: true },
+  { domain: "poster-grid", version: 9, legacyKey: "plotflow-grid-round1-v9", preserveLegacyKey: true },
 ];
+
+function activeProjectKeys() {
+  const storage = getActiveProjectStorage();
+  return PROJECT_STORAGE_SPECS.map((spec) => storage.getKey(spec.domain, spec));
+}
 
 function Icon({ name, size = 16 }) {
   const common = { width:size, height:size, viewBox:"0 0 24 24", fill:"none", stroke:"currentColor", strokeWidth:1.8, strokeLinecap:"round", strokeLinejoin:"round", "aria-hidden":true };
@@ -36,7 +42,7 @@ function safeFileName(value) {
 
 function collectProjectData() {
   const storage = {};
-  PROJECT_STORAGE_KEYS.forEach((key) => {
+  activeProjectKeys().forEach((key) => {
     const value = localStorage.getItem(key);
     if (value !== null) storage[key] = value;
   });
@@ -64,8 +70,9 @@ function validateProjectFile(payload) {
 }
 
 function restoreProject(payload) {
-  const allowed = new Set(PROJECT_STORAGE_KEYS);
-  PROJECT_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+  const keys = activeProjectKeys();
+  const allowed = new Set(keys);
+  keys.forEach((key) => localStorage.removeItem(key));
   Object.entries(payload.storage).forEach(([key, value]) => {
     if (allowed.has(key) && typeof value === "string") localStorage.setItem(key, value);
   });
@@ -74,7 +81,10 @@ function restoreProject(payload) {
 export default function ProjectSettings() {
   const [target, setTarget] = useState(null);
   const [open, setOpen] = useState(false);
-  const [projectName, setProjectName] = useState(() => localStorage.getItem("plotflow-project-name-v1") || "PlotFlow Project");
+  const [projectName, setProjectName] = useState(() => {
+    const saved = getActiveProjectStorage().readJson("project-name", { legacyKey: "plotflow-project-name-v1", preserveLegacyKey: true, fallback: "" });
+    return (typeof saved === "string" && saved) || "PlotFlow Project";
+  });
   const [message, setMessage] = useState("");
   const inputRef = useRef(null);
   const panelRef = useRef(null);
@@ -116,7 +126,7 @@ export default function ProjectSettings() {
   function commitName(value) {
     const next = value.trim() || "PlotFlow Project";
     setProjectName(next);
-    localStorage.setItem("plotflow-project-name-v1", next);
+    getActiveProjectStorage().writeJson("project-name", next, { legacyKey: "plotflow-project-name-v1", preserveLegacyKey: true });
   }
 
   async function importProject(event) {
@@ -127,7 +137,7 @@ export default function ProjectSettings() {
       const payload = validateProjectFile(JSON.parse(await file.text()));
       restoreProject(payload);
       const nextName = String(payload.projectName || file.name.replace(/\.plotflow$/i, "") || "PlotFlow Project");
-      localStorage.setItem("plotflow-project-name-v1", nextName);
+      getActiveProjectStorage().writeJson("project-name", nextName, { legacyKey: "plotflow-project-name-v1", preserveLegacyKey: true });
       setProjectName(nextName);
       setMessage(uiText("Đã nhập project. Đang tải lại…"));
       window.setTimeout(() => window.location.reload(), 450);

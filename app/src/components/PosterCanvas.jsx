@@ -1,4 +1,5 @@
 import { readPosterValue } from "../project/InventoryPoster.js";
+import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -28,28 +29,29 @@ function normalizeCode(value) {
     .trim();
 }
 
-function readJson(key) {
-  try { return JSON.parse(localStorage.getItem(key) || "{}"); } catch { return {}; }
+function readJson(domain, legacyKey) {
+  const value = getActiveProjectStorage().readJson(domain, { legacyKey, preserveLegacyKey: true, fallback: {} });
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
 function readManualFloorplan(unitCode) {
   const code = normalizeCode(unitCode);
-  return code ? (readPosterValue(readJson(MANUAL_FLOORPLAN_KEY), code)?.dataUrl || null) : null;
+  return code ? (readPosterValue(readJson("manual-floorplans", MANUAL_FLOORPLAN_KEY), code)?.dataUrl || null) : null;
 }
 
 function readManualHouse(unitCode) {
   const code = normalizeCode(unitCode);
   if (!code) return null;
-  const savedHouseId = readPosterValue(readJson(DESIGN_ASSIGNMENT_KEY), code)?.houseId;
+  const savedHouseId = readPosterValue(readJson("design-assignments", DESIGN_ASSIGNMENT_KEY), code)?.houseId;
   return findCatalogAsset(houseCatalog, savedHouseId);
 }
 
 function saveManualFloorplan(unitCode, payload) {
   const code = normalizeCode(unitCode);
   if (!code || !payload?.dataUrl) return;
-  const all = readJson(MANUAL_FLOORPLAN_KEY);
+  const all = readJson("manual-floorplans", MANUAL_FLOORPLAN_KEY);
   all[code] = payload;
-  try { localStorage.setItem(MANUAL_FLOORPLAN_KEY, JSON.stringify(all)); } catch { /* optional cache */ }
+  getActiveProjectStorage().writeJson("manual-floorplans", all, { legacyKey: MANUAL_FLOORPLAN_KEY, preserveLegacyKey: true });
 }
 
 function normalizeSidebarPriceText() {

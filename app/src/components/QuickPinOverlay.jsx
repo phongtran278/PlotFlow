@@ -1,8 +1,10 @@
 import { readPosterValue } from "../project/InventoryPoster.js";
+import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 
 const TEMPLATE_LAYOUT_KEY = "plotflow-layout-round1-v9";
+const DESIGN_ASSIGNMENT_KEY = "plotflow-design-assignments-r1";
 const UNIT_PIN_KEY = "plotflow-unit-pin-layouts-v1";
 const DEFAULT_PIN = { x: 518, y: 1120, w: 62, h: 86 };
 const ARTBOARD_W = 1080;
@@ -14,8 +16,9 @@ function normalizeCode(value) {
 
 function readTemplatePin(unitCode) {
   try {
-    const saved = JSON.parse(localStorage.getItem(TEMPLATE_LAYOUT_KEY) || "null");
-    const assignments = JSON.parse(localStorage.getItem("plotflow-design-assignments-r1") || "{}");
+    const storage = getActiveProjectStorage();
+    const saved = storage.readJson("poster-layout", { version: 9, legacyKey: TEMPLATE_LAYOUT_KEY, preserveLegacyKey: true, fallback: null });
+    const assignments = storage.readJson("design-assignments", { legacyKey: DESIGN_ASSIGNMENT_KEY, preserveLegacyKey: true, fallback: {} });
     const layout = readPosterValue(assignments, normalizeCode(unitCode))?.posterLayout || saved;
     return { ...DEFAULT_PIN, ...(layout?.pin3d || {}) };
   } catch {
@@ -27,7 +30,7 @@ export function readSavedUnitPin(unitCode) {
   const code = normalizeCode(unitCode);
   if (!code) return null;
   try {
-    const all = JSON.parse(localStorage.getItem(UNIT_PIN_KEY) || "{}");
+    const all = getActiveProjectStorage().readJson("unit-pin-layouts", { legacyKey: UNIT_PIN_KEY, preserveLegacyKey: true, fallback: {} });
     return readPosterValue(all, code) || null;
   } catch {
     return null;
@@ -42,8 +45,9 @@ function persistPin(unitCode, pin) {
   const code = normalizeCode(unitCode);
   if (!code) return;
   try {
-    const all = JSON.parse(localStorage.getItem(UNIT_PIN_KEY) || "{}");
-    localStorage.setItem(UNIT_PIN_KEY, JSON.stringify({ ...all, [code]: pin }));
+    const storage = getActiveProjectStorage();
+    const all = storage.readJson("unit-pin-layouts", { legacyKey: UNIT_PIN_KEY, preserveLegacyKey: true, fallback: {} });
+    storage.writeJson("unit-pin-layouts", { ...all, [code]: pin }, { legacyKey: UNIT_PIN_KEY, preserveLegacyKey: true });
     window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated", { detail: { unitCode: code, pin } }));
   } catch {
     // Keep the live interaction working even when storage is unavailable.

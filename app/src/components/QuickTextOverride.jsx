@@ -1,4 +1,5 @@
 import { readPosterValue } from "../project/InventoryPoster.js";
+import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -38,7 +39,8 @@ function normalizeCode(value = "") {
 }
 
 function readAll() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch { return {}; }
+  const value = getActiveProjectStorage().readJson("quick-text-overrides", { legacyKey: STORAGE_KEY, preserveLegacyKey: true, fallback: {} });
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
 export function readQuickTextOverride(unitCode) {
@@ -51,7 +53,7 @@ function saveQuickTextOverride(unitCode, patch) {
   if (!code) return;
   const all = readAll();
   all[code] = { ...(readPosterValue(all, code) || {}), ...patch };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+  getActiveProjectStorage().writeJson("quick-text-overrides", all, { legacyKey: STORAGE_KEY, preserveLegacyKey: true });
   window.dispatchEvent(new CustomEvent("plotflow-quick-text-updated", { detail: { unitCode: code, override: all[code] } }));
 }
 
@@ -60,7 +62,7 @@ function resetQuickTextOverride(unitCode) {
   if (!code) return;
   const all = readAll();
   all[code] = {};
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+  getActiveProjectStorage().writeJson("quick-text-overrides", all, { legacyKey: STORAGE_KEY, preserveLegacyKey: true });
   window.dispatchEvent(new CustomEvent("plotflow-quick-text-updated", { detail: { unitCode: code, override: {} } }));
 }
 
