@@ -1,4 +1,5 @@
 import { InventorySourceButton, InventorySourceDialog } from "./InventorySourceDialog.jsx";
+import { PFSelect } from "../design-system/PlotFlowControls.jsx";
 import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import PosterCanvas from "../components/PosterCanvas";
@@ -139,11 +140,11 @@ function InventoryScope({ project, zone, inventory, mode, onMode }) {
         <div className="pf-overview-editor-shell is-wireframe">
           <div className="pf-overview-layout pf-overview-layout-wide">
             <section className="pf-masterplan-card pf-masterplan-card-compact">
-              <div className="pf-masterplan-stage is-project-wireframe">
+              <div className="pf-masterplan-stage is-project-wireframe" data-overview-render-mode="wireframe">
                 <div className="pf-overview-wireframe" aria-label={`${project.name} · ${zone.label}`}>
                   <div className="pf-overview-wireframe-plan" aria-hidden="true">
                     <span className="pf-overview-wireframe-x" />
-                    <b>MASTERPLAN / SITE PLAN</b>
+                    <b>MASTERPLAN / SITE PLAN · {zone.label.toUpperCase()}</b>
                   </div>
                   <div className="pf-overview-wireframe-caption pf-inventory-summary">
                     <strong>{rows.length.toLocaleString("vi-VN")} căn · {zone.label} · Giỏ {inventory.label}</strong>
@@ -183,8 +184,8 @@ function InventoryScope({ project, zone, inventory, mode, onMode }) {
               </div>
             </>}
           </aside>
-          <div className="pf-inventory-detail-main">
-            <section className="detail-workspace-setup pf-inventory-unit-card" aria-label="Chi tiết căn">
+          <section className="pf-inventory-detail-main" aria-label="Chi tiết căn">
+            <div className="detail-workspace-setup pf-inventory-unit-card">
               {selected ? <>
                 <h2>{selected.unit.unitCode}</h2>
                 <dl>
@@ -202,21 +203,22 @@ function InventoryScope({ project, zone, inventory, mode, onMode }) {
                   ))}
                 </dl>
               </> : <p>{rows.length ? "Chọn một căn trong danh sách." : "Giỏ này chưa có căn."}</p>}
-            </section>
-            <div className="pf-inventory-poster-stage">
-              <div className={posterUnit ? "pf-inventory-poster-frame" : "pf-inventory-poster-placeholder"}>
-                <PosterCanvas
-                  key={posterUnit?.unitCode || "placeholder"}
-                  projectId={project.id}
-                  unit={posterUnit || undefined}
-                  assets={posterAssets}
-                  placeholderMode={!posterUnit}
-                  previewZoom={0.38}
-                  isEditing={false}
-                />
-              </div>
             </div>
-          </div>
+            {posterUnit && (
+              <div className="pf-inventory-poster-stage">
+                <div className="pf-inventory-poster-frame">
+                  <PosterCanvas
+                    key={posterUnit.unitCode}
+                    projectId={project.id}
+                    unit={posterUnit}
+                    assets={posterAssets}
+                    previewZoom={0.38}
+                    isEditing={false}
+                  />
+                </div>
+              </div>
+            )}
+          </section>
         </div>
       )}
     </div>
@@ -230,23 +232,23 @@ export default function ProjectInventoryWorkspace({ project, mode, onMode }) {
   const inventory = zone.inventories.find(({ id }) => id === scope.inventoryId);
   return (
     <main className="pf-overview pf-project-inventory">
-      <header className="pf-overview-intro has-inventories">
+      <header className="pf-overview-intro pf-overview-hierarchy">
         <div className="pf-overview-intro-copy">
           <h1>{project.name}</h1>
-          <small className="pf-overview-source">{zone.label} · {inventory.label}</small>
+          <small className="pf-overview-source">{zone.label} · Giỏ {inventory.label}</small>
         </div>
-        <InventoryTabs inventories={zone.inventories} inventoryId={inventory.id}
-          onInventory={inventoryId => setScope({ zoneId: zone.id, inventoryId })} />
-        <div className="pf-overview-header-tools">
-          <label className={workspaceDesignEnabled ? "pf-inventory-zone pf-animated-select" : "pf-inventory-zone"}>
-            <span>Vịnh</span>
-            <select value={zone.id} onChange={event => {
-              const next = zones.find(({ id }) => id === event.target.value);
-              setScope({ zoneId: next.id, inventoryId: next.inventories[0].id });
-            }}>
-              {zones.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-            </select>
-          </label>
+        <div className="pf-overview-inventory-context">
+          <div className="pf-overview-inventory-parent">
+            <span>Giỏ hàng</span>
+            <InventoryTabs inventories={zone.inventories} inventoryId={inventory.id}
+              onInventory={inventoryId => setScope({ zoneId: zone.id, inventoryId })} />
+          </div>
+          <PFSelect className="pf-animated-select" label="Phân khu / Vịnh" value={zone.id} onChange={event => {
+            const next = zones.find(({ id }) => id === event.target.value);
+            setScope({ zoneId: next.id, inventoryId: next.inventories[0].id });
+          }}>
+            {zones.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </PFSelect>
         </div>
       </header>
       <InventoryScope key={`${project.id}/${zone.id}/${inventory.id}`} zone={zone}
