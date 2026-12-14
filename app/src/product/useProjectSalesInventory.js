@@ -87,11 +87,12 @@ export function useProjectSalesInventory({
   const activeDataset = activeSalesDataset(salesSource);
   const sourceUnits = activeDataset?.units ?? EMPTY_UNITS;
 
+  const defaultFloors = String(profile?.detail?.defaultFloors ?? "").trim();
   const sheetUnits = useMemo(() => sourceUnits.map(unit => {
     const resolved = { ...withUnitProfile(unit, unitProfiles, SHARED_PROFILE), posterCode: posterUnitCode(inventoryId, unit.unitCode) };
-    return projectId === "vinhomes-saigon-park" && !String(resolved.floors ?? "").trim()
-      ? { ...resolved, floors: "4" } : resolved;
-  }), [sourceUnits, unitProfiles, projectId, inventoryId]);
+    return defaultFloors && !String(resolved.floors ?? "").trim()
+      ? { ...resolved, floors: defaultFloors } : resolved;
+  }), [sourceUnits, unitProfiles, defaultFloors, inventoryId]);
 
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);

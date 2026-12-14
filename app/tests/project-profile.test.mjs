@@ -29,3 +29,26 @@ test('project catalog keeps unique route IDs and workspace profiles', () => {
     assert.ok(project.landing && typeof project.landing === 'object');
   }
 });
+
+test('detail and feature flags default safely off and are explicitly configured for Saigon Park', () => {
+  const custom = createProjectProfile({ detail: { defaultFloors: '5' } });
+  assert.equal(custom.detail.defaultFloors, '5');
+  assert.equal(custom.detail.automaticBranding, false);
+  assert.equal(custom.detail.automaticAmenities, false);
+  assert.equal(custom.detail.editableArchitecture, false);
+  assert.equal(custom.features.designSaveControls, false);
+
+  const vsp = PROJECTS.find((p) => p.id === 'vinhomes-saigon-park');
+  const vgp = PROJECTS.find((p) => p.id === 'vinhomes-green-paradise');
+  assert.equal(vsp.profile.detail.defaultFloors, '4');
+  assert.equal(vsp.profile.detail.automaticBranding, true);
+  assert.equal(vsp.profile.detail.automaticAmenities, true);
+  assert.equal(vsp.profile.detail.editableArchitecture, true);
+  assert.equal(vsp.profile.features.designSaveControls, true);
+
+  assert.equal(vgp.profile.detail.defaultFloors, '');
+  assert.equal(vgp.profile.detail.automaticBranding, false);
+  assert.equal(vgp.profile.detail.automaticAmenities, false);
+  assert.equal(vgp.profile.detail.editableArchitecture, false);
+  assert.equal(vgp.profile.features.designSaveControls, false);
+});
