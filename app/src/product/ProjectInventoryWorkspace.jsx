@@ -111,29 +111,45 @@ function InventoryScope({ project, zone, inventory, mode, onMode }) {
 
   return (
     <div className="pf-inventory-content">
-      {loading && <p role="status">Đang tải giỏ hàng…</p>}
-      {error && <p role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
       {workspaceDesignEnabled && snapshot && <InventorySourceDialog scope={zone.label + " · " + inventory.label}>
         {sheetForm}
         {error && <p role="alert">{error}</p>}
         {message && <p role="status">{message}</p>}
       </InventorySourceDialog>}
       {mode === "overview" ? (
-        <section className="detail-workspace-setup pf-inventory-summary">
-          <h2>{rows.length.toLocaleString("vi-VN")} căn</h2>
-          <p>{zone.label} · Giỏ {inventory.label}{snapshot?.sheetUrl && " · Google Sheet"}</p>
-          <button className="pf-inventory-action" type="button" onClick={() => onMode("detail")}>
-            {rows.length ? "Mở danh sách căn" : "Mở giỏ hàng"}
-          </button>
-          {workspaceDesignEnabled && snapshot && <InventorySourceButton />}
-          {error && <button className="pf-inventory-action" type="button" disabled={loading || importing} onClick={reloadInventory}>Tải lại giỏ</button>}
-        </section>
+        <div className="pf-overview-editor-shell is-wireframe">
+          <div className="pf-overview-layout pf-overview-layout-wide">
+            <section className="pf-masterplan-card pf-masterplan-card-compact">
+              <div className="pf-masterplan-stage is-project-wireframe">
+                <div className="pf-overview-wireframe" aria-label={`${project.name} · ${zone.label}`}>
+                  <div className="pf-overview-wireframe-plan" aria-hidden="true">
+                    <span className="pf-overview-wireframe-x" />
+                    <b>MASTERPLAN / SITE PLAN</b>
+                  </div>
+                  <div className="pf-overview-wireframe-caption">
+                    <strong>{rows.length.toLocaleString("vi-VN")} căn · {zone.label} · Giỏ {inventory.label}</strong>
+                    <span>{loading ? "Đang tải giỏ hàng…" : error || message || (snapshot?.sheetUrl ? "Đã kết nối Google Sheet. Masterplan sẽ hiển thị tại đây khi cấu hình." : "Kết nối Google Sheet hoặc mở danh sách căn của giỏ này.")}</span>
+                    <div className="pf-inventory-stage-actions">
+                      <button className="pf-inventory-action" type="button" onClick={() => onMode("detail")}>
+                        {rows.length ? "Mở danh sách căn" : "Mở giỏ hàng"}
+                      </button>
+                      {workspaceDesignEnabled && snapshot && <InventorySourceButton />}
+                      <button className="pf-inventory-action" type="button" disabled={loading || importing} onClick={reloadInventory}>Tải lại giỏ</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
       ) : (
         <div className="pf-inventory-detail">
           <aside className="pf-inventory-sidebar" aria-label="Nguồn dữ liệu và danh sách căn">
             {workspaceDesignEnabled ? snapshot && <InventorySourceButton /> : sheetForm}
             <button className="pf-inventory-action" type="button" onClick={reloadInventory} disabled={loading || importing}>Tải lại giỏ</button>
+            {loading && <p role="status">Đang tải giỏ hàng…</p>}
+            {error && <p role="alert">{error}</p>}
+            {message && <p role="status">{message}</p>}
             {rows.length > 0 && <>
               <div className="unit-list-header"><span>Danh sách căn</span><strong>{visible.length}</strong></div>
               <input className="pf-inventory-search" type="search" value={query} aria-label="Tìm theo mã căn"
@@ -180,19 +196,24 @@ export default function ProjectInventoryWorkspace({ project, mode, onMode }) {
   const inventory = zone.inventories.find(({ id }) => id === scope.inventoryId);
   return (
     <main className="pf-overview pf-project-inventory">
-      <header className="pf-overview-intro">
-        <h1>{project.name}</h1>
-        <label className={workspaceDesignEnabled ? "pf-inventory-zone pf-animated-select" : "pf-inventory-zone"}>
-          Vịnh
-          <select value={zone.id} onChange={event => {
-            const next = zones.find(({ id }) => id === event.target.value);
-            setScope({ zoneId: next.id, inventoryId: next.inventories[0].id });
-          }}>
-            {zones.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-          </select>
-        </label>
+      <header className="pf-overview-intro has-inventories">
+        <div className="pf-overview-intro-copy">
+          <h1>{project.name}</h1>
+          <small className="pf-overview-source">{zone.label} · {inventory.label}</small>
+        </div>
         <InventoryTabs inventories={zone.inventories} inventoryId={inventory.id}
           onInventory={inventoryId => setScope({ zoneId: zone.id, inventoryId })} />
+        <div className="pf-overview-header-tools">
+          <label className={workspaceDesignEnabled ? "pf-inventory-zone pf-animated-select" : "pf-inventory-zone"}>
+            <span>Vịnh</span>
+            <select value={zone.id} onChange={event => {
+              const next = zones.find(({ id }) => id === event.target.value);
+              setScope({ zoneId: next.id, inventoryId: next.inventories[0].id });
+            }}>
+              {zones.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+        </div>
       </header>
       <InventoryScope key={`${project.id}/${zone.id}/${inventory.id}`} zone={zone}
         project={project} inventory={inventory} mode={mode} onMode={onMode} />
