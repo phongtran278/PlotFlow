@@ -201,6 +201,7 @@ function InventoryWorkspace() {
   const [exportUnitCodes, setExportUnitCodes] = useState(() => new Set());
   const {
     salesSource,
+    activeDataset,
     sourceUnits,
     sheetUnits,
     connectedSheetUrl,
@@ -214,6 +215,7 @@ function InventoryWorkspace() {
     setSelectedSheetTab,
     tabLookup,
     pickerTabs,
+    sharedWorkbookId,
     hasSharedWorkbook,
     sheetHistory,
     usesCommonSheetHistory,

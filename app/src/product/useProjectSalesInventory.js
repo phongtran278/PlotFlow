@@ -367,6 +367,7 @@ export function useProjectSalesInventory({
 
   return {
     salesSource,
+    activeDataset,
     sourceUnits,
     sheetUnits,
     connectedSheetUrl,
@@ -381,6 +382,7 @@ export function useProjectSalesInventory({
     setSelectedSheetTab,
     tabLookup,
     pickerTabs,
+    sharedWorkbookId,
     hasSharedWorkbook,
     sheetHistory,
     usesCommonSheetHistory,
