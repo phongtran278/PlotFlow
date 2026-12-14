@@ -1,3 +1,5 @@
+import { getActiveProjectStorage } from "../project/ProjectStorage.js";
+
 export const PRICE_STYLE_STORAGE_KEY = "plotflow-price-design-v1";
 
 export const DEFAULT_PRICE_STYLE = {
@@ -40,16 +42,12 @@ export function normalizePriceUnitCode(value = "") {
 }
 
 function readStore() {
-  try {
-    const value = JSON.parse(localStorage.getItem(PRICE_STYLE_STORAGE_KEY) || "{}");
-    return value && typeof value === "object" ? value : {};
-  } catch {
-    return {};
-  }
+  const value = getActiveProjectStorage().readJson("price-design", { legacyKey: PRICE_STYLE_STORAGE_KEY, preserveLegacyKey: true, fallback: {} });
+  return value && typeof value === "object" ? value : {};
 }
 
 function writeStore(value, detail = {}) {
-  localStorage.setItem(PRICE_STYLE_STORAGE_KEY, JSON.stringify(value));
+  getActiveProjectStorage().writeJson("price-design", value, { legacyKey: PRICE_STYLE_STORAGE_KEY, preserveLegacyKey: true });
   window.dispatchEvent(new CustomEvent("plotflow-price-style-updated", { detail }));
 }
 

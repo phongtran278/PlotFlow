@@ -1,4 +1,5 @@
 import { posterUnitCode, readPosterValue } from "../project/InventoryPoster.js";
+import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -14,12 +15,8 @@ function normalizeCode(value) {
 }
 
 function readAll() {
-  try {
-    const value = JSON.parse(localStorage.getItem(UNIT_PIN_KEY) || "{}");
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  } catch {
-    return {};
-  }
+  const value = getActiveProjectStorage().readJson("unit-pin-layouts", { legacyKey: UNIT_PIN_KEY, preserveLegacyKey: true, fallback: {} });
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
 function scaleFromPin(pin) {
@@ -113,7 +110,7 @@ export default function PinScaleControl() {
     const scoped = pinStorageCode(code);
     const nextPin = pinAtScale(readPosterValue(all, scoped) || DEFAULT_PIN, safe);
     all[scoped] = nextPin;
-    localStorage.setItem(UNIT_PIN_KEY, JSON.stringify(all));
+    getActiveProjectStorage().writeJson("unit-pin-layouts", all, { legacyKey: UNIT_PIN_KEY, preserveLegacyKey: true });
     setScale(safe);
     window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated", { detail: { unitCode: scoped, pin: nextPin } }));
   }
@@ -126,7 +123,7 @@ export default function PinScaleControl() {
       const scoped = pinStorageCode(code);
       all[scoped] = pinAtScale(readPosterValue(all, scoped) || DEFAULT_PIN, scale);
     });
-    localStorage.setItem(UNIT_PIN_KEY, JSON.stringify(all));
+    getActiveProjectStorage().writeJson("unit-pin-layouts", all, { legacyKey: UNIT_PIN_KEY, preserveLegacyKey: true });
     const current = pinStorageCode(selectedUnitCode() || unitCode);
     window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated", { detail: { unitCode: current, pin: all[current] } }));
     setApplied(true);
