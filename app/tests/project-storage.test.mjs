@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createProjectStorage, projectStorageKey } from '../src/project/ProjectStorage.js';
+import {
+  createProjectStorage,
+  getActiveProjectStorage,
+  projectStorageKey,
+  setActiveProjectStorage,
+} from '../src/project/ProjectStorage.js';
 
 function makeStorage() {
   const values = new Map();
@@ -85,5 +90,55 @@ test('reading an existing legacy design can leave storage untouched in manual-sa
     project.writeJson(domain, [{ id: 'edited' }]);
     assert.deepEqual(project.readJson(domain, { legacyKey }), [{ id: 'edited' }]);
     assert.deepEqual(JSON.parse(storage.getItem(legacyKey)), oldDesign);
+  });
+});
+
+test('editing Green Paradise never reads or overwrites Saigon Park legacy keys', () => {
+  withStorage((storage) => {
+    const legacyKey = 'plotflow-design-assignments-r1';
+    const saigonData = { 'TL11-07': { houseId: 'saigon-house' } };
+    storage.setItem(legacyKey, JSON.stringify(saigonData));
+
+    const saigon = createProjectStorage('vinhomes-saigon-park', { allowLegacyFallback: true });
+    const greenParadise = createProjectStorage('vinhomes-green-paradise', { allowLegacyFallback: false });
+
+    // Saigon Park preserves exact legacy key for cloud unit reconciliation
+    assert.deepEqual(
+      saigon.readJson('design-assignments', { legacyKey, preserveLegacyKey: true, fallback: {} }),
+      saigonData,
+    );
+
+    // Green Paradise ignores legacyKey completely and writes only to its scoped namespace
+    assert.deepEqual(
+      greenParadise.readJson('design-assignments', { legacyKey, preserveLegacyKey: true, fallback: {} }),
+      {},
+    );
+    const gpData = { 'CG-01': { houseId: 'gp-villa' } };
+    greenParadise.writeJson('design-assignments', gpData, { legacyKey, preserveLegacyKey: true });
+
+    assert.deepEqual(JSON.parse(storage.getItem(legacyKey)), saigonData);
+    assert.deepEqual(
+      JSON.parse(storage.getItem('plotflow:vinhomes-green-paradise:design-assignments:v1')),
+      gpData,
+    );
+    assert.deepEqual(
+      saigon.readJson('design-assignments', { legacyKey, preserveLegacyKey: true, fallback: {} }),
+      saigonData,
+    );
+  });
+});
+
+test('active project storage switches cleanly between projects', () => {
+  withStorage(() => {
+    const a = createProjectStorage('vinhomes-saigon-park', { allowLegacyFallback: true });
+    const b = createProjectStorage('vinhomes-green-paradise', { allowLegacyFallback: false });
+    try {
+      setActiveProjectStorage(a);
+      assert.equal(getActiveProjectStorage().projectId, 'vinhomes-saigon-park');
+      setActiveProjectStorage(b);
+      assert.equal(getActiveProjectStorage().projectId, 'vinhomes-green-paradise');
+    } finally {
+      setActiveProjectStorage(null);
+    }
   });
 });

@@ -19,9 +19,22 @@ function cloneFallback(value) {
 export function createProjectStorage(projectId, { allowLegacyFallback = false, migrateLegacyOnRead = true } = {}) {
   const id = safeProjectId(projectId);
 
-  function readJson(domain, { version = 1, fallback = null, legacyKey = null } = {}) {
+  function getKey(domain, { version = 1, legacyKey = null, preserveLegacyKey = false } = {}) {
+    if (allowLegacyFallback && preserveLegacyKey && legacyKey) return legacyKey;
+    return scopedKey(id, domain, version);
+  }
+
+  function readJson(domain, { version = 1, fallback = null, legacyKey = null, preserveLegacyKey = false } = {}) {
     const key = scopedKey(id, domain, version);
     try {
+      if (allowLegacyFallback && preserveLegacyKey && legacyKey) {
+        const legacy = window.localStorage?.getItem(legacyKey);
+        if (legacy !== null && legacy !== undefined) return JSON.parse(legacy);
+        const scoped = window.localStorage?.getItem(key);
+        if (scoped !== null && scoped !== undefined) return JSON.parse(scoped);
+        return cloneFallback(fallback);
+      }
+
       const scoped = window.localStorage?.getItem(key);
       if (scoped !== null && scoped !== undefined) return JSON.parse(scoped);
 
@@ -36,24 +49,37 @@ export function createProjectStorage(projectId, { allowLegacyFallback = false, m
     return cloneFallback(fallback);
   }
 
-  function writeJson(domain, value, { version = 1 } = {}) {
+  function writeJson(domain, value, { version = 1, legacyKey = null, preserveLegacyKey = false } = {}) {
     try {
-      window.localStorage?.setItem(scopedKey(id, domain, version), JSON.stringify(value));
+      window.localStorage?.setItem(getKey(domain, { version, legacyKey, preserveLegacyKey }), JSON.stringify(value));
     } catch {}
     return value;
   }
 
-  function remove(domain, { version = 1 } = {}) {
-    try { window.localStorage?.removeItem(scopedKey(id, domain, version)); } catch {}
+  function remove(domain, { version = 1, legacyKey = null, preserveLegacyKey = false } = {}) {
+    try { window.localStorage?.removeItem(getKey(domain, { version, legacyKey, preserveLegacyKey })); } catch {}
   }
 
   return {
     projectId: id,
+    allowLegacyFallback,
     key: (domain, version = 1) => scopedKey(id, domain, version),
+    getKey,
     readJson,
     writeJson,
     remove,
   };
+}
+
+let activeProjectStorage = null;
+
+export function setActiveProjectStorage(storage) {
+  activeProjectStorage = storage || null;
+}
+
+export function getActiveProjectStorage() {
+  if (!activeProjectStorage) activeProjectStorage = createProjectStorage("default");
+  return activeProjectStorage;
 }
 
 export { scopedKey as projectStorageKey };

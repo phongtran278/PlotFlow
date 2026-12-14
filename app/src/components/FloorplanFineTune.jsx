@@ -1,4 +1,5 @@
 import { readPosterValue } from "../project/InventoryPoster.js";
+import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { useCallback, useRef, useState } from "react";
 import UnifiedFloorplanEditor, { DEFAULT_FLOORPLAN_VIEW } from "./UnifiedFloorplanEditorV2.jsx";
 import "./UnifiedFloorplanEntry.css";
@@ -19,6 +20,9 @@ export { DEFAULT_FLOORPLAN_VIEW };
 const DESIGN_ASSIGNMENT_KEY = "plotflow-design-assignments-r1";
 
 function loadJson(key, fallback = {}) {
+  if (key === DESIGN_ASSIGNMENT_KEY) {
+    return getActiveProjectStorage().readJson("design-assignments", { legacyKey: key, preserveLegacyKey: true, fallback });
+  }
   try {
     return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
   } catch {
