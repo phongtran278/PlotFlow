@@ -41,7 +41,6 @@ export function overviewGroupStyleKey(stage) {
 }
 
 export function overviewDiagonalLimit(stage) {
-  const { overviewProjectId, overviewInventory, overviewGroup } = stage.dataset;
-  return overviewProjectId === "vinhomes-saigon-park" && overviewInventory === "exclusive"
-    && overviewGroup === "Giãn xây" ? 3 : 0;
+  const configured = Number(stage?.dataset?.overviewDiagonalLimit);
+  return Number.isFinite(configured) && configured > 0 ? configured : 0;
 }

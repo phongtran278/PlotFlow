@@ -111,7 +111,12 @@ export const PROJECTS = [
         { id: "exclusive", label: "Giỏ độc quyền", sheetFormat: "vsp-exclusive" },
       ] },
       topology: { kind: "low-rise", hierarchy: ["zone", "subzone", "lot"] },
-      overview: { configured: true, groups: ["Hoàn thiện", "Giãn xây", "Xây thô"] },
+      overview: {
+        configured: true,
+        groups: ["Hoàn thiện", "Giãn xây", "Xây thô"],
+        autoShape: true,
+        diagonalLimits: { exclusive: { "Giãn xây": 3 } },
+      },
       detail: {
         template: "sales-poster-v1",
         defaultFloors: "4",

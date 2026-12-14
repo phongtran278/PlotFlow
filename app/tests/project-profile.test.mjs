@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { overviewDiagonalLimit } from '../src/product/overviewHandoverGroups.js';
 import { PROJECTS } from '../src/product/projectCatalog.js';
 import { createProjectProfile, PROJECT_PROFILE_SCHEMA_VERSION } from '../src/project/ProjectProfile.js';
 
@@ -51,4 +52,13 @@ test('detail and feature flags default safely off and are explicitly configured 
   assert.equal(vgp.profile.detail.automaticAmenities, false);
   assert.equal(vgp.profile.detail.editableArchitecture, false);
   assert.equal(vgp.profile.features.designSaveControls, false);
+
+  assert.equal(vsp.profile.overview.autoShape, true);
+  assert.deepEqual(vsp.profile.overview.diagonalLimits, { exclusive: { 'Giãn xây': 3 } });
+  assert.equal(vgp.profile.overview.autoShape, false);
+  assert.deepEqual(vgp.profile.overview.diagonalLimits, {});
+
+  assert.equal(overviewDiagonalLimit({ dataset: { overviewDiagonalLimit: '3' } }), 3);
+  assert.equal(overviewDiagonalLimit({ dataset: { overviewDiagonalLimit: '0' } }), 0);
+  assert.equal(overviewDiagonalLimit({ dataset: {} }), 0);
 });
