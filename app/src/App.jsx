@@ -525,7 +525,7 @@ function InventoryWorkspace() {
     const next = { ...assignments[code], ...resolveDesignAssignment(selectedUnit, assignments), ...patch };
     delete next.amenitySuggestions;
     // Preserve explicit choices without saving defaults as manual selections.
-    if (isSaigonPark) {
+    if (automaticBranding || automaticAmenities) {
       for (const field of ["amenity1Id", "amenity2Id", "logoId", "badges"]) {
         if (!Object.hasOwn(assignments[code] ?? {}, field) && !Object.hasOwn(patch, field)) delete next[field];
       }
@@ -588,7 +588,7 @@ function InventoryWorkspace() {
   }
 
   async function renderArtworkVersion(unit) {
-    const manifest = amenityManifest ?? (isSaigonPark ? await loadBundledManifest().catch(() => null) : null);
+    const manifest = amenityManifest ?? (automaticAmenities ? await loadBundledManifest().catch(() => null) : null);
     const assignment = assignmentForExport(unit, manifest);
     return renderArtworkVersionBlob({ projectId, unit, assignment, floorplanForExport });
   }
@@ -601,7 +601,7 @@ function InventoryWorkspace() {
       setIsExporting(true);
       setIsLayoutEditing(false);
       setExportProgress({ current: 0, total: targets.length });
-      const manifest = amenityManifest ?? (isSaigonPark ? await loadBundledManifest().catch(() => null) : null);
+      const manifest = amenityManifest ?? (automaticAmenities ? await loadBundledManifest().catch(() => null) : null);
       await exportDetailPngBatch({
         projectId,
         targets,
