@@ -4,7 +4,7 @@ Bạn đang tiếp quản PlotFlow. Hãy làm theo các bước trước khi s�
 
 1. Đọc `docs/handoff/README.md`. / Read the handoff README.
 2. Đọc `MASTER_CONTEXT.md`, `PROJECT_STATE.md`, `SESSION_CHECKPOINT.md`. / Read master context, project state, and session checkpoint.
-3. Đọc root `README.md`, `ARCHITECTURE_RULES.md` và docs liên quan. / Read root README, architecture rules, and relevant docs.
+3. Đọc root `README.md`, `ARCHITECTURE_RULES.md`, `docs/DESIGN_SYSTEM_GUIDE.md` và docs liên quan. / Read root README, architecture rules, `docs/DESIGN_SYSTEM_GUIDE.md`, and relevant docs.
 4. Xác minh HEAD của main, release/staging branches, open PRs và checks qua GitHub. / Verify main/release/staging heads, open PRs, and checks through GitHub.
 5. Xác minh Cloudflare deployments độc lập; docs/merged PR không phải bằng chứng deployment. / Verify Cloudflare deployments independently; docs/merged PRs are not deployment evidence.
 6. Xác nhận yêu cầu hiện tại trước khi tiếp tục task cũ. / Confirm the current request before resuming old work.

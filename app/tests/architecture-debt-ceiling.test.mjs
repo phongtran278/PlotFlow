@@ -7,9 +7,9 @@ import { fileURLToPath } from "node:url";
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC_DIR = path.join(APP_DIR, "src");
 
-// Baseline measured after cleaning Home button overrides (buttonToneRefinement.css + HomeLanding.css): 1,981 occurrences across app/src/**/*.css.
+// Baseline measured after cleaning redundant OverviewControlRailTwoRows.css layer-panel rules: 1,970 occurrences across app/src/**/*.css.
 // Lower this ceiling as legacy CSS is consolidated into canonical component owners.
-const IMPORTANT_DEBT_CEILING = 1981;
+const IMPORTANT_DEBT_CEILING = 1970;
 
 const GRANDFATHERED_PATCH_FILES = new Set([
   "components/LotHighlightEditorFix.css",
