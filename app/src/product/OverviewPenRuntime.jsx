@@ -1,3 +1,5 @@
+import { usesManualDesignSave } from "../project/CloudProjectState.js";
+import { localizeRuntime, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import { useProjectContext } from "../project/ProjectContext.jsx";
 import "./OverviewPenRuntime.css";
@@ -58,7 +60,9 @@ function readShapes(storage) {
       id: shape.id || `${Date.now()}-${Math.random()}`,
       points: shape.points.map(normalizePoint),
       style: normalizeStyle(shape.style),
-      ...(shape.autoSource === "native-masterplan" && Array.isArray(shape.pagePoints) ? {autoSource:shape.autoSource, unitCode:shape.unitCode, pagePoints:shape.pagePoints} : {}),
+      ...(shape.unitCode ? { unitCode: normalizeUnitCode(shape.unitCode) } : {}),
+      ...(shape.autoSource === "native-masterplan" ? { autoSource: shape.autoSource } : {}),
+      ...(Array.isArray(shape.pagePoints) ? { pagePoints: shape.pagePoints } : {}),
     }));
 }
 
@@ -112,19 +116,28 @@ export default function OverviewPenRuntime() {
     let disposed = false;
     let autoSequence = 0;
     let autoBusy = false;
+    let autoBatchTimer = 0;
+    const attemptedAutoShapes = new Set();
     let retryRaf = 0;
     let retryCount = 0;
     let domObserver = null;
 
-    removeLegacyRectangles(Boolean(profile?.legacyStorage));
-    saveShapes(storage, shapes);
+    const manualSave = usesManualDesignSave();
+    if (!manualSave) {
+      removeLegacyRectangles(Boolean(profile?.legacyStorage));
+      saveShapes(storage, shapes);
+    }
 
     const escapeAttr = (value) => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
     const pointsAttr = (points) => points.map((point) => `${point.x.toFixed(4)},${point.y.toFixed(4)}`).join(" ");
     const pointDistance = (a, b) => (!a || !b) ? Number.POSITIVE_INFINITY : Math.hypot(a.x - b.x, a.y - b.y);
 
-    function emitHighlightsChanged() {
-      window.dispatchEvent(new CustomEvent("pf-overview-highlights-changed", { detail: { count: shapes.length, selectedId } }));
+    function emitHighlightsChanged(automatic = false) {
+      window.dispatchEvent(new CustomEvent("pf-overview-highlights-changed", { detail: { count: shapes.length, selectedId, automatic } }));
+    }
+
+    function highlightOwners() {
+      return storage.readJson("overview-highlight-owners", { legacyKey: "plotflow-overview-highlight-owners-v1", fallback: {} }) || {};
     }
 
     function cleanedDraft() {
@@ -306,8 +319,8 @@ export default function OverviewPenRuntime() {
           node.style.left = `${pos.x}px`;
           node.style.top = `${pos.y}px`;
           if (closable) {
-            node.title = "Close highlight";
-            node.setAttribute("aria-label", "Close highlight at first point");
+            node.title = uiText("Close highlight");
+            node.setAttribute("aria-label", uiText("Close highlight at first point"));
             node.addEventListener("pointerdown", (event) => {
               event.preventDefault();
               event.stopPropagation();
@@ -333,7 +346,7 @@ export default function OverviewPenRuntime() {
         box.style.top = `${topLeft.y}px`;
         box.style.width = `${Math.max(1, bottomRight.x - topLeft.x)}px`;
         box.style.height = `${Math.max(1, bottomRight.y - topLeft.y)}px`;
-        box.title = "Drag to move highlight";
+        box.title = uiText("Drag to move highlight");
         box.addEventListener("pointerdown", (event) => startTransformDrag("move", "move", event));
         const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
         handles.forEach((handle) => {
@@ -387,41 +400,79 @@ export default function OverviewPenRuntime() {
       return {...shape,points,...(shape.pagePoints && b ? {pagePoints:points.map(q=>stageToPage(q,b))}: {})};
     }
     async function onAutoShape(event) {
-      const {code:rawCode,stage:requestedStage,status}=event.detail||{};
+      const {code:rawCode,stage:requestedStage,status,automatic=false}=event.detail||{};
       const code=normalizeUnitCode(rawCode);
       if (!code||!stage||stage!==requestedStage||!stage.isConnected) return;
       if (storage.projectId!=="vinhomes-saigon-park" || stage.dataset.overviewRenderMode!=="raster") {status?.("Native Masterplan required");return;}
       if (draft.length||vertexDrag||transformDrag) {status?.("Finish current highlight edit first");return;}
       if (autoBusy) {status?.("Auto Shape already running");return;}
       const existing=shapes.find(s=>s.unitCode===code && s.autoSource==="native-masterplan");
-      if(existing){selectShape(existing.id);status?.("Existing highlight selected");return;}
+      if (existing) {
+        if (!automatic) {
+          if (manualSave) saveShapes(storage, shapes);
+          selectShape(existing.id);
+        }
+        status?.("Existing highlight selected");
+        return;
+      }
       const group=stage.dataset.overviewGroup;
       const ticket=++autoSequence;
-      const current=()=>!disposed && ticket===autoSequence && stage===requestedStage && stage.isConnected && stage.dataset.overviewGroup===group && normalizeUnitCode(stage.dataset.pfActiveAnchor)===code;
+      const current=()=>!disposed && ticket===autoSequence && stage===requestedStage && stage.isConnected && stage.dataset.overviewGroup===group && (automatic || normalizeUnitCode(stage.dataset.pfActiveAnchor)===code);
       autoBusy=true;
       if (autoButton) autoButton.disabled = true;
       status?.("Detecting shape…");
       try {
-        const pagePoints=await detectOverviewShape(code,current);
+        const pagePoints=await detectOverviewShape(code,current,stage.dataset.overviewInventory);
         if(!pagePoints||!current()) return;
         const b=overviewBounds();
         if(!b || draft.length || vertexDrag || transformDrag) throw Error("Overview changed; retry Auto Shape");
         const shape={id:`auto-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,unitCode:code,autoSource:"native-masterplan",pagePoints,points:pagePoints.map(q=>pageToStage(q,b)),style:{...currentStyle}};
         const next=addAutoShape(shapes,shape);
         shapes=next.shapes;
-        saveShapes(storage,shapes);
-        selectShape(next.id);
+        if (!automatic || !manualSave) saveShapes(storage, shapes);
+        if (automatic) { render(); emitHighlightsChanged(true); }
+        else selectShape(next.id);
         status?.("Auto Shape ready · drag corners to refine");
       } catch(error) {if(current()) status?.(error.message||"Auto Shape failed");}
       finally {autoBusy=false; if (autoButton) autoButton.disabled = false;}
     }
 
+    function scheduleDefaultAutoShapes(delay = 140) {
+      clearTimeout(autoBatchTimer);
+      autoBatchTimer = window.setTimeout(async () => {
+        if (disposed || !stage?.isConnected || storage.projectId !== "vinhomes-saigon-park" ||
+            stage.dataset.overviewRenderMode !== "raster") return;
+        if (autoBusy || draft.length || vertexDrag || transformDrag || !overviewBounds()) {
+          scheduleDefaultAutoShapes(300);
+          return;
+        }
+        const group = stage.dataset.overviewGroup;
+        const active = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
+        if (!active || active.dataset.overviewGroup !== group) return;
+        const owners = highlightOwners();
+        const next = Array.from(active.querySelectorAll(".pf-live-sales-callout"), card => normalizeUnitCode(card.dataset.unitCode))
+          .find(code => code && !attemptedAutoShapes.has(`${group}:${code}`) &&
+            !shapes.some(shape => normalizeUnitCode(shape.unitCode || owners[shape.id]) === code));
+        if (!next) return;
+        attemptedAutoShapes.add(`${group}:${next}`);
+        await onAutoShape({ detail: { code: next, stage, automatic: true } });
+        if (!stage?.isConnected || stage.dataset.overviewGroup !== group) attemptedAutoShapes.delete(`${group}:${next}`);
+        if (!disposed) scheduleDefaultAutoShapes(40);
+      }, delay);
+    }
+
     function render() {
       if (!layer) return;
+      const activeCards = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
+      const codes = new Set(Array.from(activeCards?.querySelectorAll(".pf-live-sales-callout") || [],
+        card => normalizeUnitCode(card.dataset.unitCode)));
+      const owners = highlightOwners();
       layer.innerHTML = shapes.map((shape) => {
+        const code = normalizeUnitCode(shape.unitCode || owners[shape.id]);
+        if (code && !codes.has(code)) return "";
         const style = normalizeStyle(shape.style);
         const selected = String(shape.id) === String(selectedId) ? " is-selected" : "";
-        return `<polygon class="pf-pen-shape${selected}" data-pen-shape-id="${escapeAttr(shape.id)}" points="${pointsAttr(shape.points)}" fill="${style.fill}" fill-opacity="${style.fillOpacity}" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-opacity="${style.outline ? style.strokeOpacity : 0}" vector-effect="non-scaling-stroke" />`;
+        return `<polygon class="pf-pen-shape${selected}" data-pen-shape-id="${escapeAttr(shape.id)}" data-unit-code="${escapeAttr(code)}" points="${pointsAttr(shape.points)}" fill="${style.fill}" fill-opacity="${style.fillOpacity}" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-opacity="${style.outline ? style.strokeOpacity : 0}" vector-effect="non-scaling-stroke" />`;
       }).join("");
       renderAnchors();
     }
@@ -436,9 +487,16 @@ export default function OverviewPenRuntime() {
     function finish() {
       const points = cleanedDraft();
       if (points.length >= 3) {
+        const selectedCode = normalizeUnitCode(stage?.dataset.pfActiveAnchor);
+        const hasSelectedUnit = Array.from(stage?.querySelectorAll(".pf-live-overview-callouts:not(.pf-callouts-leaving) .pf-live-sales-callout") || [])
+          .some(card => normalizeUnitCode(card.dataset.unitCode) === selectedCode);
+        const bounds = overviewBounds();
+        const pagePoints = bounds ? points.map(point => stageToPage(point, bounds)) : [];
         const shape = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           points: points.map((point) => ({ ...point })),
+          ...(hasSelectedUnit && selectedCode ? { unitCode: selectedCode } : {}),
+          ...(pagePoints.length && pagePoints.every(({ x, y }) => x >= 0 && x <= 1 && y >= 0 && y <= 1) ? { pagePoints } : {}),
           style: { ...currentStyle, outline: false },
         };
         shapes = [...shapes, shape];
@@ -479,6 +537,19 @@ export default function OverviewPenRuntime() {
       if (!active) cancelDraft();
       else renderAnchors();
       syncDoneButton();
+    }
+
+    function onStartDrawing(event) {
+      if (!stage?.isConnected) return;
+      if (draft.length || vertexDrag || transformDrag) {
+        event.detail?.status?.("Finish current highlight edit first");
+        return;
+      }
+      selectShape(null);
+      setActive(true);
+      if (!stage.hasAttribute("tabindex")) stage.tabIndex = -1;
+      stage.focus({ preventScroll: true });
+      event.detail?.status?.("Draw the lot boundary on the map");
     }
 
     function selectShape(id) {
@@ -680,7 +751,7 @@ export default function OverviewPenRuntime() {
       layer.setAttribute("class", "pf-overview-pen-layer");
       layer.setAttribute("viewBox", "0 0 100 100");
       layer.setAttribute("preserveAspectRatio", "none");
-      layer.setAttribute("aria-label", "Highlight polygon layer");
+      layer.setAttribute("aria-label", uiText("Highlight polygon layer"));
       stage.appendChild(layer);
 
       anchorLayer = document.createElement("div");
@@ -689,6 +760,7 @@ export default function OverviewPenRuntime() {
 
       applyCamera();
       reprojectAutoShapes();
+      scheduleDefaultAutoShapes();
       render();
       emitHighlightsChanged();
 
@@ -713,9 +785,9 @@ export default function OverviewPenRuntime() {
         button = document.createElement("button");
         button.type = "button";
         button.className = "pf-pen-tool-button";
-        button.title = "Highlight area (P) · click corners, then click the first point to close";
-        button.setAttribute("aria-label", "Highlight area polygon tool");
-        button.innerHTML = `<span>✒</span><b>Highlight</b>`;
+        button.dataset.uiTitle = "Highlight area (P) · click corners, then click the first point to close";
+        button.dataset.uiLabel = "Highlight area polygon tool";
+        button.innerHTML = `<span>✒</span><b data-ui-text="Highlight"></b>`;
         button.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -730,15 +802,16 @@ export default function OverviewPenRuntime() {
         autoButton = document.createElement("button");
         autoButton.type = "button";
         autoButton.className = "pf-pen-tool-button pf-auto-shape-tool";
-        autoButton.title = "Automatically detect the selected lot boundary";
-        autoButton.setAttribute("aria-label", "Auto Shape");
-        autoButton.innerHTML = "<span aria-hidden='true'>✦</span><b>Auto Shape</b>";
+        autoButton.dataset.uiTitle = "Automatically detect the selected lot boundary";
+        autoButton.dataset.uiLabel = "Auto Shape";
+        autoButton.innerHTML = `<span aria-hidden="true">✦</span><b data-ui-text="Auto Shape"></b>`;
         autoButton.addEventListener("click", event => {
           event.preventDefault();
           event.stopPropagation();
           const status = message => {
-            if (autoStatus) autoStatus.textContent = message;
-            if (autoButton) autoButton.title = message || "Automatically detect the selected lot boundary";
+            if (autoStatus) autoStatus.dataset.uiText = message;
+            if (autoButton) autoButton.dataset.uiTitle = message || "Automatically detect the selected lot boundary";
+            localizeRuntime(tools);
           };
           if (draft.length || vertexDrag || transformDrag) {
             status("Finish current highlight edit first");
@@ -749,6 +822,7 @@ export default function OverviewPenRuntime() {
         });
       }
       if (autoButton.previousElementSibling !== button) button.after(autoButton);
+      localizeRuntime(tools);
       if (!autoStatus?.isConnected) {
         autoStatus = document.createElement("span");
         autoStatus.className = "pf-auto-shape-status";
@@ -763,21 +837,23 @@ export default function OverviewPenRuntime() {
         doneButton.type = "button";
         doneButton.className = "pf-pen-done-button";
         doneButton.hidden = true;
-        doneButton.textContent = "Done";
-        doneButton.title = "Exit Highlight mode (Esc)";
+        doneButton.dataset.uiText = "Done";
+        doneButton.title = uiText("Exit Highlight mode (Esc)");
         doneButton.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
           completeAndExit();
         });
         autoStatus.after(doneButton);
+        localizeRuntime(tools);
         syncDoneButton();
       }
 
       if (!styleMenu?.isConnected) {
         styleMenu = document.createElement("details");
         styleMenu.className = "pf-pen-style-menu";
-        styleMenu.innerHTML = `<summary title="Highlight appearance">Highlight style</summary><div class="pf-pen-style-popover"><header><strong>Highlight style</strong><span data-pen-selection>New shapes</span></header><label><span>Fill</span><input data-pen-style="fill" type="color"></label><label><span>Fill opacity</span><input data-pen-style="fillOpacity" type="range" min="0" max="1" step="0.01"></label><label title="Show an outline around the highlight"><span>Outline</span><input data-pen-style="outline" type="checkbox"></label><label><span>Outline color</span><input data-pen-style="stroke" type="color"></label><label><span>Outline width</span><input data-pen-style="strokeWidth" type="range" min="0.15" max="1" step="0.05"></label><label><span>Outline opacity</span><input data-pen-style="strokeOpacity" type="range" min="0.1" max="1" step="0.05"></label><div class="pf-pen-style-actions"><button type="button" data-pen-style-action="apply-all">Apply to all</button></div><small>Apply to all also becomes the default style for highlights drawn next.</small></div>`;
+        styleMenu.innerHTML = `<summary data-ui-title="Highlight appearance" data-ui-text="Highlight style"></summary><div class="pf-pen-style-popover"><header><strong data-ui-text="Highlight style"></strong><span data-pen-selection>New shapes</span></header><label><span data-ui-text="Fill"></span><input data-pen-style="fill" type="color"></label><label><span data-ui-text="Fill opacity"></span><input data-pen-style="fillOpacity" type="range" min="0" max="1" step="0.01"></label><label data-ui-title="Show an outline around the highlight"><span data-ui-text="Outline"></span><input data-pen-style="outline" type="checkbox"></label><label><span data-ui-text="Outline color"></span><input data-pen-style="stroke" type="color"></label><label><span data-ui-text="Outline width"></span><input data-pen-style="strokeWidth" type="range" min="0.15" max="1" step="0.05"></label><label><span data-ui-text="Outline opacity"></span><input data-pen-style="strokeOpacity" type="range" min="0.1" max="1" step="0.05"></label><div class="pf-pen-style-actions"><button type="button" data-pen-style-action="apply-all" data-ui-text="Apply to all"></button></div><small data-ui-text="Apply to all also becomes the default style for highlights drawn next."></small></div>`;
+        localizeRuntime(styleMenu);
         styleMenu.addEventListener("input", (event) => {
           const key = event.target?.dataset?.penStyle;
           if (!key) return;
@@ -835,33 +911,42 @@ export default function OverviewPenRuntime() {
     }
 
     syncWithRetry();
+    function onSelectionCleared() { if (selectedId && !active && !vertexDrag && !transformDrag) selectShape(null); }
+    function onAutoBatch() { if (layer?.isConnected) render(); scheduleDefaultAutoShapes(); }
     domObserver = new MutationObserver(() => {
       if (!button?.isConnected || !autoButton?.isConnected || !autoStatus?.isConnected || !styleMenu?.isConnected || !layer?.isConnected) syncWithRetry();
     });
     domObserver.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("pf-overview-live-units-ready", syncWithRetry);
+    window.addEventListener("pf-overview-live-units-ready", onAutoBatch);
     window.addEventListener("pf-overview-group-changed", syncWithRetry);
     window.addEventListener("plotflow-product-view-changed", syncWithRetry);
     window.addEventListener("pf-overview-camera", onCamera);
     window.addEventListener("pf-overview-auto-shape", onAutoShape);
+    window.addEventListener("pf-overview-start-highlight-drawing", onStartDrawing);
     window.addEventListener("pf-overview-pdf-bounds", reprojectAutoShapes);
     window.addEventListener("pf-overview-clear-highlights", onClearHighlights);
     window.addEventListener("pf-overview-select-highlight", onSelectHighlight);
+    window.addEventListener("pf-overview-selection-cleared", onSelectionCleared);
     window.addEventListener("pf-overview-delete-highlight", onDeleteHighlight);
     window.addEventListener("keydown", onKeyDown, true);
 
     return () => {
       disposed = true;
+      clearTimeout(autoBatchTimer);
       cancelAnimationFrame(retryRaf);
       domObserver?.disconnect();
       window.removeEventListener("pf-overview-live-units-ready", syncWithRetry);
+      window.removeEventListener("pf-overview-live-units-ready", onAutoBatch);
       window.removeEventListener("pf-overview-group-changed", syncWithRetry);
       window.removeEventListener("plotflow-product-view-changed", syncWithRetry);
       window.removeEventListener("pf-overview-camera", onCamera);
       window.removeEventListener("pf-overview-auto-shape", onAutoShape);
+      window.removeEventListener("pf-overview-start-highlight-drawing", onStartDrawing);
       window.removeEventListener("pf-overview-pdf-bounds", reprojectAutoShapes);
       window.removeEventListener("pf-overview-clear-highlights", onClearHighlights);
       window.removeEventListener("pf-overview-select-highlight", onSelectHighlight);
+      window.removeEventListener("pf-overview-selection-cleared", onSelectionCleared);
       window.removeEventListener("pf-overview-delete-highlight", onDeleteHighlight);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pointermove", onTransformPointerMove, true);

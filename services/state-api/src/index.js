@@ -1,3 +1,4 @@
+import { isDesignStorageKey } from './design-storage.js';
 import { verifyAccessJwt, projectRole, AccessConfigError } from './auth.js';
 import { readState, writeState } from './azure.js';
 import { testPage } from './test-page.js';
@@ -7,6 +8,20 @@ const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
 });
 const deny = (status, code) => json({ error: code }, status);
+const DESIGN_SAVE_META = 'plotflow-design-save-meta-v1';
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function validDesignValue(value) {
+  if (value === null) return true;
+  if (typeof value !== 'string') return false;
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) || isRecord(parsed);
+  } catch {
+    return false;
+  }
+}
+
 const MAX_STATE_BYTES = 256 * 1024;
 const PRODUCTION_ORIGIN = 'https://plotflow.phongtran.tech';
 const STAGING_UI_ORIGIN = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
@@ -47,7 +62,7 @@ export function createApp({ authenticate = verifyAccessJwt, read = readState, wr
     const cors = permitted ? {
       'access-control-allow-origin': permitted,
       'access-control-allow-credentials': 'true',
-      'access-control-expose-headers': 'etag, x-plotflow-state-etag, x-plotflow-state-role',
+      'access-control-expose-headers': 'etag, x-plotflow-state-etag, x-plotflow-state-role, x-plotflow-design-save',
       'vary': 'Origin',
     } : {};
     const reply = (data, status = 200, headers = {}) => json(data, status, { ...cors, ...headers });
@@ -79,7 +94,13 @@ export function createApp({ authenticate = verifyAccessJwt, read = readState, wr
       return reply({ error: 'preview_state_disabled' }, 503);
     }
     if (!match) return reply({ error: 'not_found' }, 404);
-    const workflowRequest = (stagingUI || production) && url.searchParams.get('workflow') === '1';
+    const manualDesign = production && match[1] === 'vinhomes-saigon-park';
+    const designSave = url.searchParams.get('design-save') === '1';
+    if (designSave && !manualDesign) return reply({ error: 'not_found' }, 404);
+    if (designSave && (request.method !== 'PUT' || origin !== url.origin)) {
+      return reply({ error: 'invalid_design_request' }, 403);
+    }
+    const workflowRequest = !designSave && (stagingUI || production) && url.searchParams.get('workflow') === '1';
     const methods = workflowRequest ? ['GET', 'POST'] : ['GET', 'PUT'];
     if (!methods.includes(request.method)) return reply({ error: 'method_not_allowed' }, 405, { allow: methods.join(', ') });
     if (workflowRequest && request.method === 'POST' && origin !== url.origin) return reply({ error: 'origin_not_allowed' }, 403);
@@ -100,7 +121,7 @@ export function createApp({ authenticate = verifyAccessJwt, read = readState, wr
           ? { ...profileView(readWorkflow(result.state.storage), await artworkActor(identity), role, url.searchParams.get('unit')),
               baseRevision: await artworkBaseRevision(result.state.storage) }
           : result.state;
-        return reply(data, 200, { etag: result.etag, 'x-plotflow-state-etag': result.etag, 'x-plotflow-state-role': role });
+        return reply(data, 200, { etag: result.etag, 'x-plotflow-state-etag': result.etag, 'x-plotflow-state-role': role, ...(manualDesign && !workflowRequest && { 'x-plotflow-design-save': '1' }) });
       }
       const etag = request.headers.get('If-Match');
       if (!etag) return reply({ error: 'etag_required', reason: 'missing_if_match' }, 428);
@@ -121,14 +142,31 @@ export function createApp({ authenticate = verifyAccessJwt, read = readState, wr
       let payload;
       try { payload = JSON.parse(raw); }
       catch { return reply({ error: 'invalid_json' }, 400); }
-      if (!workflowRequest && !validateState(payload, match[1])) return reply({ error: 'invalid_state' }, 400);
+      if (!designSave && !workflowRequest && !validateState(payload, match[1])) return reply({ error: 'invalid_state' }, 400);
       const current = await read(env, match[1]);
       if (current.status !== 200 || !validateState(current.state, match[1]) || !current.etag) {
         return reply({ error: 'storage_unavailable' }, 502);
       }
       if (current.etag !== etag) return reply({ error: 'version_conflict' }, 412);
       let data = { saved: true };
-      if (workflowRequest) {
+      if (designSave) {
+        const changes = payload?.changes;
+        if (!isRecord(changes) || !Object.keys(changes).length || !Object.entries(changes).every(
+          ([key, value]) => isDesignStorageKey(match[1], key) && validDesignValue(value),
+        )) return reply({ error: 'invalid_design_save' }, 400);
+        const updatedAt = new Date().toISOString();
+        const storage = { ...current.state.storage };
+        for (const [key, value] of Object.entries(changes)) {
+          if (value === null) delete storage[key];
+          else storage[key] = value;
+        }
+        storage[DESIGN_SAVE_META] = JSON.stringify({
+          by: String(identity.name || identity.email || 'Editor').trim().slice(0, 120) || 'Editor',
+          at: updatedAt,
+        });
+        payload = { ...current.state, updatedAt, storage };
+        data = payload;
+      } else if (workflowRequest) {
         if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return reply({ error: 'invalid_artwork_action' }, 400);
         const actor = await artworkActor(identity);
         const workflow = readWorkflow(current.state.storage);
@@ -144,6 +182,10 @@ export function createApp({ authenticate = verifyAccessJwt, read = readState, wr
       } else {
         if (Object.hasOwn(current.state.storage, WORKFLOW_KEY)) payload.storage[WORKFLOW_KEY] = current.state.storage[WORKFLOW_KEY];
         else delete payload.storage[WORKFLOW_KEY];
+        if (manualDesign) {
+          if (Object.hasOwn(current.state.storage, DESIGN_SAVE_META)) payload.storage[DESIGN_SAVE_META] = current.state.storage[DESIGN_SAVE_META];
+          else delete payload.storage[DESIGN_SAVE_META];
+        }
       }
       if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > MAX_STATE_BYTES) return reply({ error: 'too_large' }, 413);
       const result = await write(env, match[1], payload, etag);

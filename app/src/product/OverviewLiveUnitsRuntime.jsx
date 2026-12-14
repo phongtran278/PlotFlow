@@ -1,3 +1,5 @@
+import vosBadgeUrl from "./overviewVosBadge.png";
+import { applyOverviewCardCorners } from "./overviewCardCorners.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { readUnitProfiles } from "../core/sales/unitProfiles.js";
 import { useEffect } from "react";
@@ -5,28 +7,27 @@ import { displayUnitType, formatPriceBillions } from "../components/UnitInfoCard
 import "./OverviewLiveUnitsRuntime.css";
 
 import { overviewSalesUnits, readSalesSource, SALES_EVENT } from "../core/sales/projectSalesSource.js";
-import { headerSpec, MASTERPLAN_NATIVE } from "./overviewMasterplanHeader.js";
+import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { useProjectContext } from "../project/ProjectContext.jsx";
-const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
-const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
+import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewGroupStyleKey, overviewUnitsForGroup } from "./overviewHandoverGroups.js";
 
-function readSavedCardLayout() {
+function readSavedCardLayout(stage) {
   try {
-    const value = JSON.parse(localStorage.getItem(CARD_LAYOUT_KEY) || "{}");
+    const value = JSON.parse(localStorage.getItem(overviewCardLayoutKey(stage)) || "{}");
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   } catch { return {}; }
 }
 
-function readGroupScale(group) {
+function readGroupScale(stage, group) {
   try {
-    const styles = JSON.parse(localStorage.getItem(GROUP_STYLE_KEY) || "{}") || {};
+    const styles = JSON.parse(localStorage.getItem(overviewGroupStyleKey(stage)) || "{}") || {};
     const raw = Number(styles?.[group]?.scale);
     return Number.isFinite(raw) ? clamp(raw / 100, 0.2, 2.2) : null;
   } catch { return null; }
 }
 
-function saveCardLayout(value) {
-  try { localStorage.setItem(CARD_LAYOUT_KEY, JSON.stringify(value)); } catch { /* noop */ }
+function saveCardLayout(stage, value) {
+  try { localStorage.setItem(overviewCardLayoutKey(stage), JSON.stringify(value)); } catch { /* noop */ }
 }
 
 function escapeHtml(value = "") {
@@ -40,14 +41,19 @@ function formatArea(value) {
   return `${raw} M²`;
 }
 
-function formatPrice(value) {
-  const text = formatPriceBillions(value);
-  return text === "—" ? text : `${text} tỷ`;
+function formatUnitPrice(value) {
+  const price = formatPriceBillions(value);
+  return price === "—" ? price : `${price} tỷ`;
 }
 
-function signature(units, group) { return JSON.stringify({ group, units }); }
+function signature(units, group, inventory) { return JSON.stringify({ group, inventory, units }); }
 function makeNode(tag, className = "") { const node = document.createElement(tag); if (className) node.className = className; return node; }
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+function readGroupLayoutStyles(stage) {
+  try { return JSON.parse(localStorage.getItem(overviewGroupStyleKey(stage)) || "{}") || {}; }
+  catch { return {}; }
+}
+
 function objectScale(card) {
   const value = Number(card?.dataset?.pfObjectScale || card?.style?.scale || 1);
   return Number.isFinite(value) ? clamp(value, 0.2, 2.2) : 1;
@@ -61,7 +67,6 @@ export default function OverviewLiveUnitsRuntime() {
     let observer = null;
     let timer = 0;
     let clampTimer = 0;
-    let handoffTimer = 0;
     let groupRaf = 0;
     let integrityTimer = 0;
     let lastSignature = "";
@@ -71,13 +76,17 @@ export default function OverviewLiveUnitsRuntime() {
       return canonicalHandoverGroup(stage?.dataset?.overviewGroup || document.querySelector(".pf-overview-groups button.active")?.textContent?.trim() || "");
     }
 
-    let sourceUnits = overviewSalesUnits(readSalesSource(projectId), readUnitProfiles(projectId));
+    let salesView = null;
+    function currentInventory() { return stage?.dataset.overviewInventory || ""; }
 
     function visibleUnits() {
-      const all = sourceUnits;
+      const inventoryId = currentInventory();
+      const all = salesView?.inventoryId === inventoryId
+        ? salesView.units
+        : overviewSalesUnits(readSalesSource(projectId, inventoryId), readUnitProfiles(projectId));
       const group = currentGroup();
-      if (!group || !all.some((item) => item.handover)) return all;
-      return all.filter((item) => canonicalHandoverGroup(item.handover) === group);
+      if (!group || (group !== ALL_OVERVIEW_GROUP && !all.some((item) => item.handover))) return all;
+      return overviewUnitsForGroup(all, group);
     }
 
     function syncConnectorStarts() {
@@ -85,15 +94,14 @@ export default function OverviewLiveUnitsRuntime() {
     }
 
     function clampCardsInsidePdf({ arrangeUnsaved = true } = {}) {
-      if (!stage || !layer) return false;
+      if (!stage || !layer || layer.dataset.overviewGroup !== currentGroup()) return false;
       const pdfX = Number(stage.dataset.pfPdfX);
       const pdfY = Number(stage.dataset.pfPdfY);
       const pdfWidth = Number(stage.dataset.pfPdfWidth);
       const pdfHeight = Number(stage.dataset.pfPdfHeight);
       if (![pdfX, pdfY, pdfWidth, pdfHeight].every(Number.isFinite) || pdfWidth < 2 || pdfHeight < 2) return false;
 
-      const savedLayout = readSavedCardLayout();
-      const inset = 14;
+      const savedLayout = readSavedCardLayout(stage);
       const cards = Array.from(layer.querySelectorAll(".pf-live-sales-callout"));
       const leftCards = cards.filter((card) => card.classList.contains("side-left"));
       const rightCards = cards.filter((card) => card.classList.contains("side-right"));
@@ -101,12 +109,11 @@ export default function OverviewLiveUnitsRuntime() {
       let layoutDirty = false;
       const rows = Math.max(leftCards.length, rightCards.length);
       const group = currentGroup();
-      const denselyPacked = rows >= 4 && readGroupScale(group) === null;
-      const headerHeight = denselyPacked
-        ? (headerSpec(projectId, group)?.rect.height ?? 0) * pdfWidth / MASTERPLAN_NATIVE.width
-        : 0;
-      const stackTop = pdfY + headerHeight + inset;
-      const stackHeight = Math.max(0, pdfHeight - headerHeight - inset * 2);
+      const cornerStyle = readGroupLayoutStyles(stage)[group];
+      const denselyPacked = rows >= 4 && readGroupScale(stage, group) === null;
+      const content = artworkContentBounds(stage);
+      const stackTop = content.y;
+      const stackHeight = content.height;
       if (denselyPacked && arrangeUnsaved) {
         const maxCardHeight = Math.max(...cards.map((card) => card.offsetHeight || 140));
         const fitScale = clamp((stackHeight - 4 * (rows - 1)) / (rows * maxCardHeight), 0.2, 1);
@@ -133,13 +140,14 @@ export default function OverviewLiveUnitsRuntime() {
           card.style.removeProperty("height");
           card.style.removeProperty("min-height");
 
+          applyOverviewCardCorners(card, cornerStyle);
           const scale = objectScale(card);
           const cardWidth = (card.offsetWidth || 192) * scale;
           const cardHeight = (card.offsetHeight || 140) * scale;
-          const minLeft = pdfX + inset;
-          const maxLeft = Math.max(minLeft, pdfX + pdfWidth - inset - cardWidth);
-          const minTop = pdfY + inset;
-          const maxTop = Math.max(minTop, pdfY + pdfHeight - inset - cardHeight);
+          const minLeft = pdfX;
+          const maxLeft = Math.max(minLeft, pdfX + pdfWidth - cardWidth);
+          const minTop = stackTop;
+          const maxTop = Math.max(minTop, stackTop + stackHeight - cardHeight);
 
           let nextLeft;
           let nextTop;
@@ -159,7 +167,7 @@ export default function OverviewLiveUnitsRuntime() {
           card.style.right = "auto";
           card.style.top = `${nextTop}px`;
 
-          if (code && !saved && !denselyPacked) {
+          if (code && !saved && !denselyPacked && group !== ALL_OVERVIEW_GROUP) {
             savedLayout[code] = { left: nextLeft, top: nextTop };
             layoutDirty = true;
           }
@@ -168,7 +176,7 @@ export default function OverviewLiveUnitsRuntime() {
 
       place(leftCards, "left");
       place(rightCards, "right");
-      if (layoutDirty) saveCardLayout(savedLayout);
+      if (layoutDirty) saveCardLayout(stage, savedLayout);
       syncConnectorStarts();
       return changed;
     }
@@ -205,12 +213,11 @@ export default function OverviewLiveUnitsRuntime() {
       if (!stage || disposed) return;
       const group = currentGroup();
       const units = visibleUnits();
-      const nextSignature = signature(units, group);
+      const nextSignature = signature(units, group, currentInventory());
       if (!force && nextSignature === lastSignature && layer?.isConnected) return;
       lastSignature = nextSignature;
 
       if (!units.length) {
-        window.clearTimeout(handoffTimer);
         stage.querySelectorAll(".pf-live-overview-callouts").forEach((node) => node.remove());
         layer = null;
         stage.classList.remove("pf-live-overview-ready");
@@ -218,13 +225,13 @@ export default function OverviewLiveUnitsRuntime() {
         return;
       }
 
-      window.clearTimeout(handoffTimer);
       stage.querySelectorAll(".pf-live-overview-callouts.pf-callouts-leaving").forEach((node) => node.remove());
-      const savedLayout = readSavedCardLayout();
-      const groupScale = readGroupScale(group) ?? 1;
+      const savedLayout = readSavedCardLayout(stage);
+      const groupScale = readGroupScale(stage, group) ?? 1;
       const previousLayer = layer;
-      const nextLayer = makeNode("div", "pf-callout-layer pf-live-overview-callouts pf-callouts-entering");
+      const nextLayer = makeNode("div", "pf-callout-layer pf-live-overview-callouts");
       nextLayer.dataset.overviewGroup = group;
+      nextLayer.dataset.overviewInventory = currentInventory();
       nextLayer.style.visibility = "hidden";
       nextLayer.setAttribute("aria-label", `Overview sell cards · ${group || "all"}`);
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -260,8 +267,11 @@ export default function OverviewLiveUnitsRuntime() {
         nextLayer.appendChild(anchor);
 
         const card = makeNode("article", `pf-sales-callout pf-live-sales-callout pf-sell-reference-card side-${side}`);
+        card.lang = "vi";
         const saved = savedLayout[unit.code];
         card.dataset.unitCode = unit.code;
+        const codeScale = Math.min(1, 7 / String(unit.code).length);
+        card.style.setProperty("--pf-card-code-scale", String(codeScale));
         card.dataset.handover = canonicalHandoverGroup(unit.handover || "");
         card.dataset.pfObjectScale = String(groupScale);
         card.style.transformOrigin = "0 0";
@@ -276,18 +286,31 @@ export default function OverviewLiveUnitsRuntime() {
           else card.style.right = "5.5%";
         }
         card.innerHTML = `
-          <button type="button" class="pf-sales-callout-hit" aria-label="Chọn ${escapeHtml(unit.code)}"></button>
+          <button type="button" class="pf-sales-callout-hit"></button>
           <div class="pf-sell-card-code">${escapeHtml(unit.code)}</div>
           <div class="pf-sell-card-specs">
             <span>DIỆN TÍCH ĐẤT:</span><b>${escapeHtml(formatArea(unit.land))}</b>
             <span>DIỆN TÍCH SÀN:</span><b>${escapeHtml(formatArea(unit.floor))}</b>
-            <span>LOẠI HÌNH:</span><b>${escapeHtml(displayUnitType(unit))}</b>
-            <span>TCBG:</span><b>${escapeHtml(canonicalHandoverGroup(unit.handover || "—"))}</b>
+            <span>LOẠI HÌNH:</span><b data-sales-type></b>
+            <span>TCBG:</span><b data-sales-handover></b>
           </div>
           <div class="pf-sell-card-pricebox">
-            <small>GIÁ CHƯA VAT</small><strong>${escapeHtml(formatPrice(unit.priceBeforeVat))}</strong>
-            <small>GIÁ ALL-IN</small><strong>${escapeHtml(formatPrice(unit.priceAllIn))}</strong>
+            <small>GIÁ CHƯA VAT</small><strong data-sales-price-before></strong>
+            <small>GIÁ ALL-IN</small><strong data-sales-price-all></strong>
           </div>`;
+        card.querySelector(".pf-sales-callout-hit").setAttribute("aria-label", `Chọn ${unit.code}`);
+        card.querySelector("[data-sales-type]").textContent = displayUnitType(unit);
+        card.querySelector("[data-sales-handover]").textContent = canonicalHandoverGroup(unit.handover || "—");
+        card.querySelector("[data-sales-price-before]").textContent = formatUnitPrice(unit.priceBeforeVat);
+        card.querySelector("[data-sales-price-all]").textContent = formatUnitPrice(unit.priceAllIn);
+        if (unit.isVos) {
+          const badge = makeNode("img", "pf-overview-vos-tag");
+          badge.src = vosBadgeUrl;
+          badge.alt = "VOS";
+          badge.draggable = false;
+          card.classList.add("pf-overview-card-with-vos");
+          card.appendChild(badge);
+        }
         nextLayer.appendChild(card);
       });
 
@@ -297,29 +320,22 @@ export default function OverviewLiveUnitsRuntime() {
       clampCardsInsidePdf({ arrangeUnsaved: true });
       clampCardsInsidePdf({ arrangeUnsaved: false });
       nextLayer.style.visibility = "";
-      previousLayer?.classList.add("pf-callouts-leaving");
+      previousLayer?.remove();
       window.dispatchEvent(new CustomEvent("pf-overview-live-units-ready", { detail: { count: units.length, located: 0, group, source: "sell-sheet" } }));
       syncConnectorStarts();
 
       requestAnimationFrame(() => {
         if (disposed || layer !== nextLayer || !nextLayer.isConnected) return;
-        nextLayer.classList.remove("pf-callouts-entering");
         clampCardsInsidePdf({ arrangeUnsaved: false });
         syncConnectorStarts();
         scheduleInitialIntegrityCheck();
       });
 
-      if (previousLayer?.isConnected) {
-        handoffTimer = window.setTimeout(() => {
-          previousLayer.remove();
-          handoffTimer = 0;
-        }, 170);
-      }
+
     }
 
     function attach(nextStage) {
       if (!nextStage || nextStage === stage) return;
-      window.clearTimeout(handoffTimer);
       window.clearTimeout(integrityTimer);
       stage?.querySelectorAll(".pf-live-overview-callouts").forEach((node) => node.remove());
       layer = null;
@@ -341,24 +357,33 @@ export default function OverviewLiveUnitsRuntime() {
 
     const onSell = (event) => {
       if (event.detail?.projectId !== projectId) return;
-      sourceUnits = event.detail.units;
+      salesView = event.detail;
       schedule(false);
     };
     const onGroup = () => {
       window.clearTimeout(timer);
       window.clearTimeout(clampTimer);
+      window.clearTimeout(integrityTimer);
       if (groupRaf) window.cancelAnimationFrame(groupRaf);
       groupRaf = window.requestAnimationFrame(() => {
         groupRaf = 0;
         if (disposed) return;
-        sync(true);
+        sync(false);
       });
     };
     const onPdfBounds = () => enforcePdfBoundsSoon();
+    function onShowCard(event) {
+      const code = event.detail?.code;
+      if (!visibleUnits().some(unit => unit.code === code)) return;
+      const card = layer?.querySelector(`.pf-live-sales-callout[data-unit-code="${CSS.escape(code)}"]`);
+      if (!card) render(true);
+    }
+
 
     window.addEventListener(SALES_EVENT, onSell);
     window.addEventListener("pf-overview-group-changed", onGroup);
     window.addEventListener("pf-overview-pdf-bounds", onPdfBounds);
+    window.addEventListener("pf-overview-show-card", onShowCard);
 
     observer = new MutationObserver((records) => {
       const relevant = records.some((record) => {
@@ -377,9 +402,9 @@ export default function OverviewLiveUnitsRuntime() {
       window.removeEventListener(SALES_EVENT, onSell);
       window.removeEventListener("pf-overview-group-changed", onGroup);
       window.removeEventListener("pf-overview-pdf-bounds", onPdfBounds);
+      window.removeEventListener("pf-overview-show-card", onShowCard);
       window.clearTimeout(timer);
       window.clearTimeout(clampTimer);
-      window.clearTimeout(handoffTimer);
       window.clearTimeout(integrityTimer);
       if (groupRaf) window.cancelAnimationFrame(groupRaf);
       stage?.querySelectorAll(".pf-live-overview-callouts").forEach((node) => node.remove());

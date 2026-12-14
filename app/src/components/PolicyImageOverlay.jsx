@@ -1,14 +1,11 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { t as uiText } from "../i18n/language.js";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-
-const POLICY_IMAGE_BY_HANDOVER = {
-  THO: "/assets/policy/policy-tho.png",
-  GIAN_XAY: "/assets/policy/policy-gian-xay.png",
-  HOAN_THIEN: "/assets/policy/policy-hoan-thien.png",
-};
+import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
+import "./PolicyImageOverlay.css";
 
 const POLICY_LABELS = {
-  THO: "Bàn giao thô",
+  THO: "Xây thô",
   GIAN_XAY: "Giãn xây",
   HOAN_THIEN: "Hoàn thiện",
 };
@@ -23,43 +20,76 @@ const TARGET_WIDTH = TARGET_RIGHT - TARGET_LEFT;
 const FOOTER_TOP = 1730;
 const FOOTER_BOTTOM = 1920;
 const FOOTER_HEIGHT = FOOTER_BOTTOM - FOOTER_TOP;
+const FOOTER_BOTTOM_INSET = 30;
+const policyDateFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
 
-const ALPHA_THRESHOLD = 8;
 const STORAGE_KEY = "plotflow-policy-images-r2";
-const boundsCache = new Map();
+// The shared project snapshot is capped at 256 KiB, including other changes.
+// Budget for three group images plus one shared policy in that same snapshot.
+const MAX_POLICY_DATA_URL_LENGTH = 44 * 1024;
+const MAX_POLICY_EDGE = 1600;
+const POLICY_IMAGE_TYPES = "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp";
+
+function readImageDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function preparePolicyImage(file) {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type) &&
+      (file.type || !/\.(png|jpe?g|webp)$/i.test(file.name))) throw new Error("image");
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const edge = Math.max(image.naturalWidth, image.naturalHeight);
+    if (!edge) throw new Error("image");
+    const aspect = image.naturalWidth / image.naturalHeight;
+    if (file.type && edge <= MAX_POLICY_EDGE && file.size <= 30 * 1024) {
+      return { dataUrl: await readImageDataUrl(file), aspect };
+    }
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("image");
+    const format = file.type === "image/jpeg" ? "image/jpeg" : "image/webp";
+    for (const maxEdge of [MAX_POLICY_EDGE, 1200, 900, 675, 500, 375, 280]) {
+      const ratio = Math.min(1, maxEdge / edge);
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const encoded = canvas.toDataURL(format, 0.86);
+      if (encoded.startsWith("data:image/") && encoded.length <= MAX_POLICY_DATA_URL_LENGTH) return { dataUrl: encoded, aspect };
+    }
+    throw new Error("size");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, Number(value) || 0));
 }
 
-function normalizeHandover(value = "") {
-  return String(value)
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[Đđ]/g, "D")
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-}
-
 function resolvePolicyKey(handover) {
-  const key = normalizeHandover(handover);
-  if (key.includes("HOAN_THIEN")) return "HOAN_THIEN";
-  if (key.includes("GIAN_XAY") || key.includes("GIANXAY")) return "GIAN_XAY";
-  if (key === "THO" || key.includes("BAN_GIAO_THO") || key.includes("TCBG_THO")) return "THO";
-  return null;
-}
-
-export function resolvePolicyImage(handover) {
-  const key = resolvePolicyKey(handover);
-  return key ? POLICY_IMAGE_BY_HANDOVER[key] : null;
+  const group = canonicalHandoverGroup(handover);
+  return Object.keys(POLICY_LABELS).find(key => POLICY_LABELS[key] === group) || (/^TCBG[ _-]*TH[ÔO]$/iu.test(group) ? "THO" : null);
 }
 
 function readPolicySettings() {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-    return parsed && typeof parsed === "object" ? parsed : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
@@ -69,282 +99,191 @@ function writePolicySettings(value) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
 }
 
-function readPolicyEntry(key) {
-  const settings = readPolicySettings();
-  const saved = settings[key] || {};
-  const image = saved.dataUrl || saved.useDefault ? saved : settings.ALL || {};
+function normalizePolicyEntry(saved) {
+  saved ||= {};
   return {
-    dataUrl: typeof image.dataUrl === "string" ? image.dataUrl : "",
-    name: typeof image.name === "string" ? image.name : "",
+    dataUrl: typeof saved.dataUrl === "string" ? saved.dataUrl : "",
+    name: typeof saved.name === "string" ? saved.name : "",
+    aspect: Number.isFinite(saved.aspect) && saved.aspect > 0 ? saved.aspect : null,
+    updatedAt: Number.isSafeInteger(saved.updatedAt) && saved.updatedAt > 0 && saved.updatedAt <= 8.64e15
+      ? saved.updatedAt : null,
     scale: clamp(saved.scale || 100, 70, 130),
     offsetY: clamp(saved.offsetY || 0, -120, 120),
   };
 }
 
-function savePolicyEntry(key, nextEntry) {
-  const all = readPolicySettings();
-  writePolicySettings({ ...all, [key]: nextEntry });
-}
-
-function measureVisiblePixelBounds(image) {
-  if (!image?.naturalWidth || !image?.naturalHeight) return null;
-  const cached = boundsCache.get(image.src);
-  if (cached) return cached;
-
-  const canvas = document.createElement("canvas");
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return null;
-
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(image, 0, 0);
-
-  let pixels;
-  try {
-    pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-  } catch {
-    return null;
-  }
-
-  let minX = canvas.width;
-  let minY = canvas.height;
-  let maxX = -1;
-  let maxY = -1;
-
-  for (let y = 0; y < canvas.height; y += 1) {
-    const row = y * canvas.width * 4;
-    for (let x = 0; x < canvas.width; x += 1) {
-      const alpha = pixels[row + x * 4 + 3];
-      if (alpha <= ALPHA_THRESHOLD) continue;
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    }
-  }
-
-  if (maxX < minX || maxY < minY) return null;
-
-  const bounds = {
-    minX,
-    minY,
-    maxX,
-    maxY,
-    naturalWidth: canvas.width,
-    naturalHeight: canvas.height,
-  };
-  boundsCache.set(image.src, bounds);
-  return bounds;
-}
-
-function layoutFromBounds(bounds, scalePercent, offsetY) {
-  if (!bounds) return null;
-
-  const visibleWidth = bounds.maxX - bounds.minX + 1;
-  const visibleHeight = bounds.maxY - bounds.minY + 1;
-  if (visibleWidth <= 0 || visibleHeight <= 0) return null;
-
-  // 100% means the visible pixels exactly span the existing fixed horizontal target.
-  // Size changes stay aspect-ratio locked and centered; there is intentionally no X control.
-  const factor = clamp(scalePercent, 70, 130) / 100;
-  const scale = (TARGET_WIDTH / visibleWidth) * factor;
-  const scaledVisibleWidth = visibleWidth * scale;
-  const scaledVisibleHeight = visibleHeight * scale;
-  const visibleLeft = TARGET_LEFT + (TARGET_WIDTH - scaledVisibleWidth) / 2;
-  const visibleTop = FOOTER_TOP + (FOOTER_HEIGHT - scaledVisibleHeight) / 2 + clamp(offsetY, -120, 120);
-
+function policyFrame(aspect, scalePercent, offsetY) {
+  // Fit the entire authored canvas, including transparent padding, so matching
+  // source dimensions always produce matching position and size.
+  const availableHeight = FOOTER_HEIGHT - FOOTER_BOTTOM_INSET;
+  const fittedWidth = Math.min(TARGET_WIDTH, availableHeight * aspect);
+  const width = fittedWidth * scalePercent / 100;
+  const height = width / aspect;
   return {
-    left: visibleLeft - bounds.minX * scale,
-    top: visibleTop - bounds.minY * scale,
-    width: bounds.naturalWidth * scale,
+    left: TARGET_LEFT + (TARGET_WIDTH - width) / 2,
+    top: FOOTER_TOP + (availableHeight - height) / 2 + offsetY,
+    width,
+    height,
   };
 }
-
-const cardStyle = {
-  display: "grid",
-  gap: 10,
-  padding: 12,
-  border: "1px solid rgba(15,23,42,.08)",
-  borderRadius: 14,
-  background: "#fff",
-  boxShadow: "0 8px 24px rgba(15,23,42,.06)",
-};
-
-const buttonStyle = {
-  appearance: "none",
-  border: "1px solid rgba(15,23,42,.12)",
-  borderRadius: 9,
-  background: "#fff",
-  color: "#24302d",
-  font: "inherit",
-  fontSize: 12,
-  fontWeight: 700,
-  padding: "7px 10px",
-  cursor: "pointer",
-};
 
 export default function PolicyImageOverlay({ handover }) {
   const policyKey = resolvePolicyKey(handover);
-  const defaultSrc = policyKey ? POLICY_IMAGE_BY_HANDOVER[policyKey] : null;
-  const imageRef = useRef(null);
+  const anchorRef = useRef(null);
   const fileInputRef = useRef(null);
   const [controlsTarget, setControlsTarget] = useState(null);
-  const [entry, setEntry] = useState(() => policyKey ? readPolicyEntry(policyKey) : { dataUrl: "", name: "", scale: 100, offsetY: 0 });
-  const [measuredBySrc, setMeasuredBySrc] = useState({});
+  const [settings, setSettings] = useState(readPolicySettings);
+  const [scope, setScope] = useState(policyKey);
+  const [loadedAspect, setLoadedAspect] = useState(null);
   const [status, setStatus] = useState("");
-  const [uploadTarget, setUploadTarget] = useState(policyKey);
+  const [uploading, setUploading] = useState(false);
 
-  const src = entry.dataUrl || defaultSrc;
-  const measuredBounds = useMemo(() => measuredBySrc[src] || null, [measuredBySrc, src]);
+  const commonEnabled = settings.ALL?.enabled === true;
+  const activeKey = commonEnabled ? "ALL" : policyKey;
+  const editKey = scope === "ALL" && !commonEnabled ? policyKey : scope || policyKey;
+  const srcFor = key => settings[key]?.dataUrl;
+  const src = srcFor(activeKey);
+  const entry = normalizePolicyEntry(settings[activeKey]);
+  const editEntry = normalizePolicyEntry(settings[editKey]);
+  const updatedAt = entry.dataUrl ? entry.updatedAt : null;
+  const editUpdatedAt = editEntry.dataUrl ? editEntry.updatedAt : null;
+  const aspect = entry.aspect || (loadedAspect?.src === src ? loadedAspect?.value : null) || TARGET_WIDTH / (FOOTER_HEIGHT - FOOTER_BOTTOM_INSET);
+  const frame = policyFrame(aspect, entry.scale, entry.offsetY);
 
-  useLayoutEffect(() => {
-    if (!policyKey) return;
-    setEntry(readPolicyEntry(policyKey));
-    setUploadTarget(policyKey);
-    setStatus("");
+  useEffect(() => {
+    function sync(event) {
+      if (event.type === "storage" && event.key && event.key !== STORAGE_KEY) return;
+      const next = readPolicySettings();
+      setSettings(next);
+      setScope(current => current || (next.ALL?.enabled ? "ALL" : policyKey));
+    }
+    sync({ type: "mount" });
+    for (const event of ["storage", "plotflow-unit-settings-reconciled", "plotflow-policy-updated"]) window.addEventListener(event, sync);
+    return () => {
+      for (const event of ["storage", "plotflow-unit-settings-reconciled", "plotflow-policy-updated"]) window.removeEventListener(event, sync);
+    };
   }, [policyKey]);
 
   useLayoutEffect(() => {
-    // Only the live Detail preview gets editor controls. Hidden export roots do not.
-    const isLiveDetail = Boolean(imageRef.current?.closest?.(".round1-canvas"));
+    const isLiveDetail = Boolean(anchorRef.current?.closest(".round1-canvas"));
     setControlsTarget(isLiveDetail ? document.querySelector(".design-assignment-dock") : null);
   });
 
-  if (!policyKey || !src) return null;
+  if (!policyKey) return null;
 
-  function persist(patch) {
-    const next = {
-      ...(readPolicySettings()[policyKey] || {}),
-      ...patch,
-      scale: clamp(patch.scale ?? entry.scale, 70, 130),
-      offsetY: clamp(patch.offsetY ?? entry.offsetY, -120, 120),
-    };
+  function saveSettings(settings) {
     try {
-      savePolicyEntry(policyKey, next);
-      setEntry(readPolicyEntry(policyKey));
+      writePolicySettings(settings);
+      window.dispatchEvent(new Event("plotflow-policy-updated"));
       return true;
     } catch {
-      setStatus("Không lưu được ảnh. Hãy thử PNG nhẹ hơn.");
+      setStatus(uiText("Could not save the policy. Check available browser storage."));
       return false;
+    }
+  }
+
+  function persist(key, patch) {
+    const all = readPolicySettings();
+    const previous = all[key];
+    const sourceKey = editKey === "ALL" ? policyKey : editKey;
+    const base = key === "ALL" && !previous ? { ...normalizePolicyEntry(all[sourceKey]), enabled: false } : {};
+    const next = { ...base, ...previous, ...patch };
+    return saveSettings({ ...all, [key]: { ...next, ...normalizePolicyEntry(next) } });
+  }
+
+  function applyLayoutToAll() {
+    const all = readPolicySettings();
+    const { scale, offsetY } = normalizePolicyEntry(all[editKey]);
+    const keys = Object.keys(POLICY_LABELS);
+    if (all.ALL) keys.push("ALL");
+    for (const key of keys) all[key] = { ...all[key], scale, offsetY };
+    if (saveSettings(all)) setStatus(uiText("Policy size and position applied to all groups."));
+  }
+
+  function toggleCommon(enabled) {
+    if (persist("ALL", { enabled })) {
+      setScope(enabled ? "ALL" : policyKey);
+      setStatus(uiText(enabled ? "Shared sales policy is active." : "Separate sales policies are active."));
     }
   }
 
   function handleLoad(event) {
     const image = event.currentTarget;
-    const bounds = measureVisiblePixelBounds(image);
-    if (!bounds) return;
-    setMeasuredBySrc((prev) => ({ ...prev, [image.src]: bounds }));
+    if (image.naturalWidth && image.naturalHeight) {
+      setLoadedAspect({ src: image.getAttribute("src"), value: image.naturalWidth / image.naturalHeight });
+    }
   }
 
-  function handleFileChange(event) {
+  async function handleFileChange(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
-    if (file.type !== "image/png" && !file.name.toLowerCase().endsWith(".png")) {
-      setStatus("Chỉ nhận PNG để giữ nền trong suốt.");
-      return;
+    if (!file || uploading) return;
+    setUploading(true);
+    setStatus("");
+    try {
+      const image = await preparePolicyImage(file);
+      if (persist(editKey, { ...image, name: file.name, updatedAt: Date.now() })) {
+        setStatus(uiText("Policy image replaced for {{1}}.", uiText(editKey === "ALL" ? "Shared sales policy" : POLICY_LABELS[editKey])));
+      }
+    } catch (error) {
+      setStatus(uiText(error.message === "size" ? "This policy image is too large. Try a smaller image." : "Could not read this image. Choose a valid PNG, JPG or WebP."));
+    } finally {
+      setUploading(false);
     }
-
-    const target = uploadTarget || policyKey;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === "string" ? reader.result : "";
-      if (!dataUrl) {
-        setStatus("Không đọc được PNG này.");
-        return;
-      }
-      try {
-        const settings = readPolicySettings();
-        if (target === "ALL") {
-          for (const key of Object.keys(POLICY_LABELS)) {
-            if (!settings[key]) continue;
-            settings[key] = { scale: settings[key].scale, offsetY: settings[key].offsetY };
-          }
-        }
-        settings[target] = { ...settings[target], dataUrl, name: file.name, useDefault: false };
-        writePolicySettings(settings);
-        setEntry(readPolicyEntry(policyKey));
-        setStatus(target === "ALL" ? "Đã áp dụng cho cả ba nhóm." : `Đã thay ảnh · ${POLICY_LABELS[target]}.`);
-      } catch {
-        setStatus("Không lưu được ảnh. Hãy thử PNG nhẹ hơn.");
-      }
-    };
-    reader.onerror = () => setStatus("Không đọc được PNG này.");
-    reader.readAsDataURL(file);
   }
-
-  function useDefaultImage() {
-    if (persist({ dataUrl: "", name: "", useDefault: true })) setStatus("Đã dùng lại ảnh mặc định.");
-  }
-
-  function resetPosition() {
-    if (persist({ scale: 100, offsetY: 0 })) setStatus("Đã reset kích thước và vị trí.");
-  }
-
-  const measuredLayout = layoutFromBounds(measuredBounds, entry.scale, entry.offsetY);
-  const factor = entry.scale / 100;
-  const imageStyle = measuredLayout
-    ? {
-        position: "absolute",
-        left: `${measuredLayout.left}px`,
-        top: `${measuredLayout.top}px`,
-        width: `${measuredLayout.width}px`,
-      }
-    : {
-        position: "absolute",
-        left: `${TARGET_LEFT + (TARGET_WIDTH - TARGET_WIDTH * factor) / 2}px`,
-        top: `${FOOTER_TOP + entry.offsetY}px`,
-        width: `${TARGET_WIDTH * factor}px`,
-      };
 
   const editor = controlsTarget ? createPortal(
-    <section style={cardStyle} aria-label="Policy image controls">
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
-        <div>
-          <span style={{ display: "block", fontSize: 10, fontWeight: 800, letterSpacing: ".08em", color: "#7b8582", textTransform: "uppercase" }}>Policy image</span>
-          <strong style={{ display: "block", marginTop: 2, fontSize: 13, color: "#1f2927" }}>{POLICY_LABELS[policyKey]}</strong>
-        </div>
-        <img src={src} alt="" style={{ width: 96, height: 44, borderRadius: 9, border: "1px solid rgba(15,23,42,.08)", background: "#f5f7f6", objectFit: "contain" }} />
-      </div>
-
-      <label style={{ display: "grid", gap: 5, fontSize: 11, color: "#66716e" }}>
-        Áp dụng ảnh cho
-        <select value={uploadTarget || policyKey} onChange={(event) => setUploadTarget(event.target.value)}>
-          {Object.entries(POLICY_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          <option value="ALL">Cả ba nhóm</option>
+    <section className="pf-policy-card" aria-label={uiText("Sales policy settings")}>
+      <h3>{uiText("Sales policy settings")}</h3>
+      <label className="pf-policy-shared">
+        <input type="checkbox" checked={commonEnabled} onChange={event => toggleCommon(event.target.checked)} />
+        {uiText("Apply to all three handover groups")}
+      </label>
+      <label>
+        <span>{uiText("Policy to edit")}</span>
+        <select value={editKey} onChange={event => { setScope(event.target.value); setStatus(""); }}>
+          {Object.entries(POLICY_LABELS).map(([key, label]) => <option key={key} value={key}>{uiText(label)}</option>)}
+          {commonEnabled && <option value="ALL">{uiText("Shared sales policy")}</option>}
         </select>
       </label>
-      <div style={{ display: "flex", gap: 8 }}>
-        <button type="button" style={{ ...buttonStyle, background: "#17211f", color: "#fff", borderColor: "#17211f" }} onClick={() => fileInputRef.current?.click()}>Thay ảnh PNG</button>
-        {entry.dataUrl && <button type="button" style={buttonStyle} onClick={useDefaultImage}>Use default</button>}
-        <input ref={fileInputRef} type="file" accept="image/png,.png" hidden onChange={handleFileChange} />
+      <small>{uiText("Policy on this poster: {{1}}", uiText(commonEnabled ? "Shared sales policy" : POLICY_LABELS[policyKey]))}</small>
+      {updatedAt && (
+        <time dateTime={new Date(updatedAt).toISOString()}>
+          {uiText("Policy updated {{1}}", policyDateFormat.format(updatedAt))}
+        </time>
+      )}
+      <div className="pf-policy-image-tools">
+        <div className="pf-policy-preview">
+          {editEntry.dataUrl ? <img src={editEntry.dataUrl} alt="" /> : <small>{uiText("No policy image uploaded")}</small>}
+          <button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()}>{uiText(uploading ? "Preparing image…" : editEntry.dataUrl ? "Replace policy image" : "Upload policy image")}</button>
+          <input ref={fileInputRef} type="file" accept={POLICY_IMAGE_TYPES} hidden onChange={handleFileChange} />
+        </div>
+        {editKey !== activeKey && editUpdatedAt && <time dateTime={new Date(editUpdatedAt).toISOString()}>
+          {uiText("Policy updated {{1}}", policyDateFormat.format(editUpdatedAt))}
+        </time>}
+        <details>
+          <summary>{uiText("Policy image size and position")}</summary>
+          <label>{uiText("Size")} · {editEntry.scale}%
+            <input type="range" min="70" max="130" value={editEntry.scale} onChange={event => persist(editKey, { scale: Number(event.target.value) })} />
+          </label>
+          <label>{uiText("Vertical offset")} · {editEntry.offsetY}
+            <input type="range" min="-120" max="120" step="2" value={editEntry.offsetY} onChange={event => persist(editKey, { offsetY: Number(event.target.value) })} />
+          </label>
+          <div className="pf-policy-actions">
+            <button type="button" onClick={applyLayoutToAll}>{uiText("Apply policy size and position to all")}</button>
+            <button type="button" onClick={() => persist(editKey, { scale: 100, offsetY: 0 })}>{uiText("Reset position")}</button>
+          </div>
+        </details>
       </div>
-
-      <label style={{ display: "grid", gridTemplateColumns: "66px 1fr 42px", alignItems: "center", gap: 8, fontSize: 11, color: "#66716e" }}>
-        <span>Size</span>
-        <input type="range" min="70" max="130" step="1" value={entry.scale} onChange={(event) => persist({ scale: event.target.value })} style={{ width: "100%", accentColor: "#17211f" }} />
-        <b style={{ textAlign: "right", color: "#303b38" }}>{entry.scale}%</b>
-      </label>
-
-      <label style={{ display: "grid", gridTemplateColumns: "66px 1fr 42px", alignItems: "center", gap: 8, fontSize: 11, color: "#66716e" }}>
-        <span>Vertical</span>
-        <input type="range" min="-120" max="120" step="2" value={entry.offsetY} onChange={(event) => persist({ offsetY: event.target.value })} style={{ width: "100%", accentColor: "#17211f" }} />
-        <b style={{ textAlign: "right", color: "#303b38" }}>{entry.offsetY > 0 ? `+${entry.offsetY}` : entry.offsetY}</b>
-      </label>
-
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-        <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10, color: "#7a8582" }}>{status || entry.name || "Ảnh mặc định"}</span>
-        <button type="button" style={{ ...buttonStyle, padding: "5px 8px", fontSize: 10 }} onClick={resetPosition}>Reset position</button>
-      </div>
+      {status && <small role="status">{status}</small>}
     </section>,
     controlsTarget,
   ) : null;
 
   return (
     <>
-      <img
-        ref={imageRef}
+      <span ref={anchorRef} hidden />
+      {src && <img
         className="plotflow-policy-image"
         src={src}
         alt=""
@@ -352,8 +291,11 @@ export default function PolicyImageOverlay({ handover }) {
         draggable="false"
         onLoad={handleLoad}
         style={{
-          ...imageStyle,
-          height: "auto",
+          position: "absolute",
+          left: frame.left,
+          top: frame.top,
+          width: frame.width,
+          height: frame.height,
           maxWidth: "none",
           zIndex: 18,
           pointerEvents: "none",
@@ -361,7 +303,7 @@ export default function PolicyImageOverlay({ handover }) {
           display: "block",
           margin: 0,
         }}
-      />
+      />}
       {editor}
     </>
   );

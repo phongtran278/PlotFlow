@@ -1,3 +1,4 @@
+import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./DetailModeRecovery.css";
 
@@ -72,12 +73,23 @@ export default function DetailModeRecovery() {
       document.querySelector(".edit-layout-button.active")?.click();
     }
 
+    function updateLayoutCopy() {
+      if (layoutNote) {
+        layoutNote.querySelector("strong").textContent = uiText("MASTER LAYOUT · HẠN CHẾ SỬA");
+        layoutNote.querySelector("span").textContent = uiText("Layout này đã chốt. Chỉ vào đây khi thật sự bất khả kháng; ưu tiên chỉnh nội dung ở Preview.");
+      }
+      if (saveExitButton) saveExitButton.textContent = uiText("Save & Exit");
+    }
+
+    const unsubscribeLanguage = subscribeLanguage(updateLayoutCopy);
+
     function installLayoutChrome(layout) {
       const layers = layout.querySelector(".layers-panel");
       if (layers && !layoutNote?.isConnected) {
         layoutNote = document.createElement("div");
         layoutNote.className = "pf-layout-protected-note";
-        layoutNote.innerHTML = "<strong>MASTER LAYOUT · HẠN CHẾ SỬA</strong><span>Layout này đã chốt. Chỉ vào đây khi thật sự bất khả kháng; ưu tiên chỉnh nội dung ở Preview.</span>";
+        layoutNote.append(document.createElement("strong"), document.createElement("span"));
+        updateLayoutCopy();
         const heading = layers.querySelector(".studio-panel-heading");
         heading?.insertAdjacentElement("afterend", layoutNote);
       }
@@ -87,7 +99,7 @@ export default function DetailModeRecovery() {
         saveExitButton = document.createElement("button");
         saveExitButton.type = "button";
         saveExitButton.className = "pf-layout-save-exit";
-        saveExitButton.textContent = "Save & Exit";
+        updateLayoutCopy();
         saveExitButton.addEventListener("click", saveAndExitLayout);
         history.appendChild(saveExitButton);
       }
@@ -118,7 +130,7 @@ export default function DetailModeRecovery() {
       if (lot) {
         removeLayoutChrome();
         const cancel = findButton(lot, /^(cancel|back|close)$/i);
-        installBack("Cancel · Don’t save", () => cancel?.click(), "pf-detail-lot-mode");
+        installBack(uiText("Cancel · Don’t save"), () => cancel?.click(), "pf-detail-lot-mode");
         return;
       }
 
@@ -126,13 +138,13 @@ export default function DetailModeRecovery() {
       if (fine) {
         removeLayoutChrome();
         const cancel = findButton(fine, /cancel|back|close/i);
-        installBack("Cancel · Don’t save", () => cancel?.click(), "pf-detail-finetune-mode");
+        installBack(uiText("Cancel · Don’t save"), () => cancel?.click(), "pf-detail-finetune-mode");
         return;
       }
 
       const layout = document.querySelector(".component-stage.layout-studio-mode");
       if (layout) {
-        installBack("Cancel · Don’t save", cancelLayout, "pf-detail-layout-mode");
+        installBack(uiText("Cancel · Don’t save"), cancelLayout, "pf-detail-layout-mode");
         installLayoutChrome(layout);
         return;
       }
@@ -162,7 +174,10 @@ export default function DetailModeRecovery() {
 
     function onKeyDown(event) {
       if (event.key !== "Escape" || !activeExit) return;
-      const tag = document.activeElement?.tagName;
+      const focused = document.activeElement;
+      const layoutLayers = focused?.closest('.layers-panel[data-expanded="true"], .pf-layout-layers-toggle[aria-expanded="true"]');
+      if (layoutLayers?.closest(".layout-studio")?.querySelector(".pf-layout-layers-toggle")?.getClientRects().length) return;
+      const tag = focused?.tagName;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
       event.preventDefault();
       activeExit();
@@ -174,6 +189,7 @@ export default function DetailModeRecovery() {
     sync();
 
     return () => {
+      unsubscribeLanguage();
       observer.disconnect();
       if (syncRaf !== null) cancelAnimationFrame(syncRaf);
       window.removeEventListener("keydown", onKeyDown, true);

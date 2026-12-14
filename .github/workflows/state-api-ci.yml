@@ -7,7 +7,7 @@ on:
       - '.github/workflows/state-api-ci.yml'
   push:
     branches:
-      - feature/plotflow-state-api-foundation
+      - main
     paths:
       - 'services/state-api/**'
       - '.github/workflows/state-api-ci.yml'

@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./ProjectSettings.css";
@@ -56,9 +57,9 @@ function downloadProject(projectName) {
 }
 
 function validateProjectFile(payload) {
-  if (!payload || payload.format !== "plotflow-project") throw new Error("Đây không phải file PlotFlow Project.");
-  if (Number(payload.schemaVersion) !== PROJECT_FILE_VERSION) throw new Error("Phiên bản project này chưa được hỗ trợ.");
-  if (!payload.storage || typeof payload.storage !== "object" || Array.isArray(payload.storage)) throw new Error("File project không có dữ liệu hợp lệ.");
+  if (!payload || payload.format !== "plotflow-project") throw new Error(uiText("Đây không phải file PlotFlow Project."));
+  if (Number(payload.schemaVersion) !== PROJECT_FILE_VERSION) throw new Error(uiText("Phiên bản project này chưa được hỗ trợ."));
+  if (!payload.storage || typeof payload.storage !== "object" || Array.isArray(payload.storage)) throw new Error(uiText("File project không có dữ liệu hợp lệ."));
   return payload;
 }
 
@@ -76,6 +77,7 @@ export default function ProjectSettings() {
   const [projectName, setProjectName] = useState(() => localStorage.getItem("plotflow-project-name-v1") || "PlotFlow Project");
   const [message, setMessage] = useState("");
   const inputRef = useRef(null);
+  const panelRef = useRef(null);
 
   useEffect(() => {
     const syncTarget = () => setTarget(document.querySelector(".unit-sidebar"));
@@ -87,9 +89,28 @@ export default function ProjectSettings() {
 
   useEffect(() => {
     if (!open) return undefined;
-    const onKeyDown = (event) => { if (event.key === "Escape") setOpen(false); };
+    const previousFocus = document.activeElement;
+    const panel = panelRef.current;
+    panel.querySelector("button")?.focus();
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const controls = [...panel.querySelectorAll("input:not([hidden]), button:not(:disabled)")];
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (!panel.contains(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      previousFocus?.focus();
+    };
   }, [open]);
 
   function commitName(value) {
@@ -108,10 +129,10 @@ export default function ProjectSettings() {
       const nextName = String(payload.projectName || file.name.replace(/\.plotflow$/i, "") || "PlotFlow Project");
       localStorage.setItem("plotflow-project-name-v1", nextName);
       setProjectName(nextName);
-      setMessage("Đã nhập project. Đang tải lại…");
+      setMessage(uiText("Đã nhập project. Đang tải lại…"));
       window.setTimeout(() => window.location.reload(), 450);
     } catch (error) {
-      setMessage(error.message || "Không thể nhập file project.");
+      setMessage(error.message || uiText("Không thể nhập file project."));
     }
   }
 
@@ -119,40 +140,27 @@ export default function ProjectSettings() {
 
   const modal = open ? createPortal(
     <div className="project-settings-backdrop" onMouseDown={() => setOpen(false)}>
-      <div className="project-settings-panel" role="dialog" aria-modal="true" aria-label="PlotFlow settings" onMouseDown={(event) => event.stopPropagation()}>
+      <div ref={panelRef} className="project-settings-panel" role="dialog" aria-modal="true" aria-label={uiText("Project settings")} onMouseDown={(event) => event.stopPropagation()}>
         <div className="project-settings-head">
-          <div><small>SETTINGS</small><strong>Project & Workspace</strong></div>
-          <button type="button" onClick={() => setOpen(false)} aria-label="Close"><Icon name="close" size={16} /></button>
+          <h2>{uiText("Project settings")}</h2>
+          <button type="button" onClick={() => setOpen(false)} aria-label={uiText("Close")}><Icon name="close" size={16} /></button>
         </div>
 
         <div className="project-settings-scroll">
-          <label className="project-settings-name">
-            <span>Project name</span>
-            <input value={projectName} onChange={(event) => setProjectName(event.target.value)} onBlur={(event) => commitName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
-          </label>
-
           <section className="project-settings-section">
-            <div className="project-settings-section-title"><span>PROJECT DATA</span><small>Backup & move your setup</small></div>
-            <p className="project-settings-helper">Export creates a backup of your PlotFlow edits and settings. Import restores that backup on this browser. To move or “migrate” work to another computer, export here first, then import the file on the other device.</p>
-            <button type="button" className="project-settings-row" onClick={() => { downloadProject(projectName); setMessage("Đã xuất file project."); }}>
-              <span className="project-settings-symbol"><Icon name="download" /></span><span><strong>Export Project</strong><small>Save a portable .plotflow backup</small></span><Icon name="chevron" size={14} />
+            <h3>{uiText("Backup and restore")}</h3>
+            <p className="project-settings-helper">{uiText("Download a copy of the workspace settings on this browser. Restore a .plotflow file to replace those settings.")}</p>
+            <label className="project-settings-name">
+              <span>{uiText("Backup file name")}</span>
+              <input value={projectName} onChange={(event) => setProjectName(event.target.value)} onBlur={(event) => commitName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+            </label>
+            <button type="button" className="project-settings-row" onClick={() => { downloadProject(projectName); setMessage(uiText("Đã xuất file project.")); }}>
+              <span className="project-settings-symbol"><Icon name="download" /></span><span><strong>{uiText("Download backup")}</strong><small>{uiText("Save a portable .plotflow backup")}</small></span><Icon name="chevron" size={14} />
             </button>
             <button type="button" className="project-settings-row" onClick={() => inputRef.current?.click()}>
-              <span className="project-settings-symbol"><Icon name="upload" /></span><span><strong>Import Project</strong><small>Restore a .plotflow backup in this browser</small></span><Icon name="chevron" size={14} />
+              <span className="project-settings-symbol"><Icon name="upload" /></span><span><strong>{uiText("Restore from file")}</strong><small>{uiText("Restore a .plotflow backup in this browser")}</small></span><Icon name="chevron" size={14} />
             </button>
             <input ref={inputRef} type="file" accept=".plotflow,application/json" hidden onChange={importProject} />
-          </section>
-
-          <section className="project-settings-section">
-            <div className="project-settings-section-title"><span>STORAGE</span><small>Where work is saved</small></div>
-            <div className="project-settings-row is-static"><span className="project-settings-symbol"><Icon name="device" /></span><span><strong>Local Device</strong><small>Saved in this browser</small></span><em>Current</em></div>
-            <div className="project-settings-row is-static is-preview"><span className="project-settings-symbol"><Icon name="cloud" /></span><span><strong>Shared Project</strong><small>One setup, the whole team uses it</small></span><em>Coming Soon</em></div>
-          </section>
-
-          <section className="project-settings-section project-settings-future">
-            <div className="project-settings-section-title"><span>TEAM WORKFLOW</span><small>Coming Soon</small></div>
-            <div className="project-settings-row is-static is-preview"><span className="project-settings-symbol"><Icon name="team" /></span><span><strong>Viewer · Editor Access</strong><small>Control who can edit or only use approved work</small></span><em>Preview</em></div>
-            <div className="project-settings-row is-static is-preview"><span className="project-settings-symbol"><Icon name="history" /></span><span><strong>Version History</strong><small>Return to an earlier project state</small></span><em>Preview</em></div>
           </section>
 
           {message && <div className="project-settings-message">{message}</div>}
@@ -166,7 +174,7 @@ export default function ProjectSettings() {
     {createPortal(
       <div className="project-settings-anchor">
         <button type="button" className={`project-settings-trigger ${open ? "is-open" : ""}`} onClick={() => { setOpen((value) => !value); setMessage(""); }}>
-          <Icon name="settings" size={16} /><span>Project settings</span>
+          <Icon name="settings" size={16} /><span>{uiText("Project settings")}</span>
         </button>
       </div>,
       target

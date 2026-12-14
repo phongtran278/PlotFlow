@@ -1,9 +1,11 @@
-import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage } from "./ProjectCloudScope.js";
+import { createDesignDraft } from "./DesignDraft.js";
+import { isDesignStorageKey } from "../../../services/state-api/src/design-storage.js";
+import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges, recoverMissingProjectDraft } from "./ProjectCloudScope.js";
 
 const CLOUD_STATE_URL = import.meta.env.VITE_PROJECT_STATE_URL || "";
 const CLOUD_PROJECT_ID = import.meta.env.VITE_CLOUD_PROJECT_ID || "vinhomes-saigon-park";
 const STATE_API_BASE_URL = (import.meta.env.VITE_STATE_API_BASE_URL || "").replace(/\/$/, "");
-// The dedicated Cloudflare staging UI may only use the stable staging API.
+// Staging and production use their own origin and Access application.
 const STAGING_UI_ORIGIN = "https://plotflow-ui-staging.phongtran7076.workers.dev";
 const STAGING_API_ORIGIN = "https://plotflow-state-api-staging.phongtran7076.workers.dev";
 const PRODUCTION_ORIGIN = "https://plotflow.phongtran.tech";
@@ -16,12 +18,14 @@ const productionHost = browserOrigin === PRODUCTION_ORIGIN;
 const privateWorkspace = stagingHost || (productionBuild && productionHost);
 const API_MODE = Boolean(STATE_API_BASE_URL) && (productionBuild
   ? productionHost && STATE_API_BASE_URL === PRODUCTION_ORIGIN && !CLOUD_STATE_URL
-  : !stagingBuild && !cloudflareHost || stagingHost && STATE_API_BASE_URL === STAGING_API_ORIGIN && !CLOUD_STATE_URL);
+  : !stagingBuild && !cloudflareHost || stagingHost && [STAGING_UI_ORIGIN, STAGING_API_ORIGIN].includes(STATE_API_BASE_URL) && !CLOUD_STATE_URL);
 const LEGACY_ENABLED = Boolean(CLOUD_STATE_URL) && !cloudflareHost && !stagingBuild && !productionBuild;
 const STATE_API_URL = API_MODE ? `${STATE_API_BASE_URL}/v1/projects/${encodeURIComponent(CLOUD_PROJECT_ID)}/state` : "";
 const TRANSPORT = (API_MODE || stagingBuild || productionBuild) ? "state-api" : "legacy";
 const SAVE_DELAY_MS = 900;
 const CONFIRMED_CACHE_KEY = `plotflow-confirmed-cloud-cache:${CLOUD_PROJECT_ID}`;
+const VSP_WORKSPACE = API_MODE && privateWorkspace && CLOUD_PROJECT_ID === "vinhomes-saigon-park";
+const RECOVERY_DRAFTS_KEY = `plotflow-cloud-recovery-drafts:${CLOUD_PROJECT_ID}`;
 
 function storageSignature(storage) {
   return JSON.stringify(Object.entries(storage).sort(([a], [b]) => a.localeCompare(b)));
@@ -57,12 +61,34 @@ let saving = false;
 let saveAgain = false;
 let suspendTracking = false;
 let installed = false;
+let confirmedStorageRead = null;
 let remoteEtag = null;
+let unitRevisions = null;
 let cloudRole = null;
 let remoteStorage = {};
 let writeBlocked = false;
 let bootstrapComplete = false;
 let migrationReviewAvailable = false;
+const designDraft = createDesignDraft();
+const DESIGN_SAVE_META = "plotflow-design-save-meta-v1";
+let designSaveSupported = false;
+let designSaveInProgress = false;
+
+export function usesManualDesignSave() {
+  return VSP_WORKSPACE && (stagingHost || productionHost) && designSaveSupported;
+}
+
+function notifyDesignDraft() {
+  window.dispatchEvent(new Event("plotflow-design-draft"));
+}
+
+export function getDesignDraftStatus() {
+  let lastSaved = null;
+  try { lastSaved = JSON.parse(remoteStorage[DESIGN_SAVE_META] || "null"); }
+  catch { /* Older projects may not have save metadata. */ }
+  return { dirty: designDraft.dirty(), saving: designSaveInProgress, lastSaved,
+    writable: bootstrapComplete && !writeBlocked && cloudRole !== null && cloudRole !== "viewer" };
+}
 // Only expose bounded, non-sensitive diagnostic codes, never response bodies or URLs.
 function cloudLoadFailure(code) {
   return Object.assign(new Error("Cloud state load failed: " + code), { cloudDiagnostic: code });
@@ -81,16 +107,19 @@ function normalizeEtag(raw) {
 }
 
 function shouldShareKey(key = "") {
-  return isProjectCloudKey(CLOUD_PROJECT_ID, key);
+  return isProjectCloudKey(CLOUD_PROJECT_ID, key)
+    || (usesManualDesignSave() && isDesignStorageKey(CLOUD_PROJECT_ID, key));
 }
 
 function collectStorage({ strict = false } = {}) {
   const storage = {};
+  const localStorage = window.localStorage;
+  const readConfirmed = confirmedStorageRead || ((key) => localStorage.getItem(key));
   try {
     for (let index = 0; index < window.localStorage.length; index += 1) {
       const key = window.localStorage.key(index);
       if (!shouldShareKey(key)) continue;
-      const value = window.localStorage.getItem(key);
+      const value = readConfirmed(key);
       if (value !== null) storage[key] = value;
     }
   } catch (error) {
@@ -157,6 +186,8 @@ async function readCloudState() {
     remoteEtag = etag;
     cloudRole = response.headers.get("x-plotflow-state-role");
   }
+  designSaveSupported = response.headers.get("x-plotflow-design-save") === "1";
+  unitRevisions = readUnitRevisions(value.unitRevisions, remoteEtag);
   remoteStorage = { ...value.storage };
   return value;
 }
@@ -165,12 +196,26 @@ function scopedStorage(storage) {
   return Object.fromEntries(Object.entries(storage).filter(([key]) => shouldShareKey(key)));
 }
 
-async function recoverUnitEdits(base) {
+function reconcileCloudStorage(base, local, cloud, { live = false } = {}) {
+  const options = { live, designFields: VSP_WORKSPACE };
+  if (!unitRevisions) return reconcileProjectStorage(base, local, cloud, options);
+  const result = reconcileProjectStorage(base, local, cloud, { ...options, preferSavedAmenities: stagingHost });
+  if (result.storage && result.archiveDraft) {
+    try {
+      archiveLocalDraft(local);
+    } catch {
+      return reconcileProjectStorage(base, local, cloud, options);
+    }
+  }
+  return result;
+}
+
+async function recoverUnitEdits(base, { live = true } = {}) {
   const cloud = scopedStorage((await readCloudState()).storage);
   // Another same-browser tab may have changed the shared cache while fetching.
   if (writeBlocked || cloudRole === "viewer") return false;
-  const { storage, conflicts, localUnitEdit } = reconcileProjectStorage(
-    base, collectStorage({ strict: true }), cloud, { live: true },
+  const { storage, conflicts, localUnitEdit, archiveDraft } = reconcileCloudStorage(
+    base, collectStorage({ strict: true }), cloud, { live },
   );
   if (!storage || !localUnitEdit) {
     writeBlocked = true;
@@ -183,8 +228,79 @@ async function recoverUnitEdits(base) {
     throw cloudLoadFailure("local_cache_unavailable");
   }
   rememberConfirmedCache(cloud);
+  if (archiveDraft) notifyState("recovery_archived");
   window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
   window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+  return true;
+}
+
+function readUnitRevisions(value, etag) {
+  return VSP_WORKSPACE && (stagingHost || etag?.startsWith('"pg-unit-'))
+    && value && typeof value === "object" && !Array.isArray(value)
+    ? value
+    : null;
+}
+
+function pauseForUnitConflict(codes) {
+  writeBlocked = true;
+  migrationReviewAvailable = true;
+  notifyState("manual_migration_required", "overlapping_edits", codes.map(unitCode => ({
+    unitCode, section: "Dữ liệu đã lưu của căn",
+  })));
+}
+
+async function saveCloudUnitChanges(changes, localAtSend, retryBase) {
+  const response = await fetch(STATE_API_URL, {
+    method: "PATCH", credentials: "include",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ changes }),
+    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000),
+  });
+  if (response.status === 412) {
+    const { unitCodes } = await response.json().catch(() => ({}));
+    if (retryBase) {
+      try { return await recoverUnitEdits(retryBase, { live: false }) ? "retry" : false; }
+      catch { /* Preserve the server's conflict report if the newer version is unavailable. */ }
+    }
+    pauseForUnitConflict(Array.isArray(unitCodes) ? unitCodes : changes.map(change => change.code));
+    return false;
+  }
+  if (!response.ok) throw new Error(`Cloud unit PATCH failed (${response.status})`);
+  const state = validateCloudSnapshot(await response.json(), CLOUD_PROJECT_ID);
+  const nextEtag = normalizeEtag(response.headers.get("x-plotflow-state-etag"));
+  const nextRevisions = readUnitRevisions(state.unitRevisions, nextEtag);
+  if (!nextEtag || !nextRevisions) throw cloudLoadFailure("missing_write_version");
+
+  remoteStorage = { ...state.storage };
+  remoteEtag = nextEtag;
+  unitRevisions = nextRevisions;
+  const cloud = scopedStorage(state.storage);
+  rememberConfirmedCache(cloud);
+  if (writeBlocked) return false;
+
+  // Keep input entered after the save started while adopting changes from
+  // other people that were committed before this response.
+  const pending = collectStorage({ strict: true });
+  const { storage, conflicts, archiveDraft } = reconcileCloudStorage(localAtSend, pending, cloud);
+  if (!storage) {
+    pauseForUnitConflict([...new Set(conflicts.map(item => item.unitCode))]);
+    return false;
+  }
+  const pendingSignature = storageSignature(pending);
+  const mergedSignature = storageSignature(storage);
+  if (pendingSignature !== mergedSignature) {
+    applyStorage(storage);
+    if (storageSignature(collectStorage({ strict: true })) !== mergedSignature) {
+      throw cloudLoadFailure("local_cache_unavailable");
+    }
+    window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+    window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+  }
+  if (mergedSignature !== storageSignature(cloud)) saveAgain = true;
+  notifyState(archiveDraft ? "recovery_archived" : "saved");
+  window.dispatchEvent(new CustomEvent("plotflow-cloud-state-saved", {
+    detail: { projectId: CLOUD_PROJECT_ID, updatedAt: state.updatedAt },
+  }));
   return true;
 }
 
@@ -203,6 +319,13 @@ async function writeCloudState() {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const base = scopedStorage(remoteStorage);
       const local = collectStorage({ strict: API_MODE && privateWorkspace });
+      const unitChanges = unitRevisions && collectVspUnitChanges(base, local, unitRevisions);
+      if (unitChanges?.length) {
+        const outcome = await saveCloudUnitChanges(unitChanges, local, attempt === 0 && VSP_WORKSPACE ? base : null);
+        if (outcome === "retry") continue;
+        return outcome;
+      }
+      if (unitChanges) return true;
       payload = {
         version: 1,
         projectId: CLOUD_PROJECT_ID,
@@ -233,7 +356,12 @@ async function writeCloudState() {
       notifyState("version_conflict");
       return false;
     }
-    if (!response.ok) throw new Error(`Cloud state PUT failed (${response.status})`);
+    if (!response.ok) {
+      if (API_MODE && (response.status === 401 || response.status === 403)) {
+        throw cloudLoadFailure(response.status === 401 ? "authentication_required" : "access_denied");
+      }
+      throw new Error(`Cloud state PUT failed (${response.status})`);
+    }
     if (API_MODE) {
       const nextEtag = normalizeEtag(response.headers.get("x-plotflow-state-etag") || response.headers.get("etag"));
       if (!nextEtag) {
@@ -242,6 +370,10 @@ async function writeCloudState() {
         return false;
       }
       remoteEtag = nextEtag;
+      if (VSP_WORKSPACE) {
+        const result = await response.json().catch(() => null);
+        unitRevisions = readUnitRevisions(result?.unitRevisions, nextEtag);
+      }
     }
     remoteStorage = payload.storage;
     rememberConfirmedCache(scopedStorage(payload.storage));
@@ -251,7 +383,7 @@ async function writeCloudState() {
     }));
     return true;
   } catch (error) {
-    if (API_MODE) { writeBlocked = true; notifyState("save_error"); }
+    if (API_MODE) { writeBlocked = true; notifyState("save_error", error?.cloudDiagnostic); }
     console.warn("[PlotFlow] cloud state save skipped:", error);
     return false;
   } finally {
@@ -276,11 +408,27 @@ function installStorageTracking() {
   if (installed || typeof Storage === "undefined") return;
   installed = true;
 
+  const nativeGetItem = Storage.prototype.getItem;
   const nativeSetItem = Storage.prototype.setItem;
+  confirmedStorageRead = key => nativeGetItem.call(window.localStorage, key);
   const nativeRemoveItem = Storage.prototype.removeItem;
   const nativeClear = Storage.prototype.clear;
 
+  function isDraftEdit(storage, key) {
+    return storage === window.localStorage && usesManualDesignSave() && !suspendTracking
+      && isDesignStorageKey(CLOUD_PROJECT_ID, key);
+  }
+
+  Storage.prototype.getItem = function plotflowCloudGetItem(key) {
+    const confirmed = nativeGetItem.call(this, key);
+    return isDraftEdit(this, key) ? designDraft.read(key, confirmed) : confirmed;
+  };
+
   Storage.prototype.setItem = function plotflowCloudSetItem(key, value) {
+    if (isDraftEdit(this, key)) {
+      if (designDraft.set(key, nativeGetItem.call(this, key), String(value))) notifyDesignDraft();
+      return;
+    }
     const tracked = this === window.localStorage && shouldShareKey(key);
     const changed = tracked && this.getItem(key) !== String(value);
     nativeSetItem.call(this, key, value);
@@ -288,6 +436,10 @@ function installStorageTracking() {
   };
 
   Storage.prototype.removeItem = function plotflowCloudRemoveItem(key) {
+    if (isDraftEdit(this, key)) {
+      if (designDraft.set(key, nativeGetItem.call(this, key), null)) notifyDesignDraft();
+      return;
+    }
     const changed = this === window.localStorage && shouldShareKey(key) && this.getItem(key) !== null;
     nativeRemoveItem.call(this, key);
     if (changed) scheduleCloudSave();
@@ -303,10 +455,17 @@ function installStorageTracking() {
   // tab changes a tracked key; ETag alone cannot isolate that shared cache.
   if (API_MODE && privateWorkspace) window.addEventListener("storage", (event) => {
     if (event.storageArea !== window.localStorage || (event.key !== null && !shouldShareKey(event.key))) return;
+    if (usesManualDesignSave() && event.key && isDesignStorageKey(CLOUD_PROJECT_ID, event.key)) return;
     writeBlocked = true;
     window.clearTimeout(saveTimer);
     saveTimer = 0;
     notifyState("version_conflict");
+  });
+
+  if (usesManualDesignSave()) window.addEventListener("beforeunload", (event) => {
+    if (!designDraft.dirty()) return;
+    event.preventDefault();
+    event.returnValue = "";
   });
 
   document.addEventListener("visibilitychange", () => {
@@ -316,6 +475,187 @@ function installStorageTracking() {
       void writeCloudState();
     }
   });
+}
+
+let refreshingCloud = false;
+
+export async function refreshCloudProjectState(projectId, signal) {
+  if (!VSP_WORKSPACE || projectId !== CLOUD_PROJECT_ID
+    || !bootstrapComplete || !remoteEtag || writeBlocked || saving || refreshingCloud) return false;
+  const baseEtag = remoteEtag;
+  const base = scopedStorage(remoteStorage);
+  refreshingCloud = true;
+  try {
+    const response = await fetch(STATE_API_URL, {
+      credentials: "include", cache: "no-store", redirect: "error", signal,
+      headers: { "If-None-Match": baseEtag },
+    });
+    if (!response.ok) return false;
+    const nextEtag = normalizeEtag(response.headers.get("x-plotflow-state-etag"));
+    if (!nextEtag || nextEtag === baseEtag) return false;
+    const snapshot = validateCloudSnapshot(await response.json(), CLOUD_PROJECT_ID);
+    // Another save or a tab change may have completed while the GET was pending.
+    if (signal?.aborted || remoteEtag !== baseEtag || writeBlocked || saving) return false;
+
+    const latest = scopedStorage(snapshot.storage);
+    const local = collectStorage({ strict: true });
+    remoteEtag = nextEtag;
+    remoteStorage = { ...snapshot.storage };
+    unitRevisions = readUnitRevisions(snapshot.unitRevisions, nextEtag);
+    cloudRole = response.headers.get("x-plotflow-state-role");
+    const { storage, conflicts, archiveDraft } = reconcileCloudStorage(base, local, latest);
+    if (!storage) {
+      writeBlocked = true;
+      migrationReviewAvailable = true;
+      notifyState("manual_migration_required", conflicts.length ? "overlapping_edits" : "merge_unavailable", conflicts);
+      return false;
+    }
+
+    if (storageSignature(storage) !== storageSignature(local)) {
+      applyStorage(storage);
+      if (storageSignature(collectStorage({ strict: true })) !== storageSignature(storage)) {
+        writeBlocked = true;
+        notifyState("load_error", "local_cache_unavailable");
+        return false;
+      }
+      window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+      window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+    }
+    rememberConfirmedCache(latest);
+    if (archiveDraft) notifyState("recovery_archived");
+    if (usesManualDesignSave()) notifyDesignDraft();
+    if (storageSignature(storage) !== storageSignature(latest)) scheduleCloudSave();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    refreshingCloud = false;
+  }
+}
+
+export function watchCloudProjectState(projectId) {
+  if (!VSP_WORKSPACE || projectId !== CLOUD_PROJECT_ID) return;
+  const controller = new AbortController();
+  function check() {
+    if (!document.hidden) {
+      void refreshCloudProjectState(projectId, AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]));
+    }
+  }
+  const timer = window.setInterval(check, 2500);
+  document.addEventListener("visibilitychange", check);
+  check();
+  return () => {
+    controller.abort();
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", check);
+  };
+}
+
+export function readCloudRecoveryDrafts() {
+  if (!VSP_WORKSPACE) return [];
+  try {
+    const archive = JSON.parse(window.localStorage.getItem(RECOVERY_DRAFTS_KEY));
+    return Array.isArray(archive?.drafts) && archive.projectId === CLOUD_PROJECT_ID ? archive.drafts : [];
+  } catch {
+    return [];
+  }
+}
+
+export function previewLatestDraftRecovery() {
+  const latest = readCloudRecoveryDrafts().at(-1);
+  if (!latest?.storage || !canEditUnitProfiles()) return null;
+  const plan = recoverMissingProjectDraft(scopedStorage(latest.storage), collectStorage({ strict: true }));
+  return { capturedAt: latest.capturedAt, restored: plan.restored, conflicts: plan.conflicts };
+}
+
+export async function recoverLatestDraft(expected) {
+  const latest = readCloudRecoveryDrafts().at(-1);
+  if (!latest?.storage || !expected || latest.capturedAt !== expected.capturedAt
+      || !canEditUnitProfiles() || saving || refreshingCloud || saveTimer) return "stale";
+  const local = collectStorage({ strict: true });
+  const signature = storageSignature(local);
+  if (signature !== storageSignature(scopedStorage(remoteStorage))) return "stale";
+
+  refreshingCloud = true;
+  const previousRemote = { storage: remoteStorage, etag: remoteEtag, revisions: unitRevisions, role: cloudRole };
+  let plan;
+  try {
+    const snapshot = await readCloudState();
+    if (signature !== storageSignature(collectStorage({ strict: true }))
+        || signature !== storageSignature(scopedStorage(snapshot.storage)) || !canEditUnitProfiles()) {
+      remoteStorage = previousRemote.storage;
+      remoteEtag = previousRemote.etag;
+      unitRevisions = previousRemote.revisions;
+      cloudRole = previousRemote.role;
+      return "stale";
+    }
+    plan = recoverMissingProjectDraft(scopedStorage(latest.storage), local);
+    if (JSON.stringify(plan.restored) !== JSON.stringify(expected.restored)) return "stale";
+    if (!plan.restored.length) return "empty";
+    const payload = { version: 1, projectId: CLOUD_PROJECT_ID, updatedAt: new Date().toISOString(),
+      storage: mergeProjectCloudStorage(CLOUD_PROJECT_ID, snapshot.storage, plan.storage) };
+    if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > 256 * 1024) return "too-large";
+    applyStorage(plan.storage);
+    if (storageSignature(collectStorage({ strict: true })) !== storageSignature(plan.storage)) {
+      applyStorage(local);
+      return "stale";
+    }
+  } finally {
+    refreshingCloud = false;
+  }
+
+  window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+  window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+  if (!await writeCloudState()) return "local";
+  return "saved";
+}
+
+function archiveLocalDraft(local) {
+  const drafts = readCloudRecoveryDrafts();
+  const signature = storageSignature(local);
+  if (drafts.some(item => storageSignature(item.storage) === signature)) return;
+  const archived = JSON.stringify({
+    version: 1, projectId: CLOUD_PROJECT_ID,
+    drafts: [...drafts, { capturedAt: new Date().toISOString(), storage: local }],
+  });
+  const storage = window.localStorage;
+  storage.setItem(RECOVERY_DRAFTS_KEY, archived);
+  if (storage.getItem(RECOVERY_DRAFTS_KEY) !== archived) throw cloudLoadFailure("local_cache_unavailable");
+}
+
+export async function useLatestCloudVersion() {
+  if (!VSP_WORKSPACE || !getCloudConflictReview() || saving || refreshingCloud) return false;
+  refreshingCloud = true;
+  try {
+    const local = collectStorage({ strict: true });
+    const signature = storageSignature(local);
+    const confirmed = readConfirmedCache();
+    const snapshot = await readCloudState();
+    if (storageSignature(collectStorage({ strict: true })) !== signature) return false;
+
+    archiveLocalDraft(local);
+    const latest = scopedStorage(snapshot.storage);
+    // Keep independent edits when we know what this browser previously saved.
+    const merged = confirmed
+      ? reconcileProjectStorage(confirmed, local, latest, { designFields: true, archiveConflicts: true }).storage || latest
+      : latest;
+    applyStorage(merged);
+    if (storageSignature(collectStorage({ strict: true })) !== storageSignature(merged)) return false;
+    rememberConfirmedCache(latest);
+    writeBlocked = false;
+    migrationReviewAvailable = false;
+    if (storageSignature(merged) !== storageSignature(latest)) {
+      notifyState("recovering");
+      scheduleCloudSave();
+    } else {
+      notifyState("recovery_archived");
+    }
+    window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+    window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+    return true;
+  } finally {
+    refreshingCloud = false;
+  }
 }
 
 export async function bootstrapCloudProjectState() {
@@ -342,17 +682,35 @@ export async function bootstrapCloudProjectState() {
     const hasRemote = Object.keys(scoped).length > 0;
     const differs = storageSignature(local) !== storageSignature(scoped);
     const confirmed = API_MODE && privateWorkspace ? readConfirmedCache() : null;
-    const reconciliation = confirmed && reconcileProjectStorage(confirmed, local, scoped);
+    const reconciliation = confirmed && reconcileCloudStorage(confirmed, local, scoped);
     const recovered = reconciliation?.storage;
+    // A partial cache may be missing cloud keys without containing any edits.
+    // Only skip review when every value already on this browser matches.
+    const hasLocalDifferences = Object.entries(local).some(([key, value]) => scoped[key] !== value);
     const uncertain = differs && (confirmed ? !recovered : (
-      Object.keys(local).length > 0 && (!hasRemote || (API_MODE && privateWorkspace))
+      hasLocalDifferences && (!hasRemote || (API_MODE && privateWorkspace))
     ));
-    if (uncertain) {
+    let archivedLegacyDraft = false;
+    if (uncertain && !confirmed && hasRemote && unitRevisions) {
+      try {
+        archiveLocalDraft(local);
+        archivedLegacyDraft = true;
+      } catch { /* Keep both sources in review when browser storage cannot hold a backup. */ }
+    }
+    if (uncertain && !archivedLegacyDraft) {
       writeBlocked = true;
       migrationReviewAvailable = API_MODE && privateWorkspace;
       notifyState("manual_migration_required", confirmed ? "overlapping_edits" : "no_confirmed_base", reconciliation?.conflicts);
     } else {
       const next = recovered || scoped;
+      if (usesManualDesignSave() && recovered) {
+        for (const key of new Set([...Object.keys(next), ...Object.keys(scoped)])) {
+          if (!isDesignStorageKey(CLOUD_PROJECT_ID, key) || next[key] === scoped[key]) continue;
+          designDraft.set(key, scoped[key] ?? null, next[key] ?? null);
+          if (Object.hasOwn(scoped, key)) next[key] = scoped[key];
+          else delete next[key];
+        }
+      }
       if (hasRemote || confirmed) {
         applyStorage(next);
         if (API_MODE && privateWorkspace && storageSignature(collectStorage({ strict: true })) !== storageSignature(next)) {
@@ -360,6 +718,7 @@ export async function bootstrapCloudProjectState() {
         }
       }
       rememberConfirmedCache(scoped);
+      if (archivedLegacyDraft || readCloudRecoveryDrafts().length) notifyState("recovery_archived");
       recoveredLocalEdits = Boolean(recovered && storageSignature(recovered) !== storageSignature(scoped));
       if (hasRemote) console.info(`[PlotFlow] cloud project restored: ${CLOUD_PROJECT_ID}`);
     }
@@ -371,6 +730,7 @@ export async function bootstrapCloudProjectState() {
 
   bootstrapComplete = true;
   installStorageTracking();
+  if (usesManualDesignSave()) notifyDesignDraft();
   if (recoveredLocalEdits) {
     notifyState("recovering");
     scheduleCloudSave();
@@ -379,7 +739,7 @@ export async function bootstrapCloudProjectState() {
 }
 
 export function canUseArtworkWorkflow(projectId) {
-  return API_MODE && privateWorkspace && projectId === CLOUD_PROJECT_ID;
+  return VSP_WORKSPACE && projectId === CLOUD_PROJECT_ID;
 }
 
 export async function readArtworkProfile(projectId, unit = "") {
@@ -390,7 +750,15 @@ export async function readArtworkProfile(projectId, unit = "") {
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error("Chưa đọc được thông tin duyệt artwork.");
-  return response.json();
+  return validateArtworkProfile(await response.json());
+}
+
+function validateArtworkProfile(profile) {
+  if (typeof profile?.actor?.name !== "string" || !["viewer", "editor", "admin"].includes(profile.actor.role)
+      || !Array.isArray(profile.badges) || !Array.isArray(profile.contributions)) {
+    throw new Error("Chưa tải được hồ sơ thành viên. Vui lòng thử lại.");
+  }
+  return profile;
 }
 
 export async function saveArtworkAction(projectId, payload) {
@@ -445,7 +813,7 @@ export async function saveArtworkAction(projectId, payload) {
     }
     remoteEtag = nextEtag;
     if (!writeBlocked) notifyState("saved");
-    return await response.json();
+    return validateArtworkProfile(await response.json());
   } finally {
     saving = false;
     if (saveAgain) {
@@ -455,9 +823,88 @@ export async function saveArtworkAction(projectId, payload) {
   }
 }
 
-export function canEditUnitProfiles() {
+export function canEditWorkspaceDrafts() {
   if (!API_MODE) return !privateWorkspace && !productionBuild && !stagingBuild;
-  return bootstrapComplete && !writeBlocked && (cloudRole === "editor" || cloudRole === "admin");
+  return bootstrapComplete && (cloudRole === "editor" || cloudRole === "admin");
+}
+
+export function canEditUnitProfiles() {
+  return canEditWorkspaceDrafts() && (!API_MODE || !writeBlocked);
+}
+
+// Give in-flight writes a chance to finish before clearing the Access session.
+export async function prepareWorkspaceLogout() {
+  if (usesManualDesignSave() && designDraft.dirty()) return false;
+  if (!bootstrapComplete || cloudRole === "viewer") return true;
+  const deadline = Date.now() + 15000;
+  while (saving && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
+  const synced = () => storageSignature(collectStorage()) === storageSignature(scopedStorage(remoteStorage));
+  if (!saving && synced()) return true;
+  if (saving || writeBlocked) return false;
+  if (saveTimer) {
+    window.clearTimeout(saveTimer);
+    saveTimer = 0;
+  }
+  return await writeCloudState() && synced();
+}
+
+export async function saveDesignDraft() {
+  if (!usesManualDesignSave() || !getDesignDraftStatus().writable || !designSaveSupported) return "unavailable";
+  if (saving || refreshingCloud || designSaveInProgress) return "busy";
+  const base = remoteStorage;
+  const pending = designDraft.prepare(base);
+  if (!pending) return "conflict";
+  if (!Object.keys(pending).length) return "empty";
+  designSaveInProgress = true;
+  saving = true;
+  notifyDesignDraft();
+  try {
+    const response = await fetch(STATE_API_URL + "?design-save=1", {
+      method: "PUT", credentials: "include", cache: "no-store", redirect: "error",
+      signal: AbortSignal.timeout(15000),
+      headers: { "Content-Type": "application/json", "If-Match": remoteEtag },
+      body: JSON.stringify({ changes: pending }),
+    });
+    if (response.status === 412) return "conflict";
+    if (!response.ok) return "failed";
+    const etag = normalizeEtag(response.headers.get("x-plotflow-state-etag"));
+    const state = validateCloudSnapshot(await response.json(), CLOUD_PROJECT_ID);
+    if (!etag || !state.storage[DESIGN_SAVE_META]) return "unconfirmed";
+
+    const current = collectStorage({ strict: true });
+    const savedKeys = scopedStorage(state.storage);
+    for (const key of Object.keys(pending)) {
+      if (Object.hasOwn(savedKeys, key)) current[key] = savedKeys[key];
+      else delete current[key];
+    }
+    applyStorage(current);
+    remoteStorage = state.storage;
+    remoteEtag = etag;
+    unitRevisions = readUnitRevisions(state.unitRevisions, etag);
+    rememberConfirmedCache(savedKeys);
+    designDraft.confirm(pending);
+    notifyState("saved");
+    window.dispatchEvent(new CustomEvent("plotflow-cloud-state-saved", {
+      detail: { projectId: CLOUD_PROJECT_ID, updatedAt: state.updatedAt },
+    }));
+    return "saved";
+  } catch {
+    return "failed";
+  } finally {
+    saving = false;
+    designSaveInProgress = false;
+    if (saveAgain) {
+      saveAgain = false;
+      scheduleCloudSave(250);
+    }
+    notifyDesignDraft();
+  }
+}
+
+export function discardDesignDraft() {
+  if (designSaveInProgress) return;
+  designDraft.clear();
+  window.location.reload();
 }
 
 export function flushCloudProjectState() {

@@ -3,7 +3,8 @@ export function normalizeRow(row) {
   return {
     unitCode: String(row.unitCode ?? row.MA_CAN ?? row["MÃ CĂN"] ?? row["Mã căn"] ?? "").trim(),
     type: String(row.type ?? row.LOAI_HINH_SAN_PHAM ?? row["LOẠI HÌNH SẢN PHẨM"] ?? row["Loại hình sản phẩm"] ?? row["LOẠI CĂN"] ?? "").trim(),
-    sourceFeature: String(row.sourceFeature ?? row["ĐẶC ĐIỂM"] ?? "").trim(),
+    sourceFeature: String(row.sourceFeature || row["ĐẶC ĐIỂM"] || row["Đặc điểm"] || row.DAC_DIEM || "").trim(),
+    vos: String(row.vos ?? row.VOS ?? "").trim(),
     floors: row.floors ?? row.SO_TANG ?? row["SỐ TẦNG"] ?? row["Số tầng"] ?? "",
     handover: String(row.handover ?? row.TIEU_CHUAN_BAN_GIAO ?? row["TIÊU CHUẨN BÀN GIAO"] ?? row["HÌNH THỨC\nBÀN GIAO"] ?? row["HÌNH THỨC BÀN GIAO"] ?? "").trim(),
     landArea: row.landArea ?? row.DT_DAT_M2 ?? row["DT ĐẤT M2"] ?? row["DIỆN TÍCH"] ?? "",
@@ -50,11 +51,18 @@ export function normalizeRow(row) {
   };
 }
 
-export async function parseCSV(text, mapRow = normalizeRow) {
+export async function parseCSV(text, mapRow = normalizeRow, { findHeader } = {}) {
   const XLSX = await import("xlsx");
   const workbook = XLSX.read(text, { type: "string" });
   const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-  return XLSX.utils.sheet_to_json(worksheet, { defval: "" }).map(mapRow).filter((unit) => unit.unitCode);
+  if (!worksheet?.["!ref"]) return [];
+  const range = XLSX.utils.decode_range(worksheet["!ref"]);
+  const firstRow = findHeader?.(XLSX.utils.sheet_to_json(worksheet, {
+    header: 1,
+    range: { ...range, e: { ...range.e, r: Math.min(range.e.r, range.s.r + 9) } },
+  }));
+  if (firstRow >= 0) range.s.r += firstRow;
+  return XLSX.utils.sheet_to_json(worksheet, { defval: "", range }).map(mapRow).filter((unit) => unit.unitCode);
 }
 
 export function parseWorkbookUnits(workbook, XLSX, mapRow = normalizeRow) {

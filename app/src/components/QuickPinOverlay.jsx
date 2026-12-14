@@ -1,3 +1,5 @@
+import { readPosterValue } from "../project/InventoryPoster.js";
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 
 const TEMPLATE_LAYOUT_KEY = "plotflow-layout-round1-v9";
@@ -10,10 +12,12 @@ function normalizeCode(value) {
   return String(value || "").toUpperCase().replace(/\s+/g, "").trim();
 }
 
-function readTemplatePin() {
+function readTemplatePin(unitCode) {
   try {
     const saved = JSON.parse(localStorage.getItem(TEMPLATE_LAYOUT_KEY) || "null");
-    return { ...DEFAULT_PIN, ...(saved?.pin3d || {}) };
+    const assignments = JSON.parse(localStorage.getItem("plotflow-design-assignments-r1") || "{}");
+    const layout = readPosterValue(assignments, normalizeCode(unitCode))?.posterLayout || saved;
+    return { ...DEFAULT_PIN, ...(layout?.pin3d || {}) };
   } catch {
     return DEFAULT_PIN;
   }
@@ -24,14 +28,14 @@ export function readSavedUnitPin(unitCode) {
   if (!code) return null;
   try {
     const all = JSON.parse(localStorage.getItem(UNIT_PIN_KEY) || "{}");
-    return all?.[code] || null;
+    return readPosterValue(all, code) || null;
   } catch {
     return null;
   }
 }
 
 function readPinLayout(unitCode) {
-  return { ...readTemplatePin(), ...readSavedUnitPin(unitCode) };
+  return { ...readTemplatePin(unitCode), ...readSavedUnitPin(unitCode) };
 }
 
 function persistPin(unitCode, pin) {
@@ -46,7 +50,7 @@ function persistPin(unitCode, pin) {
   }
 }
 
-export default function QuickPinOverlay({ artboard, src, active, unitCode }) {
+export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitCode }) {
   const [pin, setPin] = useState(() => readPinLayout(unitCode));
   const gestureRef = useRef(null);
 
@@ -58,7 +62,7 @@ export default function QuickPinOverlay({ artboard, src, active, unitCode }) {
     function sync(event) {
       const eventCode = normalizeCode(event?.detail?.unitCode);
       if (eventCode && eventCode !== normalizeCode(unitCode)) return;
-      setPin(event?.detail?.pin ? { ...readTemplatePin(), ...event.detail.pin } : readPinLayout(unitCode));
+      setPin(event?.detail?.pin ? { ...readTemplatePin(unitCode), ...event.detail.pin } : readPinLayout(unitCode));
     }
     window.addEventListener("plotflow-unit-pin-updated", sync);
     window.addEventListener("storage", sync);
@@ -124,6 +128,29 @@ export default function QuickPinOverlay({ artboard, src, active, unitCode }) {
     };
   }, [active, artboard, unitCode]);
 
+  useEffect(() => {
+    if (!active || !artboard || !src) return;
+    function place(event) {
+      if (event.defaultPrevented || event.target.closest("button, .quick-pin-overlay")) return;
+      const rect = artboard.getBoundingClientRect();
+      const next = {
+        ...pin,
+        x: Math.round((event.clientX - rect.left) * ARTBOARD_W / rect.width - pin.w / 2),
+        y: Math.round((event.clientY - rect.top) * ARTBOARD_H / rect.height - pin.h),
+      };
+      setPin(next);
+      persistPin(unitCode, next);
+      onPlaced();
+      event.stopPropagation();
+    }
+    artboard.classList.add("plotflow-pin-placing");
+    artboard.addEventListener("click", place, true);
+    return () => {
+      artboard.classList.remove("plotflow-pin-placing");
+      artboard.removeEventListener("click", place, true);
+    };
+  }, [active, artboard, src, pin, unitCode, onPlaced]);
+
   if (!src) return null;
 
   function begin(type, event) {
@@ -157,29 +184,15 @@ export default function QuickPinOverlay({ artboard, src, active, unitCode }) {
         userSelect: "none",
         pointerEvents: active ? "auto" : "none",
       }}
-      title={active ? "Kéo để đặt 3D Pin" : undefined}
+      title={active ? uiText("Kéo để đặt 3D Pin") : undefined}
     >
-      <img src={src} alt="3D pin" draggable="false" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block", pointerEvents: "none" }} />
+      <img src={src} alt={uiText("3D pin")} draggable="false" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block", pointerEvents: "none" }} />
       {active && (
         <>
-          <div style={{
-            position: "absolute",
-            left: "50%",
-            top: -34,
-            transform: "translateX(-50%)",
-            whiteSpace: "nowrap",
-            background: "#141821",
-            color: "white",
-            padding: "6px 9px",
-            borderRadius: 7,
-            fontSize: 12,
-            fontWeight: 700,
-            pointerEvents: "none",
-          }}>Drag pin · scale % có thể chỉnh ở Design Assignment</div>
           <button
             type="button"
-            aria-label="Resize 3D pin"
-            title="Kéo để phóng to / thu nhỏ"
+            aria-label={uiText("Resize 3D pin")}
+            title={uiText("Kéo để phóng to / thu nhỏ")}
             onMouseDown={(event) => begin("resize", event)}
             style={{
               position: "absolute",

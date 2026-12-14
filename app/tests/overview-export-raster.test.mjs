@@ -5,7 +5,7 @@ import { MASTERPLAN_HEADER_SOURCE_SHA256 } from "../src/product/overviewMasterpl
 
 test("Overview export composes the prepared level edge-to-edge without opening a PDF", async t => {
   const requests = [], draws = [];
-  let closed = 0;
+  let closed = 0, active = 0, peak = 0;
   const canvas = { getContext: () => ({ drawImage: (_, ...rect) => draws.push(rect) }) };
   t.mock.method(globalThis, "fetch", async url => {
     requests.push(url);
@@ -17,6 +17,10 @@ test("Overview export composes the prepared level edge-to-edge without opening a
       } } },
     });
     assert.match(url, /^\/tiles\/1800\/\d_\d\.webp$/);
+    active++;
+    peak = Math.max(peak, active);
+    await new Promise(resolve => setImmediate(resolve));
+    active--;
     return new Response("test tile");
   });
   const oldDocument = globalThis.document, oldBitmap = globalThis.createImageBitmap;
@@ -26,10 +30,10 @@ test("Overview export composes the prepared level edge-to-edge without opening a
     assert.equal(await renderOverviewExportBase(1000), canvas);
     assert.deepEqual([canvas.width, canvas.height], [1000, 707]);
     assert.equal(closed, 12);
+    assert.equal(peak, 4);
     assert.equal(requests.length, 13);
     assert.equal(draws.reduce((sum, [, , w, h]) => sum + w * h, 0), 707000);
-    const [x,y,w,h] = draws.at(-1);
-    assert.deepEqual([x+w,y+h], [1000,707]);
+    assert.ok(draws.some(([x, y, w, h]) => x + w === 1000 && y + h === 707));
   } finally {
     if (oldDocument === undefined) delete globalThis.document; else globalThis.document = oldDocument;
     if (oldBitmap === undefined) delete globalThis.createImageBitmap; else globalThis.createImageBitmap = oldBitmap;

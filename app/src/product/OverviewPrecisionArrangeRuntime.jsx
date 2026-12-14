@@ -1,13 +1,15 @@
+import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewGroupStyleKey } from "./overviewHandoverGroups.js";
+import { applyOverviewCardCorners, DEFAULT_CARD_RADIUS, DEFAULT_PRICE_RADIUS, MAX_CARD_RADIUS, MAX_PRICE_RADIUS } from "./overviewCardCorners.js";
+import { artworkContentBounds, centeredLabelOffset } from "./overviewMasterplanHeader.js";
+import { t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewPrecisionArrangeRuntime.css";
 
 const UI_KEY = "plotflow-overview-precision-arrange-v3";
-const CARD_LAYOUT_KEY = "phongflow-overview-card-layout-v2";
 const LEGACY_LAYOUT_UI_KEY = "phongflow-overview-layout-ui-v1";
-const GROUP_STYLE_KEY = "plotflow-overview-group-style-v1";
 const BASE_CARD_WIDTH = 192;
 const DEFAULT_CARD_HEIGHT = 132;
-const DEFAULT_STYLE = { scale: 100, gap: 14, cardRadius: 16, innerRadius: 11 };
+const DEFAULT_STYLE = { scale: 100, gap: 14, cardRadius: DEFAULT_CARD_RADIUS, innerRadius: DEFAULT_PRICE_RADIUS };
 
 function clamp(value, min, max) { return Math.max(min, Math.min(max, Number(value) || 0)); }
 function readJson(key, fallback) {
@@ -21,8 +23,8 @@ function normalizeStyle(value = {}) {
   return {
     scale: clamp(value.scale ?? DEFAULT_STYLE.scale, 20, 220),
     gap: clamp(value.gap ?? DEFAULT_STYLE.gap, 0, 120),
-    cardRadius: clamp(value.cardRadius ?? DEFAULT_STYLE.cardRadius, 0, 40),
-    innerRadius: clamp(value.innerRadius ?? DEFAULT_STYLE.innerRadius, 0, 32),
+    cardRadius: clamp(value.cardRadius ?? DEFAULT_STYLE.cardRadius, 0, MAX_CARD_RADIUS),
+    innerRadius: clamp(value.innerRadius ?? DEFAULT_STYLE.innerRadius, 0, MAX_PRICE_RADIUS),
   };
 }
 function codeFor(card) { return card?.dataset?.unitCode || card?.querySelector(".pf-sell-card-code")?.textContent?.trim() || ""; }
@@ -53,7 +55,7 @@ export default function OverviewPrecisionArrangeRuntime() {
     let frame = 0;
     let railObserver = null;
     let locked = readJson(UI_KEY, { locked: true }).locked !== false;
-    let groupStyles = readJson(GROUP_STYLE_KEY, {});
+    let groupStyles = {};
 
     const cards = () => stage ? Array.from(stage.querySelectorAll(".pf-live-sales-callout")) : [];
     const selected = () => cards().filter((card) => card.classList.contains("pf-card-selected"));
@@ -67,7 +69,7 @@ export default function OverviewPrecisionArrangeRuntime() {
       const group = currentGroup();
       const next = normalizeStyle({ ...styleForGroup(group), ...patch });
       groupStyles = { ...groupStyles, [group]: next };
-      saveJson(GROUP_STYLE_KEY, groupStyles);
+      saveJson(overviewGroupStyleKey(stage), groupStyles);
       return next;
     }
     function objectScale(card) { return clamp(card?.dataset?.pfObjectScale || 1, 0.2, 2.2); }
@@ -75,25 +77,17 @@ export default function OverviewPrecisionArrangeRuntime() {
     function visualHeight(card) { return (card?.offsetHeight || DEFAULT_CARD_HEIGHT) * objectScale(card); }
 
     function persist() {
-      const layout = readJson(CARD_LAYOUT_KEY, {});
+      const layout = readJson(overviewCardLayoutKey(stage), {});
       cards().forEach((card) => {
         const code = codeFor(card);
         if (!code) return;
         layout[code] = { ...(layout[code] || {}), left: card.offsetLeft, top: card.offsetTop, width: card.offsetWidth, height: card.offsetHeight };
       });
-      saveJson(CARD_LAYOUT_KEY, layout);
+      saveJson(overviewCardLayoutKey(stage), layout);
     }
 
     function updateConnectors() {
       window.dispatchEvent(new CustomEvent("pf-overview-connector-geometry-request"));
-    }
-
-    function applyCornerRadii(card, style = styleForGroup()) {
-      if (!card) return;
-      const scale = objectScale(card);
-      card.style.setProperty("border-radius", `${style.cardRadius / scale}px`, "important");
-      const priceBox = card.querySelector(".pf-sell-card-pricebox");
-      if (priceBox) priceBox.style.setProperty("border-radius", `${style.innerRadius / scale}px`, "important");
     }
 
     function setObjectScale(card, scale, style = styleForGroup()) {
@@ -102,7 +96,7 @@ export default function OverviewPrecisionArrangeRuntime() {
       card.dataset.pfObjectScale = String(next);
       card.style.transformOrigin = "0 0";
       card.style.scale = String(next);
-      applyCornerRadii(card, style);
+      applyOverviewCardCorners(card, style);
     }
 
     function applyScale(percent, { save = true } = {}) {
@@ -114,15 +108,18 @@ export default function OverviewPrecisionArrangeRuntime() {
     }
 
     function applyGroupStyle() {
-      const style = styleForGroup();
-      cards().forEach((card) => setObjectScale(card, style.scale / 100, style));
+      const group = currentGroup();
+      groupStyles = readJson(overviewGroupStyleKey(stage), {});
+      const style = styleForGroup(group);
+      const useAutoFit = group === ALL_OVERVIEW_GROUP && groupStyles[group]?.scale == null;
+      cards().forEach((card) => setObjectScale(card, useAutoFit ? objectScale(card) : style.scale / 100, style));
       syncGap(style.gap);
       requestAnimationFrame(() => { updateConnectors(); syncPanel(); });
     }
 
     function applyRadii(cardRadius, innerRadius) {
       const style = saveGroupStyle({ cardRadius, innerRadius });
-      cards().forEach((card) => applyCornerRadii(card, style));
+      cards().forEach((card) => applyOverviewCardCorners(card, style));
       requestAnimationFrame(syncPanel);
     }
 
@@ -174,6 +171,23 @@ export default function OverviewPrecisionArrangeRuntime() {
 
     function align(kind) {
       const list = selected();
+      if (kind === "middle" && list.length) {
+        const labels = list.map(card => ({ card, top: card.offsetTop, height: visualHeight(card) }));
+        const offset = centeredLabelOffset(artworkContentBounds(stage), labels);
+        labels.forEach(({ card, top }) => { card.style.top = `${top + offset}px`; });
+        persist();
+        updateConnectors();
+        return;
+      }
+      if (list.length === 1 && kind === "center") {
+        const [card] = list;
+        const bounds = artworkContentBounds(stage);
+        card.style.left = `${bounds.x + (bounds.width - visualWidth(card)) / 2}px`;
+        card.style.right = "auto";
+        persist();
+        updateConnectors();
+        return;
+      }
       if (list.length < 2) return;
       const key = keyCard(list);
       if (!key) return;
@@ -185,26 +199,34 @@ export default function OverviewPrecisionArrangeRuntime() {
         if (kind === "left") card.style.left = `${k.left}px`;
         if (kind === "center") card.style.left = `${k.left + k.width / 2 - width / 2}px`;
         if (kind === "right") card.style.left = `${k.left + k.width - width}px`;
-        if (kind === "top") card.style.top = `${k.top}px`;
-        if (kind === "middle") card.style.top = `${k.top + k.height / 2 - height / 2}px`;
-        if (kind === "bottom") card.style.top = `${k.top + k.height - height}px`;
+        const bounds = artworkContentBounds(stage);
+        const top = { top: k.top, bottom: k.top + k.height - height }[kind];
+        if (top !== undefined) card.style.top = `${clamp(top, bounds.y, Math.max(bounds.y, bounds.y + bounds.height - height))}px`;
         card.style.right = "auto";
       });
       persist(); updateConnectors();
     }
 
     function distribute(axis) {
-      const list = [...selected()];
+      const horizontal = axis === "horizontal";
+      const list = selected().map(card => ({
+        card, size: horizontal ? visualWidth(card) : visualHeight(card),
+        offset: horizontal ? card.offsetLeft : card.offsetTop,
+      })).sort((a, b) => a.offset - b.offset);
       if (list.length < 2) return;
-      const gap = styleForGroup().gap;
-      if (axis === "horizontal") {
-        list.sort((a, b) => a.offsetLeft - b.offsetLeft);
-        let left = list[0].offsetLeft;
-        list.forEach((card) => { card.style.left = `${left}px`; card.style.right = "auto"; left += visualWidth(card) + gap; });
-      } else {
-        list.sort((a, b) => a.offsetTop - b.offsetTop);
-        let top = list[0].offsetTop;
-        list.forEach((card) => { card.style.top = `${top}px`; top += visualHeight(card) + gap; });
+      const bounds = artworkContentBounds(stage);
+      const start = horizontal ? bounds.x : bounds.y;
+      const available = horizontal ? bounds.width : bounds.height;
+      const totalSize = list.reduce((sum, item) => sum + item.size, 0);
+      if (totalSize > available) return;
+      const span = list.at(-1).offset + list.at(-1).size - list[0].offset;
+      const existingGap = (span - totalSize) / (list.length - 1);
+      const gap = clamp(existingGap > 0 ? existingGap : styleForGroup().gap, 0, (available - totalSize) / (list.length - 1));
+      let cursor = clamp(list[0].offset, start, start + available - totalSize - gap * (list.length - 1));
+      for (const { card, size } of list) {
+        card.style[horizontal ? "left" : "top"] = `${cursor}px`;
+        if (horizontal) card.style.right = "auto";
+        cursor += size + gap;
       }
       persist(); updateConnectors();
     }
@@ -287,8 +309,8 @@ export default function OverviewPrecisionArrangeRuntime() {
         <div class="pf-precision-popover">
           <header><div><strong>Card controls</strong><em data-style-group>Overview</em></div><small>Scale is global for this group. Size fields affect selected cards only.</small></header>
           <div class="pf-style-system-grid">
-            <label><span>Card radius</span><input data-card-radius type="number" min="0" max="40" step="1"><b>px</b></label>
-            <label><span>Inner radius</span><input data-inner-radius type="number" min="0" max="32" step="1"><b>px</b></label>
+            <label><span>Card radius</span><input data-card-radius type="number" min="0" max="${MAX_CARD_RADIUS}" step="1"><b>px</b></label>
+            <label><span>Inner radius</span><input data-inner-radius type="number" min="0" max="${MAX_PRICE_RADIUS}" step="1"><b>px</b></label>
           </div>
           <div class="pf-precision-section-label">Size</div>
           <div class="pf-size-lock-row">
@@ -299,15 +321,15 @@ export default function OverviewPrecisionArrangeRuntime() {
           <label><span>Gap</span><input data-precision-gap type="number" min="0" max="120" step="1"><b>px</b></label>
           <div class="pf-precision-group"><span>Align to key object</span><div>
             <button type="button" data-align="left" title="Align left" aria-label="Align left">${icon("left")}</button>
-            <button type="button" data-align="center" title="Align horizontal center" aria-label="Align horizontal center">${icon("center")}</button>
+            <button type="button" data-align="center" title="${uiText("Align horizontal center")}" aria-label="${uiText("Align horizontal center")}">${icon("center")}</button>
             <button type="button" data-align="right" title="Align right" aria-label="Align right">${icon("right")}</button>
             <button type="button" data-align="top" title="Align top" aria-label="Align top">${icon("top")}</button>
-            <button type="button" data-align="middle" title="Align vertical center" aria-label="Align vertical center">${icon("middle")}</button>
+            <button type="button" data-align="middle" title="${uiText("Align vertical center")}" aria-label="${uiText("Align vertical center")}">${icon("middle")}</button>
             <button type="button" data-align="bottom" title="Align bottom" aria-label="Align bottom">${icon("bottom")}</button>
           </div></div>
-          <div class="pf-precision-group"><span>Distribute with current gap</span><div class="pf-distribute-icons">
-            <button type="button" data-distribute="horizontal" title="Distribute horizontally" aria-label="Distribute horizontally">${icon("distributeH")}</button>
-            <button type="button" data-distribute="vertical" title="Distribute vertically" aria-label="Distribute vertically">${icon("distributeV")}</button>
+          <div class="pf-precision-group"><span>Cách đều các thẻ đã chọn</span><div class="pf-distribute-icons">
+            <button type="button" data-distribute="horizontal" title="Cách đều theo chiều ngang" aria-label="Cách đều theo chiều ngang">${icon("distributeH")}</button>
+            <button type="button" data-distribute="vertical" title="Cách đều theo chiều dọc" aria-label="Cách đều theo chiều dọc">${icon("distributeV")}</button>
           </div></div>
         </div>`;
 
@@ -325,7 +347,7 @@ export default function OverviewPrecisionArrangeRuntime() {
         saveJson(UI_KEY, { locked });
         syncPanel();
       });
-      const updateRadii = () => applyRadii(clamp(cardRadius.value, 0, 40), clamp(innerRadius.value, 0, 32));
+      const updateRadii = () => applyRadii(clamp(cardRadius.value, 0, MAX_CARD_RADIUS), clamp(innerRadius.value, 0, MAX_PRICE_RADIUS));
       cardRadius.addEventListener("input", updateRadii);
       innerRadius.addEventListener("input", updateRadii);
       bindEnter(cardRadius, updateRadii);

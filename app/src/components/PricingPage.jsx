@@ -1,3 +1,4 @@
+import { getLanguage, t } from "../i18n/language.js";
 import "./PricingPage.css";
 import GlobalNav from "./GlobalNav.jsx";
 
@@ -67,72 +68,75 @@ const PREMIUM_ROADMAP = [
   { title: "White-label Workspace", copy: "Logo, domain và visual identity riêng cho từng agency hoặc client.", status: "Coming soon" },
 ];
 
-export default function PricingPage({ onBack, onOpenWorkspace }) {
+export default function PricingPage({ onBack, onOpenWorkspace, onSignIn, onProjects, accountAction }) {
   return (
     <div className="pf-pricing">
       <div className="pf-pricing-sparkles" aria-hidden="true">
         <i className="s1">✦</i><i className="s2">✧</i><i className="s3">✦</i><i className="s4">✧</i><i className="s5">✦</i>
       </div>
       <GlobalNav
+        onSignIn={onSignIn}
+        accountAction={accountAction}
         active="pricing"
         onProduct={onBack}
+        onProjects={onProjects}
         onOpenWorkspace={onOpenWorkspace}
       />
 
       <main>
         <section className="pf-pricing-hero">
-          <span>BUILDING TOWARD A PRODUCT</span>
-          <h1>Free today.<br/><em>Premium by design.</em></h1>
-          <p><b>PlotFlow Premium Roadmap</b> — nơi anh và người dùng có thể nhìn thấy sản phẩm đang đi tới đâu. Tính năng đã hoàn thiện sẽ chuyển sang <b>Available · Đã có</b>; phần tiếp theo vẫn hiện rõ để ai cũng hiểu giá trị mình đang xây.</p>
-          <div className="pf-pricing-proof"><b>NO PAYMENT YET</b><span>Đây là preview sản phẩm, không phải bảng giá đang bán chính thức.</span></div>
+          <span>{t("BUILDING TOWARD A PRODUCT")}</span>
+          <h1>{t("Free today.")}<br/><em>{t("Premium by design.")}</em></h1>
+          <p><b>{t("PlotFlow Premium Roadmap")}</b> {t("— nơi anh và người dùng có thể nhìn thấy sản phẩm đang đi tới đâu. Tính năng đã hoàn thiện sẽ chuyển sang")} <b>{t("Available")}</b>{t("; phần tiếp theo vẫn hiện rõ để ai cũng hiểu giá trị mình đang xây.")}</p>
+          <div className="pf-pricing-proof"><b>{t("NO PAYMENT YET")}</b><span>{t("Đây là preview sản phẩm, không phải bảng giá đang bán chính thức.")}</span></div>
         </section>
 
-        <section className="pf-pricing-plans" aria-label="PlotFlow plan preview">
+        <section className="pf-pricing-plans" aria-label={t("PlotFlow plan preview")}>
           {PLANS.map((plan) => (
             <article key={plan.name} className={`pf-plan-card ${plan.featured ? "is-featured" : ""}`}>
               <div className="pf-plan-head">
-                <span>{plan.eyebrow}</span>
-                <h2>{plan.name}</h2>
-                <strong>{plan.price}</strong>
-                <small>{plan.cadence}</small>
-                <p>{plan.description}</p>
+                <span>{t(plan.eyebrow)}</span>
+                <h2>{t(plan.name)}</h2>
+                <strong>{t(plan.price)}</strong>
+                <small>{t(plan.cadence)}</small>
+                <p>{t(plan.description)}</p>
               </div>
               <div className="pf-plan-features">
                 {plan.features.map(([label, vi, state]) => (
                   <div key={label} className="pf-plan-feature">
                     <i aria-hidden="true">{state === "available" ? "✓" : "○"}</i>
-                    <span><b>{label}</b><small>{vi}</small></span>
-                    <em className={state}>{state === "available" ? "Available · Đã có" : "Soon · Sắp có"}</em>
+                    <span><b>{getLanguage() === "vi" ? vi : label}</b></span>
+                    <em className={state}>{t(state === "available" ? "Available" : "Coming soon")}</em>
                   </div>
                 ))}
               </div>
-              <button type="button" onClick={onOpenWorkspace}>{plan.cta}</button>
+              <button type="button" onClick={onOpenWorkspace}>{t(onProjects ? "Explore projects" : plan.cta)}</button>
             </article>
           ))}
         </section>
 
         <section className="pf-premium-roadmap">
           <div className="pf-premium-roadmap-head">
-            <span>PREMIUM FEATURE BOARD</span>
-            <h2>Turn “coming soon” into <em>available.</em></h2>
-            <p>Mỗi feature bên dưới là một cột mốc sản phẩm. Không cần làm tất cả cùng lúc; chỉ cần nhìn thấy thứ tiếp theo đáng để xây.</p>
+            <span>{t("PREMIUM FEATURE BOARD")}</span>
+            <h2>{t("Turn “coming soon” into")} <em>{t("available.")}</em></h2>
+            <p>{t("Mỗi feature bên dưới là một cột mốc sản phẩm. Không cần làm tất cả cùng lúc; chỉ cần nhìn thấy thứ tiếp theo đáng để xây.")}</p>
           </div>
           <div className="pf-premium-roadmap-grid">
             {PREMIUM_ROADMAP.map((item, index) => (
               <article key={item.title}>
-                <div><span>{String(index + 1).padStart(2, "0")}</span><em className={item.status === "Available" ? "available" : ""}>{item.status}</em></div>
-                <h3>{item.title}</h3>
-                <p>{item.copy}</p>
+                <div><span>{String(index + 1).padStart(2, "0")}</span><em className={item.status === "Available" ? "available" : ""}>{t(item.status)}</em></div>
+                <h3>{t(item.title)}</h3>
+                <p>{t(item.copy)}</p>
               </article>
             ))}
           </div>
         </section>
 
         <section className="pf-pricing-cta">
-          <span>THE TARGET</span>
-          <h2>One setup.<br/>Every future sales update.</h2>
-          <p>Đó là premium promise cốt lõi của PlotFlow: design memory tồn tại lâu hơn một file giá.</p>
-          <button type="button" onClick={onOpenWorkspace}>Continue building PlotFlow →</button>
+          <span>{t("THE TARGET")}</span>
+          <h2>{t("One setup.")}<br/>{t("Every future sales update.")}</h2>
+          <p>{t("Đó là premium promise cốt lõi của PlotFlow: design memory tồn tại lâu hơn một file giá.")}</p>
+          <button type="button" onClick={onOpenWorkspace}>{t(onProjects ? "Explore projects" : "Continue building PlotFlow")} →</button>
         </section>
       </main>
     </div>

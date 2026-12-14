@@ -70,3 +70,20 @@ test('malformed saved JSON and unavailable storage do not crash the workspace', 
     else globalThis.window = prior;
   }
 });
+
+test('reading an existing legacy design can leave storage untouched in manual-save mode', () => {
+  withStorage((storage) => {
+    const legacyKey = 'phongflow-overview-pen-shapes-v1';
+    const domain = 'overview-highlight-shapes';
+    const oldDesign = [{ id: 'original' }];
+    storage.setItem(legacyKey, JSON.stringify(oldDesign));
+    const project = createProjectStorage('vinhomes-saigon-park', {
+      allowLegacyFallback: true, migrateLegacyOnRead: false,
+    });
+    assert.deepEqual(project.readJson(domain, { legacyKey }), oldDesign);
+    assert.equal(storage.getItem(project.key(domain)), null);
+    project.writeJson(domain, [{ id: 'edited' }]);
+    assert.deepEqual(project.readJson(domain, { legacyKey }), [{ id: 'edited' }]);
+    assert.deepEqual(JSON.parse(storage.getItem(legacyKey)), oldDesign);
+  });
+});
