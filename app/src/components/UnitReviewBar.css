@@ -6,11 +6,9 @@
 }
 
 .unit-review-shell {
-  position: fixed;
-  left: 324px;
-  right: 34px;
-  bottom: 16px;
-  z-index: 82;
+  position: relative;
+  min-width: 0;
+  margin-top: 10px;
   padding: 10px;
   border: 1px solid rgba(255,255,255,.9);
   border-radius: 18px;
@@ -20,16 +18,7 @@
   -webkit-backdrop-filter: blur(26px) saturate(160%);
 }
 
-body:has(.layout-studio-mode) .unit-review-shell,
-body:has(.finetune-mode) .unit-review-shell,
-body:has(.lot-editor-shell) .unit-review-shell,
-body.plotflow-zen-mode .unit-review-shell {
-  display: none;
-}
-
-.component-stage:not(.layout-studio-mode):not(.finetune-mode) {
-  padding-bottom: 132px;
-}
+body.plotflow-zen-mode .unit-review-shell { display: none; }
 
 .unit-review-topline {
   min-height: 38px;
@@ -165,11 +154,10 @@ body.plotflow-zen-mode .unit-review-shell {
 .unit-review-chip:disabled { opacity: .45; cursor: default; }
 
 .unit-review-hint {
-  position: absolute;
-  right: 12px;
-  bottom: -19px;
   display: flex;
+  justify-content: flex-end;
   align-items: center;
+  margin-top: 2px;
   gap: 3px;
   color: #9aa2ad;
   font-size: 6.5px;
@@ -312,24 +300,18 @@ body.plotflow-zen-mode .unit-review-shell {
 }
 .unit-review-modal-foot b { margin-right: 3px; }
 
-/* Keep the existing Focus control reachable without colliding with the review bar. */
-.focus-orb { bottom: 122px !important; }
-
 @media (max-width: 1280px) {
-  .unit-review-shell { left: 310px; right: 20px; }
   .unit-review-mini-summary { display: none; }
   .unit-review-topline { grid-template-columns: auto minmax(132px,auto) auto 1fr auto; }
   .unit-review-grid { grid-template-columns: repeat(4, minmax(0,1fr)); }
 }
 
 @media (max-width: 980px) {
-  .unit-review-shell { left: 16px; right: 16px; bottom: 12px; }
   .unit-review-topline { grid-template-columns: auto minmax(128px,1fr) auto auto; }
   .unit-review-mini-summary { display: none; }
   .unit-review-step strong { display: none; }
   .unit-review-all > strong { display: none; }
   .unit-review-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
-  .focus-orb { bottom: 116px !important; }
 }
 
 @media (max-width: 640px) {

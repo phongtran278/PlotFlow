@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage } from '../src/project/ProjectCloudScope.js';
+import { createDesignDraft } from '../src/project/DesignDraft.js';
+import { isDesignStorageKey } from '../../services/state-api/src/design-storage.js';
+import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges } from '../src/project/ProjectCloudScope.js';
 
 const source = readFileSync(new URL('../src/project/CloudProjectState.js', import.meta.url), 'utf8');
 const ui = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
@@ -19,12 +21,12 @@ function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
     clear(){data.clear()}
   }
   const window={location:new URL(origin),localStorage:new Storage(),dispatchEvent(){},addEventListener(n,f){events[n]=f},clearTimeout(){},setTimeout(){return 1}};
-  const context={window,Storage,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{},URLSearchParams,AbortSignal,
+  const context={window,Storage,Event,createDesignDraft,isDesignStorageKey,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,collectVspUnitChanges,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{},URLSearchParams,AbortSignal,
     fetch:async(url,opts)=>{calls.push({url,opts});if(server)return server(opts);assert.ok(responses.length,'unexpected network call');const next=responses.shift();if(next instanceof Error)throw next;return next}};
   const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:api,...env};
-  const code=source.replace(/^import[^\n]*ProjectCloudScope\.js[^\n]*\n/m, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
+  const code=source.replace(/^import .*\n/gm, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
   vm.runInNewContext(code,context);
-  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict};
+  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict,useLatest:context.useLatestCloudVersion,drafts:context.readCloudRecoveryDrafts,saveDesign:context.saveDesignDraft,designStatus:context.getDesignDraftStatus};
 }
 const state={version:1,projectId:'vinhomes-saigon-park',storage:{[key]:'{}',untracked:'preserve'}};
 const get=()=>new Response(JSON.stringify(state),{headers:{'x-plotflow-state-etag':'"old"'}});
@@ -364,3 +366,101 @@ test('unit deletion is preserved when another session edits a different unit', (
   );
   assert.deepEqual(JSON.parse(result.storage[pinKey]), { [b]: { x: 3 } });
 });
+
+test('production patches a single versioned unit and reports a stale-unit conflict', async () => {
+  const origin = 'https://plotflow.phongtran.tech';
+  const revision = '310501ac-a996-445d-8009-69ae9b2e1390';
+  const current = {
+    ...state,
+    storage: { ...state.storage, [key]: JSON.stringify({ 'TL6-23': { pin: 1 } }) },
+    unitRevisions: { 'TL6-23': revision },
+  };
+  const h = harness({
+    origin,
+    env: { VITE_PLOTFLOW_PRIVATE_PRODUCTION: '1', VITE_STATE_API_BASE_URL: origin },
+    responses: [
+      new Response(JSON.stringify(current), {headers: {'x-plotflow-state-etag': '"pg-unit-confirmed"', 'x-plotflow-state-role': 'editor'}}),
+      new Response(JSON.stringify({error: 'unit_conflict', unitCodes: ['TL6-23']}), {status: 412}),
+      new Response(JSON.stringify({ ...current, storage: { ...current.storage, [key]: '{"TL6-23":{"pin":3}}' } }),
+        { headers: { 'x-plotflow-state-etag': '"pg-unit-newer"', 'x-plotflow-state-role': 'editor' } }),
+    ],
+  });
+  await h.bootstrap();
+  h.window.localStorage.setItem(key, JSON.stringify({ 'TL6-23': { pin: 2 } }));
+  assert.equal(await h.flush(), false);
+  assert.equal(h.calls[1].opts.method, 'PATCH');
+  assert.deepEqual(JSON.parse(h.calls[1].opts.body), {
+    changes: [{code: 'TL6-23', revision, data: { [key]: { pin: 2 } }}],
+  });
+  assert.equal(h.window.__plotflowCloudStateStatus.conflicts[0].unitCode, 'TL6-23');
+  assert.equal(h.data.get(key), '{"TL6-23":{"pin":2}}');
+  assert.deepEqual(h.calls.map(call => call.opts.method), ['GET', 'PATCH', 'GET']);
+});
+
+test('production can switch to a fresh cloud version while keeping its unsynced draft locally', async () => {
+  const origin = 'https://plotflow.phongtran.tech';
+  const local = '{"local":true}';
+  const latest = '{"cloud":true}';
+  const response = new Response(JSON.stringify({...state, storage: {...state.storage, [key]: latest}}), {
+    headers: {'x-plotflow-state-etag': '"latest"', 'x-plotflow-state-role': 'editor'},
+  });
+  const h = harness({
+    origin, env: {VITE_PLOTFLOW_PRIVATE_STAGING: '', VITE_PLOTFLOW_PRIVATE_PRODUCTION: '1', VITE_STATE_API_BASE_URL: origin},
+    local: {[key]: local}, responses: [get(), response],
+  });
+  await h.bootstrap();
+  assert.equal(h.window.__plotflowCloudStateStatus.status, 'manual_migration_required');
+  const switching = h.useLatest();
+  assert.equal(await h.useLatest(), false);
+  assert.equal(await switching, true);
+  assert.equal(h.data.get(key), latest);
+  assert.equal(h.drafts().at(-1).storage[key], local);
+  assert.equal(h.window.__plotflowCloudStateStatus.status, 'recovery_archived');
+  assert.deepEqual(h.calls.map(call => call.opts.method), ['GET', 'GET']);
+});
+
+test('production keeps the current draft if the cloud changes cannot be fetched', async () => {
+  const origin = 'https://plotflow.phongtran.tech';
+  const draft = '{"local":true}';
+  const h = harness({
+    origin, env: {VITE_PLOTFLOW_PRIVATE_STAGING: '', VITE_PLOTFLOW_PRIVATE_PRODUCTION: '1', VITE_STATE_API_BASE_URL: origin},
+    local: {[key]: draft}, responses: [get(), new Response('{}', {status: 503})],
+  });
+  await h.bootstrap();
+  await assert.rejects(h.useLatest());
+  assert.equal(h.data.get(key), draft);
+  assert.equal(h.window.__plotflowCloudStateStatus.status, 'manual_migration_required');
+});
+
+const productionOrigin = 'https://plotflow.phongtran.tech';
+for (const [origin, env] of [[ui, {}], [productionOrigin, {
+  VITE_PLOTFLOW_PRIVATE_STAGING: '',
+  VITE_PLOTFLOW_PRIVATE_PRODUCTION: '1',
+  VITE_STATE_API_BASE_URL: productionOrigin,
+}]]) {
+  test(`${origin} keeps trial edits out of cloud writes until an explicit save is confirmed`, async () => {
+    const headers = { 'x-plotflow-state-etag': '"old"', 'x-plotflow-state-role': 'editor', 'x-plotflow-design-save': '1' };
+    const updated = '{"TL6-23":{"houseId":"new"}}';
+    const meta = JSON.stringify({ by: 'Editor', at: '2026-12-10T10:00:00Z' });
+    const confirmed = { ...state, storage: { ...state.storage, [key]: updated, 'plotflow-design-save-meta-v1': meta } };
+    const h = harness({ origin, env, responses: [
+      new Response(JSON.stringify(state), { headers }),
+      new Response('{}', { headers: { 'x-plotflow-state-etag': '"autosaved"' } }),
+      new Response(JSON.stringify(confirmed), { headers: { 'x-plotflow-state-etag': '"design-saved"' } }),
+    ] });
+    await h.bootstrap();
+    h.window.localStorage.setItem(key, updated);
+    assert.equal(h.window.localStorage.getItem(key), updated);
+    assert.equal(h.data.get(key), '{}');
+    assert.equal(h.designStatus().dirty, true);
+    assert.equal(await h.flush(), true);
+    assert.equal(JSON.parse(h.calls[1].opts.body).storage[key], '{}');
+    assert.equal(await h.saveDesign(), 'saved');
+    assert.match(h.calls[2].url, /\?design-save=1$/);
+    assert.equal(h.calls[2].opts.headers['If-Match'], '"autosaved"');
+    assert.deepEqual(JSON.parse(h.calls[2].opts.body), { changes: { [key]: updated } });
+    assert.equal(h.data.get(key), updated);
+    assert.equal(h.designStatus().dirty, false);
+    assert.equal(h.designStatus().lastSaved.by, 'Editor');
+  });
+}

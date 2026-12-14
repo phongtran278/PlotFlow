@@ -2,9 +2,32 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { fileURLToPath } from "node:url";
-import { headerAsset, coverHeader, projectHeaderRect, headerSpec, MASTERPLAN_HEADER_CALIBRATION } from "../src/product/overviewMasterplanHeader.js";
+import { headerAsset, coverHeader, projectHeaderRect, headerSpec, artworkContentBounds, centeredLabelOffset, MASTERPLAN_HEADER_CALIBRATION } from "../src/product/overviewMasterplanHeader.js";
+import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewGroupStyleKey, overviewUnitsForGroup } from "../src/product/overviewHandoverGroups.js";
 
 const project = "vinhomes-saigon-park";
+test("combined Overview includes all handovers and gives its cards a separate layout", () => {
+  const units = [
+    { code: "TL15-105", handover: "Thô" },
+    { code: "AS73-02", handover: "Giãn xây" },
+    { code: "TL6-23", handover: "Hoàn thiện" },
+    { code: "TL15-105", handover: "Thô" },
+    { code: "AS61-10", handover: "" },
+  ];
+  assert.deepEqual(overviewUnitsForGroup(units, ALL_OVERVIEW_GROUP), [units[0], units[1], units[2], units[4]]);
+  assert.deepEqual(overviewUnitsForGroup(units, "Giãn xây"), [units[1]]);
+  const dataset = { overviewProjectId: project, overviewGroup: ALL_OVERVIEW_GROUP, pfPdfWidth: "420", pfPdfHeight: "297.09" };
+  assert.equal(overviewCardLayoutKey({ dataset }), `plotflow:${project}:overview-combined-card-layout:v1`);
+  assert.equal(overviewCardLayoutKey({ dataset: { ...dataset, overviewGroup: "Xây thô" } }), "phongflow-overview-card-layout-v2");
+  const exclusive = { dataset: { ...dataset, overviewInventory: "exclusive" } };
+  assert.equal(overviewCardLayoutKey(exclusive), `plotflow:${project}:overview-combined-card-layout-inventory-exclusive:v1`);
+  assert.equal(overviewGroupStyleKey(exclusive), `plotflow:${project}:overview-group-style-inventory-exclusive:v1`);
+  exclusive.dataset.overviewGroup = "Xây thô";
+  assert.equal(overviewCardLayoutKey(exclusive), `plotflow:${project}:overview-card-layout-inventory-exclusive:v1`);
+  assert.equal(headerSpec(project, ALL_OVERVIEW_GROUP), null);
+  assert.ok(artworkContentBounds({ dataset }).y > 44);
+});
+
 test("maps only supported VSP handover groups to original assets", () => {
   assert.match(headerAsset(project, "Giãn xây"), /GIAN_XAY/);
   assert.match(headerAsset(project, "Xây thô"), /XAY_THO/);
@@ -21,6 +44,32 @@ test("live sales handover abbreviations map to the same header and export spec",
   assert.equal(headerAsset(project, " THÔ "), headerAsset(project, "Xây thô"));
   assert.equal(headerAsset(project, "thô khác"), null);
 });
+test("artwork centering starts below the VSP header within the fitted PDF", () => {
+  const dataset = {
+    overviewProjectId: project,
+    overviewGroup: "Xây thô",
+    pfPdfX: "20",
+    pfPdfY: "12",
+    pfPdfWidth: "420",
+    pfPdfHeight: "297.09",
+  };
+  const bounds = artworkContentBounds({ dataset });
+  assert.equal(bounds.x, 20);
+  assert.equal(bounds.width, 420);
+  assert.ok(Math.abs(bounds.y - 58.661025145) < 1e-8);
+  assert.ok(Math.abs(bounds.y + bounds.height - 309.09) < 1e-8);
+  assert.deepEqual(artworkContentBounds({ dataset: { ...dataset, overviewProjectId: "another" } }),
+    { x: 20, y: 12, width: 420, height: 297.09 });
+});
+
+test("vertical alignment places a label at 6 cm on a 10 cm artboard with a 2 cm header", () => {
+  const bounds = { y: 2, height: 8 };
+  const label = { top: 3, height: 1 };
+  assert.equal(label.top + centeredLabelOffset(bounds, [label]) + label.height / 2, 6);
+  const labels = [{ top: 3, height: 1 }, { top: 5, height: 1 }];
+  assert.equal(centeredLabelOffset(bounds, labels), 1.5);
+});
+
 test("uniform cover keeps aspect ratio, covers both axes and centers bleed", () => {
   const target = { x: 100, y: 200, width: 200, height: 100 };
   const r = coverHeader(target, { width: 4, height: 1 });

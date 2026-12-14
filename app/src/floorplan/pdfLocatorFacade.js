@@ -19,6 +19,7 @@ import {
 const PREPARED_MANIFEST_URL = "/masterplan/generated/manifest.json?v=native-10427-v1";
 const TL_HYPHEN_INDEX_URL = "/masterplan/generated/tl-hyphen-index.json";
 let preparedManifest = null;
+let bundledManifestPromise = null;
 let customLocatorPromise = null;
 
 function publishSourceMode(mode, extra = {}) {
@@ -39,7 +40,16 @@ async function customLocator() {
   return customLocatorPromise;
 }
 
-async function loadBundledManifest() {
+export function loadBundledManifest() {
+  if (!bundledManifestPromise) {
+    bundledManifestPromise = fetchBundledManifest().finally(() => {
+      bundledManifestPromise = null;
+    });
+  }
+  return bundledManifestPromise;
+}
+
+async function fetchBundledManifest() {
   const [response, supplementResponse] = await Promise.all([
     fetch(PREPARED_MANIFEST_URL, { cache: "no-store" }),
     fetch(TL_HYPHEN_INDEX_URL, { cache: "no-store" }),

@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { architectureChoices } from "../data/architectureAutoMatch.js";
+import { templateAsset } from "../data/assetCatalog.js";
+import { readPosterValue } from "../project/InventoryPoster.js";
+import { t as uiText } from "../i18n/language.js";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import FloorplanCompass from "./FloorplanCompass.jsx";
 import UnitInfoCard, { canonicalUnitType, composeArchitectureLabel } from "./UnitInfoCard";
 
 const BASE = {
@@ -34,13 +40,26 @@ const LABELS = {
 export default function PosterCanvas({
   unit,
   assets,
+  projectId,
+  canAdjustCompass = false,
+  compassControlsTarget = null,
+  compassLocalOnly = false,
   isEditing = false,
   onEditFloorplan = null,
+  onChangeFloors = null,
+  onChangeArchitecture = null,
   onChooseAsset = null,
+  assetPickerType = null,
   lotOverlay = null,
   previewZoom = 1,
+  exportMode = false,
+  pricePreviewCount = 0,
 }) {
   const [layout, setLayout] = useState(BASE);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const layersId = useId();
+  const layerPanelRef = useRef(null);
+  const layerToggleRef = useRef(null);
   const [selected, setSelected] = useState(["amenity1", "amenity2"]);
   const [gap, setGap] = useState(12);
   const [zoom, setZoom] = useState(58);
@@ -66,7 +85,10 @@ export default function PosterCanvas({
   const canUndo = historyIndex > 0;
   const canRedo = historyIndex < history.length - 1;
 
+  const houseImage = exportMode ? assets?.houseImage : readyHouseImage;
+
   useEffect(() => {
+    if (exportMode) return undefined;
     const nextSrc = assets?.houseImage || null;
     setReadyHouseImage(null);
     if (!nextSrc) return undefined;
@@ -86,7 +108,7 @@ export default function PosterCanvas({
       image.onload = null;
       image.onerror = null;
     };
-  }, [assets?.houseImage, unit?.unitCode]);
+  }, [assets?.houseImage, unit?.unitCode, exportMode]);
 
     function pushHistory(nextLayout) {
     setHistory((prev) => {
@@ -111,14 +133,23 @@ export default function PosterCanvas({
   }
 
   function saveLayout() {
+    if (unit?.posterCode) {
+      const key = "plotflow-design-assignments-r1";
+      const all = JSON.parse(localStorage.getItem(key) || "{}");
+      const current = readPosterValue(all, unit.posterCode);
+      localStorage.setItem(key, JSON.stringify({ ...all, [unit.posterCode]: { ...current, posterLayout: layout, posterGrid: grid } }));
+      return;
+    }
     localStorage.setItem("plotflow-layout-round1-v9", JSON.stringify(layout));
     localStorage.setItem("plotflow-grid-round1-v9", JSON.stringify(grid));
   }
 
   useEffect(() => {
     try {
-      const savedLayout = localStorage.getItem("plotflow-layout-round1-v9");
-      const savedGrid = localStorage.getItem("plotflow-grid-round1-v9");
+      const all = JSON.parse(localStorage.getItem("plotflow-design-assignments-r1") || "{}");
+      const draft = unit?.posterCode ? readPosterValue(all, unit.posterCode) : null;
+      const savedLayout = draft?.posterLayout ? JSON.stringify(draft.posterLayout) : localStorage.getItem("plotflow-layout-round1-v9");
+      const savedGrid = draft?.posterGrid ? JSON.stringify(draft.posterGrid) : localStorage.getItem("plotflow-grid-round1-v9");
       if (savedLayout) {
         const parsed = JSON.parse(savedLayout);
         setLayout(parsed);
@@ -143,6 +174,7 @@ export default function PosterCanvas({
 
   const unitType = canonicalUnitType(unit.type || "");
   const architectureLabel = composeArchitectureLabel(unit.type || "", unit.architectureLabel || "");
+  const selectableArchitecture = !exportMode && !isEditing && onChangeArchitecture;
 
   function selectSlot(key, e) {
     if (!isEditing) return;
@@ -515,12 +547,43 @@ export default function PosterCanvas({
   }, [dragState, layout, grid, gridColumns, zoom]);
 
   return (
-    <div className={`layout-studio ${isEditing ? "is-editing" : ""}`}>
+    <div
+      className={`layout-studio ${isEditing ? "is-editing" : ""}`}
+      onKeyDown={(event) => {
+        const toggle = layerToggleRef.current;
+        if (event.key !== "Escape" || !layersOpen || !toggle?.getClientRects().length) return;
+        if (event.target !== toggle && !layerPanelRef.current?.contains(event.target)) return;
+        event.stopPropagation();
+        setLayersOpen(false);
+        toggle.focus();
+      }}
+    >
       {isEditing && (
-        <aside className="layers-panel">
+        <button
+          ref={layerToggleRef}
+          type="button"
+          className="pf-layout-layers-toggle"
+          aria-controls={layersId}
+          aria-expanded={layersOpen}
+          onClick={() => {
+            setLayersOpen(!layersOpen);
+            if (!layersOpen) requestAnimationFrame(() => layerPanelRef.current?.querySelector("button")?.focus());
+          }}
+        >
+          {uiText("Layers")}
+        </button>
+      )}
+      {isEditing && (
+        <aside
+          id={layersId}
+          ref={layerPanelRef}
+          className="layers-panel"
+          aria-label={uiText("Layers")}
+          data-expanded={layersOpen}
+        >
           <div className="studio-panel-heading">
-            <span>LAYERS</span>
-            <strong>Template</strong>
+            <span>{uiText("LAYERS")}</span>
+            <strong>{uiText("Template")}</strong>
           </div>
 
           <div className="layer-list">
@@ -533,14 +596,12 @@ export default function PosterCanvas({
               >
                 <span className="layer-icon">◇</span>
                 <span>{LABELS[key]}</span>
-                <small>{selected.includes(key) ? "Selected" : ""}</small>
+                <small>{selected.includes(key) ? uiText("Đã chọn") : ""}</small>
               </button>
             ))}
           </div>
 
-          <div className="layers-tip">
-            Shift + click để multi-select.
-          </div>
+          <div className="layers-tip">{uiText("Shift + click để multi-select.") + " "}</div>
         </aside>
       )}
 
@@ -548,14 +609,14 @@ export default function PosterCanvas({
         {isEditing && (
           <div className="studio-toolbar">
             <div className="toolbar-copy">
-              <strong>Artboard</strong>
+              <strong>{uiText("Artboard")}</strong>
               <span>1080 × 1920 px</span>
             </div>
 
             <div className="history-controls">
-              <button type="button" onClick={undo} disabled={!canUndo} title="Undo (⌘Z / Ctrl+Z)">↶</button>
-              <button type="button" onClick={redo} disabled={!canRedo} title="Redo (⌘⇧Z / Ctrl+Shift+Z)">↷</button>
-              <button type="button" className="save-layout-button" onClick={saveLayout}>Save Layout</button>
+              <button type="button" onClick={undo} disabled={!canUndo} title={uiText("Undo (⌘Z / Ctrl+Z)")}>↶</button>
+              <button type="button" onClick={redo} disabled={!canRedo} title={uiText("Redo (⌘⇧Z / Ctrl+Shift+Z)")}>↷</button>
+              <button type="button" className="save-layout-button" onClick={saveLayout}>{uiText("Save Layout")}</button>
             </div>
 
             <div className="zoom-control">
@@ -582,7 +643,7 @@ export default function PosterCanvas({
               : { "--studio-zoom": `var(--detail-preview-zoom, ${previewZoom})` }}
           >
             <div ref={canvasRef} className={`poster-canvas ${isEditing ? "layout-editing" : ""}`}>
-              <img className="poster-template" src="/assets/template/template.png" alt="PlotFlow Template" />
+              <img className="poster-template" src={templateAsset} alt={uiText("PlotFlow Template")} />
 
               {isEditing && grid.show && (
                 <div className="layout-grid-overlay" aria-hidden="true">
@@ -644,14 +705,18 @@ export default function PosterCanvas({
                 onMouseDown={(e) => beginDrag("house", e)}
                 onClick={(e) => selectSlot("house", e)}
               >
-                {readyHouseImage
-                  ? <img key={readyHouseImage} className="house-image-fade house-image-ready" src={readyHouseImage} alt="House model" />
+                {houseImage
+                  ? <img key={houseImage} className={exportMode ? "house-image-fade" : "house-image-fade house-image-ready"} src={houseImage} alt={uiText("House model")} />
                   : assets.houseImage
-                    ? <div className="poster-house-loading" aria-live="polite">Đang tải mẫu nhà…</div>
+                    ? <div className="poster-house-loading" aria-live="polite">{uiText("Đang tải mẫu nhà…")}</div>
                     : null}
-                <div className="poster-architecture-label">{architectureLabel}</div>
+                <div className="poster-architecture-label">
+                  {selectableArchitecture
+                    ? <ArchitecturePicker unit={unit} label={architectureLabel} onChange={onChangeArchitecture} />
+                    : architectureLabel}
+                </div>
                 {!isEditing && onChooseAsset && (
-                  <button type="button" className="poster-change-asset" onClick={(e) => { e.stopPropagation(); onChooseAsset("house"); }}>Đổi ảnh nhà</button>
+                  <button type="button" className="poster-change-asset poster-house-trigger" data-asset-picker-trigger aria-haspopup="dialog" aria-expanded={assetPickerType === "house"} onClick={(e) => { e.stopPropagation(); onChooseAsset("house"); }}>{uiText("Choose House Model")}</button>
                 )}
                 {isEditing && <><SlotTag text="HOUSE" /><ResizeHandle onMouseDown={(e) => beginResize("house", e)} /></>}
               </div>
@@ -662,7 +727,7 @@ export default function PosterCanvas({
                 onMouseDown={(e) => beginDrag("floorplan", e)}
                 onClick={(e) => selectSlot("floorplan", e)}
               >
-                {assets.floorplanImage ? <img src={assets.floorplanImage} alt="Floorplan" /> : <MissingAsset label="Floorplan" />}
+                {assets.floorplanImage ? <img key={assets.floorplanImage} src={assets.floorplanImage} alt={uiText("Floorplan")} /> : <MissingAsset label={uiText("Floorplan")} />}
                 {lotOverlay?.shape?.points?.length >= 3 && (
                   <svg className="poster-lot-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                     <polygon
@@ -679,12 +744,22 @@ export default function PosterCanvas({
                   <img
                     className="poster-pin-2d"
                     src={assets.pin2D}
-                    alt="2D pin"
+                    alt={uiText("2D pin")}
                     style={{
                       left: `${lotOverlay.pin.x * 100}%`,
                       top: `${lotOverlay.pin.y * 100}%`,
                       transform: `translate(-50%, -100%) rotate(${lotOverlay.pin.rotation || 0}deg) scale(${lotOverlay.pin.scale || 1})`,
                     }}
+                  />
+                )}
+                {assets.floorplanImage && (
+                  <FloorplanCompass
+                    key={unit?.unitCode}
+                    projectId={projectId}
+                    unitCode={unit?.unitCode}
+                    editable={canAdjustCompass && !isEditing && !exportMode}
+                    controlsTarget={exportMode ? null : compassControlsTarget}
+                    localOnly={compassLocalOnly}
                   />
                 )}
                 {!isEditing && onEditFloorplan && (
@@ -693,7 +768,7 @@ export default function PosterCanvas({
                     className="floorplan-edit-view"
                     onClick={(e) => { e.stopPropagation(); onEditFloorplan(); }}
                   >
-                    <strong>Mở bản đồ lô</strong>
+                    <strong>{uiText("Mở bản đồ lô")}</strong>
                   </button>
                 )}
                 {isEditing && <><SlotTag text="FLOORPLAN" /><ResizeHandle onMouseDown={(e) => beginResize("floorplan", e)} /></>}
@@ -705,7 +780,7 @@ export default function PosterCanvas({
                 onMouseDown={(e) => beginDrag("info", e)}
                 onClick={(e) => selectSlot("info", e)}
               >
-                <UnitInfoCard unit={unit} />
+                <UnitInfoCard unit={unit} pricePreviewCount={exportMode ? 0 : pricePreviewCount} onChangeFloors={exportMode ? null : onChangeFloors} />
                 {isEditing && <><SlotTag text="UNIT INFO" /><ResizeHandle onMouseDown={(e) => beginResize("info", e)} /></>}
               </div>
 
@@ -715,8 +790,8 @@ export default function PosterCanvas({
                 onMouseDown={(e) => beginDrag("amenity1", e)}
                 onClick={(e) => selectSlot("amenity1", e)}
               >
-                {assets.amenity1Image ? <img src={assets.amenity1Image} alt="Amenity 01" /> : <MissingAsset label="Amenity 01" />}
-                {!isEditing && onChooseAsset && <button type="button" className="poster-change-asset" onClick={(e) => { e.stopPropagation(); onChooseAsset("amenity1"); }}>Change</button>}
+                {assets.amenity1Image ? <img src={assets.amenity1Image} alt={uiText("Amenity 01")} /> : <MissingAsset label={uiText("Amenity 01")} />}
+                {!isEditing && onChooseAsset && <button type="button" className="poster-change-asset" data-asset-picker-trigger aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); onChooseAsset("amenity1"); }}>{uiText("Change")}</button>}
                 {isEditing && <><SlotTag text="AMENITY 01" /><ResizeHandle onMouseDown={(e) => beginResize("amenity1", e)} /></>}
               </div>
 
@@ -726,15 +801,15 @@ export default function PosterCanvas({
                 onMouseDown={(e) => beginDrag("amenity2", e)}
                 onClick={(e) => selectSlot("amenity2", e)}
               >
-                {assets.amenity2Image ? <img src={assets.amenity2Image} alt="Amenity 02" /> : <MissingAsset label="Amenity 02" />}
-                {!isEditing && onChooseAsset && <button type="button" className="poster-change-asset" onClick={(e) => { e.stopPropagation(); onChooseAsset("amenity2"); }}>Change</button>}
+                {assets.amenity2Image ? <img src={assets.amenity2Image} alt={uiText("Amenity 02")} /> : <MissingAsset label={uiText("Amenity 02")} />}
+                {!isEditing && onChooseAsset && <button type="button" className="poster-change-asset" data-asset-picker-trigger aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); onChooseAsset("amenity2"); }}>{uiText("Change")}</button>}
                 {isEditing && <><SlotTag text="AMENITY 02" /><ResizeHandle onMouseDown={(e) => beginResize("amenity2", e)} /></>}
               </div>
 
               {assets.logoImage && (
                 <div className={`poster-overlay-slot poster-logo ${selected.includes("logo") ? "selected" : ""}`} style={slotStyle("logo")} onMouseDown={(e) => beginDrag("logo", e)} onClick={(e) => selectSlot("logo", e)}>
-                  <img src={assets.logoImage} alt="Project logo" />
-                  {!isEditing && onChooseAsset && <button type="button" className="poster-change-asset compact" onClick={(e) => { e.stopPropagation(); onChooseAsset("logo"); }}>Logo</button>}
+                  <img src={assets.logoImage} alt={uiText("Project logo")} />
+                  {!isEditing && onChooseAsset && <button type="button" className="poster-change-asset compact" data-asset-picker-trigger aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); onChooseAsset("logo"); }}>Logo</button>}
                   {isEditing && <><SlotTag text="PROJECT LOGO" /><ResizeHandle onMouseDown={(e) => beginResize("logo", e)} /></>}
                 </div>
               )}
@@ -756,7 +831,7 @@ export default function PosterCanvas({
 
               {assets.pin3D && (
                 <div className={`poster-overlay-slot poster-pin-3d ${selected.includes("pin3d") ? "selected" : ""}`} style={slotStyle("pin3d")} onMouseDown={(e) => beginDrag("pin3d", e)} onClick={(e) => selectSlot("pin3d", e)}>
-                  <img src={assets.pin3D} alt="3D pin" />
+                  <img src={assets.pin3D} alt={uiText("3D pin")} />
                   {isEditing && <><SlotTag text="3D PIN" /><ResizeHandle onMouseDown={(e) => beginResize("pin3d", e)} /></>}
                 </div>
               )}
@@ -768,7 +843,7 @@ export default function PosterCanvas({
       {isEditing && (
         <aside className="inspector-panel">
           <div className="studio-panel-heading">
-            <span>INSPECTOR</span>
+            <span>{uiText("INSPECTOR")}</span>
             <strong>{selected.length === 1 ? LABELS[selected[0]] : `${selected.length} OBJECTS`}</strong>
           </div>
 
@@ -787,37 +862,33 @@ export default function PosterCanvas({
             </div>
           ) : (
             <div className="multi-selection-card">
-              <strong>{selected.length} objects selected</strong>
-              <span>Dùng Group / Distribution để căn theo quan hệ.</span>
+              <strong>{selected.length} {uiText("objects selected")}</strong>
+              <span>{uiText("Dùng Group / Distribution để căn theo quan hệ.")}</span>
             </div>
           )}
 
           <div className="panel-section">
-            <span className="section-label">ALIGN TO ARTBOARD</span>
+            <span className="section-label">{uiText("ALIGN TO ARTBOARD")}</span>
             <div className="tool-grid">
-              <button onClick={() => align("left")}>Left</button>
-              <button onClick={() => align("hcenter")}>Center X</button>
-              <button onClick={() => align("right")}>Right</button>
-              <button onClick={() => align("top")}>Top</button>
-              <button onClick={() => align("vcenter")}>Center Y</button>
-              <button onClick={() => align("bottom")}>Bottom</button>
+              <button onClick={() => align("left")}>{uiText("Left")}</button>
+              <button onClick={() => align("hcenter")}>{uiText("Center X")}</button>
+              <button onClick={() => align("right")}>{uiText("Right")}</button>
+              <button onClick={() => align("top")}>{uiText("Top")}</button>
+              <button onClick={() => align("vcenter")}>{uiText("Center Y")}</button>
+              <button onClick={() => align("bottom")}>{uiText("Bottom")}</button>
             </div>
           </div>
 
           <div className="panel-section">
-            <span className="section-label">GROUP / DISTRIBUTE</span>
-            <button className="wide-tool" onClick={centerGroup} disabled={selected.length < 2}>
-              Center Group to Artboard
-            </button>
-            <button className="wide-tool" onClick={distributeHorizontal} disabled={selected.length < 2}>
-              Distribute Horizontally
-            </button>
+            <span className="section-label">{uiText("GROUP / DISTRIBUTE")}</span>
+            <button className="wide-tool" onClick={centerGroup} disabled={selected.length < 2}>{uiText("Center Group to Artboard") + " "}</button>
+            <button className="wide-tool" onClick={distributeHorizontal} disabled={selected.length < 2}>{uiText("Distribute Horizontally") + " "}</button>
           </div>
 
           <div className="panel-section">
-            <span className="section-label">TWO-COLUMN CONSTRAINT</span>
+            <span className="section-label">{uiText("TWO-COLUMN CONSTRAINT")}</span>
             <label className="gap-field">
-              <span>Gap</span>
+              <span>{uiText("Gap")}</span>
               <input type="number" value={gap} onChange={(e) => setGap(Number(e.target.value) || 0)} />
               <b>px</b>
             </label>
@@ -826,13 +897,9 @@ export default function PosterCanvas({
               className="wide-tool primary-tool"
               onClick={equalWidthAndGap}
               disabled={selected.length !== 2}
-            >
-              Equal Width + Equal Margins
-            </button>
+            >{uiText("Equal Width + Equal Margins") + " "}</button>
 
-            <p className="constraint-note">
-              Với 2 object: PlotFlow tính width, gap và hai margin ngoài chính xác trên artboard 1080px.
-            </p>
+            <p className="constraint-note">{uiText("Với 2 object: PlotFlow tính width, gap và hai margin ngoài chính xác trên artboard 1080px.") + " "}</p>
           </div>
 
           
@@ -846,21 +913,21 @@ export default function PosterCanvas({
             const diff=Math.abs(lm-rm);
             const exact=diff===0 && wd===0;
             return <div className="panel-section measurement-panel">
-              <span className="section-label">MEASUREMENTS</span>
-              <div className="measurement-row"><span>Left margin</span><strong>{lm}px</strong></div>
-              <div className="measurement-row"><span>Gap</span><strong>{gp}px</strong></div>
-              <div className="measurement-row"><span>Right margin</span><strong>{rm}px</strong></div>
-              <div className="measurement-row"><span>Width difference</span><strong>{wd}px</strong></div>
+              <span className="section-label">{uiText("MEASUREMENTS")}</span>
+              <div className="measurement-row"><span>{uiText("Left margin")}</span><strong>{lm}px</strong></div>
+              <div className="measurement-row"><span>{uiText("Gap")}</span><strong>{gp}px</strong></div>
+              <div className="measurement-row"><span>{uiText("Right margin")}</span><strong>{rm}px</strong></div>
+              <div className="measurement-row"><span>{uiText("Width difference")}</span><strong>{wd}px</strong></div>
               <div className={`symmetry-status ${exact?"exact":"off"}`}>{exact?"✓ Symmetrical — exact":`△ Margin difference: ${diff}px`}</div>
             </div>
           })()}
 
           <div className="panel-section">
-            <span className="section-label">LAYOUT GRID</span>
+            <span className="section-label">{uiText("LAYOUT GRID")}</span>
 
             <div className="grid-fields">
               <label>
-                <span>Columns</span>
+                <span>{uiText("Columns")}</span>
                 <input
                   type="number"
                   min="1"
@@ -871,7 +938,7 @@ export default function PosterCanvas({
               </label>
 
               <label>
-                <span>Margin</span>
+                <span>{uiText("Margin")}</span>
                 <div><input
                   type="number"
                   min="0"
@@ -881,7 +948,7 @@ export default function PosterCanvas({
               </label>
 
               <label>
-                <span>Gutter</span>
+                <span>{uiText("Gutter")}</span>
                 <div><input
                   type="number"
                   min="0"
@@ -892,7 +959,7 @@ export default function PosterCanvas({
             </div>
 
             <label className="toggle-row">
-              <span>Show Grid</span>
+              <span>{uiText("Show Grid")}</span>
               <input
                 type="checkbox"
                 checked={grid.show}
@@ -901,7 +968,7 @@ export default function PosterCanvas({
             </label>
 
             <label className="toggle-row">
-              <span>Center Guides</span>
+              <span>{uiText("Center Guides")}</span>
               <input
                 type="checkbox"
                 checked={grid.centerGuides}
@@ -910,7 +977,7 @@ export default function PosterCanvas({
             </label>
 
             <label className="toggle-row emphasis-toggle">
-              <span>Snap to Grid</span>
+              <span>{uiText("Snap to Grid")}</span>
               <input
                 type="checkbox"
                 checked={grid.snapGrid}
@@ -919,7 +986,7 @@ export default function PosterCanvas({
             </label>
 
             <label className="toggle-row emphasis-toggle">
-              <span>Smart Guides</span>
+              <span>{uiText("Smart Guides")}</span>
               <input
                 type="checkbox"
                 checked={grid.smartGuides}
@@ -928,7 +995,7 @@ export default function PosterCanvas({
             </label>
 
             <label className="toggle-row emphasis-toggle">
-              <span>Live Measurement</span>
+              <span>{uiText("Live Measurement")}</span>
               <input
                 type="checkbox"
                 checked={grid.measurements}
@@ -937,23 +1004,85 @@ export default function PosterCanvas({
             </label>
 
             <div className="grid-math-card">
-              <span>Column width</span>
+              <span>{uiText("Column width")}</span>
               <strong>
                 {gridColumns.length
                   ? `${gridColumns[0].width.toFixed(2)} px`
                   : "—"}
               </strong>
               <small>
-                1080 − margins − gutters ÷ columns
+                {uiText("1080 − margins − gutters ÷ columns")}
               </small>
             </div>
           </div>
 
-          <button className="reset-layout" onClick={resetLayout}>Reset Layout</button>
+          <button className="reset-layout" onClick={resetLayout}>{uiText("Reset Layout")}</button>
         </aside>
       )}
     </div>
   );
+}
+
+function ArchitecturePicker({ unit, label, onChange }) {
+  const dialog = useRef(null);
+  const titleId = useId();
+  const field = useRef(null);
+  const [query, setQuery] = useState("");
+  const [error, setError] = useState("");
+  const normalize = value => String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase();
+  const models = architectureChoices(unit.type).filter(model => normalize(`${model.label} ${model.code}`).includes(normalize(query.trim())));
+  const currentLabel = unit.architectureLabel ? label : uiText("Chọn kiến trúc");
+
+  function open(event) {
+    event.stopPropagation();
+    setQuery("");
+    setError("");
+    dialog.current?.showModal();
+    field.current?.focus();
+  }
+
+  function select(model) {
+    try {
+      onChange(model);
+      dialog.current?.close();
+    } catch (cause) {
+      setError(cause.message);
+    }
+  }
+
+  return <>
+    <button type="button" className="poster-architecture-trigger" aria-haspopup="dialog"
+      aria-label={uiText("Chọn kiến trúc")} onMouseDown={event => event.stopPropagation()} onClick={open}>
+      <span>{currentLabel}</span>
+      <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+        <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+    {createPortal(
+      <dialog ref={dialog} className="poster-architecture-dialog" aria-labelledby={titleId}
+        onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) dialog.current?.close(); }}>
+        <div className="poster-architecture-panel">
+          <header>
+            <div><small>{unit.unitCode}</small><h2 id={titleId}>{uiText("Chọn kiến trúc")}</h2></div>
+            <button type="button" className="poster-architecture-close" aria-label={uiText("Đóng")} onClick={() => dialog.current?.close()}>×</button>
+          </header>
+          <input ref={field} type="search" value={query} aria-label={uiText("Tìm kiểu kiến trúc")}
+            placeholder={uiText("Tìm kiểu kiến trúc")} onChange={event => setQuery(event.target.value)} />
+          <div className="poster-architecture-options">
+            {models.map(model => {
+              const active = model.code === unit.architectureCode && model.label === unit.architectureLabel;
+              return <button type="button" key={model.label + model.code} aria-pressed={active} onClick={() => select(model)}>
+                <span>{model.label}</span><small>{model.code}</small>{active && <span aria-hidden="true">✓</span>}
+              </button>;
+            })}
+            {!models.length && <p role="status">{uiText("Không tìm thấy kiểu kiến trúc.")}</p>}
+          </div>
+          {error && <p role="alert">{error}</p>}
+        </div>
+      </dialog>,
+      document.body,
+    )}
+  </>;
 }
 
 function SlotTag({ text }) {
@@ -961,7 +1090,7 @@ function SlotTag({ text }) {
 }
 
 function ResizeHandle({ onMouseDown }) {
-  return <button type="button" className="resize-handle" onMouseDown={onMouseDown} title="Drag to resize" aria-label="Resize" />;
+  return <button type="button" className="resize-handle" onMouseDown={onMouseDown} title={uiText("Drag to resize")} aria-label={uiText("Resize")} />;
 }
 
 function MissingAsset({ label }) {

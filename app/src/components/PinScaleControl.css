@@ -8,31 +8,6 @@
   gap: 8px;
 }
 
-/* The old checkbox/placement card is replaced by one compact always-on control. */
-.design-assignment-dock .pin-toggle,
-.design-assignment-dock .campaign-pin-tools { display: none !important; }
-
-.pin-scale-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.pin-scale-head > div { display: grid; gap: 2px; }
-.pin-scale-head span { color: #9199a5; font-size: 8px; letter-spacing: .11em; }
-.pin-scale-head strong { color: #26835a; font-size: 9px; font-weight: 780; }
-.pin-scale-head button {
-  min-height: 30px;
-  padding: 0 9px;
-  border: 1px solid rgba(79,124,255,.15);
-  border-radius: 8px;
-  background: rgba(79,124,255,.07);
-  color: #365faf;
-  font-size: 8px;
-  font-weight: 740;
-  cursor: pointer;
-}
-
 .pin-scale-row { display: grid; gap: 6px; }
 .pin-scale-row > label {
   min-height: 36px;
@@ -85,3 +60,46 @@
   cursor: pointer;
 }
 .pin-scale-control p { margin: 0; color: #959da7; font-size: 7px; line-height: 1.4; }
+
+
+.pin-scale-control-host { flex: 0 0 auto; }
+.pin-scale-menu { position: relative; display: flex; }
+.pin-scale-menu > :is(.pin-scale-trigger, .pin-size-trigger) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--pf-line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--pf-ink);
+  cursor: pointer;
+}
+.pin-scale-menu > .pin-scale-trigger { border-radius: 9px 0 0 9px; }
+.pin-scale-menu > .pin-scale-trigger[aria-pressed="true"] { background: #e8f2ee; color: #0a6956; }
+.pin-scale-menu > .pin-size-trigger { border-left: 0; border-radius: 0 9px 9px 0; padding: 0 6px; }
+.plotflow-pin-placing { cursor: crosshair; }
+body.pf-product-detail .stage-header .pin-scale-trigger > span {
+  color: inherit !important;
+  font-size: 10px !important;
+  letter-spacing: normal !important;
+  text-transform: none;
+}
+.pin-scale-menu > [popover] {
+  position: fixed;
+  inset: auto;
+  width: min(278px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--pf-line);
+  border-radius: 12px;
+  overflow: auto;
+  background: #fff;
+  box-shadow: 0 12px 36px #14271d27;
+}
+.pin-scale-menu > [popover]:not(:popover-open) { display: none; }
+
+.pin-scale-menu > [popover] button, .pin-scale-menu > [popover] label span { font-size: 12px; }
+.pin-scale-menu > [popover] :is(input, button) { min-height: 34px; }

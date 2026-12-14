@@ -1,3 +1,6 @@
+import { workspaceSessionRedirect } from "./project/workspaceSessionRoute.js";
+import SalesLibrary from "./project/SalesLibrary.jsx";
+import { canUseWorkspaceRecords, readWorkspaceRecord, salesPath, workspaceProjectId } from "./project/WorkspaceRecords.js";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
@@ -12,7 +15,7 @@ import "./styles/locatorWorkflowCleanup.css";
 import App from "./App.jsx";
 import HomeLanding from "./components/HomeLanding.jsx";
 import PricingPage from "./components/PricingPage.jsx";
-import UnitReviewBar from "./components/UnitReviewBar.jsx";
+import { useLanguage } from "./i18n/LanguageSwitch.jsx";
 import WorkspaceController from "./components/WorkspaceController.jsx";
 import WorkspaceScrollSurfaceFix from "./components/WorkspaceScrollSurfaceFix.jsx";
 import ProjectSettings from "./components/ProjectSettings.jsx";
@@ -142,27 +145,24 @@ function WorkspaceAuxiliaryRuntimes() {
   const overviewActive = useOverviewActive();
   const lotHighlightEditing = useLotHighlightEditing();
   if (lotHighlightEditing) return <MemoryGovernor/>;
-  return <><AutoFloorplanSource/><MemoryGovernor/><LotTileRuntime/><UnitReviewBar/><WorkspaceController/><WorkspaceScrollSurfaceFix/><ProjectSettings/><PinScaleControl/><DetailModeRecovery/>{overviewActive && <OverviewRuntimes/>}</>;
+  return <><AutoFloorplanSource/><MemoryGovernor/><LotTileRuntime/><WorkspaceController/><WorkspaceScrollSurfaceFix/><ProjectSettings/><PinScaleControl/><DetailModeRecovery/>{overviewActive && <OverviewRuntimes/>}</>;
+}
+
+function readPlotFlowView() {
+  const { pathname, search } = window.location;
+  if (pathname === "/pricing" || pathname === "/pricing/") return "pricing";
+  if (/^\/projects(?:\/|$)/.test(pathname)) return "workspace";
+  const params = new URLSearchParams(search);
+  return params.get("workspace") === "1" || params.get("project") ? "workspace" : "home";
 }
 
 function PlotFlowExperience() {
-  const [view, setView] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (window.location.pathname === "/pricing") return "pricing";
-    return window.location.pathname.startsWith("/projects")
-      || params.get("workspace") === "1"
-      || params.get("project")
-      ? "workspace"
-      : "home";
-  });
+  const [view, setView] = useState(readPlotFlowView);
   const floorplanEditing = useExclusiveFloorplanEditing();
   const lotHighlightEditing = useLotHighlightEditing();
 
   useEffect(() => {
-    function onPopState() {
-      if (window.location.pathname === "/pricing") setView("pricing");
-      else setView(window.location.pathname.startsWith("/projects") ? "workspace" : "home");
-    }
+    const onPopState = () => setView(readPlotFlowView());
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
@@ -178,6 +178,10 @@ function PlotFlowExperience() {
   }
 
   function exitWorkspace() {
+    if (import.meta.env.VITE_PLOTFLOW_PRIVATE_PRODUCTION === "1") {
+      window.location.assign("/");
+      return;
+    }
     const url = new URL(window.location.href);
     url.pathname = "/";
     url.searchParams.delete("workspace");
@@ -208,14 +212,38 @@ function PlotFlowExperience() {
   return <ProductShell onExitWorkspace={exitWorkspace} exclusiveEditor={floorplanEditing}><PreviewInteractionsRuntime disabled={floorplanEditing || lotHighlightEditing}/><App/>{!floorplanEditing && <WorkspaceAuxiliaryRuntimes/>}</ProductShell>;
 }
 
-function RootExperience() {
+function RootExperience({ salesOnly }) {
+  useLanguage();
+  if (salesOnly) return <SalesLibrary />;
   const params = new URLSearchParams(window.location.search);
   if (params.get("design-system") === "1") return <PlotFlowDesignSystem/>;
   return <PlotFlowExperience/>;
 }
 
 async function startPlotFlow() {
+  if (canUseWorkspaceRecords(workspaceProjectId)) {
+    if (location.pathname === salesPath || location.pathname === salesPath + "/") {
+      createRoot(document.getElementById("root")).render(<RootExperience salesOnly />);
+      return;
+    }
+    if (/^\/projects(?:\/|$)/.test(location.pathname)) {
+      const profile = await readWorkspaceRecord("profile", { signal: AbortSignal.timeout(4000) }).catch(() => null);
+      if (profile?.role === "sales") {
+        location.replace(salesPath);
+        return;
+      }
+    }
+  }
   await bootstrapCloudProjectState();
+  const diagnostic = window.__plotflowCloudStateStatus?.diagnostic;
+  const protectedPage = /^\/projects(?:\/|$)/.test(location.pathname);
+  if (import.meta.env.VITE_PLOTFLOW_PRIVATE_PRODUCTION === "1" && protectedPage) {
+    const redirect = workspaceSessionRedirect(diagnostic, location);
+    if (redirect) {
+      location.replace(redirect);
+      return;
+    }
+  }
   createRoot(document.getElementById("root")).render(<RootExperience/>);
 }
 

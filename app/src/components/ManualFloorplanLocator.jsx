@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useState } from "react";
 import { openVectorPdf, renderPdfPageBase, renderPdfRegion } from "../floorplan/pdfLocator.js";
 
@@ -39,7 +40,7 @@ export default function ManualFloorplanLocator({ pdfDoc: providedPdfDoc, initial
           const result = await renderPdfRegion(pdfDoc, base, {}, {
             outputWidth: 1640, aspect: crop.w / crop.h, independent: true, explicitCrop: crop, embedForExport: true,
           });
-          if (!result) throw new Error("Không mở được tile bản đồ.");
+          if (!result) throw new Error(uiText("Không mở được tile bản đồ."));
           if (cancelled) return;
           setPageImage(result.dataUrl);
           setPageSize({ width: result.width, height: result.height });
@@ -76,22 +77,22 @@ export default function ManualFloorplanLocator({ pdfDoc: providedPdfDoc, initial
   return (
     <div className="manual-locator-shell">
       <div className="manual-locator-topbar">
-        <div><span>MANUAL FLOORPLAN LOCATOR</span><strong>Chọn trang → chỉnh zoom → click đúng vị trí căn</strong></div>
+        <div><span>{uiText("MANUAL FLOORPLAN LOCATOR")}</span><strong>{uiText("Chọn trang → chỉnh zoom → click đúng vị trí căn")}</strong></div>
         <div className="manual-locator-page-controls">
           <button type="button" onClick={() => setPageNumber((value) => Math.max(1, value - 1))}>←</button>
           <input type="number" min="1" max={totalPages} value={safePage} onChange={(e) => setPageNumber(Number(e.target.value) || 1)} />
           <b>/ {totalPages}</b>
           <button type="button" onClick={() => setPageNumber((value) => Math.min(totalPages, value + 1))}>→</button>
           <label>Zoom <input type="number" min="50" max="2000" step="10" value={zoom} onChange={(e) => setZoom(Math.max(50, Math.min(2000, Number(e.target.value) || 180)))} />%</label>
-          <button type="button" className="manual-locator-close" onClick={onCancel}>Đóng</button>
+          <button type="button" className="manual-locator-close" onClick={onCancel}>{uiText("Đóng")}</button>
         </div>
       </div>
       <div className="manual-locator-stage">
         {error && <p role="alert">{error}</p>}
-        {!error && (loading || !pdfDoc) && <div className="manual-locator-loading">{pdfDoc ? `Đang render trang ${safePage}…` : "Đang mở masterplan…"}</div>}
-        {pageImage && <button type="button" className="manual-locator-image" onClick={pick} title="Click đúng vị trí căn trên masterplan" disabled={busy}><img src={pageImage} alt={`Masterplan page ${safePage}`} draggable="false" /></button>}
+        {!error && (loading || !pdfDoc) && <div className="manual-locator-loading">{pdfDoc ? uiText("Đang render trang {{1}}…", safePage) : uiText("Đang mở masterplan…")}</div>}
+        {pageImage && <button type="button" className="manual-locator-image" onClick={pick} title={uiText("Click đúng vị trí căn trên masterplan")} disabled={busy}><img src={pageImage} alt={`Masterplan page ${safePage}`} draggable="false" /></button>}
       </div>
-      <div className="manual-locator-hint">Auto không ra thì dùng đường dự phòng này: tìm đúng trang như Ctrl+F, click gần tâm mã căn. Có thể tăng Zoom trước khi click; bạn có thể mở lại và chọn lại bất cứ lúc nào.</div>
+      <div className="manual-locator-hint">{uiText("Auto không ra thì dùng đường dự phòng này: tìm đúng trang như Ctrl+F, click gần tâm mã căn. Có thể tăng Zoom trước khi click; bạn có thể mở lại và chọn lại bất cứ lúc nào.")}</div>
     </div>
   );
 }

@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync } from "node:fs";
 import { loadEnv } from "vite";
 
 const origin = "https://plotflow.phongtran.tech";
@@ -22,4 +21,4 @@ const result = spawnSync("npm", ["run", "build"], {
   },
 });
 if (result.error || result.status !== 0) throw new Error("Production build failed");
-copyFileSync("homepage/login.html", "dist/login.html");
+await import("./build-public-site.mjs");

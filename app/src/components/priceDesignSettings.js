@@ -12,7 +12,7 @@ export const DEFAULT_PRICE_STYLE = {
   valueWeight: 850,
   suffixWeight: 850,
   radius: 7,
-  gap: 6,
+  gap: 2,
   align: "center",
   labelItalic: false,
   valueItalic: false,

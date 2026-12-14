@@ -1,3 +1,6 @@
+import { campaignBadgeVisibility } from "../data/posterSalesDefaults.js";
+import { readPosterValue } from "../project/InventoryPoster.js";
+import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -15,6 +18,7 @@ const BADGES = [
   { id: "gold6", name: "Tặng 6 chỉ vàng", shortName: "6 chỉ vàng", src: "/assets/ui/gold_6.png" },
   { id: "gold9", name: "Tặng 9 chỉ vàng", shortName: "9 chỉ vàng", src: "/assets/ui/gold_9.png" },
 ];
+const SCALE_PRESETS = [40, 50, 60, 75, 90, 100, 110, 125, 150, 175, 200, 220];
 const GOLD_IDS = BADGES.filter((item) => item.id.startsWith("gold")).map((item) => item.id);
 const boundsCache = new Map();
 
@@ -63,13 +67,14 @@ function readAllConfigs() {
   }
 }
 
-function normalizeConfig(config, sourceBadges = []) {
+function normalizeConfig(config, sourceBadges = [], automaticBranding = false) {
   const defaults = defaultConfig(sourceBadges);
   const byId = new Map((config?.badges || []).map((item) => [item.id, item]));
   let goldSeen = false;
   const badges = defaults.badges.map((fallback) => {
     const saved = byId.get(fallback.id) || {};
-    let enabled = typeof saved.enabled === "boolean" ? saved.enabled : fallback.enabled;
+    const managed = automaticBranding && (fallback.id === "hotdeal" || fallback.id === "veosom");
+    let enabled = campaignBadgeVisibility(saved, fallback.enabled, managed);
     if (GOLD_IDS.includes(fallback.id) && enabled) {
       if (goldSeen) enabled = false;
       else goldSeen = true;
@@ -77,6 +82,7 @@ function normalizeConfig(config, sourceBadges = []) {
     return {
       id: fallback.id,
       enabled,
+      ...(managed && typeof saved.visibilityOverride === "boolean" ? { visibilityOverride: saved.visibilityOverride } : {}),
       order: Number.isFinite(Number(saved.order)) ? Number(saved.order) : fallback.order,
       scale: Number.isFinite(Number(saved.scale)) ? Math.max(.4, Math.min(2.2, Number(saved.scale))) : 1,
     };
@@ -88,10 +94,10 @@ function normalizeConfig(config, sourceBadges = []) {
   };
 }
 
-function readConfig(unitCode, sourceBadges = []) {
+function readConfig(unitCode, sourceBadges = [], automaticBranding = false) {
   const code = normalizeUnitCode(unitCode);
   if (!code) return defaultConfig(sourceBadges);
-  return normalizeConfig(readAllConfigs()[code], sourceBadges);
+  return normalizeConfig(readPosterValue(readAllConfigs(), code), sourceBadges, automaticBranding);
 }
 
 function saveConfig(unitCode, config) {
@@ -171,45 +177,42 @@ export default function CampaignBadgeStrip({
   artboard,
   quickControlsTarget,
   isEditing = false,
-  quickPinMode = false,
-  pinVisible = false,
-  onToggleQuickPin,
   unitCode,
   sourceBadges = [],
+  automaticBranding = false,
 }) {
   const sourceSignature = (Array.isArray(sourceBadges) ? sourceBadges : [])
     .map((item) => typeof item === "string" ? item : item?.id)
     .filter(Boolean)
     .sort()
     .join("|");
-  const [config, setConfig] = useState(() => readConfig(unitCode, sourceBadges));
-  const [scaleDrafts, setScaleDrafts] = useState({});
+  const [config, setConfig] = useState(() => readConfig(unitCode, sourceBadges, automaticBranding));
   const [failed, setFailed] = useState({});
-  const [draggedBadge, setDraggedBadge] = useState(null);
   const [boundsById, setBoundsById] = useState({});
 
   useEffect(() => {
     const code = normalizeUnitCode(unitCode);
-    setConfig(readConfig(unitCode, sourceBadges));
-    setScaleDrafts({});
+    setConfig(readConfig(unitCode, sourceBadges, automaticBranding));
     setFailed({});
     setBoundsById({});
     const sync = (event) => {
       const eventCode = normalizeUnitCode(event?.detail?.unitCode);
       if (eventCode && eventCode !== code) return;
-      setConfig(normalizeConfig(event?.detail?.config || readConfig(unitCode, sourceBadges), sourceBadges));
+      setConfig(normalizeConfig(event?.detail?.config || readConfig(unitCode, sourceBadges, automaticBranding), sourceBadges, automaticBranding));
     };
     const storage = (event) => {
       if (event?.key && event.key !== STORAGE_KEY) return;
-      setConfig(readConfig(unitCode, sourceBadges));
+      setConfig(readConfig(unitCode, sourceBadges, automaticBranding));
     };
     window.addEventListener("plotflow-campaign-badges-updated", sync);
     window.addEventListener("storage", storage);
+    window.addEventListener("plotflow-unit-settings-reconciled", sync);
     return () => {
       window.removeEventListener("plotflow-campaign-badges-updated", sync);
       window.removeEventListener("storage", storage);
+      window.removeEventListener("plotflow-unit-settings-reconciled", sync);
     };
-  }, [unitCode, sourceSignature]);
+  }, [unitCode, sourceSignature, automaticBranding]);
 
   useEffect(() => {
     const legacy = quickControlsTarget?.querySelector(".dock-badges");
@@ -220,13 +223,17 @@ export default function CampaignBadgeStrip({
   }, [quickControlsTarget]);
 
   function commit(next) {
-    const normalized = normalizeConfig(next, sourceBadges);
+    const normalized = normalizeConfig(next, sourceBadges, automaticBranding);
     setConfig(normalized);
     saveConfig(unitCode, normalized);
   }
 
   function patchBadge(id, patch) {
     commit({ ...config, badges: config.badges.map((item) => item.id === id ? { ...item, ...patch } : item) });
+  }
+
+  function useDefaultBadges() {
+    commit({ ...config, badges: config.badges.map(item => ({ ...item, visibilityOverride: undefined })) });
   }
 
   function setGoldChoice(nextId) {
@@ -252,14 +259,19 @@ export default function CampaignBadgeStrip({
     .filter((item) => item.enabled)
     .map((item) => ({ ...item, asset: BADGES.find((badge) => badge.id === item.id) }))
     .filter((item) => item.asset), [ordered]);
+  const firstScale = Math.round((active[0]?.scale ?? 1) * 100);
+  const groupScale = active.every(item => item.scale === active[0]?.scale) ? firstScale : "";
+  const scaleOptions = typeof groupScale === "number" && !SCALE_PRESETS.includes(groupScale)
+    ? [...SCALE_PRESETS, groupScale].sort((a, b) => a - b)
+    : SCALE_PRESETS;
   const selectedGold = ordered.find((item) => GOLD_IDS.includes(item.id) && item.enabled)?.id || "";
-  const summary = active.length ? active.map((item) => item.asset.shortName || item.asset.name).join(" · ") : "Không áp dụng";
+  const summary = active.length ? active.map((item) => item.asset.shortName || item.asset.name).join(" · ") : uiText("Không áp dụng");
 
-  function swapBadges(id, otherId) {
+  function move(id, direction) {
     const activeItems = active.map((item) => item.id);
     const index = activeItems.indexOf(id);
-    const target = activeItems.indexOf(otherId);
-    if (index < 0 || target < 0 || index === target) return;
+    if (index < 0 || activeItems.length < 2) return;
+    const target = (index + direction + activeItems.length) % activeItems.length;
     [activeItems[index], activeItems[target]] = [activeItems[target], activeItems[index]];
     const activeOrder = new Map(activeItems.map((badgeId, i) => [badgeId, i]));
     const inactive = ordered.filter((item) => !item.enabled).map((item) => item.id);
@@ -271,17 +283,6 @@ export default function CampaignBadgeStrip({
         order: item.enabled ? activeOrder.get(item.id) : inactiveOrder.get(item.id),
       })),
     });
-  }
-
-  function move(id, direction) {
-    const index = active.findIndex((item) => item.id === id);
-    swapBadges(id, active[(index + direction + active.length) % active.length]?.id);
-  }
-
-  function setScale(id, raw) {
-    const pct = Math.max(40, Math.min(220, Number(raw) || 100));
-    patchBadge(id, { scale: pct / 100 });
-    setScaleDrafts((prev) => ({ ...prev, [id]: String(Math.round(pct)) }));
   }
 
   function handleLoad(id, event) {
@@ -359,60 +360,52 @@ export default function CampaignBadgeStrip({
   const controls = !isEditing && quickControlsTarget ? createPortal(
     <section className="campaign-control-card">
       <div className="campaign-control-heading">
-        <div><span>CAMPAIGN · {unitCode || "—"}</span><strong>{summary}</strong></div>
-        <label className="campaign-gap-field"><span>Gap</span><input type="number" min="0" max="120" value={config.gap} onChange={(event) => commit({ ...config, gap: Math.max(0, Number(event.target.value) || 0) })} /><b>px</b></label>
+        <div><span>{uiText("Promotions")}</span><strong>{summary}</strong></div>
       </div>
 
       <div className="campaign-toggle-grid">
         {["hotdeal", "veosom"].map((id) => {
           const item = config.badges.find((badge) => badge.id === id);
           const asset = BADGES.find((badge) => badge.id === id);
-          return <button key={id} type="button" className={item?.enabled ? "active" : ""} onClick={() => patchBadge(id, { enabled: !item?.enabled })}><span>{item?.enabled ? "✓" : "+"}</span>{asset?.name}</button>;
+          return <button key={id} type="button" className={item?.enabled ? "active" : ""} aria-pressed={Boolean(item?.enabled)} onClick={() => patchBadge(id, { enabled: !item?.enabled, visibilityOverride: !item?.enabled })}><span>{item?.enabled ? "✓" : "+"}</span>{asset?.name}</button>;
         })}
       </div>
 
+      {automaticBranding && config.badges.some(item => typeof item.visibilityOverride === "boolean") &&
+        <button type="button" onClick={useDefaultBadges}>{uiText("Dùng nhãn mặc định")}</button>}
+
       <label className="campaign-gold-field">
-        <span>TẶNG VÀNG</span>
+        <span>{uiText("TẶNG VÀNG")}</span>
         <select value={selectedGold} onChange={(event) => setGoldChoice(event.target.value)}>
-          <option value="">Không áp dụng</option>
+          <option value="">{uiText("Không áp dụng")}</option>
           {BADGES.filter((badge) => GOLD_IDS.includes(badge.id)).map((badge) => <option key={badge.id} value={badge.id}>{badge.shortName}</option>)}
         </select>
       </label>
 
-      {active.length > 0 && <div className="campaign-active-list">
-        <label className="campaign-active-caption">
-          <span>Kích thước cả nhóm</span>
-          <input type="range" min="60" max="300" value={config.visibleHeight}
-            onChange={(event) => commit({ ...config, visibleHeight: Number(event.target.value) })} />
-          <small>{Math.round(config.visibleHeight / DEFAULT_VISIBLE_HEIGHT * 100)}%</small>
+      {active.length > 0 && <>
+        <label className="campaign-group-scale">
+          <span>{uiText("All visible badges")}</span>
+          <select value={groupScale} onChange={(event) => {
+            const scale = Number(event.target.value) / 100;
+            commit({ ...config, badges: config.badges.map(item => item.enabled ? { ...item, scale } : item) });
+          }}>
+            {groupScale === "" && <option value="" disabled>{uiText("Mixed sizes")}</option>}
+            {scaleOptions.map(value => <option key={value} value={value}>{value}%</option>)}
+          </select>
         </label>
-        {active.map((item) => {
-          const pct = Math.round(item.scale * 100);
-          const draft = Object.prototype.hasOwnProperty.call(scaleDrafts, item.id) ? scaleDrafts[item.id] : String(pct);
-          return <div className="campaign-active-row" key={item.id}
-            onDragOver={(event) => { if (draggedBadge) event.preventDefault(); }}
-            onDrop={(event) => {
-              if (!draggedBadge) return;
-              event.preventDefault();
-              swapBadges(draggedBadge, item.id);
-              setDraggedBadge(null);
-            }}>
-            <strong draggable={active.length > 1} onDragStart={(event) => {
-              event.dataTransfer.setData("text/plain", item.id);
-              event.dataTransfer.effectAllowed = "move";
-              setDraggedBadge(item.id);
-            }} onDragEnd={() => setDraggedBadge(null)}>{item.asset.name}{failed[item.id] ? " · lỗi ảnh" : ""}</strong>
-            <div className="campaign-order-buttons"><button type="button" aria-label={`Chuyển ${item.asset.name} sang trái`} onClick={() => move(item.id, -1)}>←</button><button type="button" aria-label={`Chuyển ${item.asset.name} sang phải`} onClick={() => move(item.id, 1)}>→</button></div>
-            <input className="campaign-scale-slider" type="range" min="40" max="220" step="1" value={pct} onChange={(event) => setScale(item.id, event.target.value)} />
-            <label className="campaign-scale-number"><input type="text" inputMode="numeric" value={draft} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setScaleDrafts((prev) => ({ ...prev, [item.id]: event.target.value.replace(/[^0-9]/g, "") }))} onBlur={() => setScale(item.id, draft || pct)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} /><span>%</span></label>
-          </div>;
-        })}
-      </div>}
+        <details className="campaign-active-list">
+          <summary>{uiText("Spacing and order")}</summary>
+          <label className="campaign-gap-field"><span>{uiText("Gap")}</span><input type="number" min="0" max="120" value={config.gap} onChange={(event) => commit({ ...config, gap: Math.max(0, Number(event.target.value) || 0) })} /><b>px</b></label>
+          {active.map(item => <div className="campaign-active-row" key={item.id}>
+            <strong>{item.asset.name}{failed[item.id] ? (" " + uiText("· lỗi ảnh")) : ""}</strong>
+            {active.length > 1 && <div className="campaign-order-buttons">
+              <button type="button" aria-label={uiText("Move {{1}} left", item.asset.name)} onClick={() => move(item.id, -1)}>←</button>
+              <button type="button" aria-label={uiText("Move {{1}} right", item.asset.name)} onClick={() => move(item.id, 1)}>→</button>
+            </div>}
+          </div>)}
+        </details>
+      </>}
 
-      <div className="campaign-pin-tools">
-        <button type="button" className={quickPinMode ? "active" : ""} onClick={onToggleQuickPin} disabled={!pinVisible}>{quickPinMode ? "✓ Xong đặt 3D Pin" : "✥ Đặt 3D Pin trực tiếp"}</button>
-        <small>{pinVisible ? "Kéo pin ngay trên poster; zoom preview để đặt chính xác." : "Bật Show 3D Pin trước để đặt vị trí."}</small>
-      </div>
     </section>,
     quickControlsTarget
   ) : null;

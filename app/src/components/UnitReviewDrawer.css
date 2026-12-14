@@ -35,14 +35,6 @@
   grid-template-columns: auto minmax(138px,auto) auto 1fr auto auto;
 }
 
-/* The stage only needs a small bottom safety area while review is collapsed. */
-body:has(.unit-review-shell.collapsed) .component-stage:not(.layout-studio-mode):not(.finetune-mode) {
-  padding-bottom: 66px !important;
-}
-body:has(.unit-review-shell.expanded) .component-stage:not(.layout-studio-mode):not(.finetune-mode) {
-  padding-bottom: 132px !important;
-}
-
 .unit-review-shell.expanded { animation: review-drawer-in .16s ease-out; }
 @keyframes review-drawer-in {
   from { transform: translateY(7px); opacity: .82; }
@@ -66,11 +58,11 @@ body:has(.unit-review-shell.expanded) .component-stage:not(.layout-studio-mode):
 }
 
 @media (max-width: 640px) {
-  .unit-review-all { display: none; }
   .unit-review-shell.collapsed .unit-review-topline,
   .unit-review-shell.expanded .unit-review-topline {
-    grid-template-columns: auto minmax(112px,1fr) auto auto;
+    grid-template-columns: auto minmax(0,1fr) auto auto auto;
   }
+  .unit-review-current strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 .unit-review-dialog {
@@ -88,6 +80,5 @@ body:has(.unit-review-shell.expanded) .component-stage:not(.layout-studio-mode):
 .unit-review-dialog .unit-review-modal-head h3 { margin: 0; }
 
 @media (max-width: 640px) {
-  .unit-review-shell .unit-review-all { display: inline-flex; }
   .unit-review-shell .unit-review-all > span { font-size: 18px; }
 }

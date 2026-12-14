@@ -1,3 +1,4 @@
+import { readPosterValue } from "../project/InventoryPoster.js";
 import { useCallback, useRef, useState } from "react";
 import UnifiedFloorplanEditor, { DEFAULT_FLOORPLAN_VIEW } from "./UnifiedFloorplanEditorV2.jsx";
 import "./UnifiedFloorplanEntry.css";
@@ -32,7 +33,7 @@ function truthy(value) {
 function resolvePosterAssets(unit) {
   if (!unit) return { badges: [], pin2D: pinAssets.pin2D };
   const code = normalizeUnitCode(unit.unitCode);
-  const saved = loadJson(DESIGN_ASSIGNMENT_KEY, {})[code] || {};
+  const saved = readPosterValue(loadJson(DESIGN_ASSIGNMENT_KEY, {}), unit?.posterCode || code) || {};
 
   const explicitHouse = findCatalogAsset(houseCatalog, unit.houseModel);
   const autoHouse = resolveArchitectureHouseAsset(unit, houseCatalog).asset;
@@ -74,16 +75,24 @@ export default function FloorplanFineTune({
   initialView,
   onCancel,
   onSave,
+  canEditRoadWidth,
   onCandidateChange,
   onRenderVectorPreview,
   initialOverlay,
   onBoundaryResult,
   startManual,
+  presence,
+  onPresenceDetail,
+  posterBranding,
 }) {
   const renderPreviewRef = useRef(onRenderVectorPreview);
   renderPreviewRef.current = onRenderVectorPreview;
   const stableRenderPreview = useCallback((view) => renderPreviewRef.current?.(view), []);
   const posterAssets = resolvePosterAssets(unit);
+  if (posterBranding) {
+    posterAssets.logoImage = posterBranding.logoImage;
+    posterAssets.badges = posterBranding.badges;
+  }
   const [autoDraftRevision, setAutoDraftRevision] = useState(0);
   const previewingAuto = autoDraftRevision > 0;
 
@@ -101,9 +110,12 @@ export default function FloorplanFineTune({
       pinSrc={pinAssets.pin2D}
       onCancel={onCancel}
       onSave={onSave}
+      canEditRoadWidth={canEditRoadWidth}
       onCandidateChange={onCandidateChange}
       onBoundaryResult={previewingAuto ? undefined : onBoundaryResult}
       startManual={!previewingAuto && startManual}
+      presence={presence}
+      onPresenceDetail={onPresenceDetail}
       onRenderVectorPreview={stableRenderPreview}
     />
   );

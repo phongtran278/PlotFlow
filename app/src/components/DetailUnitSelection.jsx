@@ -1,3 +1,4 @@
+import { t as uiText } from "../i18n/language.js";
 import { useMemo, useState } from "react";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 
@@ -28,25 +29,25 @@ export default function DetailUnitSelection({
   const visibleUnits = search ? groupUnits.filter((unit) => searchKey(unit.unitCode).includes(search)) : groupUnits;
   const visibleCodes = visibleUnits.map((unit) => unit.unitCode);
   const allVisibleSelected = visibleCodes.length > 0 && visibleCodes.every((code) => selectedCodes.has(code));
-  const bulkLabel = search ? (allVisibleSelected ? "Bỏ chọn kết quả" : "Chọn kết quả")
-    : activeGroup ? (allVisibleSelected ? "Bỏ chọn nhóm này" : "Chọn cả nhóm")
-      : (allVisibleSelected ? "Bỏ chọn tất cả" : "Chọn toàn bộ");
+  const bulkLabel = search ? (allVisibleSelected ? uiText("Bỏ chọn kết quả") : uiText("Chọn kết quả"))
+    : activeGroup ? (allVisibleSelected ? uiText("Bỏ chọn nhóm này") : uiText("Chọn cả nhóm"))
+      : (allVisibleSelected ? uiText("Bỏ chọn tất cả") : uiText("Chọn toàn bộ"));
 
   if (!units.length) return null;
 
   return (
-    <section className="detail-unit-selection" aria-label={onOpen ? "Chọn căn để xem và xuất" : "Danh sách căn trong Sheet"}>
+    <section className="detail-unit-selection" aria-label={onOpen ? uiText("Chọn căn để xem và xuất") : uiText("Danh sách căn trong Sheet")}>
       <label className="detail-unit-group">
-        <span>Tìm mã căn</span>
+        <span>{uiText("Tìm mã căn")}</span>
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
-          placeholder="Ví dụ TL6-23" disabled={disabled} />
+          placeholder={uiText("Ví dụ TL6-23")} disabled={disabled} />
       </label>
       <label className="detail-unit-group">
-        <span>Nhóm bàn giao</span>
+        <span>{uiText("Handover group")}</span>
         <select value={activeGroup} onChange={(event) => setGroup(event.target.value)} disabled={disabled}>
-          <option value={ALL_UNITS}>Tất cả · {units.length} căn</option>
+          <option value={ALL_UNITS}>{uiText("Tất cả ·") + " "}{units.length}{" " + uiText("căn")}</option>
           {Array.from(groups, ([name, members]) => (
-            <option key={name} value={name}>{name} · {members.length} căn</option>
+            <option key={name} value={name}>{uiText(name)} · {members.length}{" " + uiText("căn")}</option>
           ))}
         </select>
       </label>
@@ -56,10 +57,10 @@ export default function DetailUnitSelection({
           {bulkLabel}
         </button>
         <button type="button" disabled={disabled || !selectedCodes.size}
-          onClick={() => onSelectionChange([...selectedCodes], false)}>Bỏ mọi lựa chọn</button>
+          onClick={() => onSelectionChange([...selectedCodes], false)}>{uiText("Bỏ mọi lựa chọn")}</button>
       </div>
       {visibleUnits.length ? (
-        <ul className="detail-unit-selection-list" aria-label="Căn trong nhóm">
+        <ul className="detail-unit-selection-list" aria-label={uiText("Căn trong nhóm")}>
           {visibleUnits.map((unit) => (
             <li key={unit.unitCode}>
               <label>
@@ -68,16 +69,16 @@ export default function DetailUnitSelection({
                 <span>{unit.unitCode}</span>
               </label>
               {onOpen && (
-                <button type="button" aria-label={`Mở căn ${unit.unitCode}`} aria-current={unit.unitCode === currentCode ? "true" : undefined}
+                <button type="button" aria-label={uiText("Mở căn {{1}}", unit.unitCode)} aria-current={unit.unitCode === currentCode ? "true" : undefined}
                   onClick={() => onOpen(unit.unitCode)} disabled={disabled}>
-                  {unit.unitCode === currentCode ? "Đang xem" : "Mở"}
+                  {unit.unitCode === currentCode ? uiText("Đang xem") : uiText("Mở")}
                 </button>
               )}
             </li>
           ))}
         </ul>
-      ) : <p>{search ? "Không tìm thấy mã căn trong nhóm đang xem." : "Nhóm này chưa có căn."}</p>}
-      <p role="status">Đã chọn {selectedCodes.size}/{units.length} căn {onOpen ? "để xuất" : "để mở"}</p>
+      ) : <p>{search ? uiText("Không tìm thấy mã căn trong nhóm đang xem.") : uiText("Nhóm này chưa có căn.")}</p>}
+      <p role="status">{uiText("Đã chọn") + " "}{selectedCodes.size}/{units.length}{" " + uiText("căn") + " "}{onOpen ? uiText("để xuất") : uiText("để mở")}</p>
     </section>
   );
 }

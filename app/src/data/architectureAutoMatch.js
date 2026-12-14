@@ -28,6 +28,8 @@ export const ARCHITECTURE_AUTO_MATCHES = [
   { unitCode: "AS76-08", architectureCode: "CH-53", architectureLabel: "LIỀN KỀ - TÂN CỔ ĐIỂN", confidence: 0.99 },
   { unitCode: "AS63-19", architectureCode: "CH-13", architectureLabel: "LIỀN KỀ - ĐÔNG ÂU", confidence: 0.99 },
   { unitCode: "AS86-45", architectureCode: "CH-13", architectureLabel: "LIỀN KỀ - ĐÔNG ÂU", confidence: 0.99 },
+  // Confirmed from the common inventory; the generated map skipped this lot.
+  { unitCode: "AS83-32", architectureCode: "CH-13", architectureLabel: "LIỀN KỀ - ĐÔNG ÂU", confidence: 0.99 },
   // Restored from the supplied 260611 architecture positioning masterplan.
   // These units are located directly inside the corresponding legend colour zones.
   { unitCode: "AS50-30", architectureCode: "CH-53", architectureLabel: "LIỀN KỀ - TÂN CỔ ĐIỂN", confidence: 0.96 },
@@ -52,6 +54,9 @@ export const ARCHITECTURE_AUTO_MATCHES = [
   { unitCode: "TL5-27", architectureCode: "CH-75", architectureLabel: "LIỀN KỀ - HIỆN ĐẠI XANH", confidence: 0.99 },
   { unitCode: "TL9-41", architectureCode: "CH-59", architectureLabel: "LIỀN KỀ - CĂN GÓC - HIỆN ĐẠI NHIỆT ĐỚI", confidence: 0.99 },
   { unitCode: "TL12-101", architectureCode: "CH-15", architectureLabel: "LIỀN KỀ - HÀN QUỐC", confidence: 0.99 },
+  // Recovered lot coordinates on the 260611 architecture plan place these in zones 09 and 12.
+  { unitCode: "DLCV1-21", architectureCode: "CH-59", architectureLabel: "SONG LẬP - HIỆN ĐẠI NHIỆT ĐỚI", confidence: 0.99 },
+  { unitCode: "ĐLCV2-02", architectureCode: "CH-75", architectureLabel: "SONG LẬP - HIỆN ĐẠI XANH", confidence: 0.99 },
   { unitCode: "ĐLCV2-14", architectureCode: "CH-75", architectureLabel: "SONG LẬP - HIỆN ĐẠI XANH", confidence: 0.99 },
 ];
 
@@ -93,6 +98,11 @@ function canonicalPropertyType(value = "") {
   if (["SL", "SONGLAP"].includes(key) || key.includes("SONGLAP")) return "SONG_LAP";
   if (["DL", "DONLAP"].includes(key) || key.includes("DONLAP")) return "DON_LAP";
   return "";
+}
+
+export function architectureChoices(type) {
+  const canonical = canonicalPropertyType(type);
+  return ARCHITECTURE_MODELS.filter(model => !canonical || model.type === canonical);
 }
 
 function architectureStyleKey(value = "") {
