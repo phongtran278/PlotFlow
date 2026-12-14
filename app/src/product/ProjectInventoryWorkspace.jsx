@@ -126,7 +126,7 @@ function InventoryScope({ project, zone, inventory, mode, onMode }) {
                     <span className="pf-overview-wireframe-x" />
                     <b>MASTERPLAN / SITE PLAN</b>
                   </div>
-                  <div className="pf-overview-wireframe-caption">
+                  <div className="pf-overview-wireframe-caption pf-inventory-summary">
                     <strong>{rows.length.toLocaleString("vi-VN")} căn · {zone.label} · Giỏ {inventory.label}</strong>
                     <span>{loading ? "Đang tải giỏ hàng…" : error || message || (snapshot?.sheetUrl ? "Đã kết nối Google Sheet. Masterplan sẽ hiển thị tại đây khi cấu hình." : "Kết nối Google Sheet hoặc mở danh sách căn của giỏ này.")}</span>
                     <div className="pf-inventory-stage-actions">
