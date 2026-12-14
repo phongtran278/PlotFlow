@@ -717,7 +717,7 @@ function InventoryWorkspace() {
           <summary>{uiText("Sheet gần đây ·") + " "}{sheetHistory.length}</summary>
           {sheetHistory.slice(0, 10).map((item) => (
             <div className={`sheet-history-row ${connectedSheetUrl === item.url ? "active" : ""}`} key={item.url}>
-              <button type="button" className="sheet-history-open" title={item.url} onClick={() => connectGoogleSheet(item.url)} disabled={sourceBusyRef.current || isExporting}>
+              <button type="button" className="sheet-history-open" title={item.url} onClick={() => connectGoogleSheet(item.url)} disabled={sourceClass === "loading" || isExporting}>
                 <strong>{item.name || fallbackSheetName(item.url)}</strong>
                 <small>{extractSheetId(item.url).slice(-8) || uiText("Link đã lưu")}</small>
               </button>
