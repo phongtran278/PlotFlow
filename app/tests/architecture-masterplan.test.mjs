@@ -34,3 +34,20 @@ test("an explicit architecture has priority and unmapped or incompatible lots st
   assert.equal(resolveArchitectureMatch({ unitCode: "TL6-23", type: "Song lập" }).unmatchedReason, "TYPE_MISMATCH");
   assert.equal(resolveArchitectureMatch({ unitCode: "ZZ-000" }).unmatchedReason, "LOT_NOT_IN_INDEX");
 });
+
+test("the recovered park boulevard lots use their verified semi-detached facades", () => {
+  const tropicalVilla = resolveArchitectureHouseAsset({ unitCode: "DLCV1-21", type: "SL" }, houseCatalog);
+  assert.equal(tropicalVilla.architectureCode, "CH-59");
+  assert.equal(tropicalVilla.asset?.id, "HOUSE_CH59_SONG_LAP");
+
+  const greenVilla = resolveArchitectureHouseAsset({
+    unitCode: "ĐLCV2-02",
+    type: "SL",
+    sourceFeature: "BIỆT THỰ SONG LẬP\nCĂN GÓC",
+  }, houseCatalog);
+  assert.equal(greenVilla.architectureCode, "CH-75");
+  assert.equal(greenVilla.asset?.id, "HOUSE_CH75_SONG_LAP");
+
+  const rowHouse = resolveArchitectureHouseAsset({ unitCode: "TL32-19", type: "Liền kề" }, houseCatalog);
+  assert.equal(rowHouse.asset?.id, "HOUSE_CH59_LK");
+});

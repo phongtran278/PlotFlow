@@ -299,14 +299,21 @@ try {
   await page.getByRole("button",{name:"Chi tiết",exact:true}).click();
   await verifyForeign("detail");
   // A mocked CSV retains every row, including units the user doesn't want to export.
-  const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit#gid=41";
+  const sheet = "https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/edit";
+  let sheetTabListUnavailable = false;
+  await context.route("**/v1/google-sheet-tabs?id=plotflow-synthetic-qa", route => route.fulfill({
+    status: sheetTabListUnavailable ? 502 : 200,
+    json: { tabs: [{ gid: "41", name: "Kho chung QA" }, { gid: "72", name: "Kho độc quyền QA" }] },
+  }));
   const literalUnitCode = 'TQ1-03 &amp; "Góc"';
   const fixtureCsv = [
-    "unitCode,handover,landArea,constructionArea,houseModel,priceOriginal,priceBeforeVat,priceAllIn",
+    "GIỎ HÀNG CHUNG,,,,,,,,",
+    ",,,,,,,,",
+    "unitCode,handover,landArea,constructionArea,houseModel,priceOriginal,priceBeforeVat,priceAllIn,VOS",
     "TQ1-01,Thô,50,140,HOUSE_CH53_LK,4123456789",
     "TQ1-02,Xây thô,60,150",
     `"${literalUnitCode.replaceAll('"', '""')}",Hoàn thiện,70,160,,,5123456789,6123456789`,
-    "TQ1-04,Gian xay,80,170",
+    "AS83-32,Gian xay,80,170,,,,,VOS",
     "TQ1-05,,90,180",
   ].join("\n");
   await context.route("https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/export?**", route => route.fulfill({
@@ -333,6 +340,12 @@ try {
   const sheetInput = detail.getByRole("textbox", { name: "Liên kết Google Sheets" });
   await sheetInput.fill(sheet);
   await sheetInput.press("Enter");
+  const sheetTabPicker = detail.getByRole("combobox", { name: "Tab cần kết nối" });
+  const activeSheetTab = detail.locator(".sheet-active-tab");
+  const connectSheet = detail.locator(".sheet-connect-form button[type=submit]");
+  await sheetTabPicker.selectOption({ label: "Kho chung QA" });
+  await connectSheet.click();
+  await activeSheetTab.getByRole("link", { name: "Kho chung QA", exact: true }).waitFor();
   const setup = detail.getByRole("region", { name: "Danh sách căn trong Sheet" });
   const group = setup.getByRole("combobox", { name: "Nhóm bàn giao" });
   await group.waitFor();
@@ -493,7 +506,7 @@ try {
       // Keep the pin away from the house pixel sampled by the later export check.
       await detail.mouse.click(houseBounds.x + houseBounds.width / 4, houseBounds.y + houseBounds.height / 2);
       await detail.waitForFunction(() => Boolean(
-        JSON.parse(localStorage.getItem("plotflow-unit-pin-layouts-v1") || "{}")["TQ1-01"]
+        JSON.parse(localStorage.getItem("plotflow-unit-pin-layouts-v1") || "{}")["PFCO-TQ1-01"]
       ));
     } else {
       await detail.keyboard.press("Escape");
@@ -678,6 +691,112 @@ try {
   await detail.getByRole("button", { name: "Mở 5 căn", exact: true }).click();
   if (await workspaceRows.count() !== 5) throw Error("Opening all Sheet rows must be explicit");
   results.sheetSelection = { viewport: "1100×720", rows: 5, initialWorkspaceRows: 0, firstWorkspaceRows: 1, groupRows: 2, png: png.suggestedFilename(), zip: Object.keys(zip.files) };
+  await detail.getByRole("button", { name: "Mở căn AS83-32", exact: true }).click();
+  const whiteLogo = poster.locator('.poster-logo img[src*="logo_white"]');
+  await whiteLogo.waitFor({ state: "visible" });
+  await poster.locator('.campaign-artwork-item img[src$="/hotdeal.png"]').waitFor({ state: "visible" });
+  const earlyMoveInBadge = poster.locator('.campaign-artwork-item img[src$="/veosom.png"]');
+  await earlyMoveInBadge.waitFor({ state: "visible" });
+  await campaign.locator(".campaign-toggle-grid button").filter({ hasText: "Về ở sớm" }).click();
+  await earlyMoveInBadge.waitFor({ state: "detached" });
+  await campaign.getByRole("button", { name: "Dùng nhãn mặc định", exact: true }).click();
+  await earlyMoveInBadge.waitFor({ state: "visible" });
+  const easternHouse = poster.locator('img.house-image-ready[src*="/CH13_LK."]');
+  await easternHouse.waitFor({ state: "visible" });
+  await detail.waitForFunction(() => document.querySelector('img.house-image-ready[src*="/CH13_LK."]')?.naturalWidth > 0);
+  await houseTrigger.click();
+  const resetHouse = assetPicker.getByRole("button", { name: "Dùng lại mẫu tự động", exact: true });
+  if (await resetHouse.count()) throw Error("An automatic house without an override should not offer reset");
+  await assetPicker.getByText("HOUSE_CH53_LK", { exact: true }).click();
+  await poster.locator('img.house-image-ready[src*="/CH53_LK."]').waitFor({ state: "visible" });
+  await houseTrigger.click();
+  await resetHouse.click();
+  await assetPicker.waitFor({ state: "hidden" });
+  await easternHouse.waitFor({ state: "visible" });
+  await detail.reload();
+  await easternHouse.waitFor({ state: "visible" });
+  results.houseAutoReset = { unit: "AS83-32", automatic: "CH13_LK", manual: "CH53_LK", resetSurvivesReload: true };
+  const firstAmenity = poster.locator('img[src*="vsp-little-hong-kong.webp"]');
+  const secondAmenity = poster.locator('img[src*="vsp-global-village.webp"]');
+  await firstAmenity.waitFor({ state: "visible" });
+  await secondAmenity.waitFor({ state: "visible" });
+  const secondAmenityTrigger = detail.getByRole("button", { name: /^Tiện ích 02/ });
+  await secondAmenityTrigger.click();
+  const resetAmenity = assetPicker.getByRole("button", { name: "Dùng lại tiện ích tự động", exact: true });
+  if (await resetAmenity.count()) throw Error("Automatic second amenity should not offer reset");
+  await assetPicker.getByText("AMENITY_VSP_FASHION_TOWN", { exact: true }).click();
+  const manualAmenity = poster.locator('img[src*="vsp-fashion-town.webp"]');
+  await manualAmenity.waitFor({ state: "visible" });
+  await detail.reload();
+  await manualAmenity.waitFor({ state: "visible" });
+  await secondAmenityTrigger.click();
+  await resetAmenity.click();
+  await detail.reload();
+  await secondAmenity.waitFor({ state: "visible" });
+  await firstAmenity.waitFor({ state: "visible" });
+  results.amenityAutoReset = { unit: "AS83-32", primary: "Little Hong Kong", secondary: "Global Village", resetSurvivesReload: true };
+
+  // The same real unit code can be imported into two separate poster inventories.
+  const floorInput = poster.getByRole("combobox", { name: "Số tầng", exact: true });
+  await floorInput.selectOption("3");
+  await context.route("https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/export?format=csv&gid=72", route => route.fulfill({
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Expose-Headers": "Content-Disposition",
+      "Content-Disposition": "attachment; filename*=UTF-8''" + encodeURIComponent("PlotFlow QA.xlsx - Kho độc quyền QA.csv"),
+    },
+    contentType: "text/csv; charset=utf-8",
+    body: "MÃ CĂN,HÌNH THỨC BÀN GIAO,Giá thanh toán chuẩn,Giá thanh toán sớm,Giá thanh toán vay 70% 18T,Giá thanh toán vay 70% 24T\nAS83-32,Giãn xây,9123456789,8823456789,9223456789,9423456789",
+  }));
+  await detail.getByRole("button", { name: "Giỏ độc quyền", exact: true }).click();
+  await detail.getByRole("button", { name: "Dùng file chung", exact: true }).click();
+  await sheetTabPicker.selectOption({ label: "Kho độc quyền QA" });
+  await connectSheet.click();
+  await activeSheetTab.getByRole("link", { name: "Kho độc quyền QA", exact: true }).waitFor();
+  await setup.getByRole("checkbox", { name: "AS83-32", exact: true }).check();
+  await detail.getByRole("button", { name: "Mở 1 căn", exact: true }).click();
+  await poster.getByText("9.123", { exact: true }).waitFor({ state: "visible" });
+  if (await floorInput.inputValue() !== "3") throw Error("Confirmed floors should be shared across inventories");
+  await whiteLogo.waitFor({ state: "visible" });
+  await poster.locator('.campaign-artwork-item img[src$="/hotdeal.png"]').waitFor({ state: "visible" });
+  if (await earlyMoveInBadge.count()) throw Error("VOS in the common Sheet should not turn on the exclusive poster badge");
+  await secondAmenityTrigger.click();
+  await assetPicker.getByText("AMENITY_VSP_FASHION_TOWN", { exact: true }).click();
+  await manualAmenity.waitFor({ state: "visible" });
+  await detail.getByRole("button", { name: "Giỏ hàng chung", exact: true }).click();
+  await secondAmenity.waitFor({ state: "visible" });
+  if (await manualAmenity.count()) throw Error("Exclusive poster change leaked into common inventory");
+  await detail.getByRole("button", { name: "Giỏ độc quyền", exact: true }).click();
+  await manualAmenity.waitFor({ state: "visible" });
+  await detail.getByRole("button", { name: "Giỏ hàng chung", exact: true }).click();
+  await secondAmenity.waitFor({ state: "visible" });
+  await activeSheetTab.getByRole("link", { name: "Kho chung QA", exact: true }).waitFor();
+  await detail.reload();
+  await activeSheetTab.getByRole("link", { name: "Kho chung QA", exact: true }).waitFor();
+  results.sharedSheetTabs = { common: "41", exclusive: "72", retainedAfterReload: true };
+  results.inventoryPosterIsolation = { unit: "AS83-32", common: "Global Village", exclusive: "Fashion Town" };
+  // A pre-existing link still shows its exported tab name if Google cannot list the workbook.
+  await detail.getByRole("button", { name: "Giỏ độc quyền", exact: true }).click();
+  await activeSheetTab.getByRole("link", { name: "Kho độc quyền QA", exact: true }).waitFor();
+  await detail.evaluate(() => {
+    localStorage.removeItem("plotflow:vinhomes-saigon-park:sheet-tab-directory:v1");
+    const key = Object.keys(localStorage).find(key => key.startsWith("plotflow-sales-source-v1:vinhomes-saigon-park-inventory-"));
+    const saved = JSON.parse(localStorage.getItem(key));
+    delete saved.sheet.tabName;
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  sheetTabListUnavailable = true;
+  await detail.reload();
+  await activeSheetTab.getByRole("link", { name: "Kho độc quyền QA", exact: true }).waitFor();
+  await detail.getByRole("button", { name: "Chọn tab Google Sheet", exact: true }).click();
+  await detail.getByText(/Đang hiện các tab đã dùng/).waitFor();
+  await sheetTabPicker.getByRole("option", { name: "Kho độc quyền QA", exact: true }).waitFor({ state: "attached" });
+  await sheetTabPicker.getByRole("option", { name: "Kho chung QA", exact: true }).waitFor({ state: "attached" });
+  await detail.getByRole("button", { name: "Giỏ hàng chung", exact: true }).click();
+  results.legacySheetTabName = { fromExport: true, availableWithFailedTabList: true };
+
+
+
   await detail.getByRole("button", { name: "Tổng quan", exact: true }).click();
   const handoverTabs = detail.getByRole("navigation", { name: "Tiêu chuẩn bàn giao" });
   await handoverTabs.getByRole("button", { name: "Hoàn thiện 1 căn", exact: true }).click();

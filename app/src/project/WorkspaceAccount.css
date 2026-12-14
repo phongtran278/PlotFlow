@@ -1,4 +1,20 @@
 /* Saved avatar IDs remain stable for existing accounts. */
+.pf-account-trigger.pf-account-trigger--labeled {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  min-height: 36px;
+  padding-inline: 5px 10px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .pf-account-trigger--labeled > span:last-child:not(.pf-account-avatar) { display: none; }
+}
+
 .pf-account-avatar--sphere,
 .pf-account-avatar--rings,
 .pf-account-avatar--tiles {

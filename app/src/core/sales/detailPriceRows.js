@@ -12,6 +12,12 @@ export function detailPriceRows(unit) {
     .filter(([key]) => !fields || fields.includes(key))
     .map(([key, label]) => ({ key, label, value: unit[key] }));
 
+  const original = rows.find(({ key }) => key === "priceOriginal");
+  if (original && !String(original.value ?? "").trim() && String(unit.overview?.priceBeforeVat ?? "").trim()) {
+    original.label = "GIÁ TRƯỚC VAT";
+    original.value = unit.overview.priceBeforeVat;
+  }
+
   // The exclusive sheet supplies the four payment prices separately from its base price.
   if (fields && !fields.includes("priceOriginal")) {
     if (String(unit.priceOriginal ?? "").trim()) {

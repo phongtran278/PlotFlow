@@ -1,3 +1,4 @@
+import { readPosterValue } from "../project/InventoryPoster.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -42,14 +43,14 @@ function readAll() {
 
 export function readQuickTextOverride(unitCode) {
   const code = normalizeCode(unitCode);
-  return code ? (readAll()[code] || {}) : {};
+  return code ? (readPosterValue(readAll(), code) || {}) : {};
 }
 
 function saveQuickTextOverride(unitCode, patch) {
   const code = normalizeCode(unitCode);
   if (!code) return;
   const all = readAll();
-  all[code] = { ...(all[code] || {}), ...patch };
+  all[code] = { ...(readPosterValue(all, code) || {}), ...patch };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
   window.dispatchEvent(new CustomEvent("plotflow-quick-text-updated", { detail: { unitCode: code, override: all[code] } }));
 }
@@ -58,7 +59,7 @@ function resetQuickTextOverride(unitCode) {
   const code = normalizeCode(unitCode);
   if (!code) return;
   const all = readAll();
-  delete all[code];
+  all[code] = {};
   localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
   window.dispatchEvent(new CustomEvent("plotflow-quick-text-updated", { detail: { unitCode: code, override: {} } }));
 }
@@ -79,7 +80,7 @@ function valueFor(field, override, resolvedUnit) {
 }
 
 export default function QuickTextOverride({ unit, resolvedUnit, target, isEditing = false }) {
-  const [override, setOverride] = useState(() => readQuickTextOverride(unit?.unitCode));
+  const [override, setOverride] = useState(() => readQuickTextOverride(unit?.posterCode || unit?.unitCode));
   const [drafts, setDrafts] = useState({});
 
   const groups = useMemo(() => {
@@ -92,7 +93,7 @@ export default function QuickTextOverride({ unit, resolvedUnit, target, isEditin
   }, [unit]);
 
   useEffect(() => {
-    const next = readQuickTextOverride(unit?.unitCode);
+    const next = readQuickTextOverride(unit?.posterCode || unit?.unitCode);
     setOverride(next);
     const nextDrafts = {};
     for (const field of editableFields(unit)) nextDrafts[field.key] = valueFor(field, next, resolvedUnit);
@@ -105,11 +106,11 @@ export default function QuickTextOverride({ unit, resolvedUnit, target, isEditin
     const value = String(drafts[key] ?? "");
     const next = { ...override, [key]: value };
     setOverride(next);
-    saveQuickTextOverride(unit.unitCode, { [key]: value });
+    saveQuickTextOverride(unit.posterCode || unit.unitCode, { [key]: value });
   }
 
   function reset() {
-    resetQuickTextOverride(unit.unitCode);
+    resetQuickTextOverride(unit.posterCode || unit.unitCode);
     setOverride({});
     const nextDrafts = {};
     for (const field of editableFields(unit)) nextDrafts[field.key] = String(resolvedUnit?.[field.key] ?? "");

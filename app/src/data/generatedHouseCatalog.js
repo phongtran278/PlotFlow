@@ -93,6 +93,13 @@ export const generatedHouseCatalog = [
     "group": "House"
   },
   {
+    "id": "HOUSE_CH59_SONG_LAP",
+    "name": "CH59 · SONG · LAP",
+    "fileName": "CH59_SONG_LAP.webp",
+    "src": "/assets/houses/CH59_SONG_LAP.webp",
+    "group": "House"
+  },
+  {
     "id": "HOUSE_CH71_LK",
     "name": "CH71 · LK",
     "fileName": "CH71_LK.jpg",

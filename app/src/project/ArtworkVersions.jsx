@@ -1,3 +1,4 @@
+import { posterRecordCode } from "./InventoryPoster.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { getLanguage, t } from "../i18n/language.js";
 import { canEditUnitProfiles } from "./CloudProjectState.js";
@@ -5,9 +6,9 @@ import ShareArtwork from "./ShareArtwork.jsx";
 import { canUseWorkspaceRecords, readWorkspaceRecord, workspaceRecord, writeWorkspaceRecord } from "./WorkspaceRecords.js";
 import "./WorkspaceRecords.css";
 
-export default function ArtworkVersions({ projectId, code, readSnapshot, capture, exporting, disabled = false, allowSavedVersions = true }) {
+export default function ArtworkVersions({ projectId, code, inventoryId, readSnapshot, capture, exporting, disabled = false, allowSavedVersions = true }) {
   if (!canUseWorkspaceRecords(projectId) || !/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(code)) return null;
-  return <VersionDialog key={code} projectId={projectId} code={code} readSnapshot={readSnapshot} capture={capture} exporting={exporting} disabled={disabled} allowSavedVersions={allowSavedVersions} />;
+  return <VersionDialog key={code} projectId={projectId} code={code} inventoryId={inventoryId} readSnapshot={readSnapshot} capture={capture} exporting={exporting} disabled={disabled} allowSavedVersions={allowSavedVersions} />;
 }
 
 function CurrentPoster({ code, capture, disabled }) {
@@ -93,7 +94,7 @@ function CurrentPoster({ code, capture, disabled }) {
   </section>;
 }
 
-function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disabled, allowSavedVersions }) {
+function VersionDialog({ projectId, code, inventoryId, readSnapshot, capture, exporting, disabled, allowSavedVersions }) {
   const dialog = useRef(null);
   const titleId = useId();
   const [isOpen, setIsOpen] = useState(false);
@@ -106,7 +107,8 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disa
   const pending = useRef(null);
   const [sharing, setSharing] = useState(null);
   const [published, setPublished] = useState(null);
-  const route = `units/${code}/versions`;
+  const recordCode = posterRecordCode(inventoryId, code);
+  const route = `units/${recordCode}/versions`;
   const canSave = allowSavedVersions && canEditUnitProfiles();
   const date = new Intl.DateTimeFormat(getLanguage() === "vi" ? "vi-VN" : "en", {
     dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
@@ -130,7 +132,7 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disa
       setCursor(data.cursor);
       if (!nextPage) {
         const sales = await readWorkspaceRecord("sales").catch(() => ({ items: [] }));
-        setPublished(sales.items.find(item => item.code === code)?.id || null);
+        setPublished(sales.items.find(item => item.code === recordCode)?.id || null);
       }
     } catch (error) { setMessage(error?.message || t("Xuất PNG thất bại.")); }
     finally { setBusy(false); }
@@ -171,7 +173,7 @@ function VersionDialog({ projectId, code, readSnapshot, capture, exporting, disa
     setMessage("");
     try {
       const currentRevision = action === "publish" ? (await readSnapshot()).revision : null;
-      await writeWorkspaceRecord("sales", { action, code, id: version.id, currentRevision });
+      await writeWorkspaceRecord("sales", { action, code: recordCode, id: version.id, currentRevision });
       setPublished(action === "publish" ? version.id : null);
       setMessage(t(action === "publish" ? "Visible to Sales." : "Removed from Sales."));
     } catch (error) { setMessage(error.message); }
