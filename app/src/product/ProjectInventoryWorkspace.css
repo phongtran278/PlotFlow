@@ -1,9 +1,9 @@
-.pf-inventory-zone {
-  display: inline-flex;
-  align-items: center;
+.pf-project-inventory .pf-overview-intro.pf-overview-hierarchy {
+  grid-template-columns: minmax(0, 1fr);
+  height: auto;
+  min-height: 0;
   gap: 8px;
-  font-size: var(--pf-type-callout, 12px);
-  color: var(--pf-muted);
+  padding-bottom: 12px;
 }
 
 .pf-inventory-zone select,
@@ -24,12 +24,17 @@
 .pf-inventory-content > p { padding-inline: 16px; }
 .pf-inventory-content > [role="alert"] { color: var(--pf-danger); }
 
+.pf-project-inventory .pf-overview-wireframe-caption {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
 .pf-inventory-stage-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  align-items: center;
   gap: 8px;
-  margin-top: 8px;
 }
 
 .pf-inventory-detail {
@@ -83,16 +88,25 @@
   overflow: hidden;
   border-radius: 12px;
   box-shadow: var(--pf-shadow-card);
+  position: relative;
+}
+
+.pf-inventory-poster-frame .studio-toolbar {
+  display: none;
+}
+
+.pf-inventory-poster-frame .layout-studio,
+.pf-inventory-poster-frame .studio-canvas-scroll {
+  display: block;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+  background: transparent;
 }
 
 .pf-inventory-poster-frame .poster-canvas {
   transform: scale(0.38);
   transform-origin: top left;
-}
-
-.pf-inventory-poster-placeholder {
-  width: 100%;
-  min-width: 0;
 }
 
 @media (max-width: 680px) {
