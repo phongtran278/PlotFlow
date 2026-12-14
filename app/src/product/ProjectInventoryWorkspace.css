@@ -53,6 +53,14 @@
 .pf-inventory-detail dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .pf-inventory-detail dd { margin: 0; font-weight: 600; }
 
+.pf-inventory-poster-stage {
+  margin-top: 16px;
+  min-width: 0;
+  overflow: auto;
+  border-top: 1px solid var(--pf-line-soft);
+  padding-top: 16px;
+}
+
 @media (max-width: 680px) {
   .pf-inventory-detail { grid-template-columns: 1fr; }
   .pf-inventory-units { max-height: 28vh; }

@@ -20,8 +20,8 @@ export const greenParadise = {
         { field: "priceEarly", label: "Thanh toán sớm" },
       ],
       zones: [
-        { id: "vinh-ngoc", label: "Vịnh Ngọc", inventories },
         { id: "vinh-tien", label: "Vịnh Tiên", inventories },
+        { id: "vinh-ngoc", label: "Vịnh Ngọc", inventories },
       ],
     },
   },
