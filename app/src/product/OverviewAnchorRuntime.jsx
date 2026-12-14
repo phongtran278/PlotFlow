@@ -265,6 +265,14 @@ export default function OverviewAnchorRuntime() {
       setStatus("Manual adjustment cancelled");
     }
 
+    function scaleEndpoint(anchor, active) {
+      const keepScreenSize = active || (windows && camera.scale !== 1);
+      const scale = 1 / Math.max(camera.scale, 0.0001);
+      anchor.style.transform = keepScreenSize
+        ? `translate(-50%, -50%) scale(${scale})`
+        : "translate(-50%, -50%)";
+    }
+
     function refreshAnchorVisuals() {
       if (!stage) return;
       const ownedShapes = new Map(Array.from(stage.querySelectorAll(".pf-pen-shape[data-unit-code]"),
@@ -282,12 +290,7 @@ export default function OverviewAnchorRuntime() {
         anchor.classList.toggle("pf-anchor-dot-active", active);
         anchor.setAttribute("aria-label", active ? `Connector endpoint ${code}. Drag to refine.` : `Connector endpoint ${code}`);
         anchor.title = active ? `${code} · drag endpoint to refine` : code;
-        const handleScale = 1 / Math.max(camera.scale, 0.0001);
-        anchor.style.transform = active
-          ? `translate(-50%,-50%) scale(${handleScale})`
-          : windows && camera.scale !== 1
-            ? `translate(-50%,-50%) scale(${handleScale})`
-            : "translate(-50%,-50%)";
+        scaleEndpoint(anchor, active);
       });
     }
 
@@ -411,10 +414,21 @@ export default function OverviewAnchorRuntime() {
 
     function onCamera(event) {
       const detail = event.detail || {};
+      const previousScale = camera.scale;
       if (Number.isFinite(detail.scale)) camera.scale = detail.scale;
       if (Number.isFinite(detail.tx)) camera.tx = detail.tx;
       if (Number.isFinite(detail.ty)) camera.ty = detail.ty;
-      refreshAnchorVisuals();
+      if (camera.scale === previousScale) return;
+
+      // Positions are stored in map coordinates. Zoom only changes handle size.
+      if (windows) {
+        stage?.querySelectorAll(".pf-live-map-anchor,.pf-map-anchor").forEach(anchor => {
+          scaleEndpoint(anchor, anchor.classList.contains("pf-anchor-dot-active"));
+        });
+      } else {
+        const activeAnchor = stage?.querySelector(".pf-anchor-dot-active");
+        if (activeAnchor) scaleEndpoint(activeAnchor, true);
+      }
     }
 
     function onAnchorPointerDown(event) {
