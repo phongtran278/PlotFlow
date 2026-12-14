@@ -403,7 +403,7 @@ export default function OverviewPenRuntime() {
       const {code:rawCode,stage:requestedStage,status,automatic=false}=event.detail||{};
       const code=normalizeUnitCode(rawCode);
       if (!code||!stage||stage!==requestedStage||!stage.isConnected) return;
-      if (storage.projectId!=="vinhomes-saigon-park" || stage.dataset.overviewRenderMode!=="raster") {status?.("Native Masterplan required");return;}
+      if (stage.dataset.overviewAutoShape!=="true" || stage.dataset.overviewRenderMode!=="raster") {status?.("Native Masterplan required");return;}
       if (draft.length||vertexDrag||transformDrag) {status?.("Finish current highlight edit first");return;}
       if (autoBusy) {status?.("Auto Shape already running");return;}
       const existing=shapes.find(s=>s.unitCode===code && s.autoSource==="native-masterplan");
@@ -440,7 +440,7 @@ export default function OverviewPenRuntime() {
     function scheduleDefaultAutoShapes(delay = 140) {
       clearTimeout(autoBatchTimer);
       autoBatchTimer = window.setTimeout(async () => {
-        if (disposed || !stage?.isConnected || storage.projectId !== "vinhomes-saigon-park" ||
+        if (disposed || !stage?.isConnected || stage.dataset.overviewAutoShape !== "true" ||
             stage.dataset.overviewRenderMode !== "raster") return;
         if (autoBusy || draft.length || vertexDrag || transformDrag || !overviewBounds()) {
           scheduleDefaultAutoShapes(300);
@@ -831,7 +831,7 @@ export default function OverviewPenRuntime() {
         autoStatus.style.cssText = "font-size:9px;max-width:170px;overflow-wrap:anywhere;color:var(--pf-muted)";
       }
       if (autoStatus.previousElementSibling !== autoButton) autoButton.after(autoStatus);
-      autoButton.hidden = storage.projectId !== "vinhomes-saigon-park";
+      autoButton.hidden = stage?.dataset?.overviewAutoShape !== "true";
       if (!doneButton?.isConnected) {
         doneButton = document.createElement("button");
         doneButton.type = "button";

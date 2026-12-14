@@ -122,6 +122,8 @@ export default function OverviewWorkspace({
               data-overview-inventory={inventoryId}
               data-overview-group={overviewConfigured ? overviewGroup : ""}
               data-overview-project-id={project?.id || ""}
+              data-overview-auto-shape={overviewConfigured && project?.profile?.overview?.autoShape ? "true" : "false"}
+              data-overview-diagonal-limit={overviewConfigured ? String(project?.profile?.overview?.diagonalLimits?.[inventoryId]?.[overviewGroup] ?? 0) : "0"}
               data-overview-render-mode={overviewConfigured ? OVERVIEW_RENDER_MODE : "wireframe"}
               data-overview-raster-source={overviewConfigured ? "prepared-masterplan-page-1" : ""}
             >

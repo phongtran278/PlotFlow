@@ -5,8 +5,17 @@ const DEFAULT_PROFILE = {
   legacyStorage: false,
   topology: { kind: "unspecified", hierarchy: [] },
   sales: { schema: "project-sales-v1", fieldMap: {}, inventories: [] },
-  overview: { configured: false, groups: [] },
-  detail: { template: "sales-poster-v1" },
+  overview: { configured: false, groups: [], autoShape: false, diagonalLimits: {} },
+  detail: {
+    template: "sales-poster-v1",
+    defaultFloors: "",
+    automaticBranding: false,
+    automaticAmenities: false,
+    editableArchitecture: false,
+  },
+  features: {
+    designSaveControls: false,
+  },
   locator: { codeRules: {} },
   assets: { roles: [] },
 };
@@ -24,6 +33,7 @@ export function createProjectProfile(value = {}) {
     sales: mergeObject(DEFAULT_PROFILE.sales, value.sales),
     overview: mergeObject(DEFAULT_PROFILE.overview, value.overview),
     detail: mergeObject(DEFAULT_PROFILE.detail, value.detail),
+    features: mergeObject(DEFAULT_PROFILE.features, value.features),
     locator: mergeObject(DEFAULT_PROFILE.locator, value.locator),
     assets: mergeObject(DEFAULT_PROFILE.assets, value.assets),
   };
