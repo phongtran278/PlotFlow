@@ -183,40 +183,40 @@ function InventoryScope({ project, zone, inventory, mode, onMode }) {
               </div>
             </>}
           </aside>
-          <section className="detail-workspace-setup" aria-label="Chi tiết căn">
-            {selected ? <>
-              <h2>{selected.unit.unitCode}</h2>
-              <dl>
-                {[
-                  ["Loại hình", selected.unit.type],
-                  ["Diện tích đất (m²)", selected.unit.landArea],
-                  ["Diện tích xây dựng (m²)", selected.unit.constructionArea],
-                  ["Số tầng", selected.unit.floors],
-                  ["Tiêu chuẩn bàn giao", selected.offer.handover],
-                  ["Mã kiến trúc", selected.unit.architectureCode],
-                  ...priceFields.map(({ field, label }) => [label, displayPrice(selected.offer.prices[field], priceUnit)]),
-                  ["Chính sách", selected.offer.policyReference],
-                ].map(([label, value]) => (
-                  <div key={label}><dt>{label}</dt><dd>{value || "—"}</dd></div>
-                ))}
-              </dl>
-            </> : <p>{rows.length ? "Chọn một căn trong danh sách." : "Giỏ này chưa có căn."}</p>}
+          <div className="pf-inventory-detail-main">
+            <section className="detail-workspace-setup pf-inventory-unit-card" aria-label="Chi tiết căn">
+              {selected ? <>
+                <h2>{selected.unit.unitCode}</h2>
+                <dl>
+                  {[
+                    ["Loại hình", selected.unit.type],
+                    ["Diện tích đất (m²)", selected.unit.landArea],
+                    ["Diện tích xây dựng (m²)", selected.unit.constructionArea],
+                    ["Số tầng", selected.unit.floors],
+                    ["Tiêu chuẩn bàn giao", selected.offer.handover],
+                    ["Mã kiến trúc", selected.unit.architectureCode],
+                    ...priceFields.map(({ field, label }) => [label, displayPrice(selected.offer.prices[field], priceUnit)]),
+                    ["Chính sách", selected.offer.policyReference],
+                  ].map(([label, value]) => (
+                    <div key={label}><dt>{label}</dt><dd>{value || "—"}</dd></div>
+                  ))}
+                </dl>
+              </> : <p>{rows.length ? "Chọn một căn trong danh sách." : "Giỏ này chưa có căn."}</p>}
+            </section>
             <div className="pf-inventory-poster-stage">
-              <div className="component-stage">
-                <div className="component-canvas round1-canvas" style={{ "--detail-preview-zoom": 0.38 }}>
-                  <PosterCanvas
-                    key={posterUnit?.unitCode || "placeholder"}
-                    projectId={project.id}
-                    unit={posterUnit || undefined}
-                    assets={posterAssets}
-                    placeholderMode={!posterUnit}
-                    previewZoom={0.38}
-                    isEditing={false}
-                  />
-                </div>
+              <div className={posterUnit ? "pf-inventory-poster-frame" : "pf-inventory-poster-placeholder"}>
+                <PosterCanvas
+                  key={posterUnit?.unitCode || "placeholder"}
+                  projectId={project.id}
+                  unit={posterUnit || undefined}
+                  assets={posterAssets}
+                  placeholderMode={!posterUnit}
+                  previewZoom={0.38}
+                  isEditing={false}
+                />
               </div>
             </div>
-          </section>
+          </div>
         </div>
       )}
     </div>
