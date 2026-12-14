@@ -1,6 +1,9 @@
 import { InventorySourceButton, InventorySourceDialog } from "./InventorySourceDialog.jsx";
 import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import PosterCanvas from "../components/PosterCanvas";
+import { getAssetsForUnit } from "./detailPosterExport.jsx";
+import { posterUnitCode } from "../project/InventoryPoster.js";
 import { fetchInventorySheet } from "../core/sales/projectInventoryImport.js";
 import { normalizeUnitCode } from "../floorplan/unitCode.js";
 import InventoryTabs from "./InventoryTabs.jsx";
@@ -93,6 +96,22 @@ function InventoryScope({ project, zone, inventory, mode, onMode }) {
   const rows = snapshot?.rows ?? [];
   const selected = rows.find(({ unit }) => unit.unitCode === selectedCode);
   const visible = rows.filter(({ unit }) => unit.unitCode.includes(normalizeUnitCode(query)));
+  const posterUnit = useMemo(() => {
+    if (!selected) return null;
+    const { unit, offer } = selected;
+    return {
+      unitCode: unit.unitCode,
+      posterCode: posterUnitCode(inventory.id, unit.unitCode),
+      handover: offer?.handover || "",
+      landArea: unit.landArea,
+      constructionArea: unit.constructionArea,
+      floors: unit.floors,
+      architectureCode: unit.architectureCode,
+      priceOriginal: offer?.prices?.priceStandard || "",
+      priceAllIn: offer?.prices?.priceEarly || "",
+    };
+  }, [selected, inventory.id]);
+  const posterAssets = useMemo(() => getAssetsForUnit(posterUnit), [posterUnit]);
 
   const sheetForm = snapshot && (
     <form className="sheet-connect" onSubmit={submitSheet}>
@@ -182,6 +201,21 @@ function InventoryScope({ project, zone, inventory, mode, onMode }) {
                 ))}
               </dl>
             </> : <p>{rows.length ? "Chọn một căn trong danh sách." : "Giỏ này chưa có căn."}</p>}
+            <div className="pf-inventory-poster-stage">
+              <div className="component-stage">
+                <div className="component-canvas round1-canvas" style={{ "--detail-preview-zoom": 0.38 }}>
+                  <PosterCanvas
+                    key={posterUnit?.unitCode || "placeholder"}
+                    projectId={project.id}
+                    unit={posterUnit || undefined}
+                    assets={posterAssets}
+                    placeholderMode={!posterUnit}
+                    previewZoom={0.38}
+                    isEditing={false}
+                  />
+                </div>
+              </div>
+            </div>
           </section>
         </div>
       )}
