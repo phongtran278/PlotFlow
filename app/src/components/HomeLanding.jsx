@@ -28,7 +28,7 @@ const FLOW = [
   { key: "output", eyebrow: "OUTPUT", title: "Sales-ready design", body: "Overview + Detail", meta: "PNG · PDF · batch export" },
 ];
 
-export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, publicProjects, onViewProject, material = false }) {
+export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, accountAction, publicProjects, onViewProject, material = false }) {
   const homepage = useRef(null);
 
   useEffect(() => {
@@ -48,7 +48,6 @@ export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, pu
     elements.forEach(element => observer.observe(element));
     return () => observer.disconnect();
   }, [material]);
-
   const [filter, setFilter] = useState("All");
   const [openFaq, setOpenFaq] = useState(0);
   const [projectLibraryOpen, setProjectLibraryOpen] = useState(false);
@@ -61,6 +60,7 @@ export default function HomeLanding({ onOpenProject, onOpenPricing, onSignIn, pu
       <GlobalNav
         material={material}
         onSignIn={onSignIn}
+        accountAction={accountAction}
         active="product"
         onProduct={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         onProjects={onOpenProject}

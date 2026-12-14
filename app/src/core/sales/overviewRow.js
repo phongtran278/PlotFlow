@@ -1,3 +1,4 @@
+import { hasVosTag } from "../../data/posterSalesDefaults.js";
 import { assertUniqueUnitCodes, normalizeRow as normalizeSalesRow, parseCSV } from "./unitImport.js";
 import { normalizeUnitCode } from "../../floorplan/unitCode.js";
 
@@ -20,10 +21,11 @@ function pick(row, aliases = []) {
   return "";
 }
 
-const unitCodeHeaders = new Set(["unitCode", "Mã lô", "Mã căn", "Mã sản phẩm", "Mã SP", "Mã"].map(normKey));
+const unitCodeAliases = ["unitCode", "Mã lô", "Mã căn", "Mã sản phẩm", "Mã SP", "Mã"];
+const unitCodeHeaderKeys = new Set(unitCodeAliases.map(normKey));
 
 export function findSalesHeader(rows) {
-  return rows.findIndex(row => row.some(value => unitCodeHeaders.has(normKey(value))));
+  return rows.findIndex(row => row.some(value => unitCodeHeaderKeys.has(normKey(value))));
 }
 
 function text(value) {
@@ -41,7 +43,7 @@ export function canonicalHandoverGroup(value = "") {
 
 export function normalizeOverviewRow(row) {
   const sales = normalizeSalesRow(row);
-  const code = sales.unitCode || text(pick(row, ["unitCode", "Mã lô", "Mã căn", "Mã sản phẩm", "Mã SP", "Mã"]));
+  const code = sales.unitCode || text(pick(row, unitCodeAliases));
   if (!code) return null;
   return {
     code,
@@ -71,14 +73,21 @@ export function normalizeOverviewRow(row) {
   };
 }
 
+const paymentPriceColumns = [
+  ["priceStandard", "Giá thanh toán chuẩn"],
+  ["priceEarly", "Giá thanh toán sớm"],
+  ["price18", "Giá thanh toán vay 70% 18T"],
+  ["price24", "Giá thanh toán vay 70% 24T"],
+];
+
 // Both screens project the same accepted source row. Keep explicit Overview
 // prices alongside the Detail fields rather than inferring one from the other.
 export function normalizeProjectSalesRow(row) {
   const detail = normalizeSalesRow(row);
   const overview = normalizeOverviewRow(row);
   if (!overview) return detail;
-  const paymentPrices = Object.fromEntries(exclusivePrices.map(([key, label]) => [
-    key, text(detail[key]) ? detail[key] : pick(row, [label]),
+  const paymentPrices = Object.fromEntries(paymentPriceColumns.map(([key, header]) => [
+    key, text(detail[key]) ? detail[key] : pick(row, [header]),
   ]));
   return {
     ...detail,
@@ -92,18 +101,11 @@ export function normalizeProjectSalesRow(row) {
   };
 }
 
-const exclusivePrices = [
-  ["priceStandard", "Giá thanh toán chuẩn"],
-  ["priceEarly", "Giá thanh toán sớm"],
-  ["price18", "Giá thanh toán vay 70% 18T"],
-  ["price24", "Giá thanh toán vay 70% 24T"],
-];
-
 function findExclusiveHeader(rows) {
   return rows.findIndex(row => {
     const keys = new Set(row.map(normKey));
     return keys.has(normKey("MÃ CĂN")) && keys.has(normKey("HÌNH THỨC BÀN GIAO"))
-      && exclusivePrices.every(([, label]) => keys.has(normKey(label)));
+      && paymentPriceColumns.every(([, label]) => keys.has(normKey(label)));
   });
 }
 
@@ -118,16 +120,16 @@ export async function parseProjectSalesCSV(text, sheetFormat) {
     if (!/^[A-Z]+[0-9]+[A-Z]*-[0-9]+[A-Z]*$/.test(unitCode)) return {};
     if (seen.has(unitCode)) throw new Error(`Mã căn trùng trong Google Sheet: ${unitCode}.`);
     seen.add(unitCode);
-    const prices = Object.fromEntries(exclusivePrices.map(([key, label]) => [key, pick(row, [label])]));
+    const prices = Object.fromEntries(paymentPriceColumns.map(([key, label]) => [key, pick(row, [label])]));
     const unit = normalizeProjectSalesRow({ ...row, ...prices, unitCode });
-    const isVos = /\bVOS\b/i.test(unit.sourceFeature);
+    const isVos = hasVosTag(unit);
     return {
       ...unit,
       overview: { ...unit.overview, isVos },
       logoVariant: "LOGO_WHITE",
       showHotDeal: "true",
       showEarlyMoveIn: isVos ? "true" : "",
-      sheetPriceFields: exclusivePrices.map(([key]) => key),
+      sheetPriceFields: paymentPriceColumns.map(([key]) => key),
     };
   }, {
     findHeader(rows) {

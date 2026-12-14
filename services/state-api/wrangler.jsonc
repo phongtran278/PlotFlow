@@ -51,5 +51,10 @@
     "PLOTFLOW_ISOLATED_VSP": "1"
   },
   "keep_vars": true,
-  "preview_urls": false
+  "preview_urls": false,
+  "previews": {
+    "vars": {
+      "PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS": "1"
+    }
+  }
 }

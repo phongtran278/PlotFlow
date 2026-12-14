@@ -1,3 +1,4 @@
+import { sheetTabsResponse } from "./sheet-tabs.mjs";
 import { verifyAccessJwt } from "../../services/state-api/src/auth.js";
 
 import { PROJECTS } from "../src/product/projectCatalog.js";
@@ -5,7 +6,7 @@ import { PROJECTS } from "../src/product/projectCatalog.js";
 const legacyLogin = new Set(["/login", "/login/", "/login.html"]);
 const publicPage = new Set(["/", "/pricing", "/access-denied", "/session-expired", "/du-an", ...PROJECTS.flatMap(({ id }) => [`/du-an/${id}`, `/du-an/${id}/overview`, `/du-an/${id}/detail`])]);
 
-async function publicEntry(request, assets) {
+async function publicEntry(request, env) {
   const url = new URL(request.url);
   if (!legacyLogin.has(url.pathname) && !publicPage.has(url.pathname.replace(/\/$/, "") || "/")) return null;
   if (!["GET", "HEAD"].includes(request.method)) {
@@ -22,7 +23,11 @@ async function publicEntry(request, assets) {
       return Response.redirect(url, 302);
     }
   }
-  const page = await assets.fetch(new Request(new URL("/site/index.html", url), request));
+  if (/^\/du-an(?:\/|$)/.test(url.pathname) && await verifyWorkspaceSessionCookie(request, env)) {
+    url.pathname = `/projects${url.pathname.slice("/du-an".length)}`;
+    return new Response(null, { status: 302, headers: { Location: url.href, "Cache-Control": "private, no-store" } });
+  }
+  const page = await env.ASSETS.fetch(new Request(new URL("/site/index.html", url), request));
   const response = new Response(page.body, page);
   response.headers.set("Cache-Control", "no-store");
   response.headers.set("X-Content-Type-Options", "nosniff");
@@ -30,15 +35,19 @@ async function publicEntry(request, assets) {
   return response;
 }
 
-async function workspaceSession(request, env) {
-  const headers = { "Cache-Control": "no-store" };
-  if (request.method !== "GET") return new Response(null, { status: 405, headers: { ...headers, Allow: "GET" } });
+function verifyWorkspaceSessionCookie(request, env) {
   const cookie = request.headers.get("Cookie") || "";
   const token = cookie.split(";").map(pair => pair.trim()).find(pair => pair.startsWith("CF_Authorization="))
     ?.slice("CF_Authorization=".length);
-  const identity = token && await verifyAccessJwt(new Request(request.url, {
+  return token ? verifyAccessJwt(new Request(request.url, {
     headers: { "Cf-Access-Jwt-Assertion": token },
-  }), env).catch(() => null);
+  }), env).catch(() => null) : null;
+}
+
+async function workspaceSession(request, env) {
+  const headers = { "Cache-Control": "no-store" };
+  if (request.method !== "GET") return new Response(null, { status: 405, headers: { ...headers, Allow: "GET" } });
+  const identity = await verifyWorkspaceSessionCookie(request, env);
   return new Response(null, { status: identity ? 204 : 401, headers });
 }
 
@@ -57,7 +66,12 @@ export default {
       return new Response("Not Found", { status: 404 });
     }
     if (url.pathname === "/site/session") return workspaceSession(request, env);
-    const entry = await publicEntry(request, env.ASSETS);
+    if (url.pathname === "/v1/google-sheet-tabs") {
+      const identity = await verifyAccessJwt(request, env).catch(() => null)
+        || await verifyWorkspaceSessionCookie(request, env);
+      return sheetTabsResponse(request, identity);
+    }
+    const entry = await publicEntry(request, env);
     if (entry) return entry;
     if (url.pathname.startsWith("/v1/")) {
       if (!STATE_PATH.test(url.pathname) && !COLLABORATION_PATH.test(url.pathname) && !RECORDS_PATH.test(url.pathname)) return new Response("Not Found", { status: 404 });

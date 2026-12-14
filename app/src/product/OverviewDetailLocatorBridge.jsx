@@ -1,3 +1,4 @@
+import { readInventoryPosterMap } from "../project/InventoryPoster.js";
 import { useEffect } from "react";
 import { normalizeUnitCode, resolveUnitsAgainstIndex } from "../floorplan/unitCodeCompat.js";
 
@@ -72,7 +73,7 @@ export default function OverviewDetailLocatorBridge() {
       const codes = codesFromStage(layer);
       if (!codes.length) return;
 
-      const overrides = readJson(FLOORPLAN_OVERRIDE_KEY, {});
+      const overrides = readInventoryPosterMap(readJson(FLOORPLAN_OVERRIDE_KEY, {}), stage.dataset.overviewInventory);
       const signature = JSON.stringify({
         group: stage.dataset.overviewGroup || "",
         inventory: stage.dataset.overviewInventory || "",

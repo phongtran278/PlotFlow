@@ -4,6 +4,7 @@ import HomeLanding from "../src/components/HomeLanding.jsx";
 import PricingPage from "../src/components/PricingPage.jsx";
 import GlobalNav from "../src/components/GlobalNav.jsx";
 import ProductShell from "../src/product/ProductShell.jsx";
+import WorkspaceAccount from "../src/project/WorkspaceAccount.jsx";
 import { PROJECTS } from "../src/product/projectCatalog.js";
 import "../src/App.css";
 import "../src/product/DetailExperience.css";
@@ -13,12 +14,10 @@ import "./site.css";
 import "./material-home.css";
 import { useLanguage } from "../src/i18n/LanguageSwitch.jsx";
 import { t } from "../src/i18n/language.js";
-import { workspaceReturnPath } from "../src/project/workspaceSessionRoute.js";
+import { readWorkspaceSession, workspaceReturnPath } from "../src/project/workspaceSessionRoute.js";
 
 const openHome = () => location.assign("/");
 const openPricing = () => location.assign("/pricing");
-const openProjects = () => location.assign("/du-an");
-const openProject = id => location.assign(`/du-an/${id}`);
 const featured = PROJECTS.slice(0, 3).map(project => ({
   ...project, status: project.masterplan ? "active" : "soon",
   signal: project.previewOnly ? "Project preview" : undefined,
@@ -28,39 +27,66 @@ function PublicSite() {
   useLanguage();
   const login = useRef(null);
   const [target, setTarget] = useState(null);
+  const [session, setSession] = useState("checking");
   const connecting = useRef(false);
   const pathname = location.pathname.replace(/\/$/, "") || "/";
   const browsingProjects = pathname === "/du-an" || pathname.startsWith("/du-an/");
+  const projectBase = session === "active" ? "/projects" : "/du-an";
+  const openProjects = () => location.assign(projectBase);
+  const openProject = id => location.assign(`${projectBase}/${id}`);
+  const accountAction = session === "active"
+    ? <WorkspaceAccount publicSession showLabel />
+    : session === "checking" ? null : undefined;
 
   useEffect(() => {
     if (target && !login.current.open) login.current.showModal();
   }, [target]);
 
-  async function connectSheet(project) {
-    const path = `/projects/${project.id}/detail#detail-sheet-url`;
+  useEffect(() => {
+    let disposed = false;
+    function refreshSession() {
+      void readWorkspaceSession().then(status => {
+        if (disposed) return;
+        setSession(status);
+        if (status === "active" && browsingProjects) {
+          location.replace(workspaceReturnPath(`/projects${pathname.slice("/du-an".length)}${location.search}${location.hash}`));
+        }
+      });
+    }
+    function restoreFromHistory(event) {
+      if (event.persisted) refreshSession();
+    }
+    refreshSession();
+    window.addEventListener("pageshow", restoreFromHistory);
+    return () => {
+      disposed = true;
+      window.removeEventListener("pageshow", restoreFromHistory);
+    };
+  }, [pathname, browsingProjects]);
+
+  async function enterWorkspace(path, name) {
     if (connecting.current) return;
     connecting.current = true;
     try {
-      const response = await fetch("/site/session", { cache: "no-store", signal: AbortSignal.timeout(2500) });
-      if (response.status === 204) {
-        location.assign(path);
-        return;
-      }
-    } catch {
-      // Cloudflare Access makes the final decision when the user continues.
+      const status = await readWorkspaceSession();
+      setSession(status);
+      if (status === "signed-out") setTarget({ path, name });
+      else location.assign(path);
+    } finally {
+      connecting.current = false;
     }
-    connecting.current = false;
-    setTarget({ path, name: project.name });
   }
+
+  const connectSheet = project => enterWorkspace(`/projects/${project.id}/detail#detail-sheet-url`, project.name);
 
   const signIn = () => {
     const current = new URL(location.href);
     const path = current.pathname.replace(/\/$/, "");
-    setTarget({ path: /^\/du-an(?:\/|$)/.test(path)
+    return enterWorkspace(/^\/du-an(?:\/|$)/.test(path)
       ? `/projects${path.slice("/du-an".length)}${current.search}${current.hash}`
-      : "/projects" });
+      : "/projects");
   };
-  const nav = { onSignIn: signIn, onProjects: openProjects, onProduct: openHome, onPricing: openPricing };
+  const nav = { onSignIn: signIn, accountAction, onProjects: openProjects, onProduct: openHome, onPricing: openPricing };
   let content;
   if (pathname === "/session-expired") {
     const returnTo = workspaceReturnPath(new URLSearchParams(location.search).get("returnTo"));
@@ -85,11 +111,11 @@ function PublicSite() {
       </main>
     </>;
   } else if (pathname === "/pricing") {
-    content = <PricingPage onBack={openHome} onOpenWorkspace={openProjects} onProjects={openProjects} onSignIn={signIn} />;
+    content = <PricingPage onBack={openHome} onOpenWorkspace={openProjects} onProjects={openProjects} onSignIn={signIn} accountAction={accountAction} />;
   } else if (browsingProjects) {
     content = <ProductShell guest onExitWorkspace={openHome} onSignIn={signIn} onConnect={connectSheet} />;
   } else {
-    content = <HomeLanding onOpenProject={openProjects} onOpenPricing={openPricing} onSignIn={signIn}
+    content = <HomeLanding onOpenProject={openProjects} onOpenPricing={openPricing} onSignIn={signIn} accountAction={accountAction}
       material={import.meta.env.VITE_PLOTFLOW_MATERIAL_HOME === "1"}
       publicProjects={featured}
       onViewProject={openProject} />;

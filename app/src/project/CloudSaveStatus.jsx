@@ -2,7 +2,7 @@ import { workspaceSessionRedirect } from "./workspaceSessionRoute.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 import "./CloudSaveStatus.css";
-import { canUseArtworkWorkflow, getCloudConflictReview, resetLocalCloudConflict, readCloudRecoveryDrafts, useLatestCloudVersion, previewLatestDraftRecovery, recoverLatestDraft, usesManualDesignSave } from "./CloudProjectState.js";
+import { canUseArtworkWorkflow, getCloudConflictReview, resetLocalCloudConflict, readCloudRecoveryDrafts, useLatestCloudVersion as applyLatestCloudVersion, previewLatestDraftRecovery, recoverLatestDraft, usesManualDesignSave } from "./CloudProjectState.js";
 
 const messages = {
   saved: { get label() { return uiText("Đã lưu"); }, get title() { return uiText("Đã lưu lên máy chủ"); }, get detail() { return uiText("Máy chủ đã xác nhận lưu phiên bản mới."); } },
@@ -166,7 +166,7 @@ export default function CloudSaveStatus({ compact = false }) {
   async function switchToCloud() {
     setSwitching(true);
     try {
-      if (await useLatestCloudVersion()) {
+      if (await applyLatestCloudVersion()) {
         setReview(null);
         setBackupMessage("");
       } else {

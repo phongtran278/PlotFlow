@@ -1,3 +1,4 @@
+import { readPosterValue } from "../project/InventoryPoster.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 
@@ -11,10 +12,12 @@ function normalizeCode(value) {
   return String(value || "").toUpperCase().replace(/\s+/g, "").trim();
 }
 
-function readTemplatePin() {
+function readTemplatePin(unitCode) {
   try {
     const saved = JSON.parse(localStorage.getItem(TEMPLATE_LAYOUT_KEY) || "null");
-    return { ...DEFAULT_PIN, ...(saved?.pin3d || {}) };
+    const assignments = JSON.parse(localStorage.getItem("plotflow-design-assignments-r1") || "{}");
+    const layout = readPosterValue(assignments, normalizeCode(unitCode))?.posterLayout || saved;
+    return { ...DEFAULT_PIN, ...(layout?.pin3d || {}) };
   } catch {
     return DEFAULT_PIN;
   }
@@ -25,14 +28,14 @@ export function readSavedUnitPin(unitCode) {
   if (!code) return null;
   try {
     const all = JSON.parse(localStorage.getItem(UNIT_PIN_KEY) || "{}");
-    return all?.[code] || null;
+    return readPosterValue(all, code) || null;
   } catch {
     return null;
   }
 }
 
 function readPinLayout(unitCode) {
-  return { ...readTemplatePin(), ...readSavedUnitPin(unitCode) };
+  return { ...readTemplatePin(unitCode), ...readSavedUnitPin(unitCode) };
 }
 
 function persistPin(unitCode, pin) {
@@ -59,7 +62,7 @@ export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitC
     function sync(event) {
       const eventCode = normalizeCode(event?.detail?.unitCode);
       if (eventCode && eventCode !== normalizeCode(unitCode)) return;
-      setPin(event?.detail?.pin ? { ...readTemplatePin(), ...event.detail.pin } : readPinLayout(unitCode));
+      setPin(event?.detail?.pin ? { ...readTemplatePin(unitCode), ...event.detail.pin } : readPinLayout(unitCode));
     }
     window.addEventListener("plotflow-unit-pin-updated", sync);
     window.addEventListener("storage", sync);

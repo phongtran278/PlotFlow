@@ -3,6 +3,10 @@ import { mergeFreestyleUnits, readFreestyleUnits, writeFreestyleUnits } from "./
 import { InventorySourceButton, InventorySourceDialog } from "./product/InventorySourceDialog.jsx";
 import { workspaceDesignEnabled } from "./design-system/workspaceDesign.js";
 import { loadPolicyImageForExport } from "./components/PolicyImageOverlay.jsx";
+import { googleSheetSelection, googleSheetTabUrl, knownSheetTabs, matchingSheetTab, sheetTabNameFromExport } from "./core/sales/googleSheetTabs.js";
+import { resolvePosterSalesDefaults } from "./data/posterSalesDefaults.js";
+import { posterUnitCode, readInventoryPosterMap } from "./project/InventoryPoster.js";
+import { detailPriceRows } from "./core/sales/detailPriceRows.js";
 import { checkPublishedPrices } from "./project/WorkspaceRecords.js";
 import ArtworkVersions from "./project/ArtworkVersions.jsx";
 import { t as uiText } from "./i18n/language.js";
@@ -31,6 +35,7 @@ import {
   logoCatalog,
   pinAssets,
 } from "./data/assetCatalog";
+import { matchSaigonParkAmenities, resolveAmenitySlots } from "./data/saigonParkAmenities.js";
 import { brandFont, buildBrandFontCss } from "./data/brandConfig";
 import { getMemoryProfile } from "./runtime/memoryProfile";
 import InventoryTabs from "./product/InventoryTabs.jsx";
@@ -50,6 +55,7 @@ import {
   attachMatchToPageRender,
   buildFloorplanIndex,
   FLOORPLAN_FRAME_ASPECT,
+  loadBundledManifest,
   normalizeUnitCode,
   openVectorPdf,
   renderPdfPageBase,
@@ -64,11 +70,13 @@ const PAGE_CACHE_LIMIT = Math.max(1, Number(MEMORY_PROFILE.pageCacheTarget) || (
 const DEFAULT_MASTER_PDF_URL = "/masterplan/masterplan.pdf";
 const DEFAULT_MASTER_PDF_LABEL = "Masterplan mặc định";
 const LEGACY_SHEET_HISTORY_KEY = "plotflow-sheet-history-r1";
+const SHEET_TAB_DIRECTORY = "sheet-tab-directory";
 
 const ARTWORK_VERSION_MAX_BYTES = 8 * 1024 * 1024;
 const NO_SALES_SOURCE_MESSAGE = "Dán link Google Sheet để tải danh sách căn.";
 
 const EMPTY_UNITS = [];
+const SHARED_PROFILE = { physicalOnly: true };
 const EMPTY_PREVIEW_UNIT = {
   unitCode: "",
   type: "",
@@ -98,6 +106,7 @@ const EMPTY_ASSIGNMENT = {
   houseId: null,
   amenity1Id: null,
   amenity2Id: null,
+  amenitySuggestions: [],
   logoId: null,
   badges: [],
   pin3DVisible: false,
@@ -115,29 +124,20 @@ function loadLocalJson(key, fallback = {}) {
   }
 }
 
-function truthy(value) {
-  return ["1", "TRUE", "YES", "Y", "X", "ON"].includes(String(value || "").trim().toUpperCase());
-}
-
-function resolveDesignAssignment(unit, designAssignments) {
+function resolveDesignAssignment(unit, designAssignments, rankings = [], matchIndex, isSaigonPark = false) {
   if (!unit?.unitCode) return EMPTY_ASSIGNMENT;
   const code = normalizeUnitCode(unit.unitCode);
   const saved = designAssignments[code] || {};
-  const houseFromSheet = findCatalogAsset(houseCatalog, unit?.houseModel);
   const amenity1FromSheet = findCatalogAsset(amenityCatalog, unit?.amenity1);
   const amenity2FromSheet = findCatalogAsset(amenityCatalog, unit?.amenity2);
   const logoFromSheet = findCatalogAsset(logoCatalog, unit?.logoVariant);
-  const sheetBadges = [
-    truthy(unit?.showHotDeal) ? "BADGE_HOT_DEAL" : null,
-    truthy(unit?.showEarlyMoveIn) ? "BADGE_VE_O_SOM" : null,
-  ].filter(Boolean);
-
   return {
-    houseId: Object.prototype.hasOwnProperty.call(saved, "houseId") ? saved.houseId : (houseFromSheet?.id ?? null),
-    amenity1Id: Object.prototype.hasOwnProperty.call(saved, "amenity1Id") ? saved.amenity1Id : (amenity1FromSheet?.id ?? null),
-    amenity2Id: Object.prototype.hasOwnProperty.call(saved, "amenity2Id") ? saved.amenity2Id : (amenity2FromSheet?.id ?? null),
-    logoId: Object.prototype.hasOwnProperty.call(saved, "logoId") ? saved.logoId : (logoFromSheet?.id ?? null),
-    badges: Object.prototype.hasOwnProperty.call(saved, "badges") ? saved.badges : sheetBadges,
+    houseId: saved.houseId ?? null,
+    ...resolveAmenitySlots(rankings, matchIndex, saved, {
+      amenity1Id: amenity1FromSheet?.id ?? null,
+      amenity2Id: amenity2FromSheet?.id ?? null,
+    }),
+    ...resolvePosterSalesDefaults(unit, saved, logoFromSheet?.id ?? null, isSaigonPark),
     pin3DVisible: saved.pin3DVisible ?? false,
   };
 }
@@ -254,9 +254,9 @@ function statusLabel(status, overridden) {
   return { icon: "·", text: uiText("Chưa dò"), className: "unindexed" };
 }
 
-function loadOverrides() {
+function loadOverrides(inventoryId) {
   try {
-    return JSON.parse(localStorage.getItem("plotflow-floorplan-overrides-v6") || "{}");
+    return readInventoryPosterMap(loadLocalJson("plotflow-floorplan-overrides-v6", {}), inventoryId);
   } catch {
     return {};
   }
@@ -298,9 +298,9 @@ function extractFilenameFromDisposition(value = "") {
   try { return decodeURIComponent(raw).replace(/\.csv$/i, "").trim(); } catch { return raw.replace(/\.csv$/i, "").trim(); }
 }
 
-function loadManuallyLocated() {
+function loadManuallyLocated(inventoryId) {
   return Object.fromEntries(
-    Object.entries(loadLocalJson("plotflow-manual-floorplans-v1", {}))
+    Object.entries(readInventoryPosterMap(loadLocalJson("plotflow-manual-floorplans-v1", {}), inventoryId))
       .filter(([, item]) => item?.dataUrl?.startsWith("data:image/"))
       .map(([code]) => [code, true])
   );
@@ -330,7 +330,7 @@ function InventoryWorkspace() {
   const sheetFormat = profile?.sales?.inventories?.find(({ id }) => id === inventoryId)?.sheetFormat;
   const historyDomain = inventoryStorageDomain("sheet-history", inventoryId);
   const inventoryLinkDomain = inventoryStorageDomain("sheet-link", inventoryId);
-  const usesProjectArtwork = historyDomain === "sheet-history";
+  const usesCommonSheetHistory = historyDomain === "sheet-history";
   const workspaceKey = `plotflow-detail-workspace:${inventoryStorageDomain(projectId, inventoryId)}`;
   const [salesSource, setSalesSource] = useState(() => readSalesSource(projectId, inventoryId));
   const activeDataset = activeSalesDataset(salesSource);
@@ -345,16 +345,39 @@ function InventoryWorkspace() {
   const [profileError, setProfileError] = useState("");
   const [reviewedProfileCode, setReviewedProfileCode] = useState(null);
   const sheetUnits = useMemo(() => sourceUnits.map(unit => {
-    if (unit.freestyle) return unit;
-    const resolved = withUnitProfile(unit, unitProfiles);
+    if (unit.freestyle) return { ...unit, posterCode: posterUnitCode(inventoryId, unit.unitCode) };
+    const resolved = { ...withUnitProfile(unit, unitProfiles, SHARED_PROFILE), posterCode: posterUnitCode(inventoryId, unit.unitCode) };
     return projectId === "vinhomes-saigon-park" && !String(resolved.floors ?? "").trim()
       ? { ...resolved, floors: "4" } : resolved;
-  }), [sourceUnits, unitProfiles, projectId]);
+  }), [sourceUnits, unitProfiles, projectId, inventoryId]);
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [restoredWorkspace] = useState(() => readDetailWorkspace(workspaceKey));
   const [selectedUnitCode, setSelectedUnitCode] = useState(restoredWorkspace.selected);
   const [pricePreviewCount, setPricePreviewCount] = useState(0);
   const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);
+  const [sheetDirectory, setSheetDirectory] = useState(() => storage.readJson(SHEET_TAB_DIRECTORY));
+  const [tabPickerOpen, setTabPickerOpen] = useState(false);
+  const [selectedSheetTab, setSelectedSheetTab] = useState("");
+  const [tabLookup, setTabLookup] = useState("");
+  const tabRequestRef = useRef(null);
+  const sheetInputSelection = googleSheetSelection(sheetUrl);
+  const listedTabs = sheetDirectory?.id === sheetInputSelection?.id ? sheetDirectory?.tabs || [] : [];
+  const inventories = profile?.sales?.inventories;
+  const cachedSheets = useMemo(() => (inventories || []).filter(item => item.id !== inventoryId)
+    .map(({ id }) => {
+      const source = readSalesSource(projectId, id).sheet;
+      return source && { url: source.url, tabName: source.tabName, label: source.label };
+    }), [inventories, inventoryId, projectId]);
+  const rememberedTabs = sheetInputSelection && tabPickerOpen
+    ? knownSheetTabs(sheetInputSelection.id, [...cachedSheets, salesSource.sheet]) : [];
+  const pickerTabs = listedTabs.length ? listedTabs : rememberedTabs;
+  const connectedSheetSelection = googleSheetSelection(connectedSheetUrl);
+  const savedSheetTab = matchingSheetTab(sheetDirectory, connectedSheetUrl);
+  const connectedTabLabel = savedSheetTab?.name || salesSource.sheet?.tabName
+    || sheetTabNameFromExport(salesSource.sheet?.label);
+  const sharedWorkbookId = sheetDirectory?.id || googleSheetSelection(cachedSheets.find(source =>
+    googleSheetSelection(source?.url))?.url)?.id;
+  const hasSharedWorkbook = Boolean(sharedWorkbookId && sharedWorkbookId !== sheetInputSelection?.id);
   const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set(restoredWorkspace.codes));
   const [draftUnitCodes, setDraftUnitCodes] = useState(null);
   function saveFreestyleUnit(unit) {
@@ -400,8 +423,17 @@ function InventoryWorkspace() {
   const previewZoomRef = useRef(0.38);
   const previewZoomLabelRef = useRef(null);
   const [exportScale, setExportScale] = useState(3);
-  const [designAssignments, setDesignAssignments] = useState(() => loadLocalJson("plotflow-design-assignments-r1", {}));
-  const [lotOverlays, setLotOverlays] = useState(() => loadLocalJson("plotflow-lot-overlays-r1-v9", {}));
+  function readPosterMap(key) {
+    return readInventoryPosterMap(loadLocalJson(key, {}), inventoryId);
+  }
+
+  function writePosterEntry(key, code, value) {
+    const saved = loadLocalJson(key, {});
+    localStorage.setItem(key, JSON.stringify({ ...saved, [posterUnitCode(inventoryId, code)]: value }));
+  }
+
+  const [designAssignments, setDesignAssignments] = useState(() => readPosterMap("plotflow-design-assignments-r1"));
+  const [lotOverlays, setLotOverlays] = useState(() => readPosterMap("plotflow-lot-overlays-r1-v9"));
   const [assetPickerType, setAssetPickerType] = useState(null);
   function toggleAssetPicker(type) {
     setAssetPickerType(current => current === type ? null : type);
@@ -432,19 +464,19 @@ function InventoryWorkspace() {
   const floorplanImages = useMemo(() => Object.fromEntries(
     Object.entries(floorplanPreviews).map(([code, preview]) => [code, preview.dataUrl]),
   ), [floorplanPreviews]);
-  const [overrides, setOverrides] = useState(loadOverrides);
-  const [manuallyLocated, setManuallyLocated] = useState(loadManuallyLocated);
+  const [overrides, setOverrides] = useState(() => loadOverrides(inventoryId));
+  const [manuallyLocated, setManuallyLocated] = useState(() => loadManuallyLocated(inventoryId));
   useEffect(() => {
     function applyReconciledUnitSettings() {
-      setDesignAssignments(loadLocalJson("plotflow-design-assignments-r1", {}));
-      setLotOverlays(loadLocalJson("plotflow-lot-overlays-r1-v9", {}));
-      setOverrides(loadOverrides());
-      setManuallyLocated(loadManuallyLocated());
+      setDesignAssignments(readPosterMap("plotflow-design-assignments-r1"));
+      setLotOverlays(readPosterMap("plotflow-lot-overlays-r1-v9"));
+      setOverrides(loadOverrides(inventoryId));
+      setManuallyLocated(loadManuallyLocated(inventoryId));
       setUnitProfiles(readUnitProfiles(projectId));
     }
     window.addEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
     return () => window.removeEventListener("plotflow-unit-settings-reconciled", applyReconciledUnitSettings);
-  }, [projectId]);
+  }, [projectId, inventoryId]);
   const [manualLocateRequest, setManualLocateRequest] = useState(null);
   const issuesDialogRef = useRef(null);
   const [boundaryFailures, setBoundaryFailures] = useState({});
@@ -475,14 +507,14 @@ function InventoryWorkspace() {
     if (watchingCloud) return watchCloudProjectState(projectId);
   }, [projectId, watchingCloud]);
   const profileSource = sourceUnits.find(unit => unit.unitCode === selectedUnit?.unitCode);
-  const profileChanges = unitProfileChanges(profileSource, unitProfiles);
+  const profileChanges = unitProfileChanges(profileSource, unitProfiles, SHARED_PROFILE);
   const hasProfile = Object.hasOwn(unitProfiles, selectedCode);
   const ambiguousProfile = selectedCode && sourceUnits.filter(unit => normalizeUnitCode(unit.unitCode) === selectedCode).length > 1;
 
   function confirmUnitProfile() {
     if (!profileSource || ambiguousProfile || !canEditUnitProfiles()) return;
     try {
-      const next = saveUnitProfile(projectId, profileSource, profileChanges);
+      const next = saveUnitProfile(projectId, profileSource, profileChanges, SHARED_PROFILE);
       setUnitProfiles(next || readUnitProfiles(projectId));
       setProfileError(next ? "" : uiText("Hồ sơ vừa thay đổi. Hãy xem lại thông số trước khi lưu."));
     } catch {
@@ -511,11 +543,45 @@ function InventoryWorkspace() {
     setUnitProfiles(next);
   }
 
+  const [amenityManifest, setAmenityManifest] = useState(null);
+  const isSaigonPark = projectId === "vinhomes-saigon-park";
+
+  useEffect(() => {
+    if (!isSaigonPark || !selectedCode || amenityManifest) return;
+    let active = true;
+    loadBundledManifest().then(manifest => {
+      if (active) setAmenityManifest(manifest);
+    }).catch(error => {
+      if (active) console.warn("Saigon Park amenity locations unavailable", error);
+    });
+    return () => { active = false; };
+  }, [isSaigonPark, selectedCode, amenityManifest]);
+
+  const usesBundledLocator = Boolean(pdfDocRef.current?.__plotflowPreparedMasterplan);
+  const selectedAmenityRankings = useMemo(
+    () => isSaigonPark ? matchSaigonParkAmenities(selectedCode, amenityManifest) : [],
+    [isSaigonPark, selectedCode, amenityManifest]
+  );
+  // Saved crop candidates refer to this index only in bundled masterplan mode.
+  const selectedMatchIndex = usesBundledLocator ? overrides[selectedCode]?.selectedMatchIndex : undefined;
   const selectedLocator = selectedCode ? locatorResults[selectedCode] || null : null;
   const selectedAssignment = useMemo(
-    () => selectedUnit ? resolveDesignAssignment(selectedUnit, designAssignments) : EMPTY_ASSIGNMENT,
-    [selectedUnit, designAssignments]
+    () => resolveDesignAssignment(selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex, isSaigonPark),
+    [selectedUnit, designAssignments, selectedAmenityRankings, selectedMatchIndex, isSaigonPark]
   );
+  const isFirstAmenity = assetPickerType === "amenity1";
+  const amenityField = isFirstAmenity ? "amenity1Id" : "amenity2Id";
+  const amenitySuggestion = selectedAssignment.amenitySuggestions[isFirstAmenity ? 0 : 1];
+
+  function assignmentForExport(unit, manifest) {
+    const code = normalizeUnitCode(unit.unitCode);
+    return resolveDesignAssignment(
+      unit, designAssignments, matchSaigonParkAmenities(code, manifest),
+      usesBundledLocator ? overrides[code]?.selectedMatchIndex : undefined, isSaigonPark,
+    );
+  }
+  const selectedHouse = findCatalogAsset(houseCatalog, selectedAssignment.houseId)
+    || findCatalogAsset(houseCatalog, selectedUnit?.houseModel);
   const selectedAssets = useMemo(
     () => selectedUnit ? getAssetsForUnit(selectedUnit, floorplanImages, selectedAssignment) : getAssetsForUnit(null),
     [selectedUnit, floorplanImages, selectedAssignment]
@@ -535,10 +601,10 @@ function InventoryWorkspace() {
     floorplanPreviews[selectedCode], floorplanPreviewSignature(selectedCode, selectedLocator), lotOverlays[selectedCode],
   ) : null;
   const profileOpen = Boolean(selectedCode && reviewedProfileCode === selectedCode);
-  const profileReview = profileOpen ? unitProfileReview(profileSource, unitProfiles) : [];
-  const posterText = profileOpen ? readQuickTextOverride(selectedUnit?.unitCode) : {};
+  const profileReview = profileOpen ? unitProfileReview(profileSource, unitProfiles, SHARED_PROFILE) : [];
+  const posterText = profileOpen ? readQuickTextOverride(selectedUnit?.posterCode) : {};
   const profileAssignment = designAssignments[selectedCode];
-  const savedProfilePin = selectedCode ? readSavedUnitPin(selectedUnit.unitCode) : null;
+  const savedProfilePin = selectedCode ? readSavedUnitPin(selectedUnit.posterCode) : null;
   const profileAssets = [
     [uiText("Ảnh nhà"), houseCatalog, profileAssignment?.houseId],
     [uiText("Ảnh tiện ích 1"), amenityCatalog, profileAssignment?.amenity1Id],
@@ -573,11 +639,14 @@ function InventoryWorkspace() {
 
   useEffect(() => { setProfileError(""); }, [selectedCode]);
 
-  useEffect(() => () => sheetRequestRef.current?.abort(), []);
+  useEffect(() => () => {
+    sheetRequestRef.current?.abort();
+    tabRequestRef.current?.abort();
+  }, []);
 
   useEffect(() => {
     if (autoConnectSheetRef.current) return;
-    if (!usesProjectArtwork) {
+    if (!usesCommonSheetHistory) {
       const assignedUrl = storage.readJson(inventoryLinkDomain);
       const targetUrl = typeof assignedUrl === "string" ? assignedUrl : connectedSheetUrl || restoredWorkspace.sheetUrl;
       if (!targetUrl) return;
@@ -595,7 +664,7 @@ function InventoryWorkspace() {
     if (!targetUrl) return;
     autoConnectSheetRef.current = true;
     void connectGoogleSheet(targetUrl, { restore: true });
-  }, [connectedSheetUrl, restoredWorkspace, sheetHistory, projectId, inventoryId, usesProjectArtwork, storage, inventoryLinkDomain]);
+  }, [connectedSheetUrl, restoredWorkspace, sheetHistory, projectId, inventoryId, usesCommonSheetHistory, storage, inventoryLinkDomain]);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(SALES_EVENT, {
@@ -659,23 +728,31 @@ function InventoryWorkspace() {
     return () => window.removeEventListener("keydown", keydown);
   }, []);
 
-  function saveDesignAssignments(next) {
-    setDesignAssignments(next);
-    localStorage.setItem("plotflow-design-assignments-r1", JSON.stringify(next));
-  }
-
   function patchSelectedAssignment(patch) {
     if (!selectedUnit) return;
     const code = normalizeUnitCode(selectedUnit.unitCode);
-    const assignments = loadLocalJson("plotflow-design-assignments-r1", {});
-    const current = resolveDesignAssignment(selectedUnit, assignments);
-    saveDesignAssignments({ ...assignments, [code]: { ...current, ...patch } });
+    const assignments = readPosterMap("plotflow-design-assignments-r1");
+    const next = { ...assignments[code], ...resolveDesignAssignment(selectedUnit, assignments), ...patch };
+    delete next.amenitySuggestions;
+    // Preserve explicit choices without saving defaults as manual selections.
+    if (isSaigonPark) {
+      for (const field of ["amenity1Id", "amenity2Id", "logoId", "badges"]) {
+        if (!Object.hasOwn(assignments[code] ?? {}, field) && !Object.hasOwn(patch, field)) delete next[field];
+      }
+    }
+    writePosterEntry("plotflow-design-assignments-r1", code, next);
+    setDesignAssignments({ ...assignments, [code]: next });
+  }
+
+  function selectHouse(houseId) {
+    patchSelectedAssignment({ houseId });
+    setAssetPickerType(null);
   }
 
   function toggleBadge(id) {
     const current = selectedAssignment.badges || [];
     const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id].slice(-2);
-    patchSelectedAssignment({ badges: next });
+    patchSelectedAssignment({ badges: next, badgeOverride: true });
   }
 
   function viewSignature(view) {
@@ -717,6 +794,66 @@ function InventoryWorkspace() {
     window.requestAnimationFrame(() => sheetInputRef.current?.focus({ preventScroll: true }));
   }
 
+  function updateSheetUrl(input) {
+    tabRequestRef.current?.abort();
+    tabRequestRef.current = null;
+    setTabLookup("");
+    setTabPickerOpen(false);
+    setSelectedSheetTab("");
+    setSheetUrl(input);
+  }
+
+  async function openSheetTabPicker(input = sheetUrl, { reuse = false } = {}) {
+    const selection = googleSheetSelection(input);
+    if (!selection) {
+      setTabLookup("invalid");
+      return;
+    }
+    tabRequestRef.current?.abort();
+    tabRequestRef.current = null;
+    if (reuse) setSheetUrl(input);
+    setTabPickerOpen(true);
+    setSelectedSheetTab(selection.gid ?? "");
+    if (reuse && sheetDirectory?.id === selection.id && sheetDirectory.tabs?.length) {
+      setTabLookup("");
+      return;
+    }
+    const request = new AbortController();
+    tabRequestRef.current = request;
+    setTabLookup("loading");
+    try {
+      const response = await fetch(`/v1/google-sheet-tabs?id=${encodeURIComponent(selection.id)}`, {
+        cache: "no-store", signal: request.signal,
+      });
+      const payload = response.ok ? await response.json() : null;
+      if (!Array.isArray(payload?.tabs) || !payload.tabs.length) throw new Error("Tabs unavailable");
+      if (request.signal.aborted) return;
+      const loaded = { id: selection.id, tabs: payload.tabs };
+      setSheetDirectory(loaded);
+      setTabLookup("");
+    } catch {
+      if (!request.signal.aborted) setTabLookup("unavailable");
+    } finally {
+      if (tabRequestRef.current === request) tabRequestRef.current = null;
+    }
+  }
+
+  function submitSheetConnection(event) {
+    event.preventDefault();
+    const selection = googleSheetSelection(sheetUrl);
+    const tab = pickerTabs.find(item => item.gid === selectedSheetTab);
+    if (selection && tabPickerOpen && tab) {
+      const target = googleSheetTabUrl(selection.id, tab.gid);
+      void connectGoogleSheet(target, { refresh: target === connectedSheetUrl, tabName: tab.name });
+      return;
+    }
+    if (selection && selection.gid === null) {
+      if (!tabPickerOpen) void openSheetTabPicker();
+      return;
+    }
+    void connectGoogleSheet(sheetUrl, { refresh: sheetUrl.trim() === connectedSheetUrl });
+  }
+
   async function fetchSheetData(sourceUrl, signal) {
     let csvUrl;
     try {
@@ -748,7 +885,7 @@ function InventoryWorkspace() {
     return saved;
   }
 
-  async function connectGoogleSheet(sourceUrl = sheetUrl, { restore = false, refresh = false } = {}) {
+  async function connectGoogleSheet(sourceUrl = sheetUrl, { restore = false, refresh = false, tabName } = {}) {
     const targetUrl = sourceUrl.trim();
     if (!targetUrl || sourceBusyRef.current) return;
     sourceBusyRef.current = true;
@@ -761,24 +898,33 @@ function InventoryWorkspace() {
       const { units: importedUnits, displayName } = await fetchSheetData(targetUrl, request.signal);
       if (request.signal.aborted) return;
       let releaseCheckFailed = false;
-      if (usesProjectArtwork && canEditUnitProfiles()) {
+      if (canEditUnitProfiles()) {
         const byCode = new Map(importedUnits.map(row => {
           const unit = row.detail || row;
-          const prices = [unit.priceOriginal, unit.priceStandard, unit.priceEarly, unit.price18, unit.price24].map(formatPriceBillions);
+          const prices = detailPriceRows(unit).map(row => formatPriceBillions(row.value));
+          if (prices.length === 4) prices.unshift("—");
           return [normalizeUnitCode(unit.unitCode), prices];
         }));
-        try { await checkPublishedPrices(projectId, byCode); }
+        try { await checkPublishedPrices(projectId, byCode, inventoryId); }
         catch { releaseCheckFailed = true; }
       }
       if (request.signal.aborted) return;
+      const resolvedTab = tabName || matchingSheetTab(sheetDirectory, targetUrl)?.name
+        || (salesSource.sheet?.url === targetUrl ? salesSource.sheet.tabName : undefined)
+        || sheetTabNameFromExport(displayName);
       const saved = commitSalesSource({
         ...salesSource,
         active: "sheet",
-        sheet: { url: targetUrl, label: displayName, units: importedUnits, updatedAt: Date.now() },
+        sheet: { url: targetUrl, label: displayName, tabName: resolvedTab, units: importedUnits, updatedAt: Date.now() },
       });
       if (!restore) {
-        saveSheetHistoryEntry(targetUrl, displayName);
-        if (!usesProjectArtwork) storage.writeJson(inventoryLinkDomain, targetUrl);
+        saveSheetHistoryEntry(targetUrl, resolvedTab || displayName);
+        if (sheetDirectory?.id === googleSheetSelection(targetUrl)?.id && resolvedTab) {
+          storage.writeJson(SHEET_TAB_DIRECTORY, sheetDirectory);
+        }
+        setTabPickerOpen(false);
+        setTabLookup("");
+        if (!usesCommonSheetHistory) storage.writeJson(inventoryLinkDomain, targetUrl);
       }
       const restoringSelection = restore && (
         !restoredWorkspace.sheetUrl || restoredWorkspace.sheetUrl === targetUrl
@@ -809,7 +955,9 @@ function InventoryWorkspace() {
   function disconnectGoogleSheet() {
     if (sourceBusyRef.current || !connectedSheetUrl) return;
     const saved = commitSalesSource(disconnectSalesSheet(salesSource));
-    if (!usesProjectArtwork) storage.writeJson(inventoryLinkDomain, "");
+    setTabPickerOpen(false);
+    setTabLookup("");
+    if (!usesCommonSheetHistory) storage.writeJson(inventoryLinkDomain, "");
     setSheetUrl("");
     resetWorkspaceSelection();
     setConnectionState("idle");
@@ -1094,13 +1242,13 @@ function InventoryWorkspace() {
     if (request !== fineTuneRequestRef.current) return;
     const signature = cropSignature(match, fineTuneCandidateIndex, view);
     if (roadWidth) saveMapField(code, "roadWidth", roadWidth);
-    const nextOverrides = { ...loadOverrides(), [code]: { selectedMatchIndex: fineTuneCandidateIndex, view } };
-    const nextLots = { ...loadLocalJson("plotflow-lot-overlays-r1-v9", {}), [code]: { ...overlay, cropSignature: signature, stale: false } };
+    const nextOverrides = { ...loadOverrides(inventoryId), [code]: { selectedMatchIndex: fineTuneCandidateIndex, view } };
+    const nextLots = { ...readPosterMap("plotflow-lot-overlays-r1-v9"), [code]: { ...overlay, cropSignature: signature, stale: false } };
     previewGenerationRef.current += 1;
     setOverrides(nextOverrides);
     setLotOverlays(nextLots);
-    localStorage.setItem("plotflow-floorplan-overrides-v6", JSON.stringify(nextOverrides));
-    localStorage.setItem("plotflow-lot-overlays-r1-v9", JSON.stringify(nextLots));
+    writePosterEntry("plotflow-floorplan-overrides-v6", code, nextOverrides[code]);
+    writePosterEntry("plotflow-lot-overlays-r1-v9", code, nextLots[code]);
     commitFloorplanPreview(code, signature, hq.dataUrl, nextLots[code]);
     closeFineTune();
   }
@@ -1250,7 +1398,8 @@ function InventoryWorkspace() {
   }
 
   async function renderArtworkVersion(unit) {
-    const assignment = resolveDesignAssignment(unit, designAssignments);
+    const manifest = amenityManifest ?? (isSaigonPark ? await loadBundledManifest().catch(() => null) : null);
+    const assignment = assignmentForExport(unit, manifest);
     const { images, overlay } = await floorplanForExport(unit, 3);
     const canvas = await renderUnitToCanvas(projectId, unit, images, assignment, overlay, 3, {});
     let smaller;
@@ -1285,10 +1434,11 @@ function InventoryWorkspace() {
       setExportProgress({ current: 0, total });
       const zip = total > 1 ? new (await import("jszip")).default() : null;
       const reusable = {};
+      const manifest = amenityManifest ?? (isSaigonPark ? await loadBundledManifest().catch(() => null) : null);
       for (const [index, unit] of targets.entries()) {
         setExportProgress({ current: index + 1, total });
         setExportMessage(uiText("Đang xuất {{1}}/{{2}} · {{3}}", index + 1, total, unit.unitCode));
-        const assignment = resolveDesignAssignment(unit, designAssignments);
+        const assignment = assignmentForExport(unit, manifest);
         const { images, overlay } = await floorplanForExport(unit, exportScale);
         const filename = `${unit.unitCode}.png`;
         const canvas = await renderUnitToCanvas(projectId, unit, images, assignment, overlay, exportScale, reusable);
@@ -1339,18 +1489,46 @@ function InventoryWorkspace() {
   const inventoryLabel = uiText(profile?.sales?.inventories?.find(item => item.id === inventoryId)?.label || "Giỏ hàng");
   const sheetConnection = (
     <div className="sheet-connect">
-      <form className="sheet-connect-form" onSubmit={(event) => {
-        event.preventDefault();
-        void connectGoogleSheet(sheetUrl, { refresh: sheetUrl.trim() === connectedSheetUrl });
-      }}>
+      <form className="sheet-connect-form" onSubmit={submitSheetConnection}>
         <label htmlFor="detail-sheet-url">{uiText("Link Google Sheet")}</label>
         <div className="sheet-connect-row">
           <input id="detail-sheet-url" ref={sheetInputRef} type="url" value={sheetUrl}
-            onChange={(event) => setSheetUrl(event.target.value)} placeholder={uiText("Dán link Google Sheet")}
+            onChange={(event) => updateSheetUrl(event.target.value)} placeholder={uiText("Dán link Google Sheet")}
             disabled={sourceClass === "loading" || isExporting} required />
-          <button type="submit" disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting}>{uiText("Kết nối")}</button>
+          <button type="submit" disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting
+            || tabLookup === "loading" || (sheetInputSelection?.gid === null && tabLookup === "unavailable" && !selectedSheetTab)
+            || (tabPickerOpen && sheetInputSelection?.gid === null && !selectedSheetTab)}>{uiText("Kết nối")}</button>
         </div>
+        <div className="sheet-connect-actions">
+          <button type="button" className="refresh-button" onClick={() => openSheetTabPicker()}
+            disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting || tabLookup === "loading"}>{uiText("Chọn tab Google Sheet")}</button>
+          {hasSharedWorkbook && <button type="button" className="refresh-button" disabled={sourceClass === "loading" || isExporting}
+            onClick={() => openSheetTabPicker(`https://docs.google.com/spreadsheets/d/${sharedWorkbookId}/edit`, { reuse: true })}>{uiText("Dùng file chung")}</button>}
+        </div>
+        {tabPickerOpen && pickerTabs.length > 0 && (
+          <label className="sheet-tab-picker">
+            {uiText("Tab cần kết nối")}
+            <select value={selectedSheetTab} onChange={event => setSelectedSheetTab(event.target.value)}
+              disabled={sourceClass === "loading" || isExporting}>
+              <option value="">{uiText("Chọn một tab")}</option>
+              {pickerTabs.map(tab => <option key={tab.gid} value={tab.gid}>{tab.name}</option>)}
+            </select>
+          </label>
+        )}
+        {tabLookup === "loading" && <small role="status">{uiText("Đang tải danh sách tab…")}</small>}
+        {tabLookup === "invalid" && <small role="alert">{uiText("Invalid Google Sheets link. Copy the link from the Sheet you want to use.")}</small>}
+        {tabLookup === "unavailable" && <small role="status">{uiText(pickerTabs.length
+          ? "Đang hiện các tab đã dùng. Để thêm tab khác, hãy mở tab đó trong Google Sheets và sao chép link."
+          : "Không đọc được danh sách tab. Mở tab cần dùng trong Google Sheets rồi sao chép link.")}</small>}
       </form>
+      {connectedSheetUrl && (
+        <p className="sheet-active-tab"><span>{uiText(connectedTabLabel ? "Tab đang dùng" : "Nguồn đang dùng")}</span>
+          {connectedSheetSelection
+            ? <a href={googleSheetTabUrl(connectedSheetSelection.id, connectedSheetSelection.gid ?? "0")}
+                target="_blank" rel="noopener noreferrer" title={connectedTabLabel || salesSource.sheet?.label}>{connectedTabLabel || salesSource.sheet?.label}</a>
+            : <strong>{connectedTabLabel || salesSource.sheet?.label}</strong>}
+        </p>
+      )}
       {connectedSheetUrl && (
         <div className="sheet-connect-actions">
           <button type="button" className="refresh-button" onClick={() => connectGoogleSheet(connectedSheetUrl, { refresh: true })} disabled={sourceClass === "loading" || isExporting}>{uiText("Cập nhật từ Sheet")}</button>
@@ -1383,7 +1561,7 @@ function InventoryWorkspace() {
   );
 
   return (
-    <div className="plotflow-shell" ref={collaborationWorkspaceRef}>
+    <div className="plotflow-shell" data-detail-inventory={inventoryId} ref={collaborationWorkspaceRef}>
       {freestyleAllowed && <FreestyleUnitDialog units={sheetUnits} houses={houseCatalog} amenities={amenityCatalog} onSave={saveFreestyleUnit} onRemove={removeFreestyleUnit} />}
       <CollaboratorCursors connection={cursorConnection} surface="workspace" surfaceRef={collaborationWorkspaceRef}
         localSurfaces={[assetPickerType || cursorSurface]} participants={participants} />
@@ -1530,7 +1708,8 @@ function InventoryWorkspace() {
           fineTuneLoading ? <div className="finetune-loading">{uiText("Rendering PDF page…")}</div> : (
             <FloorplanFineTune
               key={`${fineTuneUnitCode}-${fineTuneCandidateIndex}`}
-              unit={fineTuneUnit} locatorResult={fineTuneResult} pageRender={fineTunePageRender}
+              unit={fineTuneUnit} posterBranding={fineTuneUnit ? getAssetsForUnit(fineTuneUnit, {}, assignmentForExport(fineTuneUnit, amenityManifest)) : null}
+              locatorResult={fineTuneResult} pageRender={fineTunePageRender}
               initialView={fineTuneInitialView}
               initialOverlay={editingSavedCandidate ? lotOverlayForCrop(fineTuneUnitCode) : null}
               canEditRoadWidth={canEditMapFields(fineTuneUnitCode)}
@@ -1552,8 +1731,8 @@ function InventoryWorkspace() {
               <div className="stage-actions">
                 <strong>{selectedUnit?.unitCode || "NO DATA"}</strong>
                 {unitPresence}
-                {usesProjectArtwork && selectedUnit && !isLayoutEditing && <ArtworkProfile projectId={projectId} unit={selectedUnit.unitCode} canvasRef={componentCanvasRef} disabled={pricePreviewCount > 0} />}
-                {selectedUnit && !isLayoutEditing && <ArtworkVersions projectId={projectId} code={selectedCode} allowSavedVersions={usesProjectArtwork}
+                {selectedUnit && !isLayoutEditing && <ArtworkProfile inventoryId={inventoryId} projectId={projectId} unit={selectedCode} canvasRef={componentCanvasRef} disabled={pricePreviewCount > 0} />}
+                {selectedUnit && !isLayoutEditing && <ArtworkVersions projectId={projectId} code={selectedCode} inventoryId={inventoryId}
                   readSnapshot={readArtworkVersion} capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} disabled={pricePreviewCount > 0} />}
                 {!isLayoutEditing && (
                   <div className="preview-zoom-controls">
@@ -1597,7 +1776,7 @@ function InventoryWorkspace() {
                 onEditFloorplan={selectedLocator?.matches?.length ? () => openFineTune() : null}
                 onChooseAsset={selectedUnit ? toggleAssetPicker : null}
                 assetPickerType={assetPickerType}
-                onResetHouse={selectedUnit ? () => patchSelectedAssignment({ houseId: null }) : null}
+                onResetHouse={selectedUnit ? () => selectHouse(null) : null}
                 lotOverlay={selectedLotOverlay}
                       />
 
@@ -1640,7 +1819,7 @@ function InventoryWorkspace() {
                     </>}
                     {profileError && <p role="alert">{profileError}</p>}
                   </details>
-                  <AssetChip label={uiText("Choose House Model")} asset={houseCatalog.find((item) => item.id === selectedAssignment.houseId)} expanded={assetPickerType === "house"} onClick={() => toggleAssetPicker("house")} emptyLabel={uiText("Auto-selected")} />
+                  <AssetChip label={uiText("Choose House Model")} asset={selectedHouse} expanded={assetPickerType === "house"} onClick={() => toggleAssetPicker("house")} emptyLabel={uiText("Auto-selected")} />
                   <AssetChip label={uiText("Amenity 01")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity1Id)} expanded={assetPickerType === "amenity1"} onClick={() => toggleAssetPicker("amenity1")} emptyLabel={uiText("Choose amenity")} />
                   <AssetChip label={uiText("Amenity 02")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity2Id)} expanded={assetPickerType === "amenity2"} onClick={() => toggleAssetPicker("amenity2")} emptyLabel={uiText("Choose amenity")} />
                   <AssetChip label="Logo" asset={logoCatalog.find((item) => item.id === selectedAssignment.logoId)} expanded={assetPickerType === "logo"} onClick={() => toggleAssetPicker("logo")} emptyLabel={uiText("No logo")} />
@@ -1659,9 +1838,28 @@ function InventoryWorkspace() {
       </main>
 
 
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "house"} title={uiText("Choose House Model")} catalog={houseCatalog} value={selectedAssignment.houseId} onSelect={(id) => { patchSelectedAssignment({ houseId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "amenity1" || assetPickerType === "amenity2"} title={assetPickerType === "amenity1" ? "Choose Amenity 01" : "Choose Amenity 02"} subtitle="Featured amenities only." catalog={amenityCatalog} value={assetPickerType === "amenity1" ? selectedAssignment.amenity1Id : selectedAssignment.amenity2Id} onSelect={(id) => { patchSelectedAssignment(assetPickerType === "amenity1" ? { amenity1Id: id } : { amenity2Id: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title={uiText("Choose Project Logo")} subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence}
+        open={assetPickerType === "house"} title={uiText("Choose House Model")} catalog={houseCatalog}
+        value={selectedHouse?.id} onSelect={selectHouse}
+        resetLabel={selectedAssignment.houseId ? uiText("Dùng lại mẫu tự động") : undefined}
+        onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence}
+        open={assetPickerType === "amenity1" || assetPickerType === "amenity2"}
+        title={uiText(isFirstAmenity ? "Choose Amenity 01" : "Choose Amenity 02")}
+        subtitle={amenitySuggestion
+          ? uiText(isFirstAmenity ? "Tiện ích gần nhất trên mặt bằng: {{1}}" : "Tiện ích gần tiếp theo trên mặt bằng: {{1}}",
+            amenityCatalog.find(item => item.id === amenitySuggestion)?.name)
+          : uiText("Featured amenities only.")}
+        catalog={amenityCatalog}
+        value={selectedAssignment[amenityField]}
+        resetLabel={amenitySuggestion && designAssignments[selectedCode]?.[amenityField]
+          ? uiText("Dùng lại tiện ích tự động") : undefined}
+        onSelect={(id) => {
+          patchSelectedAssignment({ [amenityField]: id });
+          setAssetPickerType(null);
+        }}
+        onClose={() => setAssetPickerType(null)} />
+      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title={uiText("Choose Project Logo")} subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id, logoOverride: true }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
     </div>
   );
 }

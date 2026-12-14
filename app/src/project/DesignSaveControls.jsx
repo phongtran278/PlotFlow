@@ -20,15 +20,14 @@ export default function DesignSaveControls() {
   const [result, setResult] = useState("");
   const popover = useRef(null);
   const trigger = useRef(null);
+  const SaveButton = workspaceDesignEnabled ? PFButton : "button";
   useEffect(() => {
     if (!enabled) return;
     const update = () => setState(getDesignDraftStatus());
     window.addEventListener("plotflow-design-draft", update);
     window.addEventListener("plotflow-cloud-state-status", update);
     update();
-    const SaveButton = workspaceDesignEnabled ? PFButton : "button";
-
-  return () => {
+    return () => {
       window.removeEventListener("plotflow-design-draft", update);
       window.removeEventListener("plotflow-cloud-state-status", update);
     };

@@ -1,3 +1,4 @@
+import { displayPosterCode, posterInventory, posterRecordCode } from "./InventoryPoster.js";
 import { getLanguage, t as uiText } from "../i18n/language.js";
 import { useRef, useState } from "react";
 import { canUseArtworkWorkflow, readArtworkProfile, saveArtworkAction } from "./CloudProjectState.js";
@@ -26,6 +27,7 @@ export async function artworkSnapshot(canvas) {
   const prices = Array.from(copy.querySelectorAll(".price-box"), node =>
     node.querySelector(".price-value")?.textContent.trim().replace(/\s+/g, " ").replace(/(\d),(?=\d)/g, "$1.") || ""
   );
+  if (prices.length === 4 && !copy.querySelector("[data-price-field=priceOriginal]")) prices.unshift("—");
   if (prices.length !== 5) throw new Error(uiText("Chưa đọc được đủ 5 ô giá trên artwork."));
   // Read visible artwork content and element geometry without preview zoom or selection state.
   const parts = [copy.textContent.trim().replace(/\s+/g, " "), ...Array.from(copy.querySelectorAll(
@@ -36,7 +38,7 @@ export async function artworkSnapshot(canvas) {
   return { revision, prices };
 }
 
-export default function ArtworkProfile({ projectId, unit, canvasRef, accountLabel, disabled = false }) {
+export default function ArtworkProfile({ projectId, unit, inventoryId, canvasRef, accountLabel, disabled = false }) {
   const dialog = useRef(null);
   const [data, setData] = useState(null);
   const [current, setCurrent] = useState(null);
@@ -44,6 +46,7 @@ export default function ArtworkProfile({ projectId, unit, canvasRef, accountLabe
   const [pending, setPending] = useState(false);
   if (!canUseArtworkWorkflow(projectId)) return null;
   const code = unit?.trim().toUpperCase();
+  const recordCode = code ? posterRecordCode(inventoryId, code) : "";
   const readSnapshot = () => artworkSnapshot(canvasRef?.current?.querySelector(".poster-canvas"));
   async function open() {
     setData(null);
@@ -52,7 +55,7 @@ export default function ArtworkProfile({ projectId, unit, canvasRef, accountLabe
     dialog.current?.showModal();
     setPending(true);
     try {
-      setData(await readArtworkProfile(projectId, code));
+      setData(await readArtworkProfile(projectId, recordCode));
       if (code) setCurrent(await readSnapshot());
     } catch (error) { setMessage(error.message); }
     finally { setPending(false); }
@@ -63,7 +66,7 @@ export default function ArtworkProfile({ projectId, unit, canvasRef, accountLabe
     try {
       const snapshot = await readSnapshot();
       setCurrent(snapshot);
-      setData(await saveArtworkAction(projectId, { ...snapshot, unit: code, action }));
+      setData(await saveArtworkAction(projectId, { ...snapshot, unit: recordCode, action }));
       setMessage(uiText("Đã cập nhật trạng thái trên cloud."));
     } catch (error) { setMessage(error.message); }
     finally { setPending(false); }
@@ -88,7 +91,7 @@ export default function ArtworkProfile({ projectId, unit, canvasRef, accountLabe
         <h3>{uiText("Badge")}</h3>
         {data.badges.length ? <ul>{data.badges.map(id => <li key={id}><strong>{uiText(BADGES[id]?.[0])}</strong> · {uiText(BADGES[id]?.[1])}</li>)}</ul> : <p>{uiText("Badge sẽ xuất hiện khi artwork của bạn được đồng đội duyệt.")}</p>}
         <h3>{uiText("Đóng góp gần đây")}</h3>
-        {data.contributions.length ? <ul>{data.contributions.map((entry, i) => <li key={i}>{ACTIONS[entry.action]} · {entry.unit} · {formatDate(entry.at)}</li>)}</ul> : <p>{uiText("Chưa có lượt gửi hoặc duyệt artwork.")}</p>}
+        {data.contributions.length ? <ul>{data.contributions.map((entry, i) => <li key={i}>{ACTIONS[entry.action]} · {displayPosterCode(entry.unit)}{posterInventory(entry.unit) === "exclusive" ? ` · ${uiText("Giỏ độc quyền")}` : ""} · {formatDate(entry.at)}</li>)}</ul> : <p>{uiText("Chưa có lượt gửi hoặc duyệt artwork.")}</p>}
       </>}
       {data && code && <>
         <p><strong>{readyToReview ? uiText("Đang chờ duyệt") : changed ? (priceChanged ? uiText("Cần duyệt lại · Giá đã thay đổi") : uiText("Cần duyệt lại · Artwork đã thay đổi")) : sent ? uiText("Bản gửi duyệt khác bản đang xem") : returned && !approved ? uiText("Đã trả về sửa") : approved ? uiText("Đã duyệt") : uiText("Chưa duyệt")}</strong></p>

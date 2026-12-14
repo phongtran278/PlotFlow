@@ -198,3 +198,35 @@ test("Saigon Park exclusive imports the sales header below the title and keeps t
   assert.equal(legacy.showHotDeal, "");
   assert.equal(legacy.logoVariant, "");
 });
+
+test("shared Sheet imports the two current rows below a banner and ignores blank rows", async () => {
+  const { parseProjectSalesCSV } = await import("../src/core/sales/overviewRow.js");
+  const units = await parseProjectSalesCSV([
+    "GIỎ HÀNG CHUNG,,,,,",
+    ",,,,,",
+    "STT,MÃ CĂN,TIÊU CHUẨN BÀN GIAO,DIỆN TÍCH,LỘ GIỚI,GIÁ TT SỚM",
+    ",,,,,",
+    "1,TL11-07,Hoàn thiện,80,13,4000000000",
+    "2,AS83-32,Giãn xây,100,20,5000000000",
+  ].join("\n"));
+  assert.deepEqual(units.map(unit => unit.unitCode), ["TL11-07", "AS83-32"]);
+  assert.equal(units[0].handover, "Hoàn thiện");
+  assert.equal(Number(units[1].priceEarly), 5000000000);
+});
+
+test("shared Sheet sends price before VAT and all four payment prices to Detail", async () => {
+  const { parseProjectSalesCSV } = await import("../src/core/sales/overviewRow.js");
+  const { detailPriceRows } = await import("../src/core/sales/detailPriceRows.js");
+  const [unit] = await parseProjectSalesCSV([
+    "GIỎ HÀNG CHUNG,,,,,",
+    ",,,,,",
+    'MÃ CĂN, GIÁ TRƯỚC VAT,Giá thanh toán chuẩn,Giá thanh toán sớm,"Giá thanh toán vay 70%\n18T","Giá thanh toán vay 70%\n24T"',
+    "QA-01,5000000000,5100000000,4900000000,5300000000,5400000000",
+  ].join("\n"));
+  const prices = detailPriceRows(unit);
+  assert.deepEqual(prices.map(({ value }) => Number(value)), [5000000000, 5100000000, 4900000000, 5300000000, 5400000000]);
+  assert.equal(prices[0].label, "GIÁ TRƯỚC VAT");
+  const explicit = detailPriceRows({ ...unit, priceOriginal: "6000000000" });
+  assert.equal(explicit[0].label, "GIÁ CHƯA VAT VÀ KPBT");
+  assert.equal(explicit[0].value, "6000000000");
+});

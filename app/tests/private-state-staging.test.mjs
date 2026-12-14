@@ -437,28 +437,35 @@ test('production keeps the current draft if the cloud changes cannot be fetched'
   assert.equal(h.window.__plotflowCloudStateStatus.status, 'manual_migration_required');
 });
 
-test('Staging keeps trial edits out of cloud writes until an explicit save is confirmed', async () => {
-  const headers = { 'x-plotflow-state-etag': '"old"', 'x-plotflow-state-role': 'editor', 'x-plotflow-design-save': '1' };
-  const updated = '{"TL6-23":{"houseId":"new"}}';
-  const meta = JSON.stringify({ by: 'Editor', at: '2026-12-10T10:00:00Z' });
-  const confirmed = { ...state, storage: { ...state.storage, [key]: updated, 'plotflow-design-save-meta-v1': meta } };
-  const h = harness({ responses: [
-    new Response(JSON.stringify(state), { headers }),
-    new Response('{}', { headers: { 'x-plotflow-state-etag': '"autosaved"' } }),
-    new Response(JSON.stringify(confirmed), { headers: { 'x-plotflow-state-etag': '"design-saved"' } }),
-  ] });
-  await h.bootstrap();
-  h.window.localStorage.setItem(key, updated);
-  assert.equal(h.window.localStorage.getItem(key), updated);
-  assert.equal(h.data.get(key), '{}');
-  assert.equal(h.designStatus().dirty, true);
-  assert.equal(await h.flush(), true);
-  assert.equal(JSON.parse(h.calls[1].opts.body).storage[key], '{}');
-  assert.equal(await h.saveDesign(), 'saved');
-  assert.match(h.calls[2].url, /\?design-save=1$/);
-  assert.equal(h.calls[2].opts.headers['If-Match'], '"autosaved"');
-  assert.deepEqual(JSON.parse(h.calls[2].opts.body), { changes: { [key]: updated } });
-  assert.equal(h.data.get(key), updated);
-  assert.equal(h.designStatus().dirty, false);
-  assert.equal(h.designStatus().lastSaved.by, 'Editor');
-});
+const productionOrigin = 'https://plotflow.phongtran.tech';
+for (const [origin, env] of [[ui, {}], [productionOrigin, {
+  VITE_PLOTFLOW_PRIVATE_STAGING: '',
+  VITE_PLOTFLOW_PRIVATE_PRODUCTION: '1',
+  VITE_STATE_API_BASE_URL: productionOrigin,
+}]]) {
+  test(`${origin} keeps trial edits out of cloud writes until an explicit save is confirmed`, async () => {
+    const headers = { 'x-plotflow-state-etag': '"old"', 'x-plotflow-state-role': 'editor', 'x-plotflow-design-save': '1' };
+    const updated = '{"TL6-23":{"houseId":"new"}}';
+    const meta = JSON.stringify({ by: 'Editor', at: '2026-12-10T10:00:00Z' });
+    const confirmed = { ...state, storage: { ...state.storage, [key]: updated, 'plotflow-design-save-meta-v1': meta } };
+    const h = harness({ origin, env, responses: [
+      new Response(JSON.stringify(state), { headers }),
+      new Response('{}', { headers: { 'x-plotflow-state-etag': '"autosaved"' } }),
+      new Response(JSON.stringify(confirmed), { headers: { 'x-plotflow-state-etag': '"design-saved"' } }),
+    ] });
+    await h.bootstrap();
+    h.window.localStorage.setItem(key, updated);
+    assert.equal(h.window.localStorage.getItem(key), updated);
+    assert.equal(h.data.get(key), '{}');
+    assert.equal(h.designStatus().dirty, true);
+    assert.equal(await h.flush(), true);
+    assert.equal(JSON.parse(h.calls[1].opts.body).storage[key], '{}');
+    assert.equal(await h.saveDesign(), 'saved');
+    assert.match(h.calls[2].url, /\?design-save=1$/);
+    assert.equal(h.calls[2].opts.headers['If-Match'], '"autosaved"');
+    assert.deepEqual(JSON.parse(h.calls[2].opts.body), { changes: { [key]: updated } });
+    assert.equal(h.data.get(key), updated);
+    assert.equal(h.designStatus().dirty, false);
+    assert.equal(h.designStatus().lastSaved.by, 'Editor');
+  });
+}
