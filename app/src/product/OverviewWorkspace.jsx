@@ -147,6 +147,8 @@ export default function OverviewWorkspace({
               data-overview-base-height={zoneMasterplan?.baseHeight ? String(zoneMasterplan.baseHeight) : ""}
               data-overview-levels={zoneMasterplan?.levelWidths?.length ? zoneMasterplan.levelWidths.join(",") : ""}
               data-overview-manifest-url={zoneMasterplan?.manifestUrl || ""}
+              data-overview-frame-url={zoneMasterplan?.frames?.[inventoryId] || ""}
+              data-overview-frame-header-ratio={zoneMasterplan?.frames?.[inventoryId] && zoneMasterplan?.frameHeaderRatio ? String(zoneMasterplan.frameHeaderRatio) : ""}
             >
               {!hasRaster && (
                 <div className="pf-overview-wireframe" aria-label="Overview chưa được cấu hình cho dự án này">

@@ -13,6 +13,12 @@ const vinhTienMasterplan = {
   baseHeight: 22192,
   levelWidths: [1800, 2625, 5250, 10500, 21000, 32000],
   tileSize: 1024,
+  frameHeaderRatio: 0.186,
+  frames: {
+    "vinh-tien:private": "/masterplan/vinhomes-green-paradise/vinh-tien/frames/frame-private.webp",
+    "vinh-tien:common": "/masterplan/vinhomes-green-paradise/vinh-tien/frames/frame-common.webp",
+    "vinh-tien:vip": "/masterplan/vinhomes-green-paradise/vinh-tien/frames/frame-vip.webp",
+  },
 };
 
 const zones = [
