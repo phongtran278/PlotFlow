@@ -71,7 +71,9 @@ function encodeDetailPng(canvas) {
 
 async function renderUnitToCanvas(projectId, unit, floorplanImages, assignment, lotOverlay, exportScale, reusable) {
   const { toCanvas, getFontEmbedCSS } = await import("html-to-image");
-  const policyExportImage = await loadPolicyImageForExport(unit.handover);
+  const { getProjectById } = await import("../data/projects.js");
+  const isVgpBlue = getProjectById(projectId)?.profile?.detail?.template === "vgp-blue";
+  const policyExportImage = isVgpBlue ? null : await loadPolicyImageForExport(unit.handover);
   reusable.policyPreviewOnly ||= policyExportImage?.previewOnly === true;
   const exportHost = document.createElement("div");
   Object.assign(exportHost.style, {
@@ -109,7 +111,7 @@ async function renderUnitToCanvas(projectId, unit, floorplanImages, assignment, 
       canvasHeight: 1920 * scale,
       pixelRatio: 1,
       fontEmbedCSS: await reusable.fontEmbedCSS,
-      backgroundColor: "#087665",
+      backgroundColor: isVgpBlue ? "#0069b4" : "#087665",
       style: { transform: "none", margin: "0", boxShadow: "none", borderRadius: "0" },
     });
   } finally {
