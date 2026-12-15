@@ -4,6 +4,8 @@ import { t as uiText } from "../i18n/language.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import PosterCanvasBase from "./PosterCanvasBase.jsx";
+import VgpDetailPoster from "./VgpDetailPoster.jsx";
+import { getProjectById } from "../product/projectCatalog.js";
 import PolicyImageOverlay from "./PolicyImageOverlay.jsx";
 import CampaignBadgeStrip from "./CampaignBadgeStrip.jsx";
 import "./CampaignBadgeStrip.css";
@@ -251,6 +253,37 @@ export default function PosterCanvas({
           </div>
         </div>
       </section>
+    );
+  }
+
+  const activeProject = getProjectById(props.projectId);
+  const detailTemplate = activeProject?.profile?.detail?.template || "sales-poster-v1";
+  const zoneMasterplan = activeProject?.profile?.sales?.zones?.find(
+    (z) => z.masterplan && (!unit?.zone || z.label === unit.zone || z.id === unit.zone)
+  )?.masterplan || activeProject?.profile?.sales?.zones?.find((z) => z.masterplan)?.masterplan || null;
+
+  if (detailTemplate === "vgp-blue") {
+    return (
+      <div ref={hostRef} className="plotflow-poster-host" style={{ display: "contents" }}>
+        <VgpDetailPoster
+          unit={resolvedUnit}
+          assets={baseAssets}
+          previewZoom={previewZoom}
+          exportMode={Boolean(props.exportMode)}
+          quickControlsTarget={quickControlsTarget}
+          masterplan={zoneMasterplan}
+        />
+        {posterTarget && createPortal(
+          <QuickPinOverlay
+            artboard={posterTarget}
+            src={effectivePinSrc}
+            active={!isEditing && quickPinMode}
+            onPlaced={() => setQuickPinMode(false)}
+            unitCode={unit?.posterCode || unit?.unitCode}
+          />,
+          posterTarget
+        )}
+      </div>
     );
   }
 
