@@ -38,7 +38,7 @@ export default function OverviewWorkspace({
 }) {
   const stageRef = useRef(null);
   const overviewConfigured = Boolean(project?.profile?.overview?.configured && project.masterplan);
-  const showControlRail = overviewConfigured || (workspaceDesignEnabled && !guest && (inventories.length > 0 || zones.length > 0));
+  const showControlRail = overviewConfigured || (!guest && Boolean(project?.profile?.sharedWorkspace));
   const countForGroup = (group) => {
     if (!sellUnits.length) return group === overviewGroup ? uniqueUnitCount(visibleSellUnits) : 0;
     return uniqueUnitCount(overviewUnitsForGroup(sellUnits, group));
