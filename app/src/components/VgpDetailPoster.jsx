@@ -8,8 +8,7 @@ import {
   VGP_DETAIL_BACKGROUNDS,
   VGP_DETAIL_HOUSES,
   VGP_DETAIL_TAGS,
-  VGP_ASSET_BASE,
-  VGP_POLICIES,
+  resolveVgpPolicy,
   VGP_TOP_IMAGE_HEIGHT,
   defaultVgpBgForUnit,
   loadVgpArchMap,
@@ -45,6 +44,7 @@ export default function VgpDetailPoster({
   exportMode = false,
   lotOverlay = null,
   onEditFloorplan = null,
+  onEditAmenity = null,
   vgpSettings = null,
   legacyPolicyImage = null,
 }) {
@@ -75,7 +75,7 @@ export default function VgpDetailPoster({
   }, []);
 
   const bgId = settings.bgId || defaultVgpBgForUnit(unitCode);
-  const policy = VGP_POLICIES.find(item => item.id === settings.policyId);
+  const policy = resolveVgpPolicy(settings.policyId);
   const tagId = settings.tagId || "qcdt";
   const amenityIds = Array.isArray(settings.amenityIds) && settings.amenityIds.length === 6
     ? settings.amenityIds
@@ -186,6 +186,10 @@ export default function VgpDetailPoster({
                   {activeAmenities.map((item, idx) => (
                     <div key={`${item.id}-${idx}`} className="pf-vgp-detail-amenity-card">
                       <img className="pf-vgp-detail-amenity-img" src={item.src} alt={item.name} />
+                      {!exportMode && onEditAmenity && (
+                        <button className="pf-vgp-amenity-edit" type="button" aria-label={`Đổi tiện ích ${idx + 1} · ${item.name}`}
+                          onClick={() => onEditAmenity(idx)}><span>0{idx + 1}</span></button>
+                      )}
                       {item.metric && <span className="pf-vgp-detail-amenity-metric">{item.metric}</span>}
                       <div className="pf-vgp-detail-amenity-label">{item.name}</div>
                     </div>
@@ -220,7 +224,7 @@ export default function VgpDetailPoster({
                           transform={`translate(${lotOverlay.pin.x * FLOORPLAN_FRAME_WIDTH} ${lotOverlay.pin.y * FLOORPLAN_FRAME_HEIGHT}) rotate(${lotOverlay.pin.rotation || 0}) scale(${lotOverlay.pin.scale || 1})`} />
                       )}
                       {lotOverlay.pin?.visible && (
-                        <g transform={`translate(${Math.max(52, Math.min(FLOORPLAN_FRAME_WIDTH - 52, lotOverlay.pin.x * FLOORPLAN_FRAME_WIDTH))} ${Math.max(14, Math.min(FLOORPLAN_FRAME_HEIGHT - 14, lotOverlay.pin.y * FLOORPLAN_FRAME_HEIGHT + 15))})`}>
+                        <g transform={`translate(${Math.max(52, Math.min(FLOORPLAN_FRAME_WIDTH - 52, lotOverlay.pin.x * FLOORPLAN_FRAME_WIDTH))} ${Math.max(14, Math.min(FLOORPLAN_FRAME_HEIGHT - 14, lotOverlay.pin.y * FLOORPLAN_FRAME_HEIGHT - 65 * (lotOverlay.pin.scale || 1) - 14))})`}>
                           <rect x="-48" y="-11" width="96" height="22" rx="5" fill="#bd172b" stroke="#ffdd57" strokeWidth="2" />
                           <text textAnchor="middle" y="5" fill="white" fontSize="15" fontWeight="700">{unitCode}</text>
                         </g>
@@ -239,12 +243,11 @@ export default function VgpDetailPoster({
                 </div>
               </div>
 
-              <div className="pf-vgp-detail-house-band" style={{ "--house-offset": `${settings.houseY ?? -40}px`, "--house-scale": (settings.houseZoom ?? 100) / 100 }}>
+              <div className="pf-vgp-detail-house-band" style={{ "--house-offset": `${settings.houseY ?? 0}px`, "--house-scale": (settings.houseZoom ?? 100) / 100 }}>
                 <img className="pf-vgp-detail-house-img" src={resolvedHouseSrc} alt={`Mẫu nhà ${unitCode}`} />
               </div>
-              {settings.policyId == null && <PolicyImageOverlay handover={unit.handover} exportImage={legacyPolicyImage} fullBleed hideControls />}
-              {policy && <img className="pf-vgp-detail-policy" src={`${VGP_ASSET_BASE}/policies/${policy.id}.webp`} alt={policy.name}
-                style={{ width: `${settings.policyScale ?? 100}%`, bottom: -(settings.policyY ?? 0) }} />}
+              {(policy || settings.policyId == null) && <PolicyImageOverlay handover={unit.handover} exportImage={legacyPolicyImage} fullBleed
+                vgpPolicy={policy} vgpLayout={settings} hideControls={!policy || exportMode || !onEditAmenity} />}
             </div>
           </div>
         </div>
