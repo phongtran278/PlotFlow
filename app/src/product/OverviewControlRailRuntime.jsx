@@ -132,7 +132,8 @@ export default function OverviewControlRailRuntime() {
     }
     function syncCardSelectionSummary(content) {
       if (!content) return;
-      const count = currentCards().filter((card) => card.classList.contains("pf-card-selected")).length;
+      const selectedCards = currentCards().filter((card) => card.classList.contains("pf-card-selected"));
+      const count = selectedCards.length;
       if (rail) {
         rail.dataset.cardSelectionCount = String(count);
         rail.dataset.cardSelectionMode = count >= 2 ? "multi" : count === 1 ? "single" : "none";
@@ -141,6 +142,34 @@ export default function OverviewControlRailRuntime() {
       summary.dataset.multi = count >= 2 ? "1" : "0";
       const selectionLabel = count >= 2 ? uiText("{{1}} cards selected", count) : count === 1 ? uiText("1 card selected") : uiText("Card");
       if (summary.textContent !== selectionLabel) summary.textContent = selectionLabel;
+      const soldMode = stage?.dataset?.overviewSoldMode === "true";
+      let soldBtn = content.querySelector(":scope > .pf-vip-sold-toggle");
+      if (soldMode) {
+        if (!soldBtn) {
+          soldBtn = document.createElement("button");
+          soldBtn.type = "button";
+          soldBtn.className = "pf-vip-sold-toggle";
+          soldBtn.addEventListener("click", () => {
+            const codes = currentCards()
+              .filter((card) => card.classList.contains("pf-card-selected"))
+              .map((card) => card.dataset.unitCode || "")
+              .filter(Boolean);
+            if (!codes.length) return;
+            window.dispatchEvent(new CustomEvent("pf-overview-toggle-sold", { detail: { codes } }));
+          });
+          summary.insertAdjacentElement("afterend", soldBtn);
+        }
+        const allSold = count > 0 && selectedCards.every((card) => card.dataset.sold === "1");
+        soldBtn.disabled = count === 0;
+        soldBtn.dataset.soldActive = allSold ? "1" : "0";
+        soldBtn.textContent = count === 0
+          ? "Chọn thẻ để bật Đã bán (VIP)"
+          : allSold
+            ? `Bỏ trạng thái ĐÃ BÁN (${count})`
+            : `Đánh dấu ĐÃ BÁN (${count})`;
+      } else {
+        soldBtn?.remove();
+      }
       const precision = content.querySelector(":scope > .pf-precision-arrange");
       if (precision) { precision.dataset.multiSelection = count >= 2 ? "1" : "0"; if (count >= 2) { precision.open = true; precision.dataset.autoOpened = "1"; } else if (precision.dataset.autoOpened === "1") { precision.open = false; delete precision.dataset.autoOpened; } }
     }
