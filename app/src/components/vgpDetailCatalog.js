@@ -56,7 +56,7 @@ export const VGP_POLICIES = [
 ];
 
 export function resolveVgpPolicy(id) {
-  return VGP_POLICIES.find(policy => policy.id === id) || VGP_POLICIES[0];
+  return VGP_POLICIES.find(policy => policy.id === id) || null;
 }
 
 export const VGP_DETAIL_TAGS = [

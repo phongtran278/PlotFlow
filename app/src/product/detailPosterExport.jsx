@@ -74,8 +74,10 @@ async function renderUnitToCanvas(projectId, unit, floorplanImages, assignment, 
   const { toCanvas, getFontEmbedCSS } = await import("html-to-image");
   const { getProjectById } = await import("./projectCatalog.js");
   const isVgpBlue = getProjectById(projectId)?.profile?.detail?.template === "vgp-blue";
-  const policyExportImage = await loadPolicyImageForExport(unit.handover, {
-    vgpPolicy: isVgpBlue ? resolveVgpPolicy(readVgpUnitSettings(unit.posterCode || unit.unitCode).policyId) : null,
+  const savedPolicyId = isVgpBlue ? readVgpUnitSettings(unit.posterCode || unit.unitCode).policyId : null;
+  const policyExportImage = isVgpBlue && savedPolicyId != null && !resolveVgpPolicy(savedPolicyId) ? null : await loadPolicyImageForExport(unit.handover, {
+    vgpPolicy: resolveVgpPolicy(savedPolicyId),
+    fallbackToDefault: isVgpBlue && savedPolicyId == null,
   });
   reusable.policyPreviewOnly ||= policyExportImage?.previewOnly === true;
   const exportHost = document.createElement("div");

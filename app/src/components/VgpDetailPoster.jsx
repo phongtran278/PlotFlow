@@ -246,8 +246,8 @@ export default function VgpDetailPoster({
               <div className="pf-vgp-detail-house-band" style={{ "--house-offset": `${settings.houseY ?? 0}px`, "--house-scale": (settings.houseZoom ?? 100) / 100 }}>
                 <img className="pf-vgp-detail-house-img" src={resolvedHouseSrc} alt={`Mẫu nhà ${unitCode}`} />
               </div>
-              <PolicyImageOverlay handover={unit.handover} exportImage={legacyPolicyImage} fullBleed
-                vgpPolicy={policy} vgpLayout={settings} hideControls={exportMode || !onEditAmenity} />
+              {(policy || settings.policyId == null) && <PolicyImageOverlay handover={unit.handover} exportImage={legacyPolicyImage} fullBleed
+                vgpPolicy={policy} vgpLayout={settings} hideControls={!policy || exportMode || !onEditAmenity} />}
             </div>
           </div>
         </div>

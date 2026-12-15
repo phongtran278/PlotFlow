@@ -1095,12 +1095,14 @@ function InventoryWorkspace() {
                       </details>
                       <section className="pf-policy-card" aria-label="Chính sách bán hàng">
                         <label>Chính sách bán hàng
-                          <select value={resolveVgpPolicy(vgpUnitSettings.policyId).id} onChange={event => updateVgpUnitSettings({ policyId: event.target.value })}>
+                          <select value={resolveVgpPolicy(vgpUnitSettings.policyId)?.id || ""} onChange={event => updateVgpUnitSettings({ policyId: event.target.value })}>
 
+                            <option value="" disabled>Chưa gán chính sách</option>
                             {VGP_POLICIES.map(policy => <option key={policy.id} value={policy.id}>{policy.name}</option>)}
                           </select>
                         </label>
 
+                        {resolveVgpPolicy(vgpUnitSettings.policyId) && <>
                           <label>Kích thước chính sách · {vgpUnitSettings.policyScale ?? 100}%
                             <input type="range" min="70" max="130" value={vgpUnitSettings.policyScale ?? 100}
                               onChange={event => updateVgpUnitSettings({ policyScale: Number(event.target.value) })} />
@@ -1109,6 +1111,7 @@ function InventoryWorkspace() {
                             <input type="range" min="-120" max="120" value={vgpUnitSettings.policyY ?? 0}
                               onChange={event => updateVgpUnitSettings({ policyY: Number(event.target.value) })} />
                           </label>
+                        </>}
                       </section>
                       {vgpAmenityIds.map((amId, idx) => (
                         <AssetChip
