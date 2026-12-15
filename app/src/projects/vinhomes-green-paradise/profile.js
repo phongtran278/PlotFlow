@@ -8,10 +8,10 @@ const vinhTienMasterplan = {
   sourceId: "vgp-vinh-tien-page-1",
   manifestUrl: "/masterplan/vinhomes-green-paradise/vinh-tien/manifest.json",
   tileBase: "/masterplan/vinhomes-green-paradise/vinh-tien/page-tiles",
-  baseWidth: 10500,
-  baseHeight: 7282,
-  levelWidths: [1800, 2625, 5250, 10500],
-  tileSize: 512,
+  baseWidth: 32000,
+  baseHeight: 22192,
+  levelWidths: [1800, 2625, 5250, 10500, 21000, 32000],
+  tileSize: 1024,
 };
 
 const zones = [

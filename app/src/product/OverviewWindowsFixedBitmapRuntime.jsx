@@ -12,6 +12,7 @@ const TILE_BASE = "/masterplan/generated/page-tiles/page-1";
 
 function readRasterConfig(stage) {
   const tileBase = stage?.dataset?.overviewTileBase || TILE_BASE;
+  const tileSize = Math.max(64, Number(stage?.dataset?.overviewTileSize) || TILE_SIZE);
   const baseWidth = Math.max(1, Number(stage?.dataset?.overviewBaseWidth) || BASE_WIDTH);
   const baseHeight = Math.max(1, Number(stage?.dataset?.overviewBaseHeight) || BASE_HEIGHT);
   const parsedLevels = String(stage?.dataset?.overviewLevels || "")
@@ -21,17 +22,18 @@ function readRasterConfig(stage) {
   const levelWidths = parsedLevels.length ? parsedLevels : [1800, 2625, 5250, 10500, 21000, 42000];
   return {
     tileBase,
+    tileSize,
     baseWidth,
     baseHeight,
     levelWidths,
     fixedLevel: levelWidths[0] || FIXED_LEVEL,
-    key: `${tileBase}|${baseWidth}|${baseHeight}|${levelWidths.join(",")}`,
+    key: `${tileBase}|${tileSize}|${baseWidth}|${baseHeight}|${levelWidths.join(",")}`,
   };
 }
 
-function levelInfo(width, baseWidth = BASE_WIDTH, baseHeight = BASE_HEIGHT) {
+function levelInfo(width, baseWidth = BASE_WIDTH, baseHeight = BASE_HEIGHT, tileSize = TILE_SIZE) {
   const height = Math.round(baseHeight * (width / baseWidth));
-  return { width, height, cols: Math.ceil(width / TILE_SIZE), rows: Math.ceil(height / TILE_SIZE) };
+  return { width, height, cols: Math.ceil(width / tileSize), rows: Math.ceil(height / tileSize) };
 }
 
 function isWindows() {
@@ -41,7 +43,7 @@ function isWindows() {
 }
 
 function sharpLevelForScale(scale, levelWidths) {
-  const target = scale >= 18 ? 42000 : scale >= 6 ? 21000 : scale >= 2.5 ? 10500 : 0;
+  const target = scale >= 12 ? 42000 : scale >= 5 ? 21000 : scale >= 2.2 ? 10500 : 0;
   if (!target) return 0;
   if (!levelWidths?.length) return target;
   const available = levelWidths.filter((w) => w <= target);
@@ -67,7 +69,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
     let sharpGeneration = 0;
     const bitmaps = new Map();
     const sharpBitmaps = new Map();
-    const initialInfo = levelInfo(cfg.fixedLevel, cfg.baseWidth, cfg.baseHeight);
+    const initialInfo = levelInfo(cfg.fixedLevel, cfg.baseWidth, cfg.baseHeight, cfg.tileSize);
     const totalTiles = initialInfo.cols * initialInfo.rows;
 
     const stats = {
@@ -152,11 +154,11 @@ export default function OverviewWindowsFixedBitmapRuntime() {
 
     function drawEntry(entry, levelWidth, overlap = 0) {
       if (!ctx || !canvas || !bounds) return;
-      const level = levelInfo(levelWidth, cfg.baseWidth, cfg.baseHeight);
+      const level = levelInfo(levelWidth, cfg.baseWidth, cfg.baseHeight, cfg.tileSize);
       const levelScaleX = level.width / cfg.baseWidth;
       const levelScaleY = level.height / cfg.baseHeight;
-      const tileLeft = entry.col * TILE_SIZE;
-      const tileTop = entry.row * TILE_SIZE;
+      const tileLeft = entry.col * cfg.tileSize;
+      const tileTop = entry.row * cfg.tileSize;
       const tileRight = Math.min(level.width, tileLeft + entry.bitmap.width);
       const tileBottom = Math.min(level.height, tileTop + entry.bitmap.height);
       const baseLeft = bounds.x + (tileLeft / levelScaleX) * bounds.fit;
@@ -224,7 +226,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
 
     function visibleSharpTiles(levelWidth) {
       if (!bounds || !canvas || camera.scale <= 0) return [];
-      const level = levelInfo(levelWidth, cfg.baseWidth, cfg.baseHeight);
+      const level = levelInfo(levelWidth, cfg.baseWidth, cfg.baseHeight, cfg.tileSize);
       const leftBase = (((0 - camera.tx) / camera.scale) - bounds.x) / Math.max(bounds.fit, 0.000001);
       const topBase = (((0 - camera.ty) / camera.scale) - bounds.y) / Math.max(bounds.fit, 0.000001);
       const rightBase = (((bounds.rectWidth - camera.tx) / camera.scale) - bounds.x) / Math.max(bounds.fit, 0.000001);
@@ -236,12 +238,12 @@ export default function OverviewWindowsFixedBitmapRuntime() {
       if (maxBaseX <= minBaseX || maxBaseY <= minBaseY) return [];
       const sx = level.width / cfg.baseWidth;
       const sy = level.height / cfg.baseHeight;
-      const minCol = Math.max(0, Math.floor((minBaseX * sx) / TILE_SIZE));
-      const maxCol = Math.min(level.cols - 1, Math.floor((maxBaseX * sx) / TILE_SIZE));
-      const minRow = Math.max(0, Math.floor((minBaseY * sy) / TILE_SIZE));
-      const maxRow = Math.min(level.rows - 1, Math.floor((maxBaseY * sy) / TILE_SIZE));
-      const centerCol = ((minBaseX + maxBaseX) * 0.5 * sx) / TILE_SIZE;
-      const centerRow = ((minBaseY + maxBaseY) * 0.5 * sy) / TILE_SIZE;
+      const minCol = Math.max(0, Math.floor((minBaseX * sx) / cfg.tileSize));
+      const maxCol = Math.min(level.cols - 1, Math.floor((maxBaseX * sx) / cfg.tileSize));
+      const minRow = Math.max(0, Math.floor((minBaseY * sy) / cfg.tileSize));
+      const maxRow = Math.min(level.rows - 1, Math.floor((maxBaseY * sy) / cfg.tileSize));
+      const centerCol = ((minBaseX + maxBaseX) * 0.5 * sx) / cfg.tileSize;
+      const centerRow = ((minBaseY + maxBaseY) * 0.5 * sy) / cfg.tileSize;
       const candidates = [];
       for (let row = minRow; row <= maxRow; row += 1) {
         for (let col = minCol; col <= maxCol; col += 1) {
@@ -304,7 +306,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
     async function loadFixedBitmaps() {
       if (bitmaps.size || disposed) return;
       const targetCfg = cfg;
-      const info = levelInfo(targetCfg.fixedLevel, targetCfg.baseWidth, targetCfg.baseHeight);
+      const info = levelInfo(targetCfg.fixedLevel, targetCfg.baseWidth, targetCfg.baseHeight, targetCfg.tileSize);
       stats.bitmapCeiling = info.cols * info.rows;
       for (let row = 0; row < info.rows && !disposed && activeConfigKey === targetCfg.key; row += 1) {
         for (let col = 0; col < info.cols && !disposed && activeConfigKey === targetCfg.key; col += 1) {

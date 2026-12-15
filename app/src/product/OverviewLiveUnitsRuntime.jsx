@@ -62,7 +62,7 @@ function objectScale(card) {
 }
 
 export default function OverviewLiveUnitsRuntime() {
-  const { projectId } = useProjectContext();
+  const { projectId, profile } = useProjectContext();
   useEffect(() => {
     let stage = null;
     let layer = null;
@@ -85,9 +85,14 @@ export default function OverviewLiveUnitsRuntime() {
       const inventoryId = currentInventory();
       const drafts = workspaceDesignEnabled && projectId === "vinhomes-saigon-park" && inventoryId === "common"
         ? readFreestyleUnits(projectId, inventoryId) : [];
-      const snapshot = salesView?.inventoryId === inventoryId
+      const liveSnapshot = salesView?.inventoryId === inventoryId
         ? salesView.units
         : overviewSalesUnits(readSalesSource(projectId, inventoryId), readUnitProfiles(projectId));
+      const activeZoneId = profile?.sales?.inventories?.find(({ id }) => id === inventoryId)?.zoneId || "";
+      const sampleSnapshot = !liveSnapshot.length && activeZoneId
+        ? (profile?.sales?.sampleUnitsByZone?.[activeZoneId] || []).map((unit) => unit.overview).filter(Boolean)
+        : [];
+      const snapshot = liveSnapshot.length ? liveSnapshot : sampleSnapshot;
       const byCode = new Map(snapshot.filter(unit => !unit.freestyle).map(unit => [unit.code, unit]));
       for (const draft of drafts) byCode.set(draft.unitCode, draft.overview);
       const all = [...byCode.values()];

@@ -13,6 +13,7 @@ const FIT_EPSILON = 0.02;
 
 function readRasterConfig(stage) {
   const tileBase = stage?.dataset?.overviewTileBase || TILE_BASE;
+  const tileSize = Math.max(64, Number(stage?.dataset?.overviewTileSize) || TILE_SIZE);
   const baseWidth = Math.max(1, Number(stage?.dataset?.overviewBaseWidth) || BASE_WIDTH);
   const baseHeight = Math.max(1, Number(stage?.dataset?.overviewBaseHeight) || BASE_HEIGHT);
   const parsedLevels = String(stage?.dataset?.overviewLevels || "")
@@ -22,16 +23,17 @@ function readRasterConfig(stage) {
   const levelWidths = parsedLevels.length ? parsedLevels : LEVEL_WIDTHS;
   return {
     tileBase,
+    tileSize,
     baseWidth,
     baseHeight,
     levelWidths,
-    key: `${tileBase}|${baseWidth}|${baseHeight}|${levelWidths.join(",")}`,
+    key: `${tileBase}|${tileSize}|${baseWidth}|${baseHeight}|${levelWidths.join(",")}`,
   };
 }
 
-function levelInfo(width, baseWidth = BASE_WIDTH, baseHeight = BASE_HEIGHT) {
+function levelInfo(width, baseWidth = BASE_WIDTH, baseHeight = BASE_HEIGHT, tileSize = TILE_SIZE) {
   const height = Math.round(baseHeight * (width / baseWidth));
-  return { width, height, cols: Math.ceil(width / TILE_SIZE), rows: Math.ceil(height / TILE_SIZE) };
+  return { width, height, cols: Math.ceil(width / tileSize), rows: Math.ceil(height / tileSize) };
 }
 
 function chooseLevel(displayWidthPx, levelWidths = LEVEL_WIDTHS) {
@@ -70,7 +72,7 @@ export default function OverviewRasterRuntime() {
     let cfg = readRasterConfig(null);
     const maxDpr = windowsFixedLevel ? 1 : Math.max(1, Number(profile.overviewMaxDpr) || 1);
     const maxVisibleTiles = windowsFixedLevel
-      ? levelInfo(cfg.levelWidths[0], cfg.baseWidth, cfg.baseHeight).cols * levelInfo(cfg.levelWidths[0], cfg.baseWidth, cfg.baseHeight).rows
+      ? levelInfo(cfg.levelWidths[0], cfg.baseWidth, cfg.baseHeight, cfg.tileSize).cols * levelInfo(cfg.levelWidths[0], cfg.baseWidth, cfg.baseHeight, cfg.tileSize).rows
       : Math.max(4, Number(profile.overviewTileTarget) || 8);
     const maxParallelLoads = windowsFixedLevel ? 2 : Math.max(1, Number(profile.overviewParallelLoads) || 1);
 
@@ -124,7 +126,7 @@ export default function OverviewRasterRuntime() {
 
     function updateStats() {
       const baseLevel = cfg.levelWidths[0];
-      const baseInfo = levelInfo(baseLevel, cfg.baseWidth, cfg.baseHeight);
+      const baseInfo = levelInfo(baseLevel, cfg.baseWidth, cfg.baseHeight, cfg.tileSize);
       stats.group = stage?.dataset?.overviewGroup || "";
       stats.activeTiles = tiles.size;
       stats.currentLevel = currentLevel;
@@ -178,7 +180,7 @@ export default function OverviewRasterRuntime() {
     }
 
     function allJobs(level) {
-      const info = levelInfo(level, cfg.baseWidth, cfg.baseHeight);
+      const info = levelInfo(level, cfg.baseWidth, cfg.baseHeight, cfg.tileSize);
       const jobs = [];
       for (let row = 0; row < info.rows; row += 1) {
         for (let col = 0; col < info.cols; col += 1) jobs.push({ col, row, distance: 0 });
@@ -190,7 +192,7 @@ export default function OverviewRasterRuntime() {
     function visibleJobs(level) {
       if (windowsFixedLevel) return allJobs(cfg.levelWidths[0]);
       if (!bounds) return [];
-      const info = levelInfo(level, cfg.baseWidth, cfg.baseHeight);
+      const info = levelInfo(level, cfg.baseWidth, cfg.baseHeight, cfg.tileSize);
       const scale = Math.max(0.0001, camera.scale);
       const worldLeft = (0 - camera.tx) / scale;
       const worldTop = (0 - camera.ty) / scale;
@@ -208,12 +210,12 @@ export default function OverviewRasterRuntime() {
 
       const levelScaleX = info.width / cfg.baseWidth;
       const levelScaleY = info.height / cfg.baseHeight;
-      const firstCol = Math.max(0, Math.floor((sx0 * levelScaleX) / TILE_SIZE));
-      const firstRow = Math.max(0, Math.floor((sy0 * levelScaleY) / TILE_SIZE));
-      const lastCol = Math.min(info.cols - 1, Math.floor(((sx1 * levelScaleX) - 0.001) / TILE_SIZE));
-      const lastRow = Math.min(info.rows - 1, Math.floor(((sy1 * levelScaleY) - 0.001) / TILE_SIZE));
-      const centerCol = ((sx0 + sx1) * 0.5 * levelScaleX) / TILE_SIZE;
-      const centerRow = ((sy0 + sy1) * 0.5 * levelScaleY) / TILE_SIZE;
+      const firstCol = Math.max(0, Math.floor((sx0 * levelScaleX) / cfg.tileSize));
+      const firstRow = Math.max(0, Math.floor((sy0 * levelScaleY) / cfg.tileSize));
+      const lastCol = Math.min(info.cols - 1, Math.floor(((sx1 * levelScaleX) - 0.001) / cfg.tileSize));
+      const lastRow = Math.min(info.rows - 1, Math.floor(((sy1 * levelScaleY) - 0.001) / cfg.tileSize));
+      const centerCol = ((sx0 + sx1) * 0.5 * levelScaleX) / cfg.tileSize;
+      const centerRow = ((sy0 + sy1) * 0.5 * levelScaleY) / cfg.tileSize;
       const jobs = [];
 
       for (let row = firstRow; row <= lastRow; row += 1) {
@@ -231,13 +233,13 @@ export default function OverviewRasterRuntime() {
 
     function positionTile(image, level, col, row) {
       if (!bounds || !image) return;
-      const info = levelInfo(level, cfg.baseWidth, cfg.baseHeight);
+      const info = levelInfo(level, cfg.baseWidth, cfg.baseHeight, cfg.tileSize);
       const levelScaleX = info.width / cfg.baseWidth;
       const levelScaleY = info.height / cfg.baseHeight;
-      const tileLeft = col * TILE_SIZE;
-      const tileTop = row * TILE_SIZE;
-      const tileRight = Math.min(info.width, tileLeft + TILE_SIZE);
-      const tileBottom = Math.min(info.height, tileTop + TILE_SIZE);
+      const tileLeft = col * cfg.tileSize;
+      const tileTop = row * cfg.tileSize;
+      const tileRight = Math.min(info.width, tileLeft + cfg.tileSize);
+      const tileBottom = Math.min(info.height, tileTop + cfg.tileSize);
       const baseLeft = bounds.x + (tileLeft / levelScaleX) * bounds.fit;
       const baseTop = bounds.y + (tileTop / levelScaleY) * bounds.fit;
       const baseRight = bounds.x + (tileRight / levelScaleX) * bounds.fit;
@@ -269,7 +271,7 @@ export default function OverviewRasterRuntime() {
     function keepBasePreview() {
       if (basePreview || !world || !bounds) return;
       const level = cfg.levelWidths[0];
-      const info = levelInfo(level, cfg.baseWidth, cfg.baseHeight);
+      const info = levelInfo(level, cfg.baseWidth, cfg.baseHeight, cfg.tileSize);
       const available = [...tiles.values()].filter(tile => tile.level === level);
       if (available.length < info.cols * info.rows) return;
       const canvas = document.createElement("canvas");
@@ -279,7 +281,7 @@ export default function OverviewRasterRuntime() {
       if (!context) return;
       context.fillStyle = "#fff";
       context.fillRect(0, 0, info.width, info.height);
-      for (const tile of available) context.drawImage(tile.image, tile.col * TILE_SIZE, tile.row * TILE_SIZE);
+      for (const tile of available) context.drawImage(tile.image, tile.col * cfg.tileSize, tile.row * cfg.tileSize);
       canvas.className = "pf-overview-raster-fallback";
       canvas.style.position = "absolute";
       canvas.style.pointerEvents = "none";
