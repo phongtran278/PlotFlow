@@ -256,9 +256,14 @@ function InventoryWorkspace() {
       return true;
     });
   }, [sheetUnits]);
-  const units = useMemo(() => workspaceUnitCodes.size
-    ? selectableUnits.filter((unit) => workspaceUnitCodes.has(unit.unitCode))
-    : EMPTY_UNITS, [selectableUnits, workspaceUnitCodes]);
+  const isSamplePreview = selectableUnits.length > 0 && selectableUnits.every((unit) => unit.sample);
+  const units = useMemo(() => {
+    if (workspaceUnitCodes.size) {
+      const matched = selectableUnits.filter((unit) => workspaceUnitCodes.has(unit.unitCode));
+      if (matched.length || !isSamplePreview) return matched;
+    }
+    return isSamplePreview ? selectableUnits : EMPTY_UNITS;
+  }, [selectableUnits, workspaceUnitCodes, isSamplePreview]);
   const choosingWorkspace = draftUnitCodes !== null || !units.length;
   const draftCodes = useMemo(() => new Set(selectableUnits
     .filter((unit) => draftUnitCodes?.has(unit.unitCode)).map((unit) => unit.unitCode)), [selectableUnits, draftUnitCodes]);

@@ -88,9 +88,14 @@ export function useProjectSalesInventory({
   const [salesSource, setSalesSource] = useState(() => readSalesSource(projectId, inventoryId));
   const activeDataset = activeSalesDataset(salesSource);
   const importedUnits = activeDataset?.units ?? EMPTY_UNITS;
+  const activeZoneId = profile?.sales?.inventories?.find(({ id }) => id === inventoryId)?.zoneId || "";
+  const sampleUnits = !importedUnits.length && activeZoneId
+    ? (profile?.sales?.sampleUnitsByZone?.[activeZoneId] ?? EMPTY_UNITS)
+    : EMPTY_UNITS;
+  const baseUnits = importedUnits.length ? importedUnits : sampleUnits;
   const sourceUnits = useMemo(
-    () => (mergeSourceUnits ? mergeSourceUnits(importedUnits) : importedUnits),
-    [mergeSourceUnits, importedUnits],
+    () => (mergeSourceUnits ? mergeSourceUnits(baseUnits) : baseUnits),
+    [mergeSourceUnits, baseUnits],
   );
 
   const defaultFloors = String(profile?.detail?.defaultFloors ?? "").trim();

@@ -163,9 +163,12 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   const currentSalesView = salesView?.projectId === project.id && salesView.inventoryId === inventoryId ? salesView : null;
   const fallbackFreestyleUnits = workspaceDesignEnabled && project.id === "vinhomes-saigon-park" && inventoryId === "common"
     ? readFreestyleUnits(project.id, inventoryId) : [];
-  const sellUnits = workspaceMounted ? (
+  const sampleOverviewUnits = (activeZoneId && project.profile?.sales?.sampleUnitsByZone?.[activeZoneId] || [])
+    .map((unit) => unit.overview).filter(Boolean);
+  const liveSellUnits = workspaceMounted ? (
     currentSalesView?.units ?? overviewSalesUnits(readSalesSource(project.id, inventoryId), readUnitProfiles(project.id), fallbackFreestyleUnits)
   ) : [];
+  const sellUnits = workspaceMounted ? (liveSellUnits.length ? liveSellUnits : sampleOverviewUnits) : [];
   const workspaceRef = useRef(null);
   const overviewSyncReadyRef = useRef(false);
 
@@ -234,7 +237,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
 
   useEffect(() => {
     if (exclusiveEditor) return undefined;
-    if (!legacyWorkspace || screen !== "project" || mode !== "overview") {
+    if (!workspaceMounted || screen !== "project" || mode !== "overview") {
       overviewSyncReadyRef.current = false;
       return undefined;
     }
@@ -260,7 +263,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
       window.cancelAnimationFrame(raf1);
       window.cancelAnimationFrame(raf2);
     };
-  }, [screen, mode, overviewGroup, inventoryId, exclusiveEditor, legacyWorkspace]);
+  }, [screen, mode, overviewGroup, inventoryId, exclusiveEditor, workspaceMounted]);
 
   const detailVisible = workspaceMounted && screen === "project" && mode === "detail";
 
