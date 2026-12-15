@@ -13,7 +13,7 @@ function searchKey(value) {
 const MAIN_GROUPS = ["Xây thô", "Hoàn thiện", "Giãn xây"];
 
 export default function DetailUnitSelection({
-  units, currentCode, selectedCodes, onSelectionChange, onOpen, disabled,
+  units, currentCode, selectedCodes, onSelectionChange, onOpen, disabled, showHandover = true,
 }) {
   const [group, setGroup] = useState(ALL_UNITS);
   const [query, setQuery] = useState("");
@@ -26,7 +26,7 @@ export default function DetailUnitSelection({
     }
     return byGroup;
   }, [units]);
-  const activeGroup = groups.has(group) ? group : ALL_UNITS;
+  const activeGroup = showHandover && groups.has(group) ? group : ALL_UNITS;
   const groupUnits = activeGroup === ALL_UNITS ? units : groups.get(activeGroup);
   const search = searchKey(query);
   const visibleUnits = search ? groupUnits.filter((unit) => searchKey(unit.unitCode).includes(search)) : groupUnits;
@@ -52,7 +52,7 @@ export default function DetailUnitSelection({
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
           placeholder={uiText("Ví dụ TL6-23")} disabled={disabled} />
       </label>
-      {workspaceDesignEnabled
+      {showHandover && (workspaceDesignEnabled
         ? <PFSelect className="pf-animated-select" label={uiText("Handover group")} value={activeGroup}
             onChange={event => setGroup(event.target.value)} disabled={disabled}>
             {groupOptions}
@@ -60,7 +60,7 @@ export default function DetailUnitSelection({
         : <label className="detail-unit-group">
             <span>{uiText("Handover group")}</span>
             <select value={activeGroup} onChange={event => setGroup(event.target.value)} disabled={disabled}>{groupOptions}</select>
-          </label>}
+          </label>)}
       <div className="detail-unit-selection-actions">
         <button type="button" disabled={disabled || !visibleCodes.length}
           onClick={() => onSelectionChange(visibleCodes, !allVisibleSelected)}>

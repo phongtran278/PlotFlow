@@ -8,11 +8,14 @@ import {
   VGP_DETAIL_BACKGROUNDS,
   VGP_DETAIL_HOUSES,
   VGP_DETAIL_TAGS,
+  VGP_ASSET_BASE,
+  VGP_POLICIES,
   VGP_TOP_IMAGE_HEIGHT,
   defaultVgpBgForUnit,
   loadVgpArchMap,
   readVgpUnitSettings,
 } from "./vgpDetailCatalog.js";
+import PolicyImageOverlay from "./PolicyImageOverlay.jsx";
 import "./VgpDetailPoster.css";
 
 function firstNonEmpty(...values) {
@@ -43,6 +46,7 @@ export default function VgpDetailPoster({
   lotOverlay = null,
   onEditFloorplan = null,
   vgpSettings = null,
+  legacyPolicyImage = null,
 }) {
   const posterCode = unit?.posterCode || unit?.unitCode || "";
   const unitCode = unit?.unitCode || "VT47-06";
@@ -71,6 +75,7 @@ export default function VgpDetailPoster({
   }, []);
 
   const bgId = settings.bgId || defaultVgpBgForUnit(unitCode);
+  const policy = VGP_POLICIES.find(item => item.id === settings.policyId);
   const tagId = settings.tagId || "qcdt";
   const amenityIds = Array.isArray(settings.amenityIds) && settings.amenityIds.length === 6
     ? settings.amenityIds
@@ -127,7 +132,7 @@ export default function VgpDetailPoster({
                   <div className="pf-vgp-detail-code-pill">{unitCode}</div>
                   <div className="pf-vgp-detail-spec-row">
                     <span className="pf-vgp-detail-spec-label">LOẠI HÌNH:</span>
-                    <span className="pf-vgp-detail-spec-value">{unitType}</span>
+                    <span className="pf-vgp-detail-spec-value pf-vgp-detail-type">{unitType}</span>
                   </div>
                   <div className="pf-vgp-detail-spec-row">
                     <span className="pf-vgp-detail-spec-label">TCBG:</span>
@@ -203,17 +208,22 @@ export default function VgpDetailPoster({
                       {lotOverlay.shape?.points?.length >= 3 && (
                         <polygon
                           points={lotOverlay.shape.points.map(p => `${p.x * FLOORPLAN_FRAME_WIDTH},${p.y * FLOORPLAN_FRAME_HEIGHT}`).join(" ")}
-                          fill={lotOverlay.style?.fill || "#d91e36"}
-                          fillOpacity={lotOverlay.style?.opacity ?? 0.32}
-                          stroke={lotOverlay.style?.stroke || "none"}
-                          strokeWidth={(lotOverlay.style?.strokeWidth || 0) * FLOORPLAN_FRAME_WIDTH / 100}
-                          style={{ mixBlendMode: lotOverlay.style?.blendMode || "multiply" }}
+                          fill="#d91e36"
+                          fillOpacity="0.66"
+                          stroke="#ffdd57"
+                          strokeWidth="2" strokeLinejoin="round"
                         />
                       )}
                       {lotOverlay.pin?.visible && assets.pin2D && (
                         <image className="pf-vgp-detail-map-pin" href={assets.pin2D}
                           width="52" height="68.25" x="-26" y="-65"
                           transform={`translate(${lotOverlay.pin.x * FLOORPLAN_FRAME_WIDTH} ${lotOverlay.pin.y * FLOORPLAN_FRAME_HEIGHT}) rotate(${lotOverlay.pin.rotation || 0}) scale(${lotOverlay.pin.scale || 1})`} />
+                      )}
+                      {lotOverlay.pin?.visible && (
+                        <g transform={`translate(${Math.max(52, Math.min(FLOORPLAN_FRAME_WIDTH - 52, lotOverlay.pin.x * FLOORPLAN_FRAME_WIDTH))} ${Math.max(14, Math.min(FLOORPLAN_FRAME_HEIGHT - 14, lotOverlay.pin.y * FLOORPLAN_FRAME_HEIGHT + 15))})`}>
+                          <rect x="-48" y="-11" width="96" height="22" rx="5" fill="#bd172b" stroke="#ffdd57" strokeWidth="2" />
+                          <text textAnchor="middle" y="5" fill="white" fontSize="15" fontWeight="700">{unitCode}</text>
+                        </g>
                       )}
                     </svg>
                   )}
@@ -229,10 +239,12 @@ export default function VgpDetailPoster({
                 </div>
               </div>
 
-              <div className="pf-vgp-detail-house-band">
+              <div className="pf-vgp-detail-house-band" style={{ "--house-offset": `${settings.houseY ?? -40}px`, "--house-scale": (settings.houseZoom ?? 100) / 100 }}>
                 <img className="pf-vgp-detail-house-img" src={resolvedHouseSrc} alt={`Mẫu nhà ${unitCode}`} />
-                <div className="pf-vgp-detail-house-fade" aria-hidden="true" />
               </div>
+              {settings.policyId == null && <PolicyImageOverlay handover={unit.handover} exportImage={legacyPolicyImage} fullBleed hideControls />}
+              {policy && <img className="pf-vgp-detail-policy" src={`${VGP_ASSET_BASE}/policies/${policy.id}.webp`} alt={policy.name}
+                style={{ width: `${settings.policyScale ?? 100}%`, bottom: -(settings.policyY ?? 0) }} />}
             </div>
           </div>
         </div>

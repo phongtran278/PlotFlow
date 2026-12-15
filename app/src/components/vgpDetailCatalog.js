@@ -49,6 +49,12 @@ export const VGP_DETAIL_BACKGROUNDS = [
   },
 ];
 
+export const VGP_POLICIES = [
+  { id: "csbh-5-chi", name: "CSBH · 5 chỉ" },
+  { id: "csbh-10-chi", name: "CSBH · 10 chỉ" },
+  { id: "csbh-cktt", name: "CSBH · Cam kết tiền thuê" },
+];
+
 export const VGP_DETAIL_TAGS = [
   { id: "qcdt", name: "Quỹ căn đặc thù", src: `${VGP_ASSET_BASE}/tags/qcdt.webp` },
   { id: "cktt", name: "Cam kết tiền thuê", src: `${VGP_ASSET_BASE}/tags/cktt.webp` },

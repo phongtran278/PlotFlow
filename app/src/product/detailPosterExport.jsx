@@ -1,3 +1,4 @@
+import { readVgpUnitSettings } from "../components/vgpDetailCatalog.js";
 import { createRoot } from "react-dom/client";
 import { loadPolicyImageForExport } from "../components/PolicyImageOverlay.jsx";
 import PosterCanvas from "../components/PosterCanvas";
@@ -73,7 +74,8 @@ async function renderUnitToCanvas(projectId, unit, floorplanImages, assignment, 
   const { toCanvas, getFontEmbedCSS } = await import("html-to-image");
   const { getProjectById } = await import("./projectCatalog.js");
   const isVgpBlue = getProjectById(projectId)?.profile?.detail?.template === "vgp-blue";
-  const policyExportImage = await loadPolicyImageForExport(unit.handover, { fallbackToDefault: isVgpBlue });
+  const policyExportImage = isVgpBlue && readVgpUnitSettings(unit.posterCode || unit.unitCode).policyId != null
+    ? null : await loadPolicyImageForExport(unit.handover, { fallbackToDefault: isVgpBlue });
   reusable.policyPreviewOnly ||= policyExportImage?.previewOnly === true;
   const exportHost = document.createElement("div");
   Object.assign(exportHost.style, {
