@@ -48,7 +48,42 @@ function formatUnitPrice(value) {
   return price === "—" ? price : `${price} tỷ`;
 }
 
-function signature(units, group, inventory) { return JSON.stringify({ group, inventory, units }); }
+function formatVgpArea(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "—";
+  if (/m\s*[²2]/i.test(raw)) return raw.replace(/m\s*[²2]/ig, "M2").toUpperCase();
+  return `${raw} M2`;
+}
+
+function formatVgpPrice(value) {
+  const price = formatPriceBillions(value);
+  if (price === "—") return price;
+  return `${String(price).replace(".", ",")} TỶ`;
+}
+
+function readSoldMap(storage, inventoryId) {
+  if (!storage || !inventoryId) return {};
+  const all = storage.readJson("overview-sold-units", { version: 1, fallback: {} });
+  const scoped = all && typeof all === "object" ? all[inventoryId] : null;
+  return scoped && typeof scoped === "object" ? scoped : {};
+}
+
+function writeSoldMap(storage, inventoryId, nextScoped) {
+  if (!storage || !inventoryId) return;
+  const all = storage.readJson("overview-sold-units", { version: 1, fallback: {} });
+  const base = all && typeof all === "object" && !Array.isArray(all) ? all : {};
+  storage.writeJson("overview-sold-units", { ...base, [inventoryId]: nextScoped }, { version: 1 });
+}
+
+function isUnitSold(unit, soldMap, soldMode) {
+  if (!soldMode) return false;
+  if (Object.hasOwn(soldMap, unit.code)) return Boolean(soldMap[unit.code]);
+  return Boolean(unit.sold || /đã\s*bán|sold/i.test(String(unit.status || "")));
+}
+
+function signature(units, group, inventory, soldFlags = {}) {
+  return JSON.stringify({ group, inventory, units, soldFlags });
+}
 function makeNode(tag, className = "") { const node = document.createElement(tag); if (className) node.className = className; return node; }
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 function readGroupLayoutStyles(stage) {
@@ -62,7 +97,7 @@ function objectScale(card) {
 }
 
 export default function OverviewLiveUnitsRuntime() {
-  const { projectId, profile } = useProjectContext();
+  const { projectId, profile, storage } = useProjectContext();
   useEffect(() => {
     let stage = null;
     let layer = null;
@@ -224,8 +259,17 @@ export default function OverviewLiveUnitsRuntime() {
     function render(force = false) {
       if (!stage || disposed) return;
       const group = currentGroup();
+      const inventoryId = currentInventory();
       const units = visibleUnits();
-      const nextSignature = signature(units, group, currentInventory());
+      const activeInventory = profile?.sales?.inventories?.find((item) => item.id === inventoryId) || null;
+      const isVgpTheme = profile?.overview?.cardTheme === "vgp-blue";
+      const priceMode = activeInventory?.priceMode || "dual";
+      const soldMode = Boolean(activeInventory?.soldMode);
+      const soldMap = soldMode ? readSoldMap(storage, inventoryId) : {};
+      const soldFlags = soldMode
+        ? Object.fromEntries(units.map((unit) => [unit.code, isUnitSold(unit, soldMap, soldMode)]))
+        : {};
+      const nextSignature = signature(units, group, inventoryId, soldFlags);
       if (!force && nextSignature === lastSignature && layer?.isConnected) return;
       lastSignature = nextSignature;
 
@@ -243,7 +287,7 @@ export default function OverviewLiveUnitsRuntime() {
       const previousLayer = layer;
       const nextLayer = makeNode("div", "pf-callout-layer pf-live-overview-callouts");
       nextLayer.dataset.overviewGroup = group;
-      nextLayer.dataset.overviewInventory = currentInventory();
+      nextLayer.dataset.overviewInventory = inventoryId;
       nextLayer.style.visibility = "hidden";
       nextLayer.setAttribute("aria-label", `Overview sell cards · ${group || "all"}`);
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -279,10 +323,15 @@ export default function OverviewLiveUnitsRuntime() {
         anchor.style.top = "50%";
         nextLayer.appendChild(anchor);
 
-        const card = makeNode("article", `pf-sales-callout pf-live-sales-callout pf-sell-reference-card side-${side}`);
+        const unitSold = Boolean(soldFlags[unit.code]);
+        const cardClass = isVgpTheme
+          ? `pf-sales-callout pf-live-sales-callout pf-vgp-reference-card side-${side}${unitSold ? " pf-vgp-card-sold" : ""}`
+          : `pf-sales-callout pf-live-sales-callout pf-sell-reference-card side-${side}`;
+        const card = makeNode("article", cardClass);
         card.lang = "vi";
         const saved = savedLayout[unit.code];
         card.dataset.unitCode = unit.code;
+        if (unitSold) card.dataset.sold = "1";
         const codeScale = Math.min(1, 7 / String(unit.code).length);
         card.style.setProperty("--pf-card-code-scale", String(codeScale));
         card.dataset.handover = canonicalHandoverGroup(unit.handover || "");
@@ -298,32 +347,70 @@ export default function OverviewLiveUnitsRuntime() {
           if (side === "left") card.style.left = "5.5%";
           else card.style.right = "5.5%";
         }
-        card.innerHTML = `
-          <button type="button" class="pf-sales-callout-hit"></button>
-          <div class="pf-sell-card-code">${escapeHtml(unit.code)}</div>
-          <div class="pf-sell-card-specs">
-            <span>DIỆN TÍCH ĐẤT:</span><b>${escapeHtml(formatArea(unit.land))}</b>
-            <span>DIỆN TÍCH SÀN:</span><b>${escapeHtml(formatArea(unit.floor))}</b>
-            <span>LOẠI HÌNH:</span><b data-sales-type></b>
-            <span>TCBG:</span><b data-sales-handover></b>
-          </div>
-          <div class="pf-sell-card-pricebox">
-            <small>GIÁ CHƯA VAT</small><strong data-sales-price-before></strong>
-            <small>GIÁ ALL-IN</small><strong data-sales-price-all></strong>
-          </div>`;
-        card.querySelector(".pf-sales-callout-hit").setAttribute("aria-label", `Chọn ${unit.code}`);
-        card.querySelector("[data-sales-type]").textContent = displayUnitType(unit);
-        card.querySelector("[data-sales-handover]").textContent = canonicalHandoverGroup(unit.handover || "—");
-        card.querySelector("[data-sales-price-before]").textContent = formatUnitPrice(unit.priceBeforeVat);
-        card.querySelector("[data-sales-price-all]").textContent = formatUnitPrice(unit.priceAllIn);
-        if (unit.freestyle) card.querySelector(".pf-sell-card-pricebox").remove();
-        if (unit.isVos) {
-          const badge = makeNode("img", "pf-overview-vos-tag");
-          badge.src = vosBadgeUrl;
-          badge.alt = "VOS";
-          badge.draggable = false;
-          card.classList.add("pf-overview-card-with-vos");
-          card.appendChild(badge);
+
+        if (isVgpTheme) {
+          const handoverText = String(unit.handoverRaw || unit.handover || "—").trim() || "—";
+          const priceHtml = priceMode === "dual"
+            ? `<div class="pf-vgp-pricebox is-dual">
+                <div class="pf-vgp-price-row">
+                  <div class="pf-vgp-price-label"><b>GIÁ THUẦN</b><em>*Chưa VAT - Chưa Chiết Khấu</em></div>
+                  <strong data-sales-price-before></strong>
+                </div>
+                <div class="pf-vgp-price-row">
+                  <div class="pf-vgp-price-label"><b>GIÁ ALL IN</b><em>*Đã bao gồm VAT</em></div>
+                  <strong data-sales-price-all></strong>
+                </div>
+              </div>`
+            : `<div class="pf-vgp-pricebox is-single">
+                <b>GIÁ ALL IN</b>
+                <em>*Đã bao gồm VAT &amp; KPBT</em>
+                <strong data-sales-price-all></strong>
+              </div>`;
+          card.innerHTML = `
+            <button type="button" class="pf-sales-callout-hit"></button>
+            <div class="pf-sell-card-code">${escapeHtml(unit.code)}</div>
+            <div class="pf-sell-card-specs">
+              <span>LOẠI CĂN:</span><b class="pf-vgp-type" data-sales-type></b>
+              <span>TCBG:</span><b data-sales-handover></b>
+              <span>DT ĐẤT:</span><b>${escapeHtml(formatVgpArea(unit.land))}</b>
+              <span>DT XÂY DỰNG:</span><b>${escapeHtml(formatVgpArea(unit.floor))}</b>
+            </div>
+            ${priceHtml}
+            ${unitSold ? '<div class="pf-vgp-sold-overlay" aria-label="Đã bán"><span>ĐÃ BÁN</span></div>' : ""}`;
+          card.querySelector(".pf-sales-callout-hit").setAttribute("aria-label", `Chọn ${unit.code}`);
+          card.querySelector("[data-sales-type]").textContent = String(unit.type || unit.unitType || displayUnitType(unit) || "—");
+          card.querySelector("[data-sales-handover]").textContent = handoverText;
+          const beforeEl = card.querySelector("[data-sales-price-before]");
+          if (beforeEl) beforeEl.textContent = formatVgpPrice(unit.priceBeforeVat);
+          card.querySelector("[data-sales-price-all]").textContent = formatVgpPrice(unit.priceAllIn);
+        } else {
+          card.innerHTML = `
+            <button type="button" class="pf-sales-callout-hit"></button>
+            <div class="pf-sell-card-code">${escapeHtml(unit.code)}</div>
+            <div class="pf-sell-card-specs">
+              <span>DIỆN TÍCH ĐẤT:</span><b>${escapeHtml(formatArea(unit.land))}</b>
+              <span>DIỆN TÍCH SÀN:</span><b>${escapeHtml(formatArea(unit.floor))}</b>
+              <span>LOẠI HÌNH:</span><b data-sales-type></b>
+              <span>TCBG:</span><b data-sales-handover></b>
+            </div>
+            <div class="pf-sell-card-pricebox">
+              <small>GIÁ CHƯA VAT</small><strong data-sales-price-before></strong>
+              <small>GIÁ ALL-IN</small><strong data-sales-price-all></strong>
+            </div>`;
+          card.querySelector(".pf-sales-callout-hit").setAttribute("aria-label", `Chọn ${unit.code}`);
+          card.querySelector("[data-sales-type]").textContent = displayUnitType(unit);
+          card.querySelector("[data-sales-handover]").textContent = canonicalHandoverGroup(unit.handover || "—");
+          card.querySelector("[data-sales-price-before]").textContent = formatUnitPrice(unit.priceBeforeVat);
+          card.querySelector("[data-sales-price-all]").textContent = formatUnitPrice(unit.priceAllIn);
+          if (unit.freestyle) card.querySelector(".pf-sell-card-pricebox").remove();
+          if (unit.isVos) {
+            const badge = makeNode("img", "pf-overview-vos-tag");
+            badge.src = vosBadgeUrl;
+            badge.alt = "VOS";
+            badge.draggable = false;
+            card.classList.add("pf-overview-card-with-vos");
+            card.appendChild(badge);
+          }
         }
         nextLayer.appendChild(card);
       });
@@ -392,12 +479,29 @@ export default function OverviewLiveUnitsRuntime() {
       const card = layer?.querySelector(`.pf-live-sales-callout[data-unit-code="${CSS.escape(code)}"]`);
       if (!card) render(true);
     }
-
+    function onToggleSold(event) {
+      const codes = Array.isArray(event.detail?.codes) ? event.detail.codes.filter(Boolean) : [];
+      if (!codes.length) return;
+      const inventoryId = currentInventory();
+      const activeInventory = profile?.sales?.inventories?.find((item) => item.id === inventoryId);
+      if (!activeInventory?.soldMode) return;
+      const units = visibleUnits();
+      const currentMap = readSoldMap(storage, inventoryId);
+      const allCurrentlySold = codes.every((code) => {
+        const unit = units.find((item) => item.code === code) || { code };
+        return isUnitSold(unit, currentMap, true);
+      });
+      const nextMap = { ...currentMap };
+      for (const code of codes) nextMap[code] = !allCurrentlySold;
+      writeSoldMap(storage, inventoryId, nextMap);
+      render(true);
+    }
 
     window.addEventListener(SALES_EVENT, onSell);
     window.addEventListener("pf-overview-group-changed", onGroup);
     window.addEventListener("pf-overview-pdf-bounds", onPdfBounds);
     window.addEventListener("pf-overview-show-card", onShowCard);
+    window.addEventListener("pf-overview-toggle-sold", onToggleSold);
 
     observer = new MutationObserver((records) => {
       const relevant = records.some((record) => {
@@ -417,6 +521,7 @@ export default function OverviewLiveUnitsRuntime() {
       window.removeEventListener("pf-overview-group-changed", onGroup);
       window.removeEventListener("pf-overview-pdf-bounds", onPdfBounds);
       window.removeEventListener("pf-overview-show-card", onShowCard);
+      window.removeEventListener("pf-overview-toggle-sold", onToggleSold);
       window.clearTimeout(timer);
       window.clearTimeout(clampTimer);
       window.clearTimeout(integrityTimer);
@@ -425,7 +530,7 @@ export default function OverviewLiveUnitsRuntime() {
       layer = null;
       stage?.classList.remove("pf-live-overview-ready");
     };
-  }, [projectId]);
+  }, [projectId, profile, storage]);
 
   return null;
 }
