@@ -180,7 +180,7 @@ export const greenParadise = {
       inventories: salesInventories,
       sampleUnitsByZone,
     },
-    overview: { configured: false, cardTheme: "vgp-blue", groups: ["Hoàn thiện", "Giãn xây", "Xây thô"] },
+    overview: { configured: false, cardTheme: "vgp-blue", autoShape: true, groups: ["Hoàn thiện", "Giãn xây", "Xây thô"] },
     inventoryWorkspace: {
       priceUnit: "VND",
       priceFields: [
