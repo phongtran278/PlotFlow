@@ -261,7 +261,9 @@ export default function VgpDetailPoster({
 
   return (
     <>
-      <div className="studio-canvas-scroll">
+      <div className="layout-studio">
+        <section className="studio-center">
+          <div className="studio-canvas-scroll">
         <div
           className="poster-viewport studio-poster-viewport"
           style={exportMode
@@ -392,6 +394,8 @@ export default function VgpDetailPoster({
             </div>
           </div>
         </div>
+          </div>
+        </section>
       </div>
 
       {!exportMode && quickControlsTarget && createPortal(
