@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { FLOORPLAN_FRAME_WIDTH, FLOORPLAN_FRAME_HEIGHT } from "../floorplan/floorplanGeometry.js";
 import { normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
 import {
   VGP_ARCH_DEFAULT_HOUSE,
@@ -7,6 +8,7 @@ import {
   VGP_DETAIL_BACKGROUNDS,
   VGP_DETAIL_HOUSES,
   VGP_DETAIL_TAGS,
+  VGP_TOP_IMAGE_HEIGHT,
   defaultVgpBgForUnit,
   loadVgpArchMap,
   readVgpUnitSettings,
@@ -113,7 +115,7 @@ export default function VgpDetailPoster({
               ? { "--studio-zoom": 1 }
               : { "--studio-zoom": `var(--detail-preview-zoom, ${previewZoom})` }}
           >
-            <div className="poster-canvas pf-vgp-detail-poster">
+            <div className="poster-canvas pf-vgp-detail-poster" style={{ "--vgp-top-image-height": `${VGP_TOP_IMAGE_HEIGHT}px` }}>
               <img className="pf-vgp-detail-bg" src={activeBg.src} alt={activeBg.name} />
 
               {activeTag.src && (
@@ -194,29 +196,26 @@ export default function VgpDetailPoster({
                       <span>Đang tải vị trí từ bản đồ Vịnh Tiên 32.000px...</span>
                     </div>
                   )}
-                  {lotOverlay?.shape?.points?.length >= 3 && (
-                    <svg className="poster-lot-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                      <polygon
-                        points={lotOverlay.shape.points.map((p) => `${p.x * 100},${p.y * 100}`).join(" ")}
-                        fill={lotOverlay.style?.fill || "#d91e36"}
-                        fillOpacity={lotOverlay.style?.opacity ?? 0.32}
-                        stroke={lotOverlay.style?.stroke === "none" ? "none" : (lotOverlay.style?.stroke || "none")}
-                        strokeWidth={lotOverlay.style?.strokeWidth || 0}
-                        style={{ mixBlendMode: lotOverlay.style?.blendMode || "multiply" }}
-                      />
+                  {assets?.floorplanImage && lotOverlay && (
+                    <svg className="pf-vgp-detail-map-overlay"
+                      viewBox={`0 0 ${FLOORPLAN_FRAME_WIDTH} ${FLOORPLAN_FRAME_HEIGHT}`}
+                      preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                      {lotOverlay.shape?.points?.length >= 3 && (
+                        <polygon
+                          points={lotOverlay.shape.points.map(p => `${p.x * FLOORPLAN_FRAME_WIDTH},${p.y * FLOORPLAN_FRAME_HEIGHT}`).join(" ")}
+                          fill={lotOverlay.style?.fill || "#d91e36"}
+                          fillOpacity={lotOverlay.style?.opacity ?? 0.32}
+                          stroke={lotOverlay.style?.stroke || "none"}
+                          strokeWidth={(lotOverlay.style?.strokeWidth || 0) * FLOORPLAN_FRAME_WIDTH / 100}
+                          style={{ mixBlendMode: lotOverlay.style?.blendMode || "multiply" }}
+                        />
+                      )}
+                      {lotOverlay.pin?.visible && assets.pin2D && (
+                        <image className="pf-vgp-detail-map-pin" href={assets.pin2D}
+                          width="52" height="68.25" x="-26" y="-65"
+                          transform={`translate(${lotOverlay.pin.x * FLOORPLAN_FRAME_WIDTH} ${lotOverlay.pin.y * FLOORPLAN_FRAME_HEIGHT}) rotate(${lotOverlay.pin.rotation || 0}) scale(${lotOverlay.pin.scale || 1})`} />
+                      )}
                     </svg>
-                  )}
-                  {lotOverlay?.pin?.visible && assets?.pin2D && (
-                    <img
-                      className="poster-pin-2d"
-                      src={assets.pin2D}
-                      alt="2D pin"
-                      style={{
-                        left: `${lotOverlay.pin.x * 100}%`,
-                        top: `${lotOverlay.pin.y * 100}%`,
-                        transform: `translate(-50%, -100%) rotate(${lotOverlay.pin.rotation || 0}deg) scale(${lotOverlay.pin.scale || 1})`,
-                      }}
-                    />
                   )}
                   {!exportMode && onEditFloorplan && (
                     <button

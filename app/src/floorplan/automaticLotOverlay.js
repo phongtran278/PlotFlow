@@ -76,7 +76,40 @@ export function automaticLotOverlay(page, crop, detection) {
   };
 }
 
-export async function detectAutomaticLotOverlay(page, raster, isCurrent) {
+// Remove short deviations from a straight edge while preserving actual corners.
+export function simplifyGreenParadiseBoundary(result, anchor) {
+  if (!result.accepted) return result;
+  const points = [...result.shape.points];
+  const x = points.map(point => point.x);
+  const y = points.map(point => point.y);
+  const tolerance = Math.min(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)) * 0.035;
+
+  while (points.length > 4) {
+    let index = -1;
+    let nearest = tolerance;
+    for (let i = 0; i < points.length; i++) {
+      const a = points[(i + points.length - 1) % points.length];
+      const b = points[(i + 1) % points.length];
+      const p = points[i];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const distance = Math.abs(dx * (p.y - a.y) - dy * (p.x - a.x)) / Math.hypot(dx, dy);
+      if (distance < nearest) {
+        index = i;
+        nearest = distance;
+      }
+    }
+    if (index < 0) break;
+    const next = points.filter((_, i) => i !== index);
+    if (!isInsidePolygon(anchor, next)) break;
+    points.splice(index, 1);
+  }
+
+  if (points.length > 6) return { ...result, accepted: false, reason: "complex-boundary" };
+  return { ...result, shape: { ...result.shape, points }, vertices: points.length };
+}
+
+export async function detectAutomaticLotOverlay(page, raster, isCurrent, simplifyBoundary = false) {
   if (!raster?.crop || !isCurrent()) return null;
   const overlay = automaticLotOverlay(page, raster.crop);
   if (!overlay) return null;
@@ -85,7 +118,13 @@ export async function detectAutomaticLotOverlay(page, raster, isCurrent) {
     const detection = page.nativeTextCoordinates
       ? await detectNativeLotShape(page, isCurrent)
       : { crop: raster.crop, result: await detectLotShape(raster.dataUrl, overlay.pin) };
-    return isCurrent() ? automaticLotOverlay(page, raster.crop, detection) : null;
+    if (!isCurrent() || !detection) return isCurrent() ? overlay : null;
+    const { crop, result } = detection;
+    const anchor = { x: (page.anchorX - crop.x) / crop.w, y: (page.anchorY - crop.y) / crop.h };
+    return automaticLotOverlay(page, raster.crop, {
+      crop,
+      result: simplifyBoundary ? simplifyGreenParadiseBoundary(result, anchor) : result,
+    });
   } catch {
     // The located text still anchors the pin when a closed boundary is unavailable.
     return isCurrent() ? overlay : null;

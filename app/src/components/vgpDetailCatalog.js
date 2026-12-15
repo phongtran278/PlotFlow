@@ -2,6 +2,10 @@ import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { readPosterValue } from "../project/InventoryPoster.js";
 import { normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
 
+// Poster coordinates. The upper aerial image ends at the first information row.
+export const VGP_TOP_IMAGE_HEIGHT = 590;
+export const VGP_PIN_TIP_RATIO = 80 / 84;
+
 export const VGP_DETAIL_SETTINGS_DOMAIN = "vgp-detail-settings";
 export const VGP_ASSET_BASE = "/detail/vinhomes-green-paradise/vinh-tien";
 

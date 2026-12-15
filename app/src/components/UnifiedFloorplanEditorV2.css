@@ -503,3 +503,17 @@ body.plotflow-floorplan-editing .pf-product-root.is-exclusive-editor .component-
 }
 .unified-road-width input { width: 52px; min-width: 0; padding: 3px 4px; color: inherit; text-align: right; }
 .unified-road-width input[aria-invalid="true"] { outline: 1px solid #a43932; }
+
+[data-vgp-lot-editor] .unified-pin {
+  aspect-ratio: 64 / 84;
+  transform: translate(-50%, -95.2381%);
+}
+[data-vgp-lot-editor] .unified-pin,
+[data-vgp-lot-editor] .unified-pin img {
+  transform-origin: 50% 95.2381%;
+}
+@media (min-width: 1181px) {
+  [data-vgp-lot-editor] .unified-floorplan-workspace:has(.unified-live-panel) {
+    grid-template-columns: var(--vgp-rail-width, clamp(242px, 23vw, 330px)) minmax(0, 1fr) var(--vgp-rail-width, clamp(242px, 23vw, 330px));
+  }
+}

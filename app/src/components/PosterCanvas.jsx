@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import PosterCanvasBase from "./PosterCanvasBase.jsx";
 import VgpDetailPoster from "./VgpDetailPoster.jsx";
-import { VGP_RED_PIN_SRC } from "./vgpDetailCatalog.js";
+import { VGP_PIN_TIP_RATIO, VGP_RED_PIN_SRC, VGP_TOP_IMAGE_HEIGHT } from "./vgpDetailCatalog.js";
 import { getProjectById } from "../product/projectCatalog.js";
 import PolicyImageOverlay from "./PolicyImageOverlay.jsx";
 import CampaignBadgeStrip from "./CampaignBadgeStrip.jsx";
@@ -282,7 +282,9 @@ export default function PosterCanvas({
             <QuickPinOverlay
               artboard={posterTarget}
               src={VGP_RED_PIN_SRC}
-              active={!isEditing && quickPinMode}
+              placementHeight={VGP_TOP_IMAGE_HEIGHT}
+              tipRatio={VGP_PIN_TIP_RATIO}
+              active={!props.exportMode && !isEditing && quickPinMode}
               onPlaced={() => setQuickPinMode(false)}
               unitCode={unit?.posterCode || unit?.unitCode}
             />

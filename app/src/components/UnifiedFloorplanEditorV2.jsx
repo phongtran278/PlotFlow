@@ -7,7 +7,7 @@ import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import PosterCanvas from "./PosterCanvas";
 import { detectNativeLotShape } from "../floorplan/detectNativeLotShape.js";
-import { AUTO_LOT_PIN_SCALE, automaticLotPin } from "../floorplan/automaticLotOverlay.js";
+import { AUTO_LOT_PIN_SCALE, automaticLotPin, simplifyGreenParadiseBoundary } from "../floorplan/automaticLotOverlay.js";
 import { detectLotShape } from "../floorplan/autoLotShape";
 import { getMemoryProfile } from "../runtime/memoryProfile";
 import {
@@ -96,8 +96,6 @@ function overlayToPageSpace(overlay, crop, fallbackAnchor, autoPin) {
   }
   if (!crop) return base;
   base.stale = false;
-
-  if (!crop) return base;
   base.shape.points = (base.shape.points || []).map((point) => cropPointToPage(point, crop));
   if (base.pin) {
     const pagePin = cropPointToPage(base.pin, crop);
@@ -151,6 +149,7 @@ export default function UnifiedFloorplanEditorV2({
   projectId,
   vgpSettings = null,
 }) {
+  const isGreenParadise = projectId === "vinhomes-green-paradise";
   const originalRoadWidth = String(unit?.profileFields?.includes("roadWidth")
     ? unit.roadWidth : readQuickTextOverride(unit?.posterCode || unit?.unitCode).roadWidth ?? unit?.roadWidth ?? "");
   const [roadInput, setRoadInput] = useState(null);
@@ -396,7 +395,12 @@ export default function UnifiedFloorplanEditorV2({
         ? await detectNativeLotShape(pageRender, isCurrent)
         : { result: await detectLotShape(src, autoAnchor), crop };
       if (!detection || !isCurrent()) return;
-      const { result, crop: detectionCrop } = detection;
+      const { result: detected, crop: detectionCrop } = detection;
+      const anchor = {
+        x: (pageRender.anchorX - detectionCrop.x) / detectionCrop.w,
+        y: (pageRender.anchorY - detectionCrop.y) / detectionCrop.h,
+      };
+      const result = isGreenParadise ? simplifyGreenParadiseBoundary(detected, anchor) : detected;
       onBoundaryResult?.(result.accepted);
       if (result.accepted) {
         const pagePoints = result.shape.points.map((point) => cropPointToPage(point, detectionCrop));
@@ -646,7 +650,7 @@ export default function UnifiedFloorplanEditorV2({
   };
 
   return (
-    <div className={`unified-floorplan unified-floorplan-v2 ${LOW_MEMORY_EDITOR ? "memory-editor" : ""}`}>
+    <div className={`unified-floorplan unified-floorplan-v2 ${LOW_MEMORY_EDITOR ? "memory-editor" : ""}`} data-vgp-lot-editor={isGreenParadise || undefined}>
       <header className="unified-floorplan-topbar">
         <button type="button" className="unified-back" onClick={onCancel}>{uiText("← Hủy và quay lại")}</button>
         <div>

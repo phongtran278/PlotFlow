@@ -43,6 +43,7 @@ export function useFloorplanLocator({
   saveMapField,
   setIsLayoutEditing,
   projectMasterplan = null,
+  simplifyLotBoundary = false,
 }) {
   const pdfDocRef = useRef(null);
   const pageCacheRef = useRef(new Map());
@@ -192,7 +193,7 @@ export function useFloorplanLocator({
       const saved = lotOverlayForCrop(code);
       commitFloorplanPreview(code, signature, preview.dataUrl, saved || pinOverlay, pinOverlay);
       if (auto) {
-        const overlay = await detectAutomaticLotOverlay(pageRender, preview, isCurrent);
+        const overlay = await detectAutomaticLotOverlay(pageRender, preview, isCurrent, simplifyLotBoundary);
         if (isCurrent() && overlay?.shape) commitFloorplanPreview(code, signature, preview.dataUrl, overlay, overlay);
       }
       return preview.dataUrl;
@@ -478,7 +479,7 @@ export function useFloorplanLocator({
     if (!vector?.dataUrl) return fallback;
     const useAutomatic = !lotOverlays[code] && result.status === "ready";
     const overlay = useAutomatic
-      ? (cached?.shape ? cached : await detectAutomaticLotOverlay(pageRender, vector, () => true))
+      ? (cached?.shape ? cached : await detectAutomaticLotOverlay(pageRender, vector, () => true, simplifyLotBoundary))
       : saved;
     return { images: { ...floorplanImages, [code]: vector.dataUrl }, overlay };
   }
@@ -527,6 +528,7 @@ export function useFloorplanLocator({
     selectedMatchIndex,
     selectedLocator,
     selectedLotOverlay,
+    lotOverlayForCrop,
     manualLocateRequest,
     setManualLocateRequest,
     boundaryFailures,

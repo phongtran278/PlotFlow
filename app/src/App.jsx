@@ -353,6 +353,7 @@ function InventoryWorkspace() {
     selectedMatchIndex,
     selectedLocator,
     selectedLotOverlay,
+    lotOverlayForCrop,
     manualLocateRequest,
     setManualLocateRequest,
     setBoundaryFailures,
@@ -387,6 +388,7 @@ function InventoryWorkspace() {
     writePosterEntry,
     saveMapField: (...args) => saveMapField(...args),
     setIsLayoutEditing,
+    simplifyLotBoundary: profile?.detail?.template === "vgp-blue",
     projectMasterplan: project?.profile?.sales?.zones?.find((z) => z.masterplan && (!inventoryId || inventoryId.startsWith(`${z.id}:`)))?.masterplan
       || project?.profile?.sales?.zones?.find((z) => z.masterplan)?.masterplan
       || null,
