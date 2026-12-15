@@ -128,9 +128,9 @@ export default function OverviewWorkspace({
           <section className="pf-masterplan-card pf-masterplan-card-compact">
             <div
               ref={stageRef}
-              className={`pf-masterplan-stage ${overviewConfigured ? "has-real-pdf has-callouts" : "is-project-wireframe"}`}
+              className={`pf-masterplan-stage ${overviewConfigured ? "has-real-pdf has-callouts" : showControlRail ? "has-real-pdf has-callouts is-project-wireframe" : "is-project-wireframe"}`}
               data-overview-inventory={inventoryId}
-              data-overview-group={overviewConfigured ? overviewGroup : ""}
+              data-overview-group={showControlRail ? overviewGroup : ""}
               data-overview-project-id={project?.id || ""}
               data-overview-auto-shape={overviewConfigured && project?.profile?.overview?.autoShape ? "true" : "false"}
               data-overview-diagonal-limit={overviewConfigured ? String(project?.profile?.overview?.diagonalLimits?.[inventoryId]?.[overviewGroup] ?? 0) : "0"}
