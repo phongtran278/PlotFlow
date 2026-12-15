@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { readPosterValue } from "../project/InventoryPoster.js";
@@ -6,59 +6,78 @@ import { resolveUnitsAgainstIndex, normalizeUnitCode } from "../floorplan/unitCo
 import "./VgpDetailPoster.css";
 
 const VGP_DETAIL_SETTINGS_DOMAIN = "vgp-detail-settings";
+const ASSET_BASE = "/detail/vinhomes-green-paradise/vinh-tien";
 
 export const VGP_DETAIL_BACKGROUNDS = [
   {
     id: "khu-duong-tl-gan-san-golf",
     label: "Đường TL gần sân Golf",
-    src: "/detail/vinhomes-green-paradise/vinh-tien/backgrounds/bg-khu-duong-tl-gan-san-golf.webp",
+    src: `${ASSET_BASE}/backgrounds/bg-khu-duong-tl-gan-san-golf.webp`,
   },
   {
     id: "khu-biet-thu",
     label: "Khu Biệt Thự",
-    src: "/detail/vinhomes-green-paradise/vinh-tien/backgrounds/bg-khu-biet-thu.webp",
+    src: `${ASSET_BASE}/backgrounds/bg-khu-biet-thu.webp`,
   },
   {
     id: "khu-song-xanh-1",
     label: "Khu Sóng Xanh 1",
-    src: "/detail/vinhomes-green-paradise/vinh-tien/backgrounds/bg-khu-song-xanh-1.webp",
+    src: `${ASSET_BASE}/backgrounds/bg-khu-song-xanh-1.webp`,
   },
   {
     id: "khu-song-xanh-2",
     label: "Khu Sóng Xanh 2",
-    src: "/detail/vinhomes-green-paradise/vinh-tien/backgrounds/bg-khu-song-xanh-2.webp",
+    src: `${ASSET_BASE}/backgrounds/bg-khu-song-xanh-2.webp`,
   },
 ];
 
-export const VGP_DETAIL_BADGES = [
-  { id: "quy-can-dac-thu", label: "Quỹ căn đặc thù", kicker: "QUỸ CĂN", main: "ĐẶC THÙ" },
-  { id: "cam-ket-tien-thue", label: "Cam kết tiền thuê", kicker: "CAM KẾT", main: "TIỀN THUÊ" },
-  { id: "none", label: "Ẩn badge", kicker: "", main: "" },
+export const VGP_DETAIL_TAGS = [
+  { id: "qcdt", label: "Quỹ căn đặc thù", src: `${ASSET_BASE}/tags/qcdt.webp` },
+  { id: "cktt", label: "Cam kết tiền thuê", src: `${ASSET_BASE}/tags/cktt.webp` },
+  { id: "qcnocs", label: "Quỹ căn nhà ở có sẵn", src: `${ASSET_BASE}/tags/qcnocs.webp` },
+  { id: "vos", label: "VOS", src: `${ASSET_BASE}/tags/vos.webp` },
+  { id: "none", label: "Ẩn tag", src: "" },
 ];
 
-const DEFAULT_AMENITIES = [
-  { id: "vinwonders", label: "VINWONDERS", metric: "122ha" },
-  { id: "golf", label: "BỘ ĐÔI SÂN GOLF 18 LỖ", metric: "155ha" },
-  { id: "metro", label: "GA METRO DEPOT", metric: "" },
-  { id: "lagoon", label: "BIỂN HỒ LAGOON", metric: "800ha" },
-  { id: "vinschool", label: "VIN SCHOOL", metric: "" },
-  { id: "bridge", label: "CẦU THẦN TIÊN", metric: "" },
+export const VGP_DETAIL_POLICIES = [
+  { id: "csbh-5-chi", label: "CSBH · 5 chỉ", src: `${ASSET_BASE}/policies/csbh-5-chi.webp` },
+  { id: "csbh-10-chi", label: "CSBH · 10 chỉ", src: `${ASSET_BASE}/policies/csbh-10-chi.webp` },
+  { id: "csbh-cktt", label: "CSBH · Cam kết tiền thuê", src: `${ASSET_BASE}/policies/csbh-cktt.webp` },
+  { id: "none", label: "Ẩn CSBH", src: "" },
 ];
 
-const BASE_POLICIES = [
-  { title: "CHIẾT KHẤU TTS", value: "7,5%", sub: "" },
-  { title: "HTLS 0%", value: "18-36 THÁNG", sub: "(ÁP DỤNG CÓ ĐIỀU KIỆN)" },
-  { title: "HỖ TRỢ VAY", value: "70%", sub: "" },
-  { title: "VOUCHER VINCLUB", value: "0,3 - 0,4 - 0,5", sub: "VÀNG - BẠCH KIM - KIM CƯƠNG" },
-  { title: "QUÀ TẶNG VÀNG", value: "5 CHỈ", sub: "" },
-  { title: "VOUCHER ĐẶC QUYỀN THANH TOÁN", value: "30%", sub: "" },
+export const VGP_DETAIL_AMENITY_CATALOG = [
+  { id: "vin-wonders", label: "VINWONDERS", metric: "122ha", src: `${ASSET_BASE}/amenities/vin-wonders.webp` },
+  { id: "bo-doi-san-golf", label: "BỘ ĐÔI SÂN GOLF 18 LỖ", metric: "155ha", src: `${ASSET_BASE}/amenities/bo-oi-san-golf-18-lo.webp` },
+  { id: "ga-metro-1", label: "GA METRO DEPOT", metric: "", src: `${ASSET_BASE}/amenities/ga-metro-1.webp` },
+  { id: "ga-metro-2", label: "GA METRO 2", metric: "", src: `${ASSET_BASE}/amenities/ga-metro-2.webp` },
+  { id: "nha-hat-song-xanh", label: "NHÀ HÁT SÓNG XANH", metric: "", src: `${ASSET_BASE}/amenities/nha-hat-song-xanh.webp` },
+  { id: "vin-school", label: "VIN SCHOOL", metric: "", src: `${ASSET_BASE}/amenities/vin-school.webp` },
+  { id: "cau-than-tien", label: "CẦU THẦN TIÊN", metric: "", src: `${ASSET_BASE}/amenities/cau-than-tien.webp` },
+  { id: "cau-vuot-bien-cg", label: "CẦU VƯỢT BIỂN CẦN GIỜ", metric: "", src: `${ASSET_BASE}/amenities/cau-vuot-bien-cg.webp` },
+  { id: "cau-vuot-bien-cg-2", label: "CẦU VƯỢT BIỂN CG 2", metric: "", src: `${ASSET_BASE}/amenities/cau-vuot-bien-cg-2.webp` },
+  { id: "vinmec-cg-2", label: "VINMEC CẦN GIỜ", metric: "", src: `${ASSET_BASE}/amenities/vinmec-cg-2.webp` },
+  { id: "cv-welcome-park", label: "CV WELCOME PARK", metric: "", src: `${ASSET_BASE}/amenities/cv-welcome-park.webp` },
+  { id: "cv-welcome-park-2", label: "CV WELCOME PARK 2", metric: "", src: `${ASSET_BASE}/amenities/cv-welcome-park-2.webp` },
+  { id: "cv-duong-lanh", label: "CV DƯỠNG LÀNH", metric: "", src: `${ASSET_BASE}/amenities/cv-duong-lanh.webp` },
+  { id: "cv-nang-tien", label: "CV NẮNG TIÊN", metric: "", src: `${ASSET_BASE}/amenities/cv-nang-tien.webp` },
+  { id: "cv-suc-khoe", label: "CV SỨC KHOẺ", metric: "", src: `${ASSET_BASE}/amenities/cv-suc-khoe.webp` },
+  { id: "cv-tien-canh", label: "CV TIÊN CẢNH", metric: "", src: `${ASSET_BASE}/amenities/cv-tien-canh.webp` },
+  { id: "cv-vuon-dia-dang", label: "CV VƯỜN ĐỊA ĐÀNG", metric: "", src: `${ASSET_BASE}/amenities/cv-vuon-ia-ang.webp` },
+  { id: "cum-khach-san", label: "CỤM KHÁCH SẠN", metric: "", src: `${ASSET_BASE}/amenities/cum-khach-san.webp` },
+  { id: "ks-mini-2", label: "KHÁCH SẠN MINI", metric: "", src: `${ASSET_BASE}/amenities/ks-mini-2.webp` },
+  { id: "forest-highway", label: "FOREST HIGHWAY", metric: "", src: `${ASSET_BASE}/amenities/forest-highway-masterplan-rendering.webp` },
+  { id: "view-5", label: "TRUNG TÂM HỘI NGHỊ", metric: "", src: `${ASSET_BASE}/amenities/view-5.webp` },
 ];
 
-const RENTAL_COMMITMENT_POLICY = {
-  title: "CAM KẾT TIỀN THUÊ",
-  value: "6%/NĂM",
-  sub: "X 3 NĂM · THEO DS 89 CĂN",
-};
+const DEFAULT_AMENITY_IDS = [
+  "vin-wonders",
+  "bo-doi-san-golf",
+  "ga-metro-1",
+  "nha-hat-song-xanh",
+  "vin-school",
+  "cau-than-tien",
+];
 
 const manifestCache = new Map();
 const autoMapCropCache = new Map();
@@ -181,7 +200,7 @@ function writeUnitSettings(posterCode, patch) {
 function formatPriceDisplay(value) {
   const raw = String(value || "").trim();
   if (!raw || raw === "—") return "—";
-  return raw.toUpperCase().replace(/\bTY\b/g, "TỶ");
+  return raw.replace(/\./g, ",").toUpperCase().replace(/\bTY\b/g, "TỶ");
 }
 
 function formatAreaDisplay(value) {
@@ -227,20 +246,30 @@ export default function VgpDetailPoster({
   }, [unitCode, assets?.floorplanImage, masterplan]);
 
   const bgId = settings.bgId || defaultBgForUnit(unitCode);
-  const badgeId = settings.badgeId || "quy-can-dac-thu";
-  const showRentalPolicy = Boolean(settings.showRentalPolicy || badgeId === "cam-ket-tien-thue");
+  const tagId = settings.tagId || "qcdt";
+  const policyId = settings.policyId || (tagId === "cktt" ? "csbh-cktt" : "csbh-5-chi");
+  const amenityIds = Array.isArray(settings.amenityIds) && settings.amenityIds.length === 6
+    ? settings.amenityIds
+    : DEFAULT_AMENITY_IDS;
 
   const activeBg = VGP_DETAIL_BACKGROUNDS.find((item) => item.id === bgId) || VGP_DETAIL_BACKGROUNDS[0];
-  const activeBadge = VGP_DETAIL_BADGES.find((item) => item.id === badgeId) || VGP_DETAIL_BADGES[0];
-
-  const policies = useMemo(
-    () => (showRentalPolicy ? [...BASE_POLICIES, RENTAL_COMMITMENT_POLICY] : BASE_POLICIES),
-    [showRentalPolicy]
+  const activeTag = VGP_DETAIL_TAGS.find((item) => item.id === tagId) || VGP_DETAIL_TAGS[0];
+  const activePolicy = VGP_DETAIL_POLICIES.find((item) => item.id === policyId) || VGP_DETAIL_POLICIES[0];
+  const activeAmenities = amenityIds.map(
+    (id, index) => VGP_DETAIL_AMENITY_CATALOG.find((a) => a.id === id)
+      || VGP_DETAIL_AMENITY_CATALOG.find((a) => a.id === DEFAULT_AMENITY_IDS[index])
+      || VGP_DETAIL_AMENITY_CATALOG[0]
   );
 
   function updateSetting(patch) {
     setSettings((prev) => ({ ...prev, ...patch }));
     writeUnitSettings(posterCode, patch);
+  }
+
+  function updateAmenitySlot(slotIndex, nextId) {
+    const next = [...amenityIds];
+    next[slotIndex] = nextId;
+    updateSetting({ amenityIds: next });
   }
 
   const unitType = String(unit?.unitType || unit?.overview?.unitType || "LIỀN KỀ").toUpperCase();
@@ -264,136 +293,122 @@ export default function VgpDetailPoster({
       <div className="layout-studio">
         <section className="studio-center">
           <div className="studio-canvas-scroll">
-        <div
-          className="poster-viewport studio-poster-viewport"
-          style={exportMode
-            ? { "--studio-zoom": 1 }
-            : { "--studio-zoom": `var(--detail-preview-zoom, ${previewZoom})` }}
-        >
-          <div className="poster-canvas pf-vgp-detail-poster">
-            <img className="pf-vgp-detail-bg" src={activeBg.src} alt={activeBg.label} />
+            <div
+              className="poster-viewport studio-poster-viewport"
+              style={exportMode
+                ? { "--studio-zoom": 1 }
+                : { "--studio-zoom": `var(--detail-preview-zoom, ${previewZoom})` }}
+            >
+              <div className="poster-canvas pf-vgp-detail-poster">
+                <img className="pf-vgp-detail-bg" src={activeBg.src} alt={activeBg.label} />
 
-            {activeBadge.id !== "none" && (
-              <div className="pf-vgp-detail-badge">
-                <span className="pf-vgp-detail-badge-kicker">{activeBadge.kicker}</span>
-                <span className="pf-vgp-detail-badge-main">{activeBadge.main}</span>
-              </div>
-            )}
+                {activeTag.src && (
+                  <img className="pf-vgp-detail-tag-img" src={activeTag.src} alt={activeTag.label} />
+                )}
 
-            <div className="pf-vgp-detail-row-top">
-              <div className="pf-vgp-detail-info-card">
-                <div className="pf-vgp-detail-code-pill">{unitCode}</div>
-                <div className="pf-vgp-detail-spec-row">
-                  <span className="pf-vgp-detail-spec-label">LOẠI HÌNH:</span>
-                  <span className="pf-vgp-detail-spec-value">{unitType}</span>
-                </div>
-                <div className="pf-vgp-detail-spec-row">
-                  <span className="pf-vgp-detail-spec-label">TCBG:</span>
-                  <span className="pf-vgp-detail-spec-value">{handover}</span>
-                </div>
-                <div className="pf-vgp-detail-spec-row">
-                  <span className="pf-vgp-detail-spec-label">DIỆN TÍCH ĐẤT:</span>
-                  <span className="pf-vgp-detail-spec-value">{landArea}</span>
-                </div>
-                <div className="pf-vgp-detail-spec-row">
-                  <span className="pf-vgp-detail-spec-label">DIỆN TÍCH XÂY DỰNG:</span>
-                  <span className="pf-vgp-detail-spec-value">{floorArea}</span>
-                </div>
-              </div>
-
-              <div className="pf-vgp-detail-price-card">
-                <div className="pf-vgp-detail-price-primary">
-                  <div className="pf-vgp-detail-price-cell">
-                    <span className="pf-vgp-detail-price-title">GIÁ THUẦN</span>
-                    <span className="pf-vgp-detail-price-note">(CHƯA BAO GỒM VAT &amp; KPBT)</span>
-                    <strong className="pf-vgp-detail-price-big">{pricePure}</strong>
-                  </div>
-                  <div className="pf-vgp-detail-price-cell">
-                    <span className="pf-vgp-detail-price-title">GIÁ THANH TOÁN SỚM</span>
-                    <span className="pf-vgp-detail-price-note">(CHƯA BAO GỒM VAT &amp; KPBT)</span>
-                    <strong className="pf-vgp-detail-price-big">{priceEarly}</strong>
-                  </div>
-                </div>
-                <div className="pf-vgp-detail-price-secondary">
-                  <div className="pf-vgp-detail-price-subgrid">
-                    <div className="pf-vgp-detail-price-subcell">
-                      <span className="pf-vgp-detail-price-sublabel">GIÁ TT CHUẨN</span>
-                      <strong className="pf-vgp-detail-price-subval">{priceStandard}</strong>
+                <div className="pf-vgp-detail-row-top">
+                  <div className="pf-vgp-detail-info-card">
+                    <div className="pf-vgp-detail-code-pill">{unitCode}</div>
+                    <div className="pf-vgp-detail-spec-row">
+                      <span className="pf-vgp-detail-spec-label">LOẠI HÌNH:</span>
+                      <span className="pf-vgp-detail-spec-value">{unitType}</span>
                     </div>
-                    <div className="pf-vgp-detail-price-subcell">
-                      <span className="pf-vgp-detail-price-sublabel">GIÁ HTLS 70% - 18TH</span>
-                      <strong className="pf-vgp-detail-price-subval">{priceHtls18}</strong>
+                    <div className="pf-vgp-detail-spec-row">
+                      <span className="pf-vgp-detail-spec-label">TCBG:</span>
+                      <span className="pf-vgp-detail-spec-value">{handover}</span>
                     </div>
-                    <div className="pf-vgp-detail-price-subcell">
-                      <span className="pf-vgp-detail-price-sublabel">GIÁ HTLS 70% - 24TH</span>
-                      <strong className="pf-vgp-detail-price-subval">{priceHtls24}</strong>
+                    <div className="pf-vgp-detail-spec-row">
+                      <span className="pf-vgp-detail-spec-label">DIỆN TÍCH ĐẤT:</span>
+                      <span className="pf-vgp-detail-spec-value">{landArea}</span>
+                    </div>
+                    <div className="pf-vgp-detail-spec-row">
+                      <span className="pf-vgp-detail-spec-label">DIỆN TÍCH XÂY DỰNG:</span>
+                      <span className="pf-vgp-detail-spec-value">{floorArea}</span>
                     </div>
                   </div>
-                  <div className="pf-vgp-detail-price-foot">(GIÁ CHƯA BAO GỒM VAT &amp; KPBT)</div>
+
+                  <div className="pf-vgp-detail-price-card">
+                    <div className="pf-vgp-detail-price-primary">
+                      <div className="pf-vgp-detail-price-cell">
+                        <span className="pf-vgp-detail-price-title">GIÁ THUẦN</span>
+                        <span className="pf-vgp-detail-price-note">(CHƯA BAO GỒM VAT &amp; KPBT)</span>
+                        <strong className="pf-vgp-detail-price-big">{pricePure}</strong>
+                      </div>
+                      <div className="pf-vgp-detail-price-cell">
+                        <span className="pf-vgp-detail-price-title">GIÁ THANH TOÁN SỚM</span>
+                        <span className="pf-vgp-detail-price-note">(CHƯA BAO GỒM VAT &amp; KPBT)</span>
+                        <strong className="pf-vgp-detail-price-big">{priceEarly}</strong>
+                      </div>
+                    </div>
+                    <div className="pf-vgp-detail-price-secondary">
+                      <div className="pf-vgp-detail-price-subgrid">
+                        <div className="pf-vgp-detail-price-subcell">
+                          <span className="pf-vgp-detail-price-sublabel">GIÁ TT CHUẨN</span>
+                          <strong className="pf-vgp-detail-price-subval">{priceStandard}</strong>
+                        </div>
+                        <div className="pf-vgp-detail-price-subcell">
+                          <span className="pf-vgp-detail-price-sublabel">GIÁ HTLS 70% - 18TH</span>
+                          <strong className="pf-vgp-detail-price-subval">{priceHtls18}</strong>
+                        </div>
+                        <div className="pf-vgp-detail-price-subcell">
+                          <span className="pf-vgp-detail-price-sublabel">GIÁ HTLS 70% - 24TH</span>
+                          <strong className="pf-vgp-detail-price-subval">{priceHtls24}</strong>
+                        </div>
+                      </div>
+                      <div className="pf-vgp-detail-price-foot">(GIÁ CHƯA BAO GỒM VAT &amp; KPBT)</div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
 
-            <div className="pf-vgp-detail-row-mid">
-              <div className="pf-vgp-detail-amenities">
-                {DEFAULT_AMENITIES.map((item) => (
-                  <div key={item.id} className="pf-vgp-detail-amenity-card">
-                    <div className="pf-vgp-detail-amenity-placeholder">
-                      {item.metric && <span className="pf-vgp-detail-amenity-metric">{item.metric}</span>}
-                      <span className="pf-vgp-detail-amenity-slot">ẢNH TIỆN ÍCH</span>
-                    </div>
-                    <div className="pf-vgp-detail-amenity-label">{item.label}</div>
+                <div className="pf-vgp-detail-row-mid">
+                  <div className="pf-vgp-detail-amenities">
+                    {activeAmenities.map((item, idx) => (
+                      <div key={`${item.id}-${idx}`} className="pf-vgp-detail-amenity-card">
+                        <img className="pf-vgp-detail-amenity-img" src={item.src} alt={item.label} />
+                        {item.metric && <span className="pf-vgp-detail-amenity-metric">{item.metric}</span>}
+                        <div className="pf-vgp-detail-amenity-label">{item.label}</div>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
 
-              <div className="pf-vgp-detail-map-card">
-                {mapSrc ? (
-                  <>
-                    <img className="pf-vgp-detail-map-img" src={mapSrc} alt={`Mặt bằng ${unitCode}`} />
-                    <div
-                      className="pf-vgp-detail-map-pin"
-                      style={{ left: `${mapAnchorX}%`, top: `${mapAnchorY}%` }}
-                    >
-                      <span className="pf-vgp-detail-map-pill">{unitCode}</span>
-                      <span className="pf-vgp-detail-map-arrow" />
-                    </div>
-                  </>
-                ) : (
-                  <div className="pf-vgp-detail-map-empty">
-                    <strong>MẶT BẰNG PHÂN LÔ · {unitCode}</strong>
-                    <span>Đang tải vị trí từ bản đồ Vịnh Tiên 32.000px...</span>
+                  <div className="pf-vgp-detail-map-card">
+                    {mapSrc ? (
+                      <>
+                        <img className="pf-vgp-detail-map-img" src={mapSrc} alt={`Mặt bằng ${unitCode}`} />
+                        <div
+                          className="pf-vgp-detail-map-pin"
+                          style={{ left: `${mapAnchorX}%`, top: `${mapAnchorY}%` }}
+                        >
+                          <span className="pf-vgp-detail-map-pill">{unitCode}</span>
+                          <span className="pf-vgp-detail-map-arrow" />
+                        </div>
+                      </>
+                    ) : (
+                      <div className="pf-vgp-detail-map-empty">
+                        <strong>MẶT BẰNG PHÂN LÔ · {unitCode}</strong>
+                        <span>Đang tải vị trí từ bản đồ Vịnh Tiên 32.000px...</span>
+                      </div>
+                    )}
                   </div>
+                </div>
+
+                <div className="pf-vgp-detail-house-band">
+                  {hasRealHouseImage ? (
+                    <img className="pf-vgp-detail-house-img" src={assets.houseImage} alt={`Mẫu nhà ${unitCode}`} />
+                  ) : (
+                    <div className="pf-vgp-detail-house-placeholder">
+                      <strong>PHỐI CẢNH MẪU NHÀ</strong>
+                      <span>Chờ nạp bộ ảnh mẫu nhà Vịnh Tiên (tự động gắn theo mã/loại căn)</span>
+                    </div>
+                  )}
+                  <div className="pf-vgp-detail-house-fade" aria-hidden="true" />
+                </div>
+
+                {activePolicy.src && (
+                  <img className="pf-vgp-detail-policy-img" src={activePolicy.src} alt={activePolicy.label} />
                 )}
               </div>
             </div>
-
-            <div className="pf-vgp-detail-house-band">
-              {hasRealHouseImage ? (
-                <img className="pf-vgp-detail-house-img" src={assets.houseImage} alt={`Mẫu nhà ${unitCode}`} />
-              ) : (
-                <div className="pf-vgp-detail-house-placeholder">
-                  <strong>PHỐI CẢNH MẪU NHÀ</strong>
-                  <span>Chờ nạp bộ ảnh mẫu nhà Vịnh Tiên (tự động gắn theo mã/loại căn)</span>
-                </div>
-              )}
-              <div className="pf-vgp-detail-house-fade" aria-hidden="true" />
-            </div>
-
-            <div
-              className="pf-vgp-detail-policy-bar"
-              style={{ gridTemplateColumns: `repeat(${policies.length}, 1fr)` }}
-            >
-              {policies.map((item) => (
-                <div key={item.title} className="pf-vgp-detail-policy-item">
-                  <span className="pf-vgp-detail-policy-title">{item.title}</span>
-                  <strong className="pf-vgp-detail-policy-value">{item.value}</strong>
-                  {item.sub && <span className="pf-vgp-detail-policy-sub">{item.sub}</span>}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
           </div>
         </section>
       </div>
@@ -415,30 +430,52 @@ export default function VgpDetailPoster({
             ))}
           </div>
 
-          <div className="pf-vgp-detail-controls-title">Badge góc trái &amp; Chính sách</div>
+          <div className="pf-vgp-detail-controls-title">Tag góc trái</div>
           <div className="pf-vgp-detail-chip-row">
-            {VGP_DETAIL_BADGES.map((badge) => (
+            {VGP_DETAIL_TAGS.map((tag) => (
               <button
-                key={badge.id}
+                key={tag.id}
                 type="button"
-                className={`pf-vgp-detail-chip ${badge.id === activeBadge.id ? "active" : ""}`}
+                className={`pf-vgp-detail-chip ${tag.id === activeTag.id ? "active" : ""}`}
                 onClick={() => updateSetting({
-                  badgeId: badge.id,
-                  showRentalPolicy: badge.id === "cam-ket-tien-thue" ? true : settings.showRentalPolicy,
+                  tagId: tag.id,
+                  ...(tag.id === "cktt" ? { policyId: "csbh-cktt" } : {}),
                 })}
               >
-                {badge.label}
+                {tag.label}
               </button>
             ))}
           </div>
+
+          <div className="pf-vgp-detail-controls-title">Chính sách bán hàng (Đáy poster)</div>
           <div className="pf-vgp-detail-chip-row">
-            <button
-              type="button"
-              className={`pf-vgp-detail-chip ${showRentalPolicy ? "active" : ""}`}
-              onClick={() => updateSetting({ showRentalPolicy: !showRentalPolicy })}
-            >
-              {showRentalPolicy ? "✓ Hiện Cam kết tiền thuê (7 cột)" : "+ Thêm Cam kết tiền thuê (7 cột)"}
-            </button>
+            {VGP_DETAIL_POLICIES.map((pol) => (
+              <button
+                key={pol.id}
+                type="button"
+                className={`pf-vgp-detail-chip ${pol.id === activePolicy.id ? "active" : ""}`}
+                onClick={() => updateSetting({ policyId: pol.id })}
+              >
+                {pol.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="pf-vgp-detail-controls-title">6 Tiện ích nổi bật (21 ảnh)</div>
+          <div className="pf-vgp-detail-amenity-pickers">
+            {amenityIds.map((selectedId, idx) => (
+              <select
+                key={idx}
+                className="pf-vgp-detail-amenity-select"
+                aria-label={`Tiện ích ${idx + 1}`}
+                value={selectedId}
+                onChange={(e) => updateAmenitySlot(idx, e.target.value)}
+              >
+                {VGP_DETAIL_AMENITY_CATALOG.map((item) => (
+                  <option key={item.id} value={item.id}>{item.label}</option>
+                ))}
+              </select>
+            ))}
           </div>
         </div>,
         quickControlsTarget
