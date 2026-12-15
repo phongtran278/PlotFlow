@@ -311,6 +311,7 @@ function InventoryWorkspace() {
     selectedMatchIndex,
     selectedLocator,
     selectedLotOverlay,
+    lotOverlayForCrop,
     manualLocateRequest,
     setManualLocateRequest,
     setBoundaryFailures,
