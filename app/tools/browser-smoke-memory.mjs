@@ -696,9 +696,16 @@ try {
     throw new Error(`Could not open the lot map for AS83-32: ${locatorStatus}`, { cause: error });
   }
   const lotMap = detail.locator(".unified-floorplan-v2");
-  const roadWidth = lotMap.getByRole("textbox", { name: "Lộ giới", exact: true });
+  const roadWidth = lotMap.locator(".unified-road-width input");
   const applyLotMap = lotMap.locator(".unified-save");
-  await roadWidth.fill("0");
+  try {
+    await roadWidth.fill("0");
+  } catch (error) {
+    const activeSurface = await detail.locator(".component-stage").getAttribute("class");
+    const editor = await lotMap.count();
+    const emptyEditor = await detail.locator(".unified-floorplan-empty").innerText().catch(() => "");
+    throw new Error(`Road width field unavailable in ${activeSurface} (editor: ${editor}). ${emptyEditor}`, { cause: error });
+  }
   await applyLotMap.click();
   await lotMap.getByText("Nhập lộ giới bằng số mét lớn hơn 0.", { exact: true }).waitFor();
   await roadWidth.fill("18,5");
