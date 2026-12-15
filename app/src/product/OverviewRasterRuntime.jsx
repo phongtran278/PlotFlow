@@ -14,6 +14,8 @@ const FIT_EPSILON = 0.02;
 function readRasterConfig(stage) {
   const tileBase = stage?.dataset?.overviewTileBase || TILE_BASE;
   const tileSize = Math.max(64, Number(stage?.dataset?.overviewTileSize) || TILE_SIZE);
+  const tileVersion = stage?.dataset?.overviewTileVersion || "";
+  const tileQuery = tileVersion ? `?v=${encodeURIComponent(tileVersion)}` : "";
   const baseWidth = Math.max(1, Number(stage?.dataset?.overviewBaseWidth) || BASE_WIDTH);
   const baseHeight = Math.max(1, Number(stage?.dataset?.overviewBaseHeight) || BASE_HEIGHT);
   const parsedLevels = String(stage?.dataset?.overviewLevels || "")
@@ -24,10 +26,11 @@ function readRasterConfig(stage) {
   return {
     tileBase,
     tileSize,
+    tileQuery,
     baseWidth,
     baseHeight,
     levelWidths,
-    key: `${tileBase}|${tileSize}|${baseWidth}|${baseHeight}|${levelWidths.join(",")}`,
+    key: `${tileBase}|${tileSize}|${tileVersion}|${baseWidth}|${baseHeight}|${levelWidths.join(",")}`,
   };
 }
 
@@ -364,7 +367,7 @@ export default function OverviewRasterRuntime() {
           const key = tileKey(nextLevel, job.col, job.row);
           let image = null;
           try {
-            image = await loadImage(`${cfg.tileBase}/${nextLevel}/${job.col}_${job.row}.webp`);
+            image = await loadImage(`${cfg.tileBase}/${nextLevel}/${job.col}_${job.row}.webp${cfg.tileQuery}`);
             if (disposed || epoch !== renderEpoch || !layer?.isConnected || !keep.has(key)) {
               releaseImage(image);
               stats.releasedTiles += 1;
