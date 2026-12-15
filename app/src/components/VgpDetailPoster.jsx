@@ -79,6 +79,56 @@ const DEFAULT_AMENITY_IDS = [
   "cau-than-tien",
 ];
 
+export const VGP_DETAIL_HOUSES = [
+  { id: "lk-ch01-1", arch: "LK-CH01", label: "LK CH01 · Cổ điển có mái", src: `${ASSET_BASE}/houses/lk-ch01-1.webp` },
+  { id: "lk-ch02-1", arch: "LK-CH02", label: "LK CH02 · Cổ điển không mái", src: `${ASSET_BASE}/houses/lk-ch02-1.webp` },
+  { id: "lk-ch03-1", arch: "LK-CH03", label: "LK CH03 · Cổ điển không mái", src: `${ASSET_BASE}/houses/lk-ch03-1.webp` },
+  { id: "lk-ch04-1", arch: "LK-CH04", label: "LK CH04 · Cổ điển không mái", src: `${ASSET_BASE}/houses/lk-ch04-1.webp` },
+  { id: "lk-ch06-1", arch: "LK-CH06", label: "LK CH06 · Cổ điển có mái (1)", src: `${ASSET_BASE}/houses/lk-ch06-1.webp` },
+  { id: "lk-ch06-2", arch: "LK-CH06", label: "LK CH06 · Cổ điển có mái (2)", src: `${ASSET_BASE}/houses/lk-ch06-2.webp` },
+  { id: "lk-ch07-1", arch: "LK-CH07", label: "LK CH07 · Tân cổ điển không mái (1)", src: `${ASSET_BASE}/houses/lk-ch07-1.webp` },
+  { id: "lk-ch07-2", arch: "LK-CH07", label: "LK CH07 · Tân cổ điển không mái (2)", src: `${ASSET_BASE}/houses/lk-ch07-2.webp` },
+  { id: "lk-ch08-1", arch: "LK-CH08", label: "LK CH08 · Cổ điển có mái", src: `${ASSET_BASE}/houses/lk-ch08-1.webp` },
+  { id: "lk-ch22-1", arch: "LK-CH22", label: "LK CH22 · Tân cổ điển không mái (1)", src: `${ASSET_BASE}/houses/lk-ch22-1.webp` },
+  { id: "lk-ch22-2", arch: "LK-CH22", label: "LK CH22 · Tân cổ điển không mái (2)", src: `${ASSET_BASE}/houses/lk-ch22-2.webp` },
+  { id: "lk-ch27-1", arch: "LK-CH27", label: "LK CH27 · Tân cổ điển không mái", src: `${ASSET_BASE}/houses/lk-ch27-1.webp` },
+  { id: "lk-ch31-1", arch: "LK-CH31", label: "LK CH31 · Nhật Bản điểm nhấn", src: `${ASSET_BASE}/houses/lk-ch31-1.webp` },
+  { id: "bt-ch01-1", arch: "BT-CH01", label: "BT CH01 · Cổ điển có mái (1)", src: `${ASSET_BASE}/houses/bt-ch01-1.webp` },
+  { id: "bt-ch01-2", arch: "BT-CH01", label: "BT CH01 · Cổ điển có mái (2)", src: `${ASSET_BASE}/houses/bt-ch01-2.webp` },
+  { id: "bt-ch03-1", arch: "BT-CH03", label: "BT CH03 · Cổ điển không mái", src: `${ASSET_BASE}/houses/bt-ch03-1.webp` },
+  { id: "bt-pctt-1", arch: "BT-CH22", label: "BT · Phối cảnh tổng thể 1", src: `${ASSET_BASE}/houses/bt-pctt-1.webp` },
+  { id: "bt-pctt-2", arch: "BT-CH27", label: "BT · Phối cảnh tổng thể 2", src: `${ASSET_BASE}/houses/bt-pctt-2.webp` },
+];
+
+const ARCH_DEFAULT_HOUSE = {
+  "LK-CH01": "lk-ch01-1",
+  "LK-CH02": "lk-ch02-1",
+  "LK-CH03": "lk-ch03-1",
+  "LK-CH04": "lk-ch04-1",
+  "LK-CH06": "lk-ch06-1",
+  "LK-CH07": "lk-ch07-1",
+  "LK-CH08": "lk-ch08-1",
+  "LK-CH22": "lk-ch22-1",
+  "LK-CH27": "lk-ch27-1",
+  "LK-CH31": "lk-ch31-1",
+  "BT-CH01": "bt-ch01-1",
+  "BT-CH02": "bt-ch03-1",
+  "BT-CH03": "bt-ch03-1",
+  "BT-CH08": "bt-ch01-2",
+  "BT-CH22": "bt-pctt-1",
+  "BT-CH27": "bt-pctt-2",
+};
+
+let archMapPromise;
+function loadArchMap() {
+  if (!archMapPromise) {
+    archMapPromise = fetch(`${ASSET_BASE}/architecture-map.json`, { cache: "force-cache" })
+      .then((r) => (r.ok ? r.json() : {}))
+      .catch(() => ({}));
+  }
+  return archMapPromise;
+}
+
 const manifestCache = new Map();
 const autoMapCropCache = new Map();
 
@@ -228,10 +278,19 @@ export default function VgpDetailPoster({
   const unitCode = unit?.unitCode || "VT47-06";
   const [settings, setSettings] = useState(() => readUnitSettings(posterCode));
   const [autoMap, setAutoMap] = useState(null);
+  const [archMap, setArchMap] = useState({});
 
   useEffect(() => {
     setSettings(readUnitSettings(posterCode));
   }, [posterCode]);
+
+  useEffect(() => {
+    let alive = true;
+    loadArchMap().then((map) => {
+      if (alive && map && typeof map === "object") setArchMap(map);
+    });
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     if (assets?.floorplanImage || !masterplan?.manifestUrl || !unitCode) {
@@ -251,6 +310,12 @@ export default function VgpDetailPoster({
   const amenityIds = Array.isArray(settings.amenityIds) && settings.amenityIds.length === 6
     ? settings.amenityIds
     : DEFAULT_AMENITY_IDS;
+
+  const normalizedCode = normalizeUnitCode(unitCode);
+  const mappedArchCode = archMap[normalizedCode] || archMap[normalizedCode.replace(/^TD-/, "TĐ-")] || "";
+  const autoHouseId = ARCH_DEFAULT_HOUSE[mappedArchCode] || (normalizedCode.startsWith("BT") ? "bt-ch01-1" : "lk-ch01-1");
+  const manualHouseId = settings.houseId || "";
+  const activeHouse = VGP_DETAIL_HOUSES.find((h) => h.id === (manualHouseId || autoHouseId)) || VGP_DETAIL_HOUSES[0];
 
   const activeBg = VGP_DETAIL_BACKGROUNDS.find((item) => item.id === bgId) || VGP_DETAIL_BACKGROUNDS[0];
   const activeTag = VGP_DETAIL_TAGS.find((item) => item.id === tagId) || VGP_DETAIL_TAGS[0];
@@ -286,7 +351,9 @@ export default function VgpDetailPoster({
   const mapSrc = assets?.floorplanImage || autoMap?.src || "";
   const mapAnchorX = assets?.floorplanImage ? 50 : (autoMap?.anchorX ?? 50);
   const mapAnchorY = assets?.floorplanImage ? 50 : (autoMap?.anchorY ?? 50);
-  const hasRealHouseImage = Boolean(assets?.houseImage && !String(assets.houseImage).startsWith("data:image/svg+xml"));
+  const resolvedHouseSrc = (!manualHouseId && assets?.houseImage && !String(assets.houseImage).startsWith("data:image/svg+xml"))
+    ? assets.houseImage
+    : activeHouse.src;
 
   return (
     <>
@@ -393,14 +460,7 @@ export default function VgpDetailPoster({
                 </div>
 
                 <div className="pf-vgp-detail-house-band">
-                  {hasRealHouseImage ? (
-                    <img className="pf-vgp-detail-house-img" src={assets.houseImage} alt={`Mẫu nhà ${unitCode}`} />
-                  ) : (
-                    <div className="pf-vgp-detail-house-placeholder">
-                      <strong>PHỐI CẢNH MẪU NHÀ</strong>
-                      <span>Chờ nạp bộ ảnh mẫu nhà Vịnh Tiên (tự động gắn theo mã/loại căn)</span>
-                    </div>
-                  )}
+                  <img className="pf-vgp-detail-house-img" src={resolvedHouseSrc} alt={`Mẫu nhà ${unitCode}`} />
                   <div className="pf-vgp-detail-house-fade" aria-hidden="true" />
                 </div>
 
@@ -415,6 +475,23 @@ export default function VgpDetailPoster({
 
       {!exportMode && quickControlsTarget && createPortal(
         <div className="pf-vgp-detail-controls">
+          <div className="pf-vgp-detail-controls-title">
+            Mẫu nhà {mappedArchCode ? `· Tự khớp ${mappedArchCode}` : "(18 phối cảnh)"}
+          </div>
+          <select
+            className="pf-vgp-detail-amenity-select"
+            aria-label="Chọn mẫu nhà Vịnh Tiên"
+            value={manualHouseId}
+            onChange={(e) => updateSetting({ houseId: e.target.value })}
+          >
+            <option value="">
+              Tự động theo bản đồ kiến trúc ({mappedArchCode || "mặc định"})
+            </option>
+            {VGP_DETAIL_HOUSES.map((h) => (
+              <option key={h.id} value={h.id}>{h.label}</option>
+            ))}
+          </select>
+
           <div className="pf-vgp-detail-controls-title">Nền phối cảnh 3D (Vịnh Tiên)</div>
           <div className="pf-vgp-detail-bg-grid">
             {VGP_DETAIL_BACKGROUNDS.map((bg) => (
