@@ -103,7 +103,7 @@ function isBackgroundNode(node) {
   const element = node instanceof Element ? node : null;
   if (!element) return false;
   return Boolean(element.closest(
-    ".pf-overview-masterplan-header,.pf-overview-windows-fixed-bitmap-canvas,.pf-overview-pdf-canvas,.pf-masterplan-pdf,.pf-overview-raster-viewport,.pf-overview-raster-tile-layer,.pf-overview-pdf-trim-frame,.pf-overview-guide-line,.pf-pen-screen-anchor-layer,.pf-live-callout-lines,.pf-overview-artboard-paper,.pf-callouts-leaving"
+    ".pf-overview-masterplan-header,.pf-overview-masterplan-frame,.pf-overview-windows-fixed-bitmap-canvas,.pf-overview-pdf-canvas,.pf-masterplan-pdf,.pf-overview-raster-viewport,.pf-overview-raster-tile-layer,.pf-overview-pdf-trim-frame,.pf-overview-guide-line,.pf-pen-screen-anchor-layer,.pf-live-callout-lines,.pf-overview-artboard-paper,.pf-callouts-leaving"
   ));
 }
 
@@ -166,10 +166,13 @@ async function captureComposite(stage, requestedWidth) {
   const group = stage.dataset.overviewGroup;
   const projectId = stage.dataset.overviewProjectId;
   const header = headerSpec(projectId, group);
+  const frameUrl = stage.dataset.overviewFrameUrl || "";
+  const hasRasterManifest = Boolean(stage.dataset.overviewManifestUrl || frameUrl);
   const connectors = readConnectors(stage, bounds);
-  const [composite, headerImage, overlay] = await Promise.all([
-    header || group === ALL_OVERVIEW_GROUP ? renderOverviewExportBase(targetWidth) : renderSourcePdf(currentPdfSource(stage), targetWidth),
+  const [composite, headerImage, frameImage, overlay] = await Promise.all([
+    header || hasRasterManifest || group === ALL_OVERVIEW_GROUP ? renderOverviewExportBase(targetWidth) : renderSourcePdf(currentPdfSource(stage), targetWidth),
     header ? imageFromDataUrl(header.src) : null,
+    frameUrl ? imageFromDataUrl(frameUrl) : null,
     toCanvas(stage, {
       pixelRatio,
       filter: (node) => !isBackgroundNode(node),
@@ -189,6 +192,9 @@ async function captureComposite(stage, requestedWidth) {
     ctx.fillStyle = header.backing.color;
     ctx.fillRect(b.x * sx, b.y * sy, b.width * sx, b.height * sy);
     ctx.drawImage(headerImage, x * sx, y * sy, width * sx, height * sy);
+  }
+  if (frameImage) {
+    ctx.drawImage(frameImage, 0, 0, composite.width, composite.height);
   }
   paintConnectors(ctx, connectors);
   const sx = overlay.width / Math.max(1, stage.clientWidth);

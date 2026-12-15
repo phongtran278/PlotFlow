@@ -413,7 +413,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["data-overview-render-mode", "data-overview-group", "data-overview-project-id", "data-overview-tile-base"],
+      attributeFilter: ["data-overview-render-mode", "data-overview-group", "data-overview-project-id", "data-overview-tile-base", "data-overview-frame-url"],
     });
 
     return () => {

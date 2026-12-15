@@ -76,6 +76,7 @@ export function headerSpec(projectId, group, calibration = MASTERPLAN_HEADER_CAL
 
 export function removeMasterplanHeader(stage) {
   stage?.querySelector(":scope > .pf-overview-masterplan-header")?.remove();
+  stage?.querySelector(":scope > .pf-overview-masterplan-frame")?.remove();
 }
 
 export function syncOverviewPaper(stage, bounds, camera) {
@@ -102,13 +103,55 @@ export function centeredLabelOffset(bounds, labels) {
   return bounds.y + Math.max(0, (bounds.height - (last - first)) / 2) - first;
 }
 
+function syncMasterplanFrame(stage, bounds, camera) {
+  const frameUrl = stage?.dataset?.overviewFrameUrl || "";
+  if (!frameUrl || !bounds || !camera) {
+    stage?.querySelector(":scope > .pf-overview-masterplan-frame")?.remove();
+    return;
+  }
+  const { scale, tx, ty } = camera;
+  if (![bounds.x, bounds.y, bounds.width, bounds.height, scale, tx, ty].every(Number.isFinite)
+    || bounds.width <= 0 || bounds.height <= 0 || scale <= 0) {
+    stage?.querySelector(":scope > .pf-overview-masterplan-frame")?.remove();
+    return;
+  }
+  let layer = stage.querySelector(":scope > .pf-overview-masterplan-frame");
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.className = "pf-overview-masterplan-frame";
+    layer.setAttribute("aria-hidden", "true");
+    Object.assign(layer.style, {
+      position: "absolute", inset: "0", overflow: "hidden",
+      pointerEvents: "none", zIndex: "2",
+    });
+    const img = document.createElement("img");
+    img.alt = "";
+    img.draggable = false;
+    Object.assign(img.style, {
+      position: "absolute", maxWidth: "none",
+      maxHeight: "none", objectFit: "fill", transform: "none",
+    });
+    layer.append(img);
+    stage.append(layer);
+  }
+  const [img] = layer.children;
+  if (img.getAttribute("src") !== frameUrl) img.setAttribute("src", frameUrl);
+  Object.assign(img.style, {
+    left: `${tx + bounds.x * scale}px`,
+    top: `${ty + bounds.y * scale}px`,
+    width: `${bounds.width * scale}px`,
+    height: `${bounds.height * scale}px`,
+  });
+}
+
 export function syncMasterplanHeader(stage, bounds, camera) {
   if (!stage) return;
+  syncMasterplanFrame(stage, bounds, camera);
   const spec = headerSpec(stage.dataset.overviewProjectId, stage.dataset.overviewGroup);
   const rect = spec && projectHeaderRect(spec.rect, bounds, camera);
-  if (!rect) { removeMasterplanHeader(stage); return; }
+  if (!rect) { stage.querySelector(":scope > .pf-overview-masterplan-header")?.remove(); return; }
   const backingRect = projectHeaderRect(spec.backing.rect, bounds, camera);
-  if (!backingRect) { removeMasterplanHeader(stage); return; }
+  if (!backingRect) { stage.querySelector(":scope > .pf-overview-masterplan-header")?.remove(); return; }
   let layer = stage.querySelector(":scope > .pf-overview-masterplan-header");
   if (!layer) {
     layer = document.createElement("div");
@@ -145,6 +188,11 @@ export function artworkContentBounds(stage) {
   const height = hasPdf ? Number(data.pfPdfHeight) : stage.clientHeight;
   const x = hasPdf ? Number(data.pfPdfX) || 0 : 0;
   const y = hasPdf ? Number(data.pfPdfY) || 0 : 0;
+  const frameHeaderRatio = Number(data.overviewFrameHeaderRatio);
+  if (Number.isFinite(frameHeaderRatio) && frameHeaderRatio > 0 && frameHeaderRatio < 0.5) {
+    const reserved = height * frameHeaderRatio;
+    return { x, y: y + reserved, width, height: height - reserved };
+  }
   const spec = headerSpec(data.overviewProjectId, data.overviewGroup);
   const headerBottom = spec ? Math.max(spec.rect.y + spec.rect.height, spec.backing.rect.y + spec.backing.rect.height)
     : data.overviewProjectId === HEADER_PROJECT_ID && data.overviewGroup === ALL_OVERVIEW_GROUP
