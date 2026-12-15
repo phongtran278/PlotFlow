@@ -141,6 +141,7 @@ export default function OverviewWorkspace({
               data-overview-render-mode={hasRaster ? OVERVIEW_RENDER_MODE : "wireframe"}
               data-overview-raster-source={hasRaster ? (zoneMasterplan?.sourceId || "prepared-masterplan-page-1") : ""}
               data-overview-tile-base={zoneMasterplan?.tileBase || ""}
+              data-overview-tile-size={zoneMasterplan?.tileSize ? String(zoneMasterplan.tileSize) : ""}
               data-overview-base-width={zoneMasterplan?.baseWidth ? String(zoneMasterplan.baseWidth) : ""}
               data-overview-base-height={zoneMasterplan?.baseHeight ? String(zoneMasterplan.baseHeight) : ""}
               data-overview-levels={zoneMasterplan?.levelWidths?.length ? zoneMasterplan.levelWidths.join(",") : ""}
