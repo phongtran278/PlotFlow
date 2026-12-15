@@ -62,9 +62,10 @@ test('detail and feature flags default safely off and are explicitly configured 
   assert.equal(vgp.profile.detail.editableArchitecture, false);
   assert.equal(vgp.profile.features.designSaveControls, false);
 
+  assert.equal(custom.overview.autoShape, false);
   assert.equal(vsp.profile.overview.autoShape, true);
   assert.deepEqual(vsp.profile.overview.diagonalLimits, { exclusive: { 'Giãn xây': 3 } });
-  assert.equal(vgp.profile.overview.autoShape, false);
+  assert.equal(vgp.profile.overview.autoShape, true);
   assert.deepEqual(vgp.profile.overview.diagonalLimits, {});
 
   assert.equal(overviewDiagonalLimit({ dataset: { overviewDiagonalLimit: '3' } }), 3);
