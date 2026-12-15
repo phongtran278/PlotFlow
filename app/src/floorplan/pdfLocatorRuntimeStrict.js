@@ -7,12 +7,22 @@ const MIN_LEVEL_WIDTH = 1800;
 const stablePreviewUrls = new Map();
 
 let manifestPromise = null;
+let activePreparedManifest = null;
+let activeTileVersion = "";
 let activeViewportUrl = null;
 let renderEpoch = 0;
 let legacyRuntimePromise = null;
 let tileBitmapsActive = 0;
 let tileBitmapsPeak = 0;
 let rasterRenderCount = 0;
+
+export function setActivePreparedManifest(manifest, tileVersion = "") {
+  activePreparedManifest = manifest || null;
+  activeTileVersion = String(tileVersion || "");
+  for (const url of stablePreviewUrls.values()) revoke(url);
+  stablePreviewUrls.clear();
+  releaseViewportResult();
+}
 
 function publishRuntimeStats(extra = {}) {
   if (typeof window === "undefined") return;
@@ -84,6 +94,7 @@ function previewKey(pageRender, view) {
 }
 
 async function loadManifest() {
+  if (activePreparedManifest) return activePreparedManifest;
   if (!manifestPromise) {
     manifestPromise = fetch(PREPARED_MANIFEST_URL, { cache: "no-store" })
       .then((response) => response.ok ? response.json() : null)
@@ -269,7 +280,8 @@ async function renderGlobalTiles(pageRender, view, options = {}, epoch) {
       const iy1 = Math.min(sy + sh, tileBottom);
       if (ix1 <= ix0 || iy1 <= iy0) continue;
 
-      const bitmap = await loadBitmap(`${tiles.base}/${level.width}/${col}_${row}.webp`);
+      const tileQuery = activeTileVersion ? `?v=${encodeURIComponent(activeTileVersion)}` : "";
+      const bitmap = await loadBitmap(`${tiles.base}/${level.width}/${col}_${row}.webp${tileQuery}`);
       try {
         if (!options.independent && epoch !== renderEpoch) continue;
         const srcX = ix0 - tileLeft;

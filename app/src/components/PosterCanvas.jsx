@@ -271,6 +271,8 @@ export default function PosterCanvas({
           previewZoom={previewZoom}
           exportMode={Boolean(props.exportMode)}
           masterplan={zoneMasterplan}
+          lotOverlay={effectiveOverlay}
+          onEditFloorplan={props.onEditFloorplan}
           vgpSettings={props.vgpSettings}
           onUpdateVgpSettings={props.onUpdateVgpSettings}
         />

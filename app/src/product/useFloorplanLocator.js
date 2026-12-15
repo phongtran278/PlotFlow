@@ -42,6 +42,7 @@ export function useFloorplanLocator({
   writePosterEntry,
   saveMapField,
   setIsLayoutEditing,
+  projectMasterplan = null,
 }) {
   const pdfDocRef = useRef(null);
   const pageCacheRef = useRef(new Map());
@@ -293,12 +294,24 @@ export function useFloorplanLocator({
 
   async function connectBundledMasterplan() {
     if (locatorState === "indexing") return;
-    const ok = await indexMasterPdf(DEFAULT_MASTER_PDF_URL, DEFAULT_MASTER_PDF_LABEL, "local");
+    const source = projectMasterplan?.manifestUrl
+      ? { manifestUrl: projectMasterplan.manifestUrl, tileVersion: projectMasterplan.tileVersion || "" }
+      : DEFAULT_MASTER_PDF_URL;
+    const label = projectMasterplan?.label || DEFAULT_MASTER_PDF_LABEL;
+    const urlKey = projectMasterplan?.manifestUrl || DEFAULT_MASTER_PDF_URL;
+    const ok = await indexMasterPdf(source, label, "local");
     if (ok) {
-      setConnectedLocatorUrl(DEFAULT_MASTER_PDF_URL);
-      setLocatorFileName(DEFAULT_MASTER_PDF_LABEL);
+      setConnectedLocatorUrl(urlKey);
+      setLocatorFileName(label);
     }
   }
+
+  useEffect(() => {
+    const manifestUrl = projectMasterplan?.manifestUrl;
+    if (!manifestUrl || !units.length) return;
+    if (connectedLocatorUrl === manifestUrl || locatorState === "indexing") return;
+    connectBundledMasterplan();
+  }, [projectMasterplan?.manifestUrl, units.length, connectedLocatorUrl]);
 
   async function connectMasterPdfLink() {
     if (!locatorUrl.trim() || locatorState === "indexing") return;
