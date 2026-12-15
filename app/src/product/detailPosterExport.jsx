@@ -71,7 +71,7 @@ function encodeDetailPng(canvas) {
 
 async function renderUnitToCanvas(projectId, unit, floorplanImages, assignment, lotOverlay, exportScale, reusable) {
   const { toCanvas, getFontEmbedCSS } = await import("html-to-image");
-  const { getProjectById } = await import("../data/projects.js");
+  const { getProjectById } = await import("./projectCatalog.js");
   const isVgpBlue = getProjectById(projectId)?.profile?.detail?.template === "vgp-blue";
   const policyExportImage = isVgpBlue ? null : await loadPolicyImageForExport(unit.handover);
   reusable.policyPreviewOnly ||= policyExportImage?.previewOnly === true;
