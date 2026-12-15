@@ -1,5 +1,5 @@
 import { posterUnitCode, readPosterValue } from "../project/InventoryPoster.js";
-import { detectLotShape } from "../floorplan/autoLotShape.js";
+import { detectLotShapeFromImageData } from "../floorplan/autoLotShape.js";
 import { detectNativeLotShape } from "../floorplan/detectNativeLotShape.js";
 import { resolveUnitsAgainstIndex, normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
 import { mergeTlHyphenIndex } from "../floorplan/mergeTlHyphenIndex.js";
@@ -33,14 +33,82 @@ function loadCustomManifest(url) {
   return customManifestCache.get(url);
 }
 
-async function detectShapeFromRasterTiles(manifest, page, x, y, tileVersion, isCurrent) {
+/**
+ * Narrow colored lots (e.g. Vịnh Tiên townhouses) have dark code text spanning almost the full
+ * lot width, which splits the interior into tiny fragments during barrier flood-fill.
+ * Inpainting the core of the known text box (inset heavily on the narrow axis so lot borders stay
+ * intact) and lifting pixels matching the lot's solid fill color to near-white lets autoLotShape
+ * recover exact lot boundaries across both narrow townhouses and colored villas.
+ */
+function preprocessLotCrop(imageData, textBox) {
+  const { data, width: w, height: h } = imageData;
+  const out = new Uint8ClampedArray(data);
+  if (!textBox) return { data: out, width: w, height: h };
+  const [tx0, ty0, tx1, ty1] = textBox;
+  const tw = tx1 - tx0;
+  const th = ty1 - ty0;
+  if (!(tw > 1 && th > 1)) return { data: out, width: w, height: h };
+
+  const padX = tw <= th ? tw * 0.28 : tw * 0.04;
+  const padY = th < tw ? th * 0.28 : th * 0.04;
+  const ix0 = Math.max(1, Math.floor(tx0 + padX));
+  const iy0 = Math.max(1, Math.floor(ty0 + padY));
+  const ix1 = Math.min(w - 2, Math.ceil(tx1 - padX));
+  const iy1 = Math.min(h - 2, Math.ceil(ty1 - padY));
+
+  const rs = [];
+  const gs = [];
+  const bs = [];
+  for (let py = iy0; py <= iy1; py += 1) {
+    for (let px = ix0; px <= ix1; px += 1) {
+      const i = (py * w + px) * 4;
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      if (0.2126 * r + 0.7152 * g + 0.0722 * b > 105) {
+        rs.push(r);
+        gs.push(g);
+        bs.push(b);
+      }
+    }
+  }
+  if (rs.length < 8) return { data: out, width: w, height: h };
+  rs.sort((a, b) => a - b);
+  gs.sort((a, b) => a - b);
+  bs.sort((a, b) => a - b);
+  const mid = Math.floor(rs.length * 0.65);
+  const fr = rs[mid];
+  const fg = gs[mid];
+  const fb = bs[mid];
+
+  for (let py = iy0; py <= iy1; py += 1) {
+    for (let px = ix0; px <= ix1; px += 1) {
+      const i = (py * w + px) * 4;
+      out[i] = fr;
+      out[i + 1] = fg;
+      out[i + 2] = fb;
+    }
+  }
+  if (0.2126 * fr + 0.7152 * fg + 0.0722 * fb < 225) {
+    for (let i = 0; i < out.length; i += 4) {
+      if (Math.hypot(out[i] - fr, out[i + 1] - fg, out[i + 2] - fb) < 42) {
+        out[i] = 248;
+        out[i + 1] = 248;
+        out[i + 2] = 248;
+      }
+    }
+  }
+  return { data: out, width: w, height: h };
+}
+
+async function detectShapeFromRasterTiles(page, match, x, y, tileVersion, isCurrent) {
   const tiles = page?.tiles;
   const level = tiles?.levels?.at(-1);
   if (!tiles?.base || !level) throw Error("Masterplan tiles unavailable");
   const width = Number(page.width);
   const height = Number(page.height);
-  const halfW = 18;
-  const halfH = 14;
+  const halfW = 16;
+  const halfH = 13;
   const left = Math.max(0, x - halfW);
   const top = Math.max(0, y - halfH);
   const crop = {
@@ -66,7 +134,7 @@ async function detectShapeFromRasterTiles(manifest, page, x, y, tileVersion, isC
   const canvas = document.createElement("canvas");
   canvas.width = outW;
   canvas.height = outH;
-  const ctx = canvas.getContext("2d", { alpha: false });
+  const ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, outW, outH);
 
@@ -90,17 +158,32 @@ async function detectShapeFromRasterTiles(manifest, page, x, y, tileVersion, isC
     }
   }
   if (!isCurrent()) return null;
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-  if (!blob) throw Error("Lot crop unavailable");
-  const dataUrl = URL.createObjectURL(blob);
   try {
-    const result = await detectLotShape(dataUrl, {
+    const rawImageData = ctx.getImageData(0, 0, outW, outH);
+    const anchor = {
       x: (x - crop.x) / crop.w,
       y: (y - crop.y) / crop.h,
-    });
+    };
+    const textBox = match?.bbox
+      ? [
+          ((Number(match.bbox.x0) - crop.x) / crop.w) * outW,
+          ((Number(match.bbox.y0) - crop.y) / crop.h) * outH,
+          ((Number(match.bbox.x1) - crop.x) / crop.w) * outW,
+          ((Number(match.bbox.y1) - crop.y) / crop.h) * outH,
+        ]
+      : [
+          ((Number(match.x) - crop.x) / crop.w) * outW,
+          ((height - Number(match.y) - Number(match.height) - crop.y) / crop.h) * outH,
+          ((Number(match.x) + Number(match.width) - crop.x) / crop.w) * outW,
+          ((height - Number(match.y) - crop.y) / crop.h) * outH,
+        ];
+    const preprocessed = preprocessLotCrop(rawImageData, textBox);
+    let result = await detectLotShapeFromImageData(preprocessed, anchor);
+    if (!result?.accepted && isCurrent()) {
+      result = await detectLotShapeFromImageData(rawImageData, anchor);
+    }
     return isCurrent() ? { result, crop } : null;
   } finally {
-    URL.revokeObjectURL(dataUrl);
     canvas.width = 0;
     canvas.height = 0;
   }
@@ -127,7 +210,7 @@ export async function detectOverviewShape(rawCode, isCurrent, inventoryId) {
 
   let detection;
   if (customManifestUrl) {
-    detection = await detectShapeFromRasterTiles(manifest, page, x, y, stage?.dataset?.overviewTileVersion || "", isCurrent);
+    detection = await detectShapeFromRasterTiles(page, match, x, y, stage?.dataset?.overviewTileVersion || "", isCurrent);
   } else {
     if(!manifest.nativeCoordinateSource) throw Error("Native Masterplan required");
     detection = await detectNativeLotShape({
