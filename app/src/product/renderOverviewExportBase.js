@@ -2,7 +2,7 @@ import { t as uiText } from "../i18n/language.js";
 import { MASTERPLAN_NATIVE, MASTERPLAN_HEADER_SOURCE_SHA256 } from "./overviewMasterplanHeader.js";
 
 export async function renderOverviewExportBase(width) {
-  const stage = typeof document !== "undefined"
+  const stage = typeof document?.querySelector === "function"
     ? document.querySelector('.pf-masterplan-stage[data-overview-render-mode="raster"]')
     : null;
   const manifestUrl = stage?.dataset?.overviewManifestUrl || "/masterplan/generated/manifest.json";
