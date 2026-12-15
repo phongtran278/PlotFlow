@@ -619,6 +619,7 @@ function InventoryWorkspace() {
   const presenceActivity = getPresenceActivity({
     floorplan: fineTuneUnitCode, layout: isLayoutEditing, asset: assetPickerType,
   });
+  const canEditPosterFields = Boolean(selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting);
   const collaborationUnit = choosingWorkspace ? "" : fineTuneUnitCode || selectedCode;
   const cursorSurface = fineTuneUnitCode ? "lot" : isLayoutEditing ? "layout" : "detail";
   const presenceDetail = presenceActivity === "amenity" ? assetPickerType
@@ -898,9 +899,9 @@ function InventoryWorkspace() {
                 projectId={projectId}
                 automaticBranding={automaticBranding}
                 canAdjustCompass={draftWritable && !isExporting}
-                onChangeFloors={selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting
-                  ? value => saveMapField(selectedCode, "floors", value) : null}
-                onChangeArchitecture={editableArchitecture && selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting
+                onChangeFloors={canEditPosterFields ? value => saveMapField(selectedCode, "floors", value) : null}
+                onChangeRoadWidth={canEditPosterFields ? value => saveMapField(selectedCode, "roadWidth", value) : null}
+                onChangeArchitecture={editableArchitecture && canEditPosterFields
                   ? saveSelectedArchitecture : null}
                 compassControlsTarget={compassControlsTarget}
                 compassLocalOnly={!profileWritable}
