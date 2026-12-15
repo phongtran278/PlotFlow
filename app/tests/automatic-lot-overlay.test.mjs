@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { automaticLotOverlay, automaticLotPin } from "../src/floorplan/automaticLotOverlay.js";
+import { automaticLotOverlay, automaticLotPin, simplifyGreenParadiseBoundary } from "../src/floorplan/automaticLotOverlay.js";
 import { calculateCropRect } from "../src/floorplan/floorplanGeometry.js";
 
 test("the 1000% view projects its boundary and centers the pin on the parcel", () => {
@@ -37,4 +37,22 @@ test("pin size follows the parcel within bounds, retaining an interior anchor fo
   const pin = automaticLotPin(concave, anchor);
   assert.equal(pin.x, anchor.x);
   assert.equal(pin.y, anchor.y);
+});
+
+test("Green Paradise removes a small kink while keeping the four parcel corners", () => {
+  const corners = [{ x: 0.2, y: 0.2 }, { x: 0.8, y: 0.2 }, { x: 0.8, y: 0.8 }, { x: 0.2, y: 0.8 }];
+  const points = [corners[0], { x: 0.5, y: 0.197 }, ...corners.slice(1)];
+  const result = simplifyGreenParadiseBoundary({ accepted: true, shape: { points } }, { x: 0.5, y: 0.5 });
+  assert.deepEqual(result.shape.points, corners);
+  assert.equal(result.vertices, 4);
+});
+
+test("Green Paradise leaves complex uncertain boundaries for manual tracing", () => {
+  const points = Array.from({ length: 8 }, (_, i) => ({
+    x: 0.5 + 0.2 * Math.cos(i * Math.PI / 4),
+    y: 0.5 + 0.2 * Math.sin(i * Math.PI / 4),
+  }));
+  const result = simplifyGreenParadiseBoundary({ accepted: true, shape: { points } }, { x: 0.5, y: 0.5 });
+  assert.equal(result.accepted, false);
+  assert.equal(result.reason, "complex-boundary");
 });

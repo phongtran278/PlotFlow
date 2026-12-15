@@ -187,3 +187,13 @@ body.pf-product-detail .stage-header .workspace-zoom-field:focus-within {
     max-height: 100% !important;
   }
 }
+
+@media (min-width: 1081px) {
+  body.pf-product-detail:has(.pf-vgp-detail-poster) .plotflow-shell:has(.detail-preview-stage) {
+    --vgp-rail-width: clamp(242px, 23vw, 330px);
+    grid-template-columns: var(--vgp-rail-width) minmax(0, 1fr) !important;
+  }
+  body.pf-product-detail:not(.workspace-panel-collapsed):not(.plotflow-zen-mode):has(.pf-vgp-detail-poster) .detail-preview-stage .round1-canvas:has(.design-assignment-dock) {
+    grid-template-columns: minmax(0, 1fr) var(--vgp-rail-width) !important;
+  }
+}
