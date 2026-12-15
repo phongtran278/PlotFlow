@@ -258,16 +258,17 @@ try {
   results.projectIsolation=[];
   async function verifyForeign(mode) {
     await page.locator('[data-active-project="vinhomes-green-paradise"][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
-    if(await page.locator(".pf-product-workspace > *").count())throw Error("Legacy editor mounted in another project");
-    if(mode==="overview")await page.locator(".pf-project-inventory .pf-inventory-summary").waitFor({state:"visible"});
+    if(mode==="overview") {
+      await page.locator('.pf-masterplan-stage.is-project-wireframe[data-overview-render-mode="wireframe"]').waitFor({state:"visible"});
+      await page.locator(".pf-overview-control-rail").waitFor({state:"visible"});
+    }
     if(await page.locator(".pf-overview-masterplan-header").count())throw Error("VSP header leaked into another project");
     if(mode==="detail") {
-      await page.locator(".pf-project-inventory .pf-inventory-detail").waitFor({state:"visible"});
-      await page.getByText("Giỏ này chưa có căn.", { exact: true }).waitFor({state:"visible"});
+      await page.locator(".pf-product-workspace.is-visible .plotflow-shell").waitFor({state:"visible"});
     }
     const saved=await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)])),Object.keys(synthetic));
     if(JSON.stringify(saved)!==JSON.stringify(synthetic))throw Error("Foreign project changed legacy data");
-    results.projectIsolation.push({mode,legacyMounted:false,legacyValuesUnchanged:true});
+    results.projectIsolation.push({mode,legacyMounted:false,sharedWorkspaceMounted:true,legacyValuesUnchanged:true});
   }
   await checkRoute(page,"/projects/vinhomes-green-paradise/detail");
   await verifyForeign("detail");
