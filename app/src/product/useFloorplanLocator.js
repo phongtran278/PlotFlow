@@ -514,6 +514,7 @@ export function useFloorplanLocator({
     selectedMatchIndex,
     selectedLocator,
     selectedLotOverlay,
+    lotOverlayForCrop,
     manualLocateRequest,
     setManualLocateRequest,
     boundaryFailures,

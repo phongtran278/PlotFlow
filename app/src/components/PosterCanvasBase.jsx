@@ -48,7 +48,6 @@ export default function PosterCanvas({
   isEditing = false,
   onEditFloorplan = null,
   onChangeFloors = null,
-  onChangeRoadWidth = null,
   onChangeArchitecture = null,
   onChooseAsset = null,
   assetPickerType = null,
@@ -783,9 +782,7 @@ export default function PosterCanvas({
                 onMouseDown={(e) => beginDrag("info", e)}
                 onClick={(e) => selectSlot("info", e)}
               >
-                <UnitInfoCard unit={unit} pricePreviewCount={exportMode ? 0 : pricePreviewCount}
-                  onChangeFloors={exportMode ? null : onChangeFloors}
-                  onChangeRoadWidth={exportMode ? null : onChangeRoadWidth} />
+                <UnitInfoCard unit={unit} pricePreviewCount={exportMode ? 0 : pricePreviewCount} onChangeFloors={exportMode ? null : onChangeFloors} />
                 {isEditing && <><SlotTag text="UNIT INFO" /><ResizeHandle onMouseDown={(e) => beginResize("info", e)} /></>}
               </div>
 

@@ -688,18 +688,37 @@ try {
   // The same real unit code can be imported into two separate poster inventories.
   const floorInput = poster.getByRole("combobox", { name: "Số tầng", exact: true });
   await floorInput.selectOption("3");
-  const roadWidthButton = poster.getByRole("button", { name: "Lộ giới", exact: true });
-  const roadWidthInput = poster.getByRole("textbox", { name: "Lộ giới", exact: true });
-  await roadWidthButton.click();
-  await roadWidthInput.fill("18,5");
-  await roadWidthInput.press("Enter");
-  await roadWidthButton.filter({ hasText: /^18\.5M$/ }).waitFor();
-  await roadWidthButton.click();
-  await roadWidthInput.fill("0");
-  await roadWidthInput.press("Enter");
-  await poster.locator(".spec-road-width-picker").getByRole("alert").waitFor();
+  const openLotMap = detail.locator(".plotflow-locator-simple__edit");
+  try {
+    await openLotMap.click();
+  } catch (error) {
+    const locatorStatus = await detail.locator(".plotflow-locator-simple__status").innerText().catch(() => "");
+    throw new Error(`Could not open the lot map for AS83-32: ${locatorStatus}`, { cause: error });
+  }
+  const lotMap = detail.locator(".unified-floorplan-v2");
+  const roadWidth = lotMap.locator(".unified-road-width input");
+  const applyLotMap = lotMap.locator(".unified-save");
+  try {
+    await roadWidth.fill("0");
+  } catch (error) {
+    const activeSurface = await detail.locator(".component-stage").getAttribute("class");
+    const editor = await lotMap.count();
+    const emptyEditor = await detail.locator(".unified-floorplan-empty").innerText().catch(() => "");
+    throw new Error(`Road width field unavailable in ${activeSurface} (editor: ${editor}). ${emptyEditor}`, { cause: error });
+  }
+  await applyLotMap.click();
+  await lotMap.getByText("Nhập lộ giới bằng số mét lớn hơn 0.", { exact: true }).waitFor();
+  await roadWidth.fill("18,5");
+  await applyLotMap.click();
+  await lotMap.waitFor({ state: "hidden" });
+
+  const posterRoadWidth = poster.locator(".spec-tab-row").filter({ hasText: "LỘ GIỚI" });
+  await posterRoadWidth.getByText("18.5M", { exact: true }).waitFor();
+  if (await posterRoadWidth.getByRole("button").count()) {
+    throw Error("Road width should be edited from the lot map");
+  }
   await detail.reload();
-  await roadWidthButton.filter({ hasText: /^18\.5M$/ }).waitFor();
+  await posterRoadWidth.getByText("18.5M", { exact: true }).waitFor();
   await context.route("https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/export?format=csv&gid=72", route => route.fulfill({
     headers: {
       "Access-Control-Allow-Origin": "*",
@@ -718,7 +737,6 @@ try {
   await detail.getByRole("button", { name: "Mở 1 căn", exact: true }).click();
   await poster.getByText("9.123", { exact: true }).waitFor({ state: "visible" });
   if (await floorInput.inputValue() !== "3") throw Error("Confirmed floors should be shared across inventories");
-  await roadWidthButton.filter({ hasText: /^18\.5M$/ }).waitFor();
   await whiteLogo.waitFor({ state: "visible" });
   await poster.locator('.campaign-artwork-item img[src$="/hotdeal.png"]').waitFor({ state: "visible" });
   if (await earlyMoveInBadge.count()) throw Error("VOS in the common Sheet should not turn on the exclusive poster badge");

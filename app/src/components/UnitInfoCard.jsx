@@ -113,52 +113,7 @@ export function displayUnitType(unit) {
 const DEMO_PRICES = ["7.358", "7.328", "6.874", "7.539", "7.872", "8.120"];
 const PRICE_NOTE = "*Lưu ý: Giá chưa bao gồm VAT & KPBT - đã trừ chiết khấu";
 
-function RoadWidthField({ roadWidth, onChange }) {
-  const [draft, setDraft] = useState(null);
-  const [error, setError] = useState("");
-  const currentValue = String(roadWidth ?? "").trim();
-
-  function startEditing() {
-    setError("");
-    setDraft(currentValue);
-  }
-
-  function commit(value) {
-    setDraft(null);
-    if (value.trim() === currentValue) return;
-    try {
-      onChange(value);
-    } catch (saveError) {
-      setError(saveError.message || uiText("Không lưu được hồ sơ trên trình duyệt. Vui lòng thử lại."));
-    }
-  }
-
-  return (
-    <span className="spec-road-width-picker" onPointerDown={event => event.stopPropagation()}>
-      {draft === null ? (
-        <button type="button" className="spec-tab-value" aria-label={uiText("Lộ giới")} onClick={startEditing}>
-          {show(roadWidth, "M").toLocaleUpperCase("vi-VN")}
-        </button>
-      ) : (
-        <input className="spec-tab-value" aria-label={uiText("Lộ giới")} inputMode="decimal" autoFocus
-          value={draft} onChange={event => setDraft(event.target.value)}
-          onBlur={event => commit(event.target.value)}
-          onKeyDown={event => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              event.currentTarget.blur();
-            } else if (event.key === "Escape") {
-              event.stopPropagation();
-              setDraft(null);
-            }
-          }} />
-      )}
-      {error && <small role="alert">{error}</small>}
-    </span>
-  );
-}
-
-export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChangeFloors = null, onChangeRoadWidth = null }) {
+export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChangeFloors = null }) {
   const [floorError, setFloorError] = useState("");
   const [priceStyle, setPriceStyle] = useState(() => readPriceStyle(unit?.unitCode));
 
@@ -245,8 +200,6 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChang
                 <span aria-hidden="true">⌄</span>
                 {floorError && <small role="alert">{floorError}</small>}
               </span>
-            ) : label === "LỘ GIỚI" && onChangeRoadWidth ? (
-              <RoadWidthField key={unit.unitCode} roadWidth={unit.roadWidth} onChange={onChangeRoadWidth} />
             ) : <strong className="spec-tab-value">{value.toLocaleUpperCase("vi-VN")}</strong>}
           </div>
         ))}
