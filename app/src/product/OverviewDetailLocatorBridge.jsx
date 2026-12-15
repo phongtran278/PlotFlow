@@ -45,22 +45,23 @@ export default function OverviewDetailLocatorBridge() {
     let disposed = false;
     let observer = null;
     let timer = 0;
-    let manifestPromise = null;
+    const manifestCache = new Map();
     let lastSignature = "";
 
-    function loadManifest() {
-      if (!manifestPromise) {
-        manifestPromise = fetch(MANIFEST_URL, { cache: "no-store" })
+    function loadManifest(manifestUrl) {
+      if (!manifestCache.has(manifestUrl)) {
+        const promise = fetch(manifestUrl, { cache: "no-store" })
           .then((response) => {
             if (!response.ok) throw new Error(`Overview manifest unavailable (${response.status})`);
             return response.json();
           })
           .catch((error) => {
-            manifestPromise = null;
+            manifestCache.delete(manifestUrl);
             throw error;
           });
+        manifestCache.set(manifestUrl, promise);
       }
-      return manifestPromise;
+      return manifestCache.get(manifestUrl);
     }
 
     async function sync(force = false) {
@@ -73,8 +74,10 @@ export default function OverviewDetailLocatorBridge() {
       const codes = codesFromStage(layer);
       if (!codes.length) return;
 
+      const manifestUrl = stage.dataset.overviewManifestUrl || MANIFEST_URL;
       const overrides = readInventoryPosterMap(readJson(FLOORPLAN_OVERRIDE_KEY, {}), stage.dataset.overviewInventory);
       const signature = JSON.stringify({
+        manifestUrl,
         group: stage.dataset.overviewGroup || "",
         inventory: stage.dataset.overviewInventory || "",
         codes: codes.map((code) => [normalizeUnitCode(code), overrides[normalizeUnitCode(code)]?.selectedMatchIndex ?? 0]),
@@ -82,7 +85,7 @@ export default function OverviewDetailLocatorBridge() {
       if (!force && signature === lastSignature && stage.dataset.pfDetailLocatorBridge === "1") return;
 
       try {
-        const manifest = await loadManifest();
+        const manifest = await loadManifest(manifestUrl);
         if (disposed || !layer.isConnected || layer.dataset.overviewGroup !== stage.dataset.overviewGroup
           || layer.dataset.overviewInventory !== stage.dataset.overviewInventory) return;
         const page = manifest?.pages?.["1"] || manifest?.pages?.[1];

@@ -38,7 +38,10 @@ export default function OverviewWorkspace({
 }) {
   const stageRef = useRef(null);
   const overviewConfigured = Boolean(project?.profile?.overview?.configured && project.masterplan);
-  const showControlRail = overviewConfigured || (!guest && Boolean(project?.profile?.sharedWorkspace));
+  const activeZone = zones.find((item) => item.id === zoneId) || null;
+  const zoneMasterplan = activeZone?.masterplan || project?.profile?.overview?.masterplan || null;
+  const hasRaster = overviewConfigured || Boolean(zoneMasterplan?.tileBase);
+  const showControlRail = hasRaster || (!guest && Boolean(project?.profile?.sharedWorkspace));
   const countForGroup = (group) => {
     if (!sellUnits.length) return group === overviewGroup ? uniqueUnitCount(visibleSellUnits) : 0;
     return uniqueUnitCount(overviewUnitsForGroup(sellUnits, group));
@@ -128,16 +131,22 @@ export default function OverviewWorkspace({
           <section className="pf-masterplan-card pf-masterplan-card-compact">
             <div
               ref={stageRef}
-              className={`pf-masterplan-stage ${overviewConfigured ? "has-real-pdf has-callouts" : showControlRail ? "has-real-pdf has-callouts is-project-wireframe" : "is-project-wireframe"}`}
+              className={`pf-masterplan-stage ${hasRaster ? "has-real-pdf has-callouts" : showControlRail ? "has-real-pdf has-callouts is-project-wireframe" : "is-project-wireframe"}`}
+              style={zoneMasterplan?.baseWidth && zoneMasterplan?.baseHeight ? { aspectRatio: `${zoneMasterplan.baseWidth} / ${zoneMasterplan.baseHeight}` } : undefined}
               data-overview-inventory={inventoryId}
               data-overview-group={showControlRail ? overviewGroup : ""}
               data-overview-project-id={project?.id || ""}
               data-overview-auto-shape={overviewConfigured && project?.profile?.overview?.autoShape ? "true" : "false"}
               data-overview-diagonal-limit={overviewConfigured ? String(project?.profile?.overview?.diagonalLimits?.[inventoryId]?.[overviewGroup] ?? 0) : "0"}
-              data-overview-render-mode={overviewConfigured ? OVERVIEW_RENDER_MODE : "wireframe"}
-              data-overview-raster-source={overviewConfigured ? "prepared-masterplan-page-1" : ""}
+              data-overview-render-mode={hasRaster ? OVERVIEW_RENDER_MODE : "wireframe"}
+              data-overview-raster-source={hasRaster ? (zoneMasterplan?.sourceId || "prepared-masterplan-page-1") : ""}
+              data-overview-tile-base={zoneMasterplan?.tileBase || ""}
+              data-overview-base-width={zoneMasterplan?.baseWidth ? String(zoneMasterplan.baseWidth) : ""}
+              data-overview-base-height={zoneMasterplan?.baseHeight ? String(zoneMasterplan.baseHeight) : ""}
+              data-overview-levels={zoneMasterplan?.levelWidths?.length ? zoneMasterplan.levelWidths.join(",") : ""}
+              data-overview-manifest-url={zoneMasterplan?.manifestUrl || ""}
             >
-              {!overviewConfigured && (
+              {!hasRaster && (
                 <div className="pf-overview-wireframe" aria-label="Overview chưa được cấu hình cho dự án này">
                   <div className="pf-overview-wireframe-plan" aria-hidden="true">
                     <span className="pf-overview-wireframe-x" />
@@ -150,10 +159,10 @@ export default function OverviewWorkspace({
                 </div>
               )}
 
-              {overviewConfigured && sellUnits.length > 0 && visibleSellUnits.length === 0 && (
+              {hasRaster && sellUnits.length > 0 && visibleSellUnits.length === 0 && (
                 <div className="pf-overview-coming"><strong>{overviewGroup}</strong><span>Nhóm này chưa có căn. Hãy chọn nhóm khác hoặc kiểm tra nguồn dữ liệu.</span></div>
               )}
-              {overviewConfigured && sellUnits.length === 0 && (
+              {hasRaster && sellUnits.length === 0 && (
                 <div className="pf-overview-coming"><strong>{t(salesStatus === "loading" ? "Đang tải danh sách căn…" : "Chưa có danh sách căn")}</strong>{salesStatus !== "loading" && <span>{t("Kết nối Google Sheet của giỏ này để xem danh sách căn.")}</span>}{salesStatus !== "loading" && onManageSource && <button type="button" onClick={onManageSource}>{t("Quản lý nguồn dữ liệu")}</button>}</div>
               )}
             </div>

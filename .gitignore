@@ -14,6 +14,8 @@ app/public/masterplan/generated/*
 !app/public/masterplan/generated/manifest.json
 !app/public/masterplan/generated/page-tiles/
 !app/public/masterplan/generated/page-tiles/**
+!app/public/masterplan/vinhomes-green-paradise/
+!app/public/masterplan/vinhomes-green-paradise/**
 
 # Overview PDF optimizer scratch/backups
 app/public/overview-masterplan/*.source-backup.pdf
