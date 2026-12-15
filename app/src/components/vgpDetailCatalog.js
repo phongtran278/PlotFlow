@@ -5,6 +5,19 @@ import { normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
 export const VGP_DETAIL_SETTINGS_DOMAIN = "vgp-detail-settings";
 export const VGP_ASSET_BASE = "/detail/vinhomes-green-paradise/vinh-tien";
 
+export const VGP_RED_PIN_SRC =
+  "data:image/svg+xml;charset=UTF-8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="84" viewBox="0 0 64 84">' +
+      '<defs><filter id="s" x="-20%" y="-10%" width="140%" height="130%">' +
+      '<feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#000" flood-opacity="0.38"/></filter></defs>' +
+      '<g filter="url(#s)">' +
+      '<polygon points="6,4 32,22 32,80" fill="#e01e26"/>' +
+      '<polygon points="58,4 32,22 32,80" fill="#9c0d13"/>' +
+      '<polygon points="6,4 32,14 58,4 32,22" fill="#ff3b43"/>' +
+      "</g></svg>"
+  );
+
 export const VGP_DETAIL_BACKGROUNDS = [
   {
     id: "khu-duong-tl-gan-san-golf",
