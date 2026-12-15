@@ -688,6 +688,7 @@ try {
   // The same real unit code can be imported into two separate poster inventories.
   const floorInput = poster.getByRole("combobox", { name: "Số tầng", exact: true });
   await floorInput.selectOption("3");
+  await detail.getByRole("button", { name: "Use Bundled Masterplan", exact: true }).click();
   await detail.locator(".stage-header").getByRole("button", { name: "Mở bản đồ lô", exact: true }).click();
   const lotMap = detail.locator(".unified-floorplan-v2");
   const roadWidth = lotMap.getByRole("textbox", { name: "Lộ giới", exact: true });
