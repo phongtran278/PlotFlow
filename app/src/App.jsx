@@ -16,6 +16,18 @@ import { extractSheetId, fallbackSheetName, useProjectSalesInventory } from "./p
 
 import "./App.css";
 import PosterCanvas from "./components/PosterCanvas";
+import {
+  VGP_ARCH_DEFAULT_HOUSE,
+  VGP_DEFAULT_AMENITY_IDS,
+  VGP_DETAIL_AMENITY_CATALOG,
+  VGP_DETAIL_BACKGROUNDS,
+  VGP_DETAIL_HOUSES,
+  VGP_DETAIL_TAGS,
+  defaultVgpBgForUnit,
+  loadVgpArchMap,
+  readVgpUnitSettings,
+  writeVgpUnitSettings,
+} from "./components/vgpDetailCatalog.js";
 import { formatUnitPrice } from "./components/UnitInfoCard";
 import CollaboratorCursors, { useCollaboratorCursors } from "./components/CollaboratorCursors.jsx";
 import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components/UnitPresence.jsx";
@@ -481,6 +493,48 @@ function InventoryWorkspace() {
     : hasProfile ? uiText("Đang dùng hồ sơ đã lưu")
     : hasSavedDesign ? uiText("Có thiết lập đã lưu · Hồ sơ chưa chốt") : uiText("Hồ sơ căn chưa chốt");
   const previewUnit = selectedUnit || EMPTY_PREVIEW_UNIT;
+  const isVgpDetail = project?.profile?.detail?.template === "vgp-blue";
+  const vgpPosterCode = previewUnit?.posterCode || previewUnit?.unitCode || "";
+  const [vgpArchMap, setVgpArchMap] = useState({});
+  const [vgpUnitSettings, setVgpUnitSettings] = useState(() => (isVgpDetail ? readVgpUnitSettings(vgpPosterCode) : {}));
+
+  useEffect(() => {
+    if (!isVgpDetail) return undefined;
+    let alive = true;
+    loadVgpArchMap().then((map) => {
+      if (alive && map && typeof map === "object") setVgpArchMap(map);
+    });
+    return () => { alive = false; };
+  }, [isVgpDetail]);
+
+  useEffect(() => {
+    if (!isVgpDetail) return undefined;
+    const sync = () => setVgpUnitSettings(readVgpUnitSettings(vgpPosterCode));
+    sync();
+    window.addEventListener("plotflow-vgp-detail-updated", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("plotflow-vgp-detail-updated", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, [isVgpDetail, vgpPosterCode]);
+
+  function updateVgpUnitSettings(patch) {
+    setVgpUnitSettings((prev) => ({ ...prev, ...patch }));
+    writeVgpUnitSettings(vgpPosterCode, patch);
+  }
+
+  const vgpUnitNormCode = normalizeUnitCode(previewUnit?.unitCode || "");
+  const vgpMappedArch = vgpArchMap[vgpUnitNormCode] || vgpArchMap[vgpUnitNormCode.replace(/^TD-/, "TĐ-")] || "";
+  const vgpAutoHouseId = VGP_ARCH_DEFAULT_HOUSE[vgpMappedArch] || (vgpUnitNormCode.startsWith("BT") ? "bt-ch01-1" : "lk-ch01-1");
+  const vgpActiveBg = VGP_DETAIL_BACKGROUNDS.find((b) => b.id === (vgpUnitSettings.bgId || defaultVgpBgForUnit(previewUnit?.unitCode))) || VGP_DETAIL_BACKGROUNDS[0];
+  const vgpActiveHouse = VGP_DETAIL_HOUSES.find((h) => h.id === (vgpUnitSettings.houseId || vgpAutoHouseId)) || VGP_DETAIL_HOUSES[0];
+  const vgpAmenityIds = Array.isArray(vgpUnitSettings.amenityIds) && vgpUnitSettings.amenityIds.length === 6
+    ? vgpUnitSettings.amenityIds
+    : VGP_DEFAULT_AMENITY_IDS;
+  const vgpAmenitySlotIndex = assetPickerType && assetPickerType.startsWith("vgp-amenity-")
+    ? Number(assetPickerType.replace("vgp-amenity-", ""))
+    : -1;
 
   useEffect(() => {
     function syncProfiles(event) {
@@ -970,12 +1024,14 @@ function InventoryWorkspace() {
                 assetPickerType={assetPickerType}
                 onResetHouse={selectedUnit ? () => selectHouse(null) : null}
                 lotOverlay={selectedLotOverlay}
+                vgpSettings={isVgpDetail ? vgpUnitSettings : null}
+                onUpdateVgpSettings={isVgpDetail ? updateVgpUnitSettings : null}
                       />
 
               {selectedUnit && !isLayoutEditing && (
                 <aside className="design-assignment-dock">
                   <div className="dock-heading"><span>{uiText("DESIGN ASSIGNMENT")}</span><strong>{selectedUnit.unitCode}</strong></div>
-                  <PriceLayoutPreview count={pricePreviewCount} onChange={setPricePreviewCount} />
+                  {!isVgpDetail && <PriceLayoutPreview count={pricePreviewCount} onChange={setPricePreviewCount} />}
                   <p className="dock-profile-status">{profileStatus}</p>
                   <details className="dock-unit-profile" key={selectedCode} onToggle={(event) => {
                     setReviewedProfileCode(event.currentTarget.open ? selectedCode : null);
@@ -1011,15 +1067,47 @@ function InventoryWorkspace() {
                     </>}
                     {profileError && <p role="alert">{profileError}</p>}
                   </details>
-                  <AssetChip label={uiText("Choose House Model")} asset={selectedHouse} expanded={assetPickerType === "house"} onClick={() => toggleAssetPicker("house")} emptyLabel={uiText("Auto-selected")} />
-                  <AssetChip label={uiText("Amenity 01")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity1Id)} expanded={assetPickerType === "amenity1"} onClick={() => toggleAssetPicker("amenity1")} emptyLabel={uiText("Choose amenity")} />
-                  <AssetChip label={uiText("Amenity 02")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity2Id)} expanded={assetPickerType === "amenity2"} onClick={() => toggleAssetPicker("amenity2")} emptyLabel={uiText("Choose amenity")} />
-                  <AssetChip label="Logo" asset={logoCatalog.find((item) => item.id === selectedAssignment.logoId)} expanded={assetPickerType === "logo"} onClick={() => toggleAssetPicker("logo")} emptyLabel={uiText("No logo")} />
-                  <div className="dock-badges">
-                    <span>{uiText("BADGES")}</span>
-                    <button type="button" className={selectedAssignment.badges.includes("BADGE_HOT_DEAL") ? "active" : ""} onClick={() => toggleBadge("BADGE_HOT_DEAL")}>{uiText("Hot Deal")}</button>
-                    <button type="button" className={selectedAssignment.badges.includes("BADGE_VE_O_SOM") ? "active" : ""} onClick={() => toggleBadge("BADGE_VE_O_SOM")}>{uiText("Về ở sớm")}</button>
-                  </div>
+                  {isVgpDetail ? (
+                    <>
+                      <AssetChip label="Nền phối cảnh 3D" asset={vgpActiveBg} expanded={assetPickerType === "vgp-bg"} onClick={() => toggleAssetPicker("vgp-bg")} emptyLabel="Chọn nền 3D" />
+                      <AssetChip label={uiText("Choose House Model")} asset={vgpActiveHouse} expanded={assetPickerType === "vgp-house"} onClick={() => toggleAssetPicker("vgp-house")} emptyLabel={vgpMappedArch ? `Tự khớp ${vgpMappedArch}` : uiText("Auto-selected")} />
+                      {vgpAmenityIds.map((amId, idx) => (
+                        <AssetChip
+                          key={idx}
+                          label={`Tiện ích 0${idx + 1}`}
+                          asset={VGP_DETAIL_AMENITY_CATALOG.find((item) => item.id === amId)}
+                          expanded={assetPickerType === `vgp-amenity-${idx}`}
+                          onClick={() => toggleAssetPicker(`vgp-amenity-${idx}`)}
+                          emptyLabel={uiText("Choose amenity")}
+                        />
+                      ))}
+                      <div className="dock-badges">
+                        <span>TAG GÓC TRÁI</span>
+                        {VGP_DETAIL_TAGS.map((tag) => (
+                          <button
+                            key={tag.id}
+                            type="button"
+                            className={(vgpUnitSettings.tagId || "qcdt") === tag.id ? "active" : ""}
+                            onClick={() => updateVgpUnitSettings({ tagId: tag.id })}
+                          >
+                            {tag.name}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <AssetChip label={uiText("Choose House Model")} asset={selectedHouse} expanded={assetPickerType === "house"} onClick={() => toggleAssetPicker("house")} emptyLabel={uiText("Auto-selected")} />
+                      <AssetChip label={uiText("Amenity 01")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity1Id)} expanded={assetPickerType === "amenity1"} onClick={() => toggleAssetPicker("amenity1")} emptyLabel={uiText("Choose amenity")} />
+                      <AssetChip label={uiText("Amenity 02")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity2Id)} expanded={assetPickerType === "amenity2"} onClick={() => toggleAssetPicker("amenity2")} emptyLabel={uiText("Choose amenity")} />
+                      <AssetChip label="Logo" asset={logoCatalog.find((item) => item.id === selectedAssignment.logoId)} expanded={assetPickerType === "logo"} onClick={() => toggleAssetPicker("logo")} emptyLabel={uiText("No logo")} />
+                      <div className="dock-badges">
+                        <span>{uiText("BADGES")}</span>
+                        <button type="button" className={selectedAssignment.badges.includes("BADGE_HOT_DEAL") ? "active" : ""} onClick={() => toggleBadge("BADGE_HOT_DEAL")}>{uiText("Hot Deal")}</button>
+                        <button type="button" className={selectedAssignment.badges.includes("BADGE_VE_O_SOM") ? "active" : ""} onClick={() => toggleBadge("BADGE_VE_O_SOM")}>{uiText("Về ở sớm")}</button>
+                      </div>
+                    </>
+                  )}
                   {selectedLotOverlay?.stale && <div className="dock-warning">{uiText("△ Floorplan view đã đổi · highlight cần review lại.")}</div>}
                 </aside>
               )}
@@ -1030,28 +1118,76 @@ function InventoryWorkspace() {
       </main>
 
 
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence}
-        open={assetPickerType === "house"} title={uiText("Choose House Model")} catalog={houseCatalog}
-        value={selectedHouse?.id} onSelect={selectHouse}
-        resetLabel={selectedAssignment.houseId ? uiText("Dùng lại mẫu tự động") : undefined}
-        onClose={() => setAssetPickerType(null)} />
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence}
-        open={assetPickerType === "amenity1" || assetPickerType === "amenity2"}
-        title={uiText(isFirstAmenity ? "Choose Amenity 01" : "Choose Amenity 02")}
-        subtitle={amenitySuggestion
-          ? uiText(isFirstAmenity ? "Tiện ích gần nhất trên mặt bằng: {{1}}" : "Tiện ích gần tiếp theo trên mặt bằng: {{1}}",
-            amenityCatalog.find(item => item.id === amenitySuggestion)?.name)
-          : uiText("Featured amenities only.")}
-        catalog={amenityCatalog}
-        value={selectedAssignment[amenityField]}
-        resetLabel={amenitySuggestion && designAssignments[selectedCode]?.[amenityField]
-          ? uiText("Dùng lại tiện ích tự động") : undefined}
-        onSelect={(id) => {
-          patchSelectedAssignment({ [amenityField]: id });
-          setAssetPickerType(null);
-        }}
-        onClose={() => setAssetPickerType(null)} />
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title={uiText("Choose Project Logo")} subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id, logoOverride: true }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+      {isVgpDetail ? (
+        <>
+          <AssetPicker
+            collaboration={assetCollaboration}
+            presence={unitPresence}
+            open={assetPickerType === "vgp-bg"}
+            title="Chọn nền phối cảnh 3D"
+            subtitle="4 góc phối cảnh 3D phân khu Vịnh Tiên."
+            catalog={VGP_DETAIL_BACKGROUNDS}
+            value={vgpActiveBg?.id}
+            onSelect={(id) => { updateVgpUnitSettings({ bgId: id }); setAssetPickerType(null); }}
+            onClose={() => setAssetPickerType(null)}
+          />
+          <AssetPicker
+            collaboration={assetCollaboration}
+            presence={unitPresence}
+            open={assetPickerType === "vgp-house"}
+            title={uiText("Choose House Model")}
+            subtitle={vgpMappedArch ? `Tự động khớp theo bản đồ kiến trúc: ${vgpMappedArch}` : "18 phối cảnh mẫu nhà Vịnh Tiên."}
+            catalog={VGP_DETAIL_HOUSES}
+            value={vgpActiveHouse?.id}
+            resetLabel={vgpUnitSettings.houseId ? uiText("Dùng lại mẫu tự động") : undefined}
+            onSelect={(id) => { updateVgpUnitSettings({ houseId: id || "" }); setAssetPickerType(null); }}
+            onClose={() => setAssetPickerType(null)}
+          />
+          <AssetPicker
+            collaboration={assetCollaboration}
+            presence={unitPresence}
+            open={Boolean(assetPickerType && assetPickerType.startsWith("vgp-amenity-"))}
+            title={vgpAmenitySlotIndex >= 0 ? `Chọn Tiện ích 0${vgpAmenitySlotIndex + 1}` : "Chọn Tiện ích"}
+            subtitle="21 tiện ích nổi bật Vinhomes Green Paradise."
+            catalog={VGP_DETAIL_AMENITY_CATALOG}
+            value={vgpAmenitySlotIndex >= 0 ? vgpAmenityIds[vgpAmenitySlotIndex] : undefined}
+            onSelect={(id) => {
+              if (vgpAmenitySlotIndex >= 0 && id) {
+                const next = [...vgpAmenityIds];
+                next[vgpAmenitySlotIndex] = id;
+                updateVgpUnitSettings({ amenityIds: next });
+              }
+              setAssetPickerType(null);
+            }}
+            onClose={() => setAssetPickerType(null)}
+          />
+        </>
+      ) : (
+        <>
+          <AssetPicker collaboration={assetCollaboration} presence={unitPresence}
+            open={assetPickerType === "house"} title={uiText("Choose House Model")} catalog={houseCatalog}
+            value={selectedHouse?.id} onSelect={selectHouse}
+            resetLabel={selectedAssignment.houseId ? uiText("Dùng lại mẫu tự động") : undefined}
+            onClose={() => setAssetPickerType(null)} />
+          <AssetPicker collaboration={assetCollaboration} presence={unitPresence}
+            open={assetPickerType === "amenity1" || assetPickerType === "amenity2"}
+            title={uiText(isFirstAmenity ? "Choose Amenity 01" : "Choose Amenity 02")}
+            subtitle={amenitySuggestion
+              ? uiText(isFirstAmenity ? "Tiện ích gần nhất trên mặt bằng: {{1}}" : "Tiện ích gần tiếp theo trên mặt bằng: {{1}}",
+                amenityCatalog.find(item => item.id === amenitySuggestion)?.name)
+              : uiText("Featured amenities only.")}
+            catalog={amenityCatalog}
+            value={selectedAssignment[amenityField]}
+            resetLabel={amenitySuggestion && designAssignments[selectedCode]?.[amenityField]
+              ? uiText("Dùng lại tiện ích tự động") : undefined}
+            onSelect={(id) => {
+              patchSelectedAssignment({ [amenityField]: id });
+              setAssetPickerType(null);
+            }}
+            onClose={() => setAssetPickerType(null)} />
+          <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title={uiText("Choose Project Logo")} subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id, logoOverride: true }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+        </>
+      )}
     </div>
   );
 }

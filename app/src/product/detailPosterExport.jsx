@@ -73,7 +73,7 @@ async function renderUnitToCanvas(projectId, unit, floorplanImages, assignment, 
   const { toCanvas, getFontEmbedCSS } = await import("html-to-image");
   const { getProjectById } = await import("./projectCatalog.js");
   const isVgpBlue = getProjectById(projectId)?.profile?.detail?.template === "vgp-blue";
-  const policyExportImage = isVgpBlue ? null : await loadPolicyImageForExport(unit.handover);
+  const policyExportImage = await loadPolicyImageForExport(unit.handover, { fallbackToDefault: isVgpBlue });
   reusable.policyPreviewOnly ||= policyExportImage?.previewOnly === true;
   const exportHost = document.createElement("div");
   Object.assign(exportHost.style, {

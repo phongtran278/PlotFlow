@@ -270,17 +270,21 @@ export default function PosterCanvas({
           assets={baseAssets}
           previewZoom={previewZoom}
           exportMode={Boolean(props.exportMode)}
-          quickControlsTarget={quickControlsTarget}
           masterplan={zoneMasterplan}
+          vgpSettings={props.vgpSettings}
+          onUpdateVgpSettings={props.onUpdateVgpSettings}
         />
         {posterTarget && createPortal(
-          <QuickPinOverlay
-            artboard={posterTarget}
-            src={effectivePinSrc}
-            active={!isEditing && quickPinMode}
-            onPlaced={() => setQuickPinMode(false)}
-            unitCode={unit?.posterCode || unit?.unitCode}
-          />,
+          <>
+            <QuickPinOverlay
+              artboard={posterTarget}
+              src={effectivePinSrc}
+              active={!isEditing && quickPinMode}
+              onPlaced={() => setQuickPinMode(false)}
+              unitCode={unit?.posterCode || unit?.unitCode}
+            />
+            <PolicyImageOverlay handover={unit?.handover} exportImage={props.policyExportImage} fullBleed />
+          </>,
           posterTarget
         )}
       </div>

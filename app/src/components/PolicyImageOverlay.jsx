@@ -112,7 +112,17 @@ function normalizePolicyEntry(saved) {
   };
 }
 
-function policyFrame(aspect, scalePercent, offsetY) {
+function policyFrame(aspect, scalePercent, offsetY, fullBleed = false) {
+  if (fullBleed) {
+    const width = 1080 * scalePercent / 100;
+    const height = width / aspect;
+    return {
+      left: (1080 - width) / 2,
+      top: FOOTER_BOTTOM - height + offsetY,
+      width,
+      height,
+    };
+  }
   // Fit the entire authored canvas, including transparent padding, so matching
   // source dimensions always produce matching position and size.
   const availableHeight = FOOTER_HEIGHT - FOOTER_BOTTOM_INSET;
@@ -127,8 +137,8 @@ function policyFrame(aspect, scalePercent, offsetY) {
   };
 }
 
-export async function loadPolicyImageForExport(handover) {
-  const policyKey = resolvePolicyKey(handover);
+export async function loadPolicyImageForExport(handover, { fallbackToDefault = false } = {}) {
+  const policyKey = resolvePolicyKey(handover) || (fallbackToDefault ? "THO" : null);
   const settings = readPolicySettings();
   const entry = settings[settings.ALL?.enabled === true ? "ALL" : policyKey];
   if (!policyKey || !entry?.dataUrl) return null;
@@ -140,8 +150,8 @@ export async function loadPolicyImageForExport(handover) {
   };
 }
 
-export default function PolicyImageOverlay({ handover, exportImage }) {
-  const policyKey = resolvePolicyKey(handover);
+export default function PolicyImageOverlay({ handover, exportImage, fullBleed = false }) {
+  const policyKey = resolvePolicyKey(handover) || (fullBleed ? "THO" : null);
   const anchorRef = useRef(null);
   const fileInputRef = useRef(null);
   const [controlsTarget, setControlsTarget] = useState(null);
@@ -160,8 +170,8 @@ export default function PolicyImageOverlay({ handover, exportImage }) {
   const editEntry = normalizePolicyEntry(settings[editKey]);
   const updatedAt = entry.dataUrl ? entry.updatedAt : null;
   const editUpdatedAt = editEntry.dataUrl ? editEntry.updatedAt : null;
-  const aspect = entry.aspect || (loadedAspect?.src === src ? loadedAspect?.value : null) || TARGET_WIDTH / (FOOTER_HEIGHT - FOOTER_BOTTOM_INSET);
-  const frame = policyFrame(aspect, entry.scale, entry.offsetY);
+  const aspect = entry.aspect || (loadedAspect?.src === src ? loadedAspect?.value : null) || (fullBleed ? 5400 / 2001 : TARGET_WIDTH / (FOOTER_HEIGHT - FOOTER_BOTTOM_INSET));
+  const frame = policyFrame(aspect, entry.scale, entry.offsetY, fullBleed);
 
   useEffect(() => {
     function sync(event) {

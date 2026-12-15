@@ -323,38 +323,45 @@
   background: linear-gradient(135deg, #e6f4fc 0%, #d3eaf8 100%);
 }
 
+/* Sleek red label + 3D red V-arrow pointer matching the original VT47-06 / TL-1069 artwork */
 .pf-vgp-detail-map-pin {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -100%);
-  z-index: 3;
+  z-index: 4;
   display: flex;
   flex-direction: column;
   align-items: center;
   pointer-events: none;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.4));
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.36));
 }
 
 .pf-vgp-detail-map-pill {
-  padding: 4px 16px;
-  border-radius: 6px;
-  background: #c8191f;
-  border: 2px solid #ffffff;
-  color: #ffffff;
-  font-size: 20px;
+  padding: 3px 14px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #d81b22 0%, #b51218 100%);
+  color: #ffea85;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: 0.02em;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
-.pf-vgp-detail-map-arrow {
-  width: 0;
-  height: 0;
-  border-left: 11px solid transparent;
-  border-right: 11px solid transparent;
-  border-top: 24px solid #c8191f;
-  margin-top: -2px;
+.pf-vgp-detail-map-chevron {
+  display: block;
+  width: 28px;
+  height: 36px;
+  margin-top: -1px;
+}
+
+.pf-vgp-detail-map-pin2d {
+  position: absolute;
+  z-index: 4;
+  width: 46px;
+  height: auto;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
 }
 
 .pf-vgp-detail-house-band {
@@ -387,138 +394,127 @@
   z-index: 2;
 }
 
-.pf-vgp-detail-house-placeholder {
-  position: absolute;
-  inset: 18px 36px 148px 36px;
-  border-radius: 16px;
-  border: 2px dashed rgba(255, 255, 255, 0.45);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(0, 44, 92, 0.24) 100%);
+/* Interactive Floorplan Editor Modal (matching Saigon Park UnifiedFloorplanEditorV2 aesthetic) */
+.pf-vgp-map-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 25, 24, 0.62);
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  text-align: center;
-  padding: 24px;
+  padding: 20px;
 }
 
-.pf-vgp-detail-house-placeholder strong {
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  color: rgba(255, 255, 255, 0.92);
-}
-
-.pf-vgp-detail-house-placeholder span {
-  font-size: 16px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.78);
-}
-
-.pf-vgp-detail-policy-img {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  width: 100%;
-  height: auto;
-  z-index: 4;
-  pointer-events: none;
-}
-
-/* Right-rail VGP Detail controls */
-.pf-vgp-detail-controls {
+.pf-vgp-map-modal {
+  width: min(980px, 94vw);
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.32);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 10px;
-  border: 1px solid var(--pf-border, #d8e1de);
-  background: var(--pf-surface, #ffffff);
-  margin-bottom: 10px;
+  overflow: hidden;
+  color: #1c2926;
 }
 
-.pf-vgp-detail-controls-title {
-  font-size: 11px;
+.pf-vgp-map-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid #e2e8e6;
+}
+
+.pf-vgp-map-modal-head strong {
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--pf-ink-muted, #5c6a66);
 }
 
-.pf-vgp-detail-bg-grid {
+.pf-vgp-map-modal-body {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  gap: 16px;
+  padding: 16px;
+  overflow: auto;
 }
 
-.pf-vgp-detail-bg-btn {
+.pf-vgp-map-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 574 / 414;
+  border-radius: 12px;
+  border: 1.5px solid #cbd7d4;
+  overflow: hidden;
+  background: #eaf4fb;
+  cursor: grab;
+  user-select: none;
+}
+
+.pf-vgp-map-stage:active {
+  cursor: grabbing;
+}
+
+.pf-vgp-map-tools {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 8px;
-  border: 1.5px solid var(--pf-border, #d8e1de);
-  background: #f7faf9;
-  cursor: pointer;
-  text-align: left;
-  font-size: 11px;
-  font-weight: 600;
-  color: #1f2d2a;
+  gap: 12px;
+  font-size: 12.5px;
 }
 
-.pf-vgp-detail-bg-btn.active {
-  border-color: #0168c5;
-  background: #eaf4ff;
-  color: #014b8f;
+.pf-vgp-map-tool-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid #e2e8e6;
+  background: #f8faf9;
 }
 
-.pf-vgp-detail-bg-thumb {
-  width: 100%;
-  height: 44px;
-  border-radius: 5px;
-  object-fit: cover;
-  object-position: center top;
+.pf-vgp-map-tool-group label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #465754;
 }
 
-.pf-vgp-detail-chip-row {
+.pf-vgp-map-tool-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.pf-vgp-detail-chip {
-  padding: 5px 9px;
-  border-radius: 7px;
-  border: 1px solid var(--pf-border, #d8e1de);
+.pf-vgp-map-btn {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #cfd9d6;
   background: #ffffff;
-  color: #263532;
-  font-size: 11.5px;
+  color: #1f2e2b;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 
-.pf-vgp-detail-chip.active {
-  border-color: #0168c5;
-  background: #0168c5;
+.pf-vgp-map-btn.active {
+  border-color: #0f6b5d;
+  background: #0f6b5d;
   color: #ffffff;
 }
 
-.pf-vgp-detail-amenity-pickers {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+.pf-vgp-map-btn.primary {
+  border-color: #0f6b5d;
+  background: #0f6b5d;
+  color: #ffffff;
+  padding: 8px 14px;
 }
 
-.pf-vgp-detail-amenity-select {
-  width: 100%;
-  min-width: 0;
-  padding: 5px 6px;
-  border-radius: 7px;
-  border: 1px solid var(--pf-border, #d8e1de);
-  background: #ffffff;
-  color: #1f2d2a;
-  font-size: 11px;
-  font-weight: 600;
+.pf-vgp-map-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-top: 1px solid #e2e8e6;
+  background: #f8faf9;
 }
