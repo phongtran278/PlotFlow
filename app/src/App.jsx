@@ -387,6 +387,9 @@ function InventoryWorkspace() {
     writePosterEntry,
     saveMapField: (...args) => saveMapField(...args),
     setIsLayoutEditing,
+    projectMasterplan: project?.profile?.sales?.zones?.find((z) => z.masterplan && (!inventoryId || inventoryId.startsWith(`${z.id}:`)))?.masterplan
+      || project?.profile?.sales?.zones?.find((z) => z.masterplan)?.masterplan
+      || null,
   });
   useEffect(() => {
     if (!selectedUnit) return;

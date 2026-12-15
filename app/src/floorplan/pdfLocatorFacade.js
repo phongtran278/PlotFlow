@@ -14,6 +14,7 @@ import {
   renderPdfRegion,
   releasePreparedDetailRaster,
   releasePreparedFallbackPdf,
+  setActivePreparedManifest,
 } from "./pdfLocatorRuntimeStrict.js";
 
 const PREPARED_MANIFEST_URL = "/masterplan/generated/manifest.json?v=native-10427-v1";
@@ -77,6 +78,23 @@ function preparedViewport(pageInfo, scale = 1) {
 export async function openVectorPdf(source) {
   releasePreparedDetailRaster();
   preparedManifest = null;
+  setActivePreparedManifest(null, "");
+
+  if (source && typeof source === "object" && typeof source.manifestUrl === "string") {
+    const response = await fetch(source.manifestUrl, { cache: "no-store" });
+    if (!response.ok) throw new Error(`Không tải được masterplan manifest (${response.status}).`);
+    preparedManifest = await response.json();
+    setActivePreparedManifest(preparedManifest, source.tileVersion || "");
+    publishSourceMode("bundled-raster-only", {
+      prepared: true,
+      pages: preparedManifest.numPages || Object.keys(preparedManifest.pages).length,
+    });
+    return {
+      numPages: preparedManifest.numPages || Object.keys(preparedManifest.pages).length,
+      __plotflowPreparedMasterplan: true,
+      __plotflowRasterOnly: true,
+    };
+  }
 
   const isBundled = typeof source === "string" && source.includes("/masterplan/masterplan.pdf");
   if (isBundled) {
