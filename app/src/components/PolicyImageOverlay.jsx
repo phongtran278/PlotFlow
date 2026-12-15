@@ -1,5 +1,5 @@
 import { t as uiText } from "../i18n/language.js";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { readPolicyImageOriginal, savePolicyImageOriginal } from "../data/policyImageOriginals.js";
@@ -191,7 +191,8 @@ export default function PolicyImageOverlay({ handover, exportImage, fullBleed = 
 
   useLayoutEffect(() => {
     const isLiveDetail = !hideControls && Boolean(anchorRef.current?.closest(".round1-canvas"));
-    setControlsTarget(isLiveDetail ? document.querySelector(".design-assignment-dock") : null);
+    const dock = isLiveDetail ? anchorRef.current.closest(".round1-canvas")?.querySelector(".design-assignment-dock") : null;
+    setControlsTarget(vgpPolicy ? dock?.querySelector(".pf-vgp-policy-tools") || null : dock);
   });
 
   if (!policyKey) return null;
@@ -265,9 +266,10 @@ export default function PolicyImageOverlay({ handover, exportImage, fullBleed = 
     }
   }
 
+  const Card = vgpPolicy ? Fragment : "section";
   const editor = controlsTarget ? createPortal(
-    <section className="pf-policy-card" aria-label={uiText("Sales policy settings")}>
-      {vgpPolicy ? <h3>{vgpPolicy.name}</h3> : <>
+    <Card {...(vgpPolicy ? {} : { className: "pf-policy-card", "aria-label": uiText("Sales policy settings") })}>
+      {!vgpPolicy && <>
       <h3>{uiText("Sales policy settings")}</h3>
       <label className="pf-policy-shared">
         <input type="checkbox" checked={commonEnabled} onChange={event => toggleCommon(event.target.checked)} />
@@ -290,7 +292,7 @@ export default function PolicyImageOverlay({ handover, exportImage, fullBleed = 
       <div className="pf-policy-image-tools">
         <div className="pf-policy-preview">
           {editEntry.dataUrl || vgpPolicy ? <img src={editEntry.dataUrl || src} alt="" /> : <small>{uiText("No policy image uploaded")}</small>}
-          <button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()}>{uiText(uploading ? "Preparing image…" : editEntry.dataUrl ? "Replace policy image" : "Upload policy image")}</button>
+          <button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()}>{uiText(uploading ? "Preparing image…" : editEntry.dataUrl || vgpPolicy ? "Replace policy image" : "Upload policy image")}</button>
           <input ref={fileInputRef} type="file" accept={POLICY_IMAGE_TYPES} hidden onChange={handleFileChange} />
         </div>
         {editKey !== activeKey && editUpdatedAt && <time dateTime={new Date(editUpdatedAt).toISOString()}>
@@ -311,7 +313,7 @@ export default function PolicyImageOverlay({ handover, exportImage, fullBleed = 
         </details>}
       </div>
       {status && <small role="status">{status}</small>}
-    </section>,
+    </Card>,
     controlsTarget,
   ) : null;
 

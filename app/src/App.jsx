@@ -1081,6 +1081,16 @@ function InventoryWorkspace() {
                     <>
                       <AssetChip label="Nền phối cảnh 3D" asset={vgpActiveBg} expanded={assetPickerType === "vgp-bg"} onClick={() => toggleAssetPicker("vgp-bg")} emptyLabel="Chọn nền 3D" />
                       <AssetChip label={uiText("Choose House Model")} asset={vgpActiveHouse} expanded={assetPickerType === "vgp-house"} onClick={() => toggleAssetPicker("vgp-house")} emptyLabel={vgpMappedArch ? `Tự khớp ${vgpMappedArch}` : uiText("Auto-selected")} />
+                      {vgpAmenityIds.map((amId, idx) => (
+                        <AssetChip
+                          key={idx}
+                          label={`Tiện ích 0${idx + 1}`}
+                          asset={VGP_DETAIL_AMENITY_CATALOG.find((item) => item.id === amId)}
+                          expanded={assetPickerType === `vgp-amenity-${idx}`}
+                          onClick={() => toggleAssetPicker(`vgp-amenity-${idx}`)}
+                          emptyLabel={uiText("Choose amenity")}
+                        />
+                      ))}
                       <details className="pf-policy-card">
                         <summary>Vị trí và kích thước mẫu nhà</summary>
                         <label>Dịch dọc · {vgpUnitSettings.houseY ?? 0} px
@@ -1093,8 +1103,25 @@ function InventoryWorkspace() {
                         </label>
                         <button type="button" onClick={() => updateVgpUnitSettings({ houseY: 0, houseZoom: 100 })}>Đặt lại mẫu nhà</button>
                       </details>
+                      <div className="campaign-control-card" role="group" aria-label="Chương trình khuyến mãi">
+                        <div className="campaign-control-heading"><div><span>{uiText("Promotions")}</span><strong>{VGP_DETAIL_TAGS.find(tag => tag.id === (vgpUnitSettings.tagId || "qcdt"))?.name}</strong></div></div>
+                        <div className="campaign-toggle-grid">
+                        {VGP_DETAIL_TAGS.map((tag) => (
+                          <button
+                            key={tag.id}
+                            type="button"
+                            className={(vgpUnitSettings.tagId || "qcdt") === tag.id ? "active" : ""}
+                            aria-pressed={(vgpUnitSettings.tagId || "qcdt") === tag.id}
+                            onClick={() => updateVgpUnitSettings({ tagId: tag.id })}
+                          >
+                            <span>{(vgpUnitSettings.tagId || "qcdt") === tag.id ? "✓" : "+"}</span>{tag.name}
+                          </button>
+                        ))}
+                        </div>
+                      </div>
                       <section className="pf-policy-card" aria-label="Chính sách bán hàng">
-                        <label>Chính sách bán hàng
+                        <h3>{uiText("Sales policy settings")}</h3>
+                        <label><span>{uiText("Policy to edit")}</span>
                           <select value={resolveVgpPolicy(vgpUnitSettings.policyId)?.id || ""} onChange={event => updateVgpUnitSettings({ policyId: event.target.value })}>
 
                             <option value="" disabled>Chưa gán chính sách</option>
@@ -1103,6 +1130,9 @@ function InventoryWorkspace() {
                         </label>
 
                         {resolveVgpPolicy(vgpUnitSettings.policyId) && <>
+                          <div className="pf-vgp-policy-tools" />
+                          <details>
+                            <summary>{uiText("Policy image size and position")}</summary>
                           <label>Kích thước chính sách · {vgpUnitSettings.policyScale ?? 100}%
                             <input type="range" min="70" max="130" value={vgpUnitSettings.policyScale ?? 100}
                               onChange={event => updateVgpUnitSettings({ policyScale: Number(event.target.value) })} />
@@ -1111,31 +1141,11 @@ function InventoryWorkspace() {
                             <input type="range" min="-120" max="120" value={vgpUnitSettings.policyY ?? 0}
                               onChange={event => updateVgpUnitSettings({ policyY: Number(event.target.value) })} />
                           </label>
+                            <button type="button" onClick={() => updateVgpUnitSettings({ policyScale: 100, policyY: 0 })}>{uiText("Reset position")}</button>
+                          </details>
                         </>}
+                        {!resolveVgpPolicy(vgpUnitSettings.policyId) && <div className="pf-policy-preview"><small>Chưa gán chính sách cho căn này</small></div>}
                       </section>
-                      {vgpAmenityIds.map((amId, idx) => (
-                        <AssetChip
-                          key={idx}
-                          label={`Tiện ích 0${idx + 1}`}
-                          asset={VGP_DETAIL_AMENITY_CATALOG.find((item) => item.id === amId)}
-                          expanded={assetPickerType === `vgp-amenity-${idx}`}
-                          onClick={() => toggleAssetPicker(`vgp-amenity-${idx}`)}
-                          emptyLabel={uiText("Choose amenity")}
-                        />
-                      ))}
-                      <div className="pf-vgp-promotions pf-policy-card" role="group" aria-label="Chương trình khuyến mãi">
-                        <h3>Chương trình khuyến mãi</h3>
-                        {VGP_DETAIL_TAGS.map((tag) => (
-                          <button
-                            key={tag.id}
-                            type="button"
-                            aria-pressed={(vgpUnitSettings.tagId || "qcdt") === tag.id}
-                            onClick={() => updateVgpUnitSettings({ tagId: tag.id })}
-                          >
-                            {tag.name}
-                          </button>
-                        ))}
-                      </div>
                     </>
                   ) : (
                     <>
