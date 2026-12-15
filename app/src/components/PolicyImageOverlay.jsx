@@ -150,7 +150,7 @@ export async function loadPolicyImageForExport(handover, { fallbackToDefault = f
   };
 }
 
-export default function PolicyImageOverlay({ handover, exportImage, fullBleed = false }) {
+export default function PolicyImageOverlay({ handover, exportImage, fullBleed = false, hideControls = false }) {
   const policyKey = resolvePolicyKey(handover) || (fullBleed ? "THO" : null);
   const anchorRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -189,7 +189,7 @@ export default function PolicyImageOverlay({ handover, exportImage, fullBleed = 
   }, [policyKey]);
 
   useLayoutEffect(() => {
-    const isLiveDetail = Boolean(anchorRef.current?.closest(".round1-canvas"));
+    const isLiveDetail = !hideControls && Boolean(anchorRef.current?.closest(".round1-canvas"));
     setControlsTarget(isLiveDetail ? document.querySelector(".design-assignment-dock") : null);
   });
 

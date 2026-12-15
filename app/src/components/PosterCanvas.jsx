@@ -275,6 +275,7 @@ export default function PosterCanvas({
           lotOverlay={effectiveOverlay}
           onEditFloorplan={props.onEditFloorplan}
           vgpSettings={props.vgpSettings}
+          legacyPolicyImage={props.policyExportImage}
           onUpdateVgpSettings={props.onUpdateVgpSettings}
         />
         {posterTarget && createPortal(
@@ -288,7 +289,6 @@ export default function PosterCanvas({
               onPlaced={() => setQuickPinMode(false)}
               unitCode={unit?.posterCode || unit?.unitCode}
             />
-            <PolicyImageOverlay handover={unit?.handover} exportImage={props.policyExportImage} fullBleed />
           </>,
           posterTarget
         )}

@@ -23,6 +23,7 @@ import {
   VGP_DETAIL_BACKGROUNDS,
   VGP_DETAIL_HOUSES,
   VGP_DETAIL_TAGS,
+  VGP_POLICIES,
   defaultVgpBgForUnit,
   loadVgpArchMap,
   readVgpUnitSettings,
@@ -856,7 +857,7 @@ function InventoryWorkspace() {
               disabled={isExporting || sourceClass === "loading" || isLayoutEditing || Boolean(fineTuneUnitCode)}>{uiText("Đổi căn làm việc")}</button>
           </div>
           <div className="unit-list-header"><span>{uiText("CHỌN CĂN VÀ XUẤT ẢNH")}</span><strong>{1080 * exportScale}×{1920 * exportScale}</strong></div>
-          <DetailUnitSelection units={units} currentCode={selectedUnit?.unitCode}
+          <DetailUnitSelection showHandover={!isVgpDetail} units={units} currentCode={selectedUnit?.unitCode}
             selectedCodes={selectedExportCodes} onSelectionChange={(codes, checked) => updateSelection(setExportUnitCodes, codes, checked)}
             onOpen={(code) => { setSelectedUnitCode(code); closeFineTune(); }}
             disabled={isExporting || sourceClass === "loading"} />
@@ -939,7 +940,7 @@ function InventoryWorkspace() {
             {selectableUnits.length ? (
               <>
                 <p>{uiText("Đã đọc") + " "}{selectableUnits.length}{" " + uiText("căn. Chọn các căn cần mở trong Detail.")}</p>
-                <DetailUnitSelection units={selectableUnits} selectedCodes={draftCodes}
+                <DetailUnitSelection showHandover={!isVgpDetail} units={selectableUnits} selectedCodes={draftCodes}
                   onSelectionChange={(codes, checked) => updateSelection(setDraftUnitCodes, codes, checked)}
                   disabled={sourceClass === "loading"} />
                 <div className="detail-workspace-setup-actions">
@@ -1078,6 +1079,37 @@ function InventoryWorkspace() {
                     <>
                       <AssetChip label="Nền phối cảnh 3D" asset={vgpActiveBg} expanded={assetPickerType === "vgp-bg"} onClick={() => toggleAssetPicker("vgp-bg")} emptyLabel="Chọn nền 3D" />
                       <AssetChip label={uiText("Choose House Model")} asset={vgpActiveHouse} expanded={assetPickerType === "vgp-house"} onClick={() => toggleAssetPicker("vgp-house")} emptyLabel={vgpMappedArch ? `Tự khớp ${vgpMappedArch}` : uiText("Auto-selected")} />
+                      <details className="pf-policy-card">
+                        <summary>Vị trí và kích thước mẫu nhà</summary>
+                        <label>Dịch dọc · {vgpUnitSettings.houseY ?? -40} px
+                          <input type="range" min="-160" max="160" step="2" value={vgpUnitSettings.houseY ?? -40}
+                            onChange={event => updateVgpUnitSettings({ houseY: Number(event.target.value) })} />
+                        </label>
+                        <label>Phóng to · {vgpUnitSettings.houseZoom ?? 100}%
+                          <input type="range" min="100" max="150" value={vgpUnitSettings.houseZoom ?? 100}
+                            onChange={event => updateVgpUnitSettings({ houseZoom: Number(event.target.value) })} />
+                        </label>
+                        <button type="button" onClick={() => updateVgpUnitSettings({ houseY: -40, houseZoom: 100 })}>Đặt lại mẫu nhà</button>
+                      </details>
+                      <section className="pf-policy-card" aria-label="Chính sách bán hàng">
+                        <label>Chính sách bán hàng
+                          <select value={vgpUnitSettings.policyId ?? ""} onChange={event => updateVgpUnitSettings({ policyId: event.target.value })}>
+                            {vgpUnitSettings.policyId == null && <option value="">Chọn chính sách</option>}
+                            <option value="none">Ẩn chính sách</option>
+                            {VGP_POLICIES.map(policy => <option key={policy.id} value={policy.id}>{policy.name}</option>)}
+                          </select>
+                        </label>
+                        {VGP_POLICIES.some(policy => policy.id === vgpUnitSettings.policyId) && <>
+                          <label>Kích thước chính sách · {vgpUnitSettings.policyScale ?? 100}%
+                            <input type="range" min="70" max="130" value={vgpUnitSettings.policyScale ?? 100}
+                              onChange={event => updateVgpUnitSettings({ policyScale: Number(event.target.value) })} />
+                          </label>
+                          <label>Dịch dọc chính sách · {vgpUnitSettings.policyY ?? 0} px
+                            <input type="range" min="-120" max="120" value={vgpUnitSettings.policyY ?? 0}
+                              onChange={event => updateVgpUnitSettings({ policyY: Number(event.target.value) })} />
+                          </label>
+                        </>}
+                      </section>
                       {vgpAmenityIds.map((amId, idx) => (
                         <AssetChip
                           key={idx}
