@@ -688,6 +688,18 @@ try {
   // The same real unit code can be imported into two separate poster inventories.
   const floorInput = poster.getByRole("combobox", { name: "Số tầng", exact: true });
   await floorInput.selectOption("3");
+  const roadWidthButton = poster.getByRole("button", { name: "Lộ giới", exact: true });
+  const roadWidthInput = poster.getByRole("textbox", { name: "Lộ giới", exact: true });
+  await roadWidthButton.click();
+  await roadWidthInput.fill("18,5");
+  await roadWidthInput.press("Enter");
+  await roadWidthButton.filter({ hasText: /^18\.5M$/ }).waitFor();
+  await roadWidthButton.click();
+  await roadWidthInput.fill("0");
+  await roadWidthInput.press("Enter");
+  await poster.locator(".spec-road-width-picker").getByRole("alert").waitFor();
+  await detail.reload();
+  await roadWidthButton.filter({ hasText: /^18\.5M$/ }).waitFor();
   await context.route("https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/export?format=csv&gid=72", route => route.fulfill({
     headers: {
       "Access-Control-Allow-Origin": "*",
@@ -706,6 +718,7 @@ try {
   await detail.getByRole("button", { name: "Mở 1 căn", exact: true }).click();
   await poster.getByText("9.123", { exact: true }).waitFor({ state: "visible" });
   if (await floorInput.inputValue() !== "3") throw Error("Confirmed floors should be shared across inventories");
+  await roadWidthButton.filter({ hasText: /^18\.5M$/ }).waitFor();
   await whiteLogo.waitFor({ state: "visible" });
   await poster.locator('.campaign-artwork-item img[src$="/hotdeal.png"]').waitFor({ state: "visible" });
   if (await earlyMoveInBadge.count()) throw Error("VOS in the common Sheet should not turn on the exclusive poster badge");

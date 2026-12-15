@@ -4143,14 +4143,23 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
 
 body.pf-product-detail .component-stage.detail-workspace-setup-mode { overflow: auto !important; }
 
-.poster-unit-info .spec-floor-picker { display: inline-flex; align-items: center; gap: 3px; position: relative; white-space: nowrap; }
+.poster-unit-info .spec-floor-picker,
+.poster-unit-info .spec-road-width-picker { display: inline-flex; align-items: center; gap: 3px; position: relative; white-space: nowrap; }
 .poster-unit-info .spec-floor-picker select {
   appearance: none; background: transparent; border: 0; padding: 1px 12px 1px 2px;
   cursor: pointer; font-family: inherit;
 }
+.poster-unit-info .spec-road-width-picker :is(button, input) {
+  appearance: none; background: transparent; border: 0; padding: 0;
+  color: inherit; font: inherit;
+}
+.poster-unit-info .spec-road-width-picker button { cursor: pointer; }
+.poster-unit-info .spec-road-width-picker input { width: 5ch; }
+.poster-unit-info .spec-road-width-picker :is(button, input):focus-visible,
 .poster-unit-info .spec-floor-picker select:focus-visible { outline: 1px solid white; border-radius: 3px; }
 .poster-unit-info .spec-floor-picker option { color: #172b26; background: #fff; }
 .poster-unit-info .spec-floor-picker > span { position: absolute; right: 1px; pointer-events: none; color: #fff; font-size: 11px; }
+.poster-unit-info .spec-road-width-picker > small,
 .poster-unit-info .spec-floor-picker > small { position: absolute; z-index: 1; top: 100%; width: 175px; background: white; color: #692725; padding: 4px; white-space: normal; }
 
 /* The stripe stays part of the poster. Its menu lives at viewport scale. */
