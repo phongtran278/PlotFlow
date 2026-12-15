@@ -11,13 +11,31 @@ const TILE_BASE = "/masterplan/generated/page-tiles/page-1";
 const SETTLE_MS = 90;
 const FIT_EPSILON = 0.02;
 
-function levelInfo(width) {
-  const height = Math.round(BASE_HEIGHT * (width / BASE_WIDTH));
+function readRasterConfig(stage) {
+  const tileBase = stage?.dataset?.overviewTileBase || TILE_BASE;
+  const baseWidth = Math.max(1, Number(stage?.dataset?.overviewBaseWidth) || BASE_WIDTH);
+  const baseHeight = Math.max(1, Number(stage?.dataset?.overviewBaseHeight) || BASE_HEIGHT);
+  const parsedLevels = String(stage?.dataset?.overviewLevels || "")
+    .split(",")
+    .map((n) => Number(n.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  const levelWidths = parsedLevels.length ? parsedLevels : LEVEL_WIDTHS;
+  return {
+    tileBase,
+    baseWidth,
+    baseHeight,
+    levelWidths,
+    key: `${tileBase}|${baseWidth}|${baseHeight}|${levelWidths.join(",")}`,
+  };
+}
+
+function levelInfo(width, baseWidth = BASE_WIDTH, baseHeight = BASE_HEIGHT) {
+  const height = Math.round(baseHeight * (width / baseWidth));
   return { width, height, cols: Math.ceil(width / TILE_SIZE), rows: Math.ceil(height / TILE_SIZE) };
 }
 
-function chooseLevel(displayWidthPx) {
-  return LEVEL_WIDTHS.find((width) => width >= displayWidthPx * 0.82) || LEVEL_WIDTHS.at(-1);
+function chooseLevel(displayWidthPx, levelWidths = LEVEL_WIDTHS) {
+  return levelWidths.find((width) => width >= displayWidthPx * 0.82) || levelWidths.at(-1);
 }
 
 function tileKey(level, col, row) {
@@ -49,15 +67,16 @@ export default function OverviewRasterRuntime() {
   useEffect(() => {
     const profile = getMemoryProfile();
     const windowsFixedLevel = profile.windows;
-    const windowsLevel = LEVEL_WIDTHS[0];
-    const windowsInfo = levelInfo(windowsLevel);
-    const windowsTileCount = windowsInfo.cols * windowsInfo.rows;
+    let cfg = readRasterConfig(null);
     const maxDpr = windowsFixedLevel ? 1 : Math.max(1, Number(profile.overviewMaxDpr) || 1);
-    const maxVisibleTiles = windowsFixedLevel ? windowsTileCount : Math.max(4, Number(profile.overviewTileTarget) || 8);
+    const maxVisibleTiles = windowsFixedLevel
+      ? levelInfo(cfg.levelWidths[0], cfg.baseWidth, cfg.baseHeight).cols * levelInfo(cfg.levelWidths[0], cfg.baseWidth, cfg.baseHeight).rows
+      : Math.max(4, Number(profile.overviewTileTarget) || 8);
     const maxParallelLoads = windowsFixedLevel ? 2 : Math.max(1, Number(profile.overviewParallelLoads) || 1);
 
     let disposed = false;
     let stage = null;
+    let activeConfigKey = "";
     let layer = null;
     let world = null;
     let basePreview = null;
@@ -92,7 +111,7 @@ export default function OverviewRasterRuntime() {
       cameraTransformOnRaster: true,
       multiLevelOverlap: false,
       fitComplete: false,
-      fixedLevel: windowsFixedLevel ? windowsLevel : null,
+      fixedLevel: windowsFixedLevel ? cfg.levelWidths[0] : null,
       fixedUrlSet: windowsFixedLevel,
     };
     window.__plotflowOverviewRuntime = stats;
@@ -104,12 +123,14 @@ export default function OverviewRasterRuntime() {
     }
 
     function updateStats() {
+      const baseLevel = cfg.levelWidths[0];
+      const baseInfo = levelInfo(baseLevel, cfg.baseWidth, cfg.baseHeight);
       stats.group = stage?.dataset?.overviewGroup || "";
       stats.activeTiles = tiles.size;
       stats.currentLevel = currentLevel;
       stats.tileCeiling = currentTileLimit;
-      stats.fitComplete = currentLevel === LEVEL_WIDTHS[0]
-        ? Array.from(tiles.values()).filter((entry) => entry.level === LEVEL_WIDTHS[0]).length >= levelInfo(LEVEL_WIDTHS[0]).cols * levelInfo(LEVEL_WIDTHS[0]).rows
+      stats.fitComplete = currentLevel === baseLevel
+        ? Array.from(tiles.values()).filter((entry) => entry.level === baseLevel).length >= baseInfo.cols * baseInfo.rows
         : false;
       stats.multiLevelOverlap = new Set(Array.from(tiles.values()).map((entry) => entry.level)).size > 1;
     }
@@ -136,9 +157,9 @@ export default function OverviewRasterRuntime() {
       if (!stage) return null;
       const rect = { width: stage.clientWidth, height: stage.clientHeight };
       if (rect.width < 2 || rect.height < 2) return null;
-      const fit = Math.min(rect.width / BASE_WIDTH, rect.height / BASE_HEIGHT);
-      const width = BASE_WIDTH * fit;
-      const height = BASE_HEIGHT * fit;
+      const fit = Math.min(rect.width / cfg.baseWidth, rect.height / cfg.baseHeight);
+      const width = cfg.baseWidth * fit;
+      const height = cfg.baseHeight * fit;
       const x = (rect.width - width) / 2;
       const y = (rect.height - height) / 2;
       bounds = { x, y, width, height, fit, rectWidth: rect.width, rectHeight: rect.height };
@@ -157,7 +178,7 @@ export default function OverviewRasterRuntime() {
     }
 
     function allJobs(level) {
-      const info = levelInfo(level);
+      const info = levelInfo(level, cfg.baseWidth, cfg.baseHeight);
       const jobs = [];
       for (let row = 0; row < info.rows; row += 1) {
         for (let col = 0; col < info.cols; col += 1) jobs.push({ col, row, distance: 0 });
@@ -167,9 +188,9 @@ export default function OverviewRasterRuntime() {
     }
 
     function visibleJobs(level) {
-      if (windowsFixedLevel) return allJobs(windowsLevel);
+      if (windowsFixedLevel) return allJobs(cfg.levelWidths[0]);
       if (!bounds) return [];
-      const info = levelInfo(level);
+      const info = levelInfo(level, cfg.baseWidth, cfg.baseHeight);
       const scale = Math.max(0.0001, camera.scale);
       const worldLeft = (0 - camera.tx) / scale;
       const worldTop = (0 - camera.ty) / scale;
@@ -179,14 +200,14 @@ export default function OverviewRasterRuntime() {
       const sourceTop = (worldTop - bounds.y) / bounds.fit;
       const sourceRight = (worldRight - bounds.x) / bounds.fit;
       const sourceBottom = (worldBottom - bounds.y) / bounds.fit;
-      const sx0 = Math.max(0, Math.min(BASE_WIDTH, sourceLeft));
-      const sy0 = Math.max(0, Math.min(BASE_HEIGHT, sourceTop));
-      const sx1 = Math.max(0, Math.min(BASE_WIDTH, sourceRight));
-      const sy1 = Math.max(0, Math.min(BASE_HEIGHT, sourceBottom));
+      const sx0 = Math.max(0, Math.min(cfg.baseWidth, sourceLeft));
+      const sy0 = Math.max(0, Math.min(cfg.baseHeight, sourceTop));
+      const sx1 = Math.max(0, Math.min(cfg.baseWidth, sourceRight));
+      const sy1 = Math.max(0, Math.min(cfg.baseHeight, sourceBottom));
       if (sx1 <= sx0 || sy1 <= sy0) return [];
 
-      const levelScaleX = info.width / BASE_WIDTH;
-      const levelScaleY = info.height / BASE_HEIGHT;
+      const levelScaleX = info.width / cfg.baseWidth;
+      const levelScaleY = info.height / cfg.baseHeight;
       const firstCol = Math.max(0, Math.floor((sx0 * levelScaleX) / TILE_SIZE));
       const firstRow = Math.max(0, Math.floor((sy0 * levelScaleY) / TILE_SIZE));
       const lastCol = Math.min(info.cols - 1, Math.floor(((sx1 * levelScaleX) - 0.001) / TILE_SIZE));
@@ -203,16 +224,16 @@ export default function OverviewRasterRuntime() {
       jobs.sort((a, b) => a.distance - b.distance);
 
       const baseTileCount = info.cols * info.rows;
-      const lowZoomBase = level === LEVEL_WIDTHS[0] && camera.scale <= 1.05;
+      const lowZoomBase = level === cfg.levelWidths[0] && camera.scale <= 1.05;
       currentTileLimit = lowZoomBase ? Math.max(maxVisibleTiles, baseTileCount) : maxVisibleTiles;
       return jobs.slice(0, currentTileLimit);
     }
 
     function positionTile(image, level, col, row) {
       if (!bounds || !image) return;
-      const info = levelInfo(level);
-      const levelScaleX = info.width / BASE_WIDTH;
-      const levelScaleY = info.height / BASE_HEIGHT;
+      const info = levelInfo(level, cfg.baseWidth, cfg.baseHeight);
+      const levelScaleX = info.width / cfg.baseWidth;
+      const levelScaleY = info.height / cfg.baseHeight;
       const tileLeft = col * TILE_SIZE;
       const tileTop = row * TILE_SIZE;
       const tileRight = Math.min(info.width, tileLeft + TILE_SIZE);
@@ -247,8 +268,8 @@ export default function OverviewRasterRuntime() {
 
     function keepBasePreview() {
       if (basePreview || !world || !bounds) return;
-      const level = LEVEL_WIDTHS[0];
-      const info = levelInfo(level);
+      const level = cfg.levelWidths[0];
+      const info = levelInfo(level, cfg.baseWidth, cfg.baseHeight);
       const available = [...tiles.values()].filter(tile => tile.level === level);
       if (available.length < info.cols * info.rows) return;
       const canvas = document.createElement("canvas");
@@ -305,11 +326,11 @@ export default function OverviewRasterRuntime() {
     async function refreshTiles() {
       if (!stage || !layer || !bounds || disposed) return;
       const dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
-      const nextLevel = windowsFixedLevel ? windowsLevel : chooseLevel(bounds.width * camera.scale * dpr);
+      const nextLevel = windowsFixedLevel ? cfg.levelWidths[0] : chooseLevel(bounds.width * camera.scale * dpr, cfg.levelWidths);
       const jobs = visibleJobs(nextLevel);
       const keep = new Set(jobs.map((job) => tileKey(nextLevel, job.col, job.row)));
-      const fitView = isFitCamera() && nextLevel === LEVEL_WIDTHS[0];
-      const lowZoomBase = nextLevel === LEVEL_WIDTHS[0] && camera.scale <= 1.05;
+      const fitView = isFitCamera() && nextLevel === cfg.levelWidths[0];
+      const lowZoomBase = nextLevel === cfg.levelWidths[0] && camera.scale <= 1.05;
       const changingLevel = nextLevel !== currentLevel;
 
       if (changingLevel) {
@@ -341,7 +362,7 @@ export default function OverviewRasterRuntime() {
           const key = tileKey(nextLevel, job.col, job.row);
           let image = null;
           try {
-            image = await loadImage(`${TILE_BASE}/${nextLevel}/${job.col}_${job.row}.webp`);
+            image = await loadImage(`${cfg.tileBase}/${nextLevel}/${job.col}_${job.row}.webp`);
             if (disposed || epoch !== renderEpoch || !layer?.isConnected || !keep.has(key)) {
               releaseImage(image);
               stats.releasedTiles += 1;
@@ -378,7 +399,7 @@ export default function OverviewRasterRuntime() {
         && Array.from(keep).every((key) => tiles.has(key));
 
       if (nextLevelReady) {
-        if (nextLevel === LEVEL_WIDTHS[0]) keepBasePreview();
+        if (nextLevel === cfg.levelWidths[0]) keepBasePreview();
         releaseOtherLevels(nextLevel);
         releaseExcept(keep);
       }
@@ -434,6 +455,7 @@ export default function OverviewRasterRuntime() {
         delete stage.dataset.pfPdfHeight;
       }
       stage = null;
+      activeConfigKey = "";
       bounds = null;
     }
 
@@ -447,8 +469,13 @@ export default function OverviewRasterRuntime() {
 
     function attach(nextStage) {
       if (!nextStage || nextStage.dataset.overviewRenderMode !== "raster") return;
-      if (stage === nextStage && layer?.isConnected) return;
+      const nextCfg = readRasterConfig(nextStage);
+      if (stage === nextStage && layer?.isConnected && activeConfigKey === nextCfg.key) return;
       detachStage();
+      cfg = nextCfg;
+      activeConfigKey = nextCfg.key;
+      stats.source = nextStage.dataset.overviewRasterSource || "prepared-masterplan-page-1";
+      stats.fixedLevel = windowsFixedLevel ? cfg.levelWidths[0] : null;
       stage = nextStage;
       camera = getLiveOverviewCamera(stage);
       ensureLayer();
@@ -475,7 +502,7 @@ export default function OverviewRasterRuntime() {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["data-overview-render-mode", "data-overview-group", "data-overview-project-id"],
+      attributeFilter: ["data-overview-render-mode", "data-overview-group", "data-overview-project-id", "data-overview-tile-base"],
     });
 
     return () => {

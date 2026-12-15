@@ -10,8 +10,27 @@ const SHARP_TILE_LIMIT = 6;
 const SHARP_SETTLE_MS = 220;
 const TILE_BASE = "/masterplan/generated/page-tiles/page-1";
 
-function levelInfo(width) {
-  const height = Math.round(BASE_HEIGHT * (width / BASE_WIDTH));
+function readRasterConfig(stage) {
+  const tileBase = stage?.dataset?.overviewTileBase || TILE_BASE;
+  const baseWidth = Math.max(1, Number(stage?.dataset?.overviewBaseWidth) || BASE_WIDTH);
+  const baseHeight = Math.max(1, Number(stage?.dataset?.overviewBaseHeight) || BASE_HEIGHT);
+  const parsedLevels = String(stage?.dataset?.overviewLevels || "")
+    .split(",")
+    .map((n) => Number(n.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  const levelWidths = parsedLevels.length ? parsedLevels : [1800, 2625, 5250, 10500, 21000, 42000];
+  return {
+    tileBase,
+    baseWidth,
+    baseHeight,
+    levelWidths,
+    fixedLevel: levelWidths[0] || FIXED_LEVEL,
+    key: `${tileBase}|${baseWidth}|${baseHeight}|${levelWidths.join(",")}`,
+  };
+}
+
+function levelInfo(width, baseWidth = BASE_WIDTH, baseHeight = BASE_HEIGHT) {
+  const height = Math.round(baseHeight * (width / baseWidth));
   return { width, height, cols: Math.ceil(width / TILE_SIZE), rows: Math.ceil(height / TILE_SIZE) };
 }
 
@@ -21,11 +40,12 @@ function isWindows() {
   return value.includes("win");
 }
 
-function sharpLevelForScale(scale) {
-  if (scale >= 18) return 42000;
-  if (scale >= 6) return 21000;
-  if (scale >= 2.5) return 10500;
-  return 0;
+function sharpLevelForScale(scale, levelWidths) {
+  const target = scale >= 18 ? 42000 : scale >= 6 ? 21000 : scale >= 2.5 ? 10500 : 0;
+  if (!target) return 0;
+  if (!levelWidths?.length) return target;
+  const available = levelWidths.filter((w) => w <= target);
+  return available.length ? available.at(-1) : levelWidths.at(-1);
 }
 
 export default function OverviewWindowsFixedBitmapRuntime() {
@@ -34,6 +54,8 @@ export default function OverviewWindowsFixedBitmapRuntime() {
 
     let disposed = false;
     let stage = null;
+    let activeConfigKey = "";
+    let cfg = readRasterConfig(null);
     let canvas = null;
     let ctx = null;
     let observer = null;
@@ -45,13 +67,13 @@ export default function OverviewWindowsFixedBitmapRuntime() {
     let sharpGeneration = 0;
     const bitmaps = new Map();
     const sharpBitmaps = new Map();
-    const info = levelInfo(FIXED_LEVEL);
-    const totalTiles = info.cols * info.rows;
+    const initialInfo = levelInfo(cfg.fixedLevel, cfg.baseWidth, cfg.baseHeight);
+    const totalTiles = initialInfo.cols * initialInfo.rows;
 
     const stats = {
       mode: "windows-fixed-bitmap-canvas",
       platform: "Windows",
-      fixedLevel: FIXED_LEVEL,
+      fixedLevel: cfg.fixedLevel,
       fixedUrlSet: true,
       bitmapCeiling: totalTiles,
       loadedTiles: 0,
@@ -75,9 +97,9 @@ export default function OverviewWindowsFixedBitmapRuntime() {
       if (!stage) return null;
       const rect = { width: stage.clientWidth, height: stage.clientHeight };
       if (rect.width < 2 || rect.height < 2) return null;
-      const fit = Math.min(rect.width / BASE_WIDTH, rect.height / BASE_HEIGHT);
-      const width = BASE_WIDTH * fit;
-      const height = BASE_HEIGHT * fit;
+      const fit = Math.min(rect.width / cfg.baseWidth, rect.height / cfg.baseHeight);
+      const width = cfg.baseWidth * fit;
+      const height = cfg.baseHeight * fit;
       const x = (rect.width - width) / 2;
       const y = (rect.height - height) / 2;
       bounds = { x, y, width, height, fit, rectWidth: rect.width, rectHeight: rect.height };
@@ -130,9 +152,9 @@ export default function OverviewWindowsFixedBitmapRuntime() {
 
     function drawEntry(entry, levelWidth, overlap = 0) {
       if (!ctx || !canvas || !bounds) return;
-      const level = levelInfo(levelWidth);
-      const levelScaleX = level.width / BASE_WIDTH;
-      const levelScaleY = level.height / BASE_HEIGHT;
+      const level = levelInfo(levelWidth, cfg.baseWidth, cfg.baseHeight);
+      const levelScaleX = level.width / cfg.baseWidth;
+      const levelScaleY = level.height / cfg.baseHeight;
       const tileLeft = entry.col * TILE_SIZE;
       const tileTop = entry.row * TILE_SIZE;
       const tileRight = Math.min(level.width, tileLeft + entry.bitmap.width);
@@ -178,7 +200,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
       ctx.rect(camera.tx + bounds.x * camera.scale, camera.ty + bounds.y * camera.scale,
         bounds.width * camera.scale, bounds.height * camera.scale);
       ctx.clip();
-      for (const entry of bitmaps.values()) drawEntry(entry, FIXED_LEVEL, 1);
+      for (const entry of bitmaps.values()) drawEntry(entry, cfg.fixedLevel, 1);
       for (const entry of sharpBitmaps.values()) drawEntry(entry, entry.level, 0.5);
       ctx.restore();
       stats.drawCount += 1;
@@ -202,18 +224,18 @@ export default function OverviewWindowsFixedBitmapRuntime() {
 
     function visibleSharpTiles(levelWidth) {
       if (!bounds || !canvas || camera.scale <= 0) return [];
-      const level = levelInfo(levelWidth);
+      const level = levelInfo(levelWidth, cfg.baseWidth, cfg.baseHeight);
       const leftBase = (((0 - camera.tx) / camera.scale) - bounds.x) / Math.max(bounds.fit, 0.000001);
       const topBase = (((0 - camera.ty) / camera.scale) - bounds.y) / Math.max(bounds.fit, 0.000001);
       const rightBase = (((bounds.rectWidth - camera.tx) / camera.scale) - bounds.x) / Math.max(bounds.fit, 0.000001);
       const bottomBase = (((bounds.rectHeight - camera.ty) / camera.scale) - bounds.y) / Math.max(bounds.fit, 0.000001);
-      const minBaseX = Math.max(0, Math.min(BASE_WIDTH, Math.min(leftBase, rightBase)));
-      const maxBaseX = Math.max(0, Math.min(BASE_WIDTH, Math.max(leftBase, rightBase)));
-      const minBaseY = Math.max(0, Math.min(BASE_HEIGHT, Math.min(topBase, bottomBase)));
-      const maxBaseY = Math.max(0, Math.min(BASE_HEIGHT, Math.max(topBase, bottomBase)));
+      const minBaseX = Math.max(0, Math.min(cfg.baseWidth, Math.min(leftBase, rightBase)));
+      const maxBaseX = Math.max(0, Math.min(cfg.baseWidth, Math.max(leftBase, rightBase)));
+      const minBaseY = Math.max(0, Math.min(cfg.baseHeight, Math.min(topBase, bottomBase)));
+      const maxBaseY = Math.max(0, Math.min(cfg.baseHeight, Math.max(topBase, bottomBase)));
       if (maxBaseX <= minBaseX || maxBaseY <= minBaseY) return [];
-      const sx = level.width / BASE_WIDTH;
-      const sy = level.height / BASE_HEIGHT;
+      const sx = level.width / cfg.baseWidth;
+      const sy = level.height / cfg.baseHeight;
       const minCol = Math.max(0, Math.floor((minBaseX * sx) / TILE_SIZE));
       const maxCol = Math.min(level.cols - 1, Math.floor((maxBaseX * sx) / TILE_SIZE));
       const minRow = Math.max(0, Math.floor((minBaseY * sy) / TILE_SIZE));
@@ -231,7 +253,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
 
     async function loadSharpForSettle() {
       if (disposed || !stage || !bounds) return;
-      const level = sharpLevelForScale(camera.scale);
+      const level = sharpLevelForScale(camera.scale, cfg.levelWidths);
       if (!level) {
         clearSharpBitmaps();
         scheduleDraw();
@@ -247,7 +269,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
         if (disposed || generation !== sharpGeneration) break;
         try {
           stats.sharpFetchTotal += 1;
-          const response = await fetch(`${TILE_BASE}/${level}/${target.col}_${target.row}.webp`, { cache: "force-cache" });
+          const response = await fetch(`${cfg.tileBase}/${level}/${target.col}_${target.row}.webp`, { cache: "force-cache" });
           if (!response.ok) throw new Error(`sharp tile ${response.status}`);
           const blob = await response.blob();
           const bitmap = await createImageBitmap(blob);
@@ -281,15 +303,18 @@ export default function OverviewWindowsFixedBitmapRuntime() {
 
     async function loadFixedBitmaps() {
       if (bitmaps.size || disposed) return;
-      for (let row = 0; row < info.rows && !disposed; row += 1) {
-        for (let col = 0; col < info.cols && !disposed; col += 1) {
+      const targetCfg = cfg;
+      const info = levelInfo(targetCfg.fixedLevel, targetCfg.baseWidth, targetCfg.baseHeight);
+      stats.bitmapCeiling = info.cols * info.rows;
+      for (let row = 0; row < info.rows && !disposed && activeConfigKey === targetCfg.key; row += 1) {
+        for (let col = 0; col < info.cols && !disposed && activeConfigKey === targetCfg.key; col += 1) {
           try {
             stats.fetchCount += 1;
-            const response = await fetch(`${TILE_BASE}/${FIXED_LEVEL}/${col}_${row}.webp`, { cache: "force-cache" });
+            const response = await fetch(`${targetCfg.tileBase}/${targetCfg.fixedLevel}/${col}_${row}.webp`, { cache: "force-cache" });
             if (!response.ok) throw new Error(`tile ${response.status}`);
             const blob = await response.blob();
             const bitmap = await createImageBitmap(blob);
-            if (disposed) {
+            if (disposed || activeConfigKey !== targetCfg.key) {
               bitmap.close?.();
               return;
             }
@@ -346,13 +371,18 @@ export default function OverviewWindowsFixedBitmapRuntime() {
         delete stage.dataset.pfPdfHeight;
       }
       stage = null;
+      activeConfigKey = "";
       bounds = null;
     }
 
     function attach(nextStage) {
       if (!nextStage || nextStage.dataset.overviewRenderMode !== "raster") return;
-      if (stage === nextStage && canvas?.isConnected) return;
+      const nextCfg = readRasterConfig(nextStage);
+      if (stage === nextStage && canvas?.isConnected && activeConfigKey === nextCfg.key) return;
       detachStage();
+      cfg = nextCfg;
+      activeConfigKey = nextCfg.key;
+      stats.fixedLevel = cfg.fixedLevel;
       stage = nextStage;
       camera = getLiveOverviewCamera(stage);
       ensureCanvas();
@@ -368,7 +398,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
       if (next) {
         attach(next);
         syncOverviewPaper(stage, bounds, camera);
-      syncMasterplanHeader(stage, bounds, camera);
+        syncMasterplanHeader(stage, bounds, camera);
       } else if (stage) detachStage();
     }
 
@@ -378,7 +408,7 @@ export default function OverviewWindowsFixedBitmapRuntime() {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["data-overview-render-mode", "data-overview-group", "data-overview-project-id"],
+      attributeFilter: ["data-overview-render-mode", "data-overview-group", "data-overview-project-id", "data-overview-tile-base"],
     });
 
     return () => {

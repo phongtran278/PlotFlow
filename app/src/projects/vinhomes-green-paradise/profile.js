@@ -4,8 +4,18 @@ const inventories = [
   { id: "vip", label: "VIP" },
 ];
 
+const vinhTienMasterplan = {
+  sourceId: "vgp-vinh-tien-page-1",
+  manifestUrl: "/masterplan/vinhomes-green-paradise/vinh-tien/manifest.json",
+  tileBase: "/masterplan/vinhomes-green-paradise/vinh-tien/page-tiles",
+  baseWidth: 10500,
+  baseHeight: 7282,
+  levelWidths: [1800, 2625, 5250, 10500],
+  tileSize: 512,
+};
+
 const zones = [
-  { id: "vinh-tien", label: "Vịnh Tiên", inventories },
+  { id: "vinh-tien", label: "Vịnh Tiên", inventories, masterplan: vinhTienMasterplan },
   { id: "vinh-ngoc", label: "Vịnh Ngọc", inventories },
 ];
 
@@ -40,7 +50,7 @@ function makeSampleUnit(unit) {
 const sampleUnitsByZone = {
   "vinh-tien": [
     makeSampleUnit({
-      unitCode: "VT59-01",
+      unitCode: "VT-276",
       unitType: "Liền kề",
       zone: "Vịnh Tiên",
       handover: "Hoàn thiện",
@@ -57,7 +67,7 @@ const sampleUnitsByZone = {
       promotion: "Ưu đãi Vịnh Tiên",
     }),
     makeSampleUnit({
-      unitCode: "VT47-182",
+      unitCode: "SX10-01",
       unitType: "Biệt thự song lập",
       zone: "Vịnh Tiên",
       handover: "Giãn xây",
@@ -124,7 +134,7 @@ export const greenParadise = {
     legacyStorage: false,
     sharedWorkspace: true,
     sales: {
-      zones: zones.map(({ id, label }) => ({ id, label })),
+      zones: zones.map(({ id, label, masterplan }) => ({ id, label, ...(masterplan ? { masterplan } : {}) })),
       inventories: salesInventories,
       sampleUnitsByZone,
     },

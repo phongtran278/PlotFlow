@@ -1,4 +1,4 @@
-const UNIT_CODE_RE = /\b(?:TL\s*-\s*\d{1,5}|[A-Z]{1,8}\d{1,5}[A-Z]?\s*-\s*\d{1,5})\b/g;
+const UNIT_CODE_RE = /\b(?:(?:TL|VT|SX)\s*-\s*\d{1,5}[A-Z]?|[A-Z]{1,8}\d{1,5}[A-Z]?\s*-\s*\d{1,5}[A-Z]?)\b/g;
 
 export function normalizeUnitCode(value) {
   return String(value || "")

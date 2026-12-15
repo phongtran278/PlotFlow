@@ -259,7 +259,7 @@ try {
   async function verifyForeign(mode) {
     await page.locator('[data-active-project="vinhomes-green-paradise"][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
     if(mode==="overview") {
-      await page.locator('.pf-masterplan-stage.is-project-wireframe[data-overview-render-mode="wireframe"]').waitFor({state:"visible"});
+      await page.locator('.pf-masterplan-stage[data-overview-project-id="vinhomes-green-paradise"][data-overview-render-mode="raster"]').waitFor({state:"visible"});
       await page.locator(".pf-overview-control-rail").waitFor({state:"visible"});
     }
     if(await page.locator(".pf-overview-masterplan-header").count())throw Error("VSP header leaked into another project");
