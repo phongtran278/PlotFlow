@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import PosterCanvasBase from "./PosterCanvasBase.jsx";
 import VgpDetailPoster from "./VgpDetailPoster.jsx";
+import { VGP_RED_PIN_SRC } from "./vgpDetailCatalog.js";
 import { getProjectById } from "../product/projectCatalog.js";
 import PolicyImageOverlay from "./PolicyImageOverlay.jsx";
 import CampaignBadgeStrip from "./CampaignBadgeStrip.jsx";
@@ -267,7 +268,7 @@ export default function PosterCanvas({
       <div ref={hostRef} className="plotflow-poster-host" style={{ display: "contents" }}>
         <VgpDetailPoster
           unit={resolvedUnit}
-          assets={baseAssets}
+          assets={{ ...baseAssets, pin2D: VGP_RED_PIN_SRC }}
           previewZoom={previewZoom}
           exportMode={Boolean(props.exportMode)}
           masterplan={zoneMasterplan}
@@ -280,7 +281,7 @@ export default function PosterCanvas({
           <>
             <QuickPinOverlay
               artboard={posterTarget}
-              src={effectivePinSrc}
+              src={VGP_RED_PIN_SRC}
               active={!isEditing && quickPinMode}
               onPlaced={() => setQuickPinMode(false)}
               unitCode={unit?.posterCode || unit?.unitCode}

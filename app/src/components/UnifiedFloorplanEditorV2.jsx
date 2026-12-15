@@ -94,6 +94,7 @@ function overlayToPageSpace(overlay, crop, fallbackAnchor, autoPin) {
     base.pin.visible = true;
     base.pin.scale = AUTO_LOT_PIN_SCALE;
   }
+  if (!crop) return base;
   base.stale = false;
 
   if (!crop) return base;
@@ -147,6 +148,8 @@ export default function UnifiedFloorplanEditorV2({
   startManual = false,
   presence,
   onPresenceDetail,
+  projectId,
+  vgpSettings = null,
 }) {
   const originalRoadWidth = String(unit?.profileFields?.includes("roadWidth")
     ? unit.roadWidth : readQuickTextOverride(unit?.posterCode || unit?.unitCode).roadWidth ?? unit?.roadWidth ?? "");
@@ -888,6 +891,8 @@ export default function UnifiedFloorplanEditorV2({
             </div>
             <div className="unified-poster-frame">
               <PosterCanvas
+                projectId={projectId}
+                vgpSettings={vgpSettings}
                 unit={unit}
                 assets={previewAssets}
                 isEditing={false}

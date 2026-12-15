@@ -321,7 +321,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }
 
   const shell = (
-      <div data-active-project={screen === "project" ? project.id : ""} data-legacy-workspace={legacyWorkspace ? "active" : "inactive"} className={`pf-product-root ${exclusiveEditor && legacyWorkspace ? "is-exclusive-editor" : ""}`}>
+      <div data-active-project={screen === "project" ? project.id : ""} data-legacy-workspace={legacyWorkspace ? "active" : "inactive"} className={`pf-product-root ${exclusiveEditor && (legacyWorkspace || sharedWorkspace) ? "is-exclusive-editor" : ""}`}>
       {!exclusiveEditor && (
         <WorkspaceNav
           screen={screen}

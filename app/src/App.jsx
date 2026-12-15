@@ -956,6 +956,8 @@ function InventoryWorkspace() {
           fineTuneLoading ? <div className="finetune-loading">{uiText("Rendering PDF page…")}</div> : (
             <FloorplanFineTune
               key={`${fineTuneUnitCode}-${fineTuneCandidateIndex}`}
+              projectId={projectId}
+              vgpSettings={isVgpDetail ? vgpUnitSettings : null}
               unit={fineTuneUnit} posterBranding={fineTuneUnit ? getAssetsForUnit(fineTuneUnit, {}, assignmentForExport(fineTuneUnit, amenityManifest)) : null}
               locatorResult={fineTuneResult} pageRender={fineTunePageRender}
               initialView={fineTuneInitialView}
