@@ -117,10 +117,12 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   const [developer, setDeveloper] = useState("All");
   const [query, setQuery] = useState("");
   const [requestedGroup, setRequestedGroup] = useState(initialRouteRef.current.handover);
-  const inventoryWorkspace = Boolean(!guest && screen === "project" && project.profile?.inventoryWorkspace && mode !== "landing");
+  const sharedWorkspace = Boolean(!guest && screen === "project" && project.profile?.sharedWorkspace);
+  const inventoryWorkspace = Boolean(!guest && screen === "project" && project.profile?.inventoryWorkspace && !sharedWorkspace && mode !== "landing");
   const [legacyInitialized, setLegacyInitialized] = useState(legacyReady);
   const legacyProject = !guest && canMountLegacyWorkspace(project, screen);
   const legacyWorkspace = legacyProject && legacyInitialized;
+  const workspaceMounted = legacyWorkspace || sharedWorkspace;
   const legacyLoading = legacyProject && !legacyInitialized && mode !== "landing";
 
   useEffect(() => {
@@ -134,6 +136,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   const exclusiveEditor = editorRequested && legacyWorkspace;
   const [inventorySelection, setInventorySelection] = useState(null);
   const inventories = project.profile?.sales?.inventories || [];
+  const zones = project.profile?.sales?.zones || [];
   const inventoryKey = `plotflow-active-inventory:${project.id}`;
   let storedInventory = "";
   if (!guest && inventories.length > 1) {
@@ -142,6 +145,8 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }
   const requestedInventory = inventorySelection?.projectId === project.id ? inventorySelection.id : storedInventory;
   const inventoryId = inventories.find(inventory => inventory.id === requestedInventory)?.id || inventories[0]?.id || "";
+  const activeZoneId = inventories.find(inventory => inventory.id === inventoryId)?.zoneId || zones[0]?.id || "";
+  const visibleInventories = zones.length ? inventories.filter(inventory => inventory.zoneId === activeZoneId) : inventories;
   function selectInventory(id) {
     if (id !== inventoryId && inventories.some(inventory => inventory.id === id)) {
       setInventorySelection({ projectId: project.id, id });
@@ -149,11 +154,16 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
       catch { /* The current selection stays available in memory. */ }
     }
   }
+  function selectZone(nextZoneId) {
+    if (!nextZoneId || nextZoneId === activeZoneId) return;
+    const firstInZone = inventories.find(inventory => inventory.zoneId === nextZoneId);
+    if (firstInZone) selectInventory(firstInZone.id);
+  }
   const [salesView, setSalesView] = useState(null);
   const currentSalesView = salesView?.projectId === project.id && salesView.inventoryId === inventoryId ? salesView : null;
   const fallbackFreestyleUnits = workspaceDesignEnabled && project.id === "vinhomes-saigon-park" && inventoryId === "common"
     ? readFreestyleUnits(project.id, inventoryId) : [];
-  const sellUnits = legacyWorkspace ? (
+  const sellUnits = workspaceMounted ? (
     currentSalesView?.units ?? overviewSalesUnits(readSalesSource(project.id, inventoryId), readUnitProfiles(project.id), fallbackFreestyleUnits)
   ) : [];
   const workspaceRef = useRef(null);
@@ -178,13 +188,13 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }, [exclusiveEditor, basePath]);
 
   useEffect(() => {
-    if (!legacyWorkspace) return undefined;
+    if (!workspaceMounted) return undefined;
     const sync = (event) => {
       if (event.detail?.projectId === project.id) setSalesView(event.detail);
     };
     window.addEventListener(SALES_EVENT, sync);
     return () => window.removeEventListener(SALES_EVENT, sync);
-  }, [project.id, legacyWorkspace]);
+  }, [project.id, workspaceMounted]);
 
   useEffect(() => {
     if (exclusiveEditor) return undefined;
@@ -252,7 +262,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
     };
   }, [screen, mode, overviewGroup, inventoryId, exclusiveEditor, legacyWorkspace]);
 
-  const detailVisible = legacyWorkspace && screen === "project" && mode === "detail";
+  const detailVisible = workspaceMounted && screen === "project" && mode === "detail";
 
   useEffect(() => {
     if (exclusiveEditor) return undefined;
@@ -329,7 +339,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         hidden={!detailVisible && !exclusiveEditor}
         className={`pf-product-workspace ${(detailVisible || exclusiveEditor) ? "is-visible" : "is-hidden"}`}
       >
-        {legacyWorkspace ? children : null}
+        {workspaceMounted ? children : null}
       </div>
 
       {guest && screen === "project" && mode === "detail" &&
@@ -340,7 +350,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
         </Suspense>
       )}
       {legacyLoading && <main className="pf-overview"><p role="status">Đang mở dữ liệu dự án…</p></main>}
-      {!guest && !legacyProject && !inventoryWorkspace && screen === "project" && mode === "detail" && (
+      {!guest && !legacyProject && !sharedWorkspace && !inventoryWorkspace && screen === "project" && mode === "detail" && (
         <main className="pf-overview" data-project-detail-unconfigured="true">
           <header className="pf-overview-intro"><div className="pf-overview-intro-copy"><h1>{project.name}</h1></div></header>
           <div className="pf-overview-coming"><strong>{t("Detail chưa được cấu hình")}</strong><span>{t("Dự án này cần bộ dữ liệu, sơ đồ và mẫu thiết kế riêng.")}</span></div>
@@ -374,24 +384,27 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
           project={project}
           overviewGroups={overviewGroups}
           inventoryId={inventoryId}
-          inventories={legacyWorkspace ? inventories : []}
+          inventories={workspaceMounted ? visibleInventories : []}
+          zones={workspaceMounted ? zones : []}
+          zoneId={activeZoneId}
+          onZone={selectZone}
           onInventory={id => {
             selectInventory(id);
             if (workspaceDesignEnabled) selectOverviewGroup(ALL_OVERVIEW_GROUP);
           }}
           overviewGroup={overviewGroup}
           onOverviewGroup={selectOverviewGroup}
-          sellUnits={legacyWorkspace ? sellUnits : []}
+          sellUnits={workspaceMounted ? sellUnits : []}
           salesStatus={currentSalesView?.status}
-          salesSource={legacyWorkspace ? (currentSalesView?.source ?? readSalesSource(project.id, inventoryId).active) : null}
-          onManageSource={workspaceDesignEnabled && !guest && legacyWorkspace
+          salesSource={workspaceMounted ? (currentSalesView?.source ?? readSalesSource(project.id, inventoryId).active) : null}
+          onManageSource={workspaceDesignEnabled && !guest && workspaceMounted
             ? openInventorySource
             : canMountLegacyWorkspace(project, screen) || (guest && project.profile?.inventoryWorkspace) ? () => openMode("detail") : undefined}
           guest={guest}
-          visibleSellUnits={legacyWorkspace ? visibleSellUnits : []}
+          visibleSellUnits={workspaceMounted ? visibleSellUnits : []}
         />
       )}
       </div>
   );
-  return guest ? shell : <ProjectProvider project={project} inventoryId={inventoryId} onInventory={selectInventory}>{shell}</ProjectProvider>;
+  return guest ? shell : <ProjectProvider project={project} inventoryId={inventoryId} onInventory={selectInventory} zones={zones} zoneId={activeZoneId} onZone={selectZone}>{shell}</ProjectProvider>;
 }

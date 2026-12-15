@@ -1,6 +1,7 @@
 import { FreestyleUnitButton, FreestyleUnitDialog } from "./product/FreestyleUnitDialog.jsx";
 import { mergeFreestyleUnits, readFreestyleUnits, writeFreestyleUnits } from "./core/sales/freestyleUnits.js";
 import { InventorySourceButton, InventorySourceDialog } from "./product/InventorySourceDialog.jsx";
+import { PFSelect } from "./design-system/PlotFlowControls.jsx";
 import { workspaceDesignEnabled } from "./design-system/workspaceDesign.js";
 import { googleSheetTabUrl } from "./core/sales/googleSheetTabs.js";
 import { resolvePosterSalesDefaults } from "./data/posterSalesDefaults.js";
@@ -171,7 +172,7 @@ function App() {
 }
 
 function InventoryWorkspace() {
-  const { projectId, storage, profile, inventoryId, onInventory } = useProjectContext();
+  const { project, projectId, storage, profile, inventoryId, onInventory, zones = [], zoneId = "", onZone } = useProjectContext();
   const workspaceKey = `plotflow-detail-workspace:${inventoryStorageDomain(projectId, inventoryId)}`;
   const freestyleAllowed = workspaceDesignEnabled && projectId === "vinhomes-saigon-park" && inventoryId === "common";
   const [freestyleUnits, setFreestyleUnits] = useState(() => freestyleAllowed ? readFreestyleUnits(projectId, inventoryId) : EMPTY_UNITS);
@@ -766,7 +767,13 @@ function InventoryWorkspace() {
       <aside className="unit-sidebar">
         <div><h1>PlotFlow</h1><p>{uiText("Đời lắm Phong Trần · Plot smarter.")}</p></div>
 
-        <InventoryTabs inventories={profile?.sales?.inventories || []} inventoryId={inventoryId}
+        {zones.length > 0 && (
+          <PFSelect className="pf-animated-select" label={uiText("Phân khu / Vịnh")} value={zoneId}
+            onChange={(event) => onZone?.(event.target.value)} disabled={sourceClass === "loading" || isExporting || Boolean(fineTuneUnitCode)}>
+            {zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.label}</option>)}
+          </PFSelect>
+        )}
+        <InventoryTabs inventories={zones.length ? (profile?.sales?.inventories || []).filter((item) => item.zoneId === zoneId) : (profile?.sales?.inventories || [])} inventoryId={inventoryId}
           onInventory={onInventory} disabled={sourceClass === "loading" || isExporting || Boolean(fineTuneUnitCode)} />
         {workspaceDesignEnabled ? <>
           <div className="pf-detail-source-entry">
@@ -802,7 +809,7 @@ function InventoryWorkspace() {
         </>}
         <div className="locator-card" hidden={choosingWorkspace}>
           <div className="unit-list-header"><span>{uiText("FLOORPLAN LOCATOR")}</span><strong>{uiText("ON DEMAND")}</strong></div>
-          <button type="button" className="review-issues-button" onClick={connectBundledMasterplan} disabled={!units.length || locatorState === "indexing"}>{locatorState === "indexing" ? "Indexing..." : "Use Bundled Masterplan"}</button>
+          {project?.masterplan && <button type="button" className="review-issues-button" onClick={connectBundledMasterplan} disabled={!units.length || locatorState === "indexing"}>{locatorState === "indexing" ? "Indexing..." : "Use Bundled Masterplan"}</button>}
 
           <div className="pdf-source-tabs">
             <button type="button" className={locatorSourceMode === "link" ? "active" : ""} onClick={() => setLocatorSourceMode("link")} disabled={locatorState === "indexing"}>{uiText("Link")}</button>

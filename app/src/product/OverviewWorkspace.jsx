@@ -23,6 +23,9 @@ export default function OverviewWorkspace({
   inventories,
   inventoryId,
   onInventory,
+  zones = [],
+  zoneId = "",
+  onZone,
   overviewGroups,
   overviewGroup,
   onOverviewGroup,
@@ -35,12 +38,13 @@ export default function OverviewWorkspace({
 }) {
   const stageRef = useRef(null);
   const overviewConfigured = Boolean(project?.profile?.overview?.configured && project.masterplan);
+  const showControlRail = overviewConfigured || (!guest && Boolean(project?.profile?.sharedWorkspace));
   const countForGroup = (group) => {
     if (!sellUnits.length) return group === overviewGroup ? uniqueUnitCount(visibleSellUnits) : 0;
     return uniqueUnitCount(overviewUnitsForGroup(sellUnits, group));
   };
 
-  const hierarchical = workspaceDesignEnabled && !guest && overviewConfigured && inventories.length > 1;
+  const hierarchical = workspaceDesignEnabled && !guest && showControlRail && (inventories.length > 1 || zones.length > 0);
   const inventoryLabel = inventories.find(item => item.id === inventoryId)?.label;
 
   return (
@@ -58,6 +62,12 @@ export default function OverviewWorkspace({
 
         {hierarchical ? <>
           <div className="pf-overview-inventory-context">
+            {zones.length > 0 && (
+              <PFSelect className="pf-animated-select" label={t("Phân khu / Vịnh")}
+                value={zoneId} onChange={event => onZone?.(event.target.value)} disabled={salesStatus === "loading"}>
+                {zones.map(zone => <option key={zone.id} value={zone.id}>{zone.label}</option>)}
+              </PFSelect>
+            )}
             <div className="pf-overview-inventory-parent">
               <span>{t("Giỏ hàng")}</span>
               <InventoryTabs inventories={inventories} inventoryId={inventoryId} onInventory={onInventory} disabled={salesStatus === "loading"} />
@@ -99,8 +109,8 @@ export default function OverviewWorkspace({
       </header>
 
       {guest ? <GuestOverviewPreview onManageSource={onManageSource} /> : (
-      <div className={`pf-overview-editor-shell ${overviewConfigured ? "" : "is-wireframe"}`}>
-        {overviewConfigured && (
+      <div className={`pf-overview-editor-shell ${showControlRail ? "" : "is-wireframe"}`}>
+        {showControlRail && (
           <aside className="pf-overview-control-rail" aria-label="Overview editor controls">
             <div className="pf-overview-control-row pf-overview-control-row-primary" data-overview-control-row="primary">
               <div className="pf-overview-primary-tools" data-overview-primary-tools />
