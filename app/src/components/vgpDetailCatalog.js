@@ -55,6 +55,10 @@ export const VGP_POLICIES = [
   { id: "csbh-cktt", name: "CSBH · Cam kết tiền thuê" },
 ];
 
+export function resolveVgpPolicy(id) {
+  return VGP_POLICIES.find(policy => policy.id === id) || VGP_POLICIES[0];
+}
+
 export const VGP_DETAIL_TAGS = [
   { id: "qcdt", name: "Quỹ căn đặc thù", src: `${VGP_ASSET_BASE}/tags/qcdt.webp` },
   { id: "cktt", name: "Cam kết tiền thuê", src: `${VGP_ASSET_BASE}/tags/cktt.webp` },

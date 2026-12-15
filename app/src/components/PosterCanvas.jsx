@@ -276,7 +276,7 @@ export default function PosterCanvas({
           onEditFloorplan={props.onEditFloorplan}
           vgpSettings={props.vgpSettings}
           legacyPolicyImage={props.policyExportImage}
-          onUpdateVgpSettings={props.onUpdateVgpSettings}
+          onEditAmenity={props.onEditAmenity}
         />
         {posterTarget && createPortal(
           <>

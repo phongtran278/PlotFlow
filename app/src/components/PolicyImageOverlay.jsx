@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { readPolicyImageOriginal, savePolicyImageOriginal } from "../data/policyImageOriginals.js";
 import { getActiveProjectStorage } from "../project/ProjectStorage.js";
+import { VGP_ASSET_BASE } from "./vgpDetailCatalog.js";
 import "./PolicyImageOverlay.css";
 
 const POLICY_LABELS = {
@@ -137,11 +138,11 @@ function policyFrame(aspect, scalePercent, offsetY, fullBleed = false) {
   };
 }
 
-export async function loadPolicyImageForExport(handover, { fallbackToDefault = false } = {}) {
+export async function loadPolicyImageForExport(handover, { fallbackToDefault = false, vgpPolicy = null } = {}) {
   const policyKey = resolvePolicyKey(handover) || (fallbackToDefault ? "THO" : null);
   const settings = readPolicySettings();
-  const entry = settings[settings.ALL?.enabled === true ? "ALL" : policyKey];
-  if (!policyKey || !entry?.dataUrl) return null;
+  const entry = vgpPolicy ? settings[vgpPolicy.id] : settings[settings.ALL?.enabled === true ? "ALL" : policyKey];
+  if ((!policyKey && !vgpPolicy) || !entry?.dataUrl) return null;
   const original = await readPolicyImageOriginal(entry.originalId);
   return {
     ...entry,
@@ -150,8 +151,8 @@ export async function loadPolicyImageForExport(handover, { fallbackToDefault = f
   };
 }
 
-export default function PolicyImageOverlay({ handover, exportImage, fullBleed = false, hideControls = false }) {
-  const policyKey = resolvePolicyKey(handover) || (fullBleed ? "THO" : null);
+export default function PolicyImageOverlay({ handover, exportImage, fullBleed = false, hideControls = false, vgpPolicy = null, vgpLayout = {} }) {
+  const policyKey = vgpPolicy?.id || resolvePolicyKey(handover) || (fullBleed ? "THO" : null);
   const anchorRef = useRef(null);
   const fileInputRef = useRef(null);
   const [controlsTarget, setControlsTarget] = useState(null);
@@ -161,17 +162,17 @@ export default function PolicyImageOverlay({ handover, exportImage, fullBleed = 
   const [status, setStatus] = useState("");
   const [uploading, setUploading] = useState(false);
 
-  const commonEnabled = settings.ALL?.enabled === true;
+  const commonEnabled = !vgpPolicy && settings.ALL?.enabled === true;
   const activeKey = commonEnabled ? "ALL" : policyKey;
-  const editKey = scope === "ALL" && !commonEnabled ? policyKey : scope || policyKey;
+  const editKey = vgpPolicy ? policyKey : scope === "ALL" && !commonEnabled ? policyKey : scope || policyKey;
   const srcFor = key => settings[key]?.dataUrl;
-  const src = exportImage?.dataUrl || srcFor(activeKey);
+  const src = exportImage?.dataUrl || srcFor(activeKey) || (vgpPolicy ? `${VGP_ASSET_BASE}/policies/${vgpPolicy.id}.webp` : "");
   const entry = normalizePolicyEntry(exportImage || settings[activeKey]);
   const editEntry = normalizePolicyEntry(settings[editKey]);
   const updatedAt = entry.dataUrl ? entry.updatedAt : null;
   const editUpdatedAt = editEntry.dataUrl ? editEntry.updatedAt : null;
   const aspect = entry.aspect || (loadedAspect?.src === src ? loadedAspect?.value : null) || (fullBleed ? 5400 / 2001 : TARGET_WIDTH / (FOOTER_HEIGHT - FOOTER_BOTTOM_INSET));
-  const frame = policyFrame(aspect, entry.scale, entry.offsetY, fullBleed);
+  const frame = policyFrame(aspect, vgpPolicy ? vgpLayout.policyScale ?? 100 : entry.scale, vgpPolicy ? vgpLayout.policyY ?? 0 : entry.offsetY, fullBleed);
 
   useEffect(() => {
     function sync(event) {
@@ -255,7 +256,7 @@ export default function PolicyImageOverlay({ handover, exportImage, fullBleed = 
         return;
       }
       if (persist(editKey, { ...image, originalId, name: file.name, updatedAt: Date.now() })) {
-        setStatus(uiText("Policy image replaced for {{1}}.", uiText(editKey === "ALL" ? "Shared sales policy" : POLICY_LABELS[editKey])));
+        setStatus(uiText("Policy image replaced for {{1}}.", vgpPolicy?.name || uiText(editKey === "ALL" ? "Shared sales policy" : POLICY_LABELS[editKey])));
       }
     } catch (error) {
       setStatus(uiText(error.message === "size" ? "This policy image is too large. Try a smaller image." : "Could not read this image. Choose a valid PNG, JPG or WebP."));
@@ -266,6 +267,7 @@ export default function PolicyImageOverlay({ handover, exportImage, fullBleed = 
 
   const editor = controlsTarget ? createPortal(
     <section className="pf-policy-card" aria-label={uiText("Sales policy settings")}>
+      {vgpPolicy ? <h3>{vgpPolicy.name}</h3> : <>
       <h3>{uiText("Sales policy settings")}</h3>
       <label className="pf-policy-shared">
         <input type="checkbox" checked={commonEnabled} onChange={event => toggleCommon(event.target.checked)} />
@@ -279,6 +281,7 @@ export default function PolicyImageOverlay({ handover, exportImage, fullBleed = 
         </select>
       </label>
       <small>{uiText("Policy on this poster: {{1}}", uiText(commonEnabled ? "Shared sales policy" : POLICY_LABELS[policyKey]))}</small>
+      </>}
       {updatedAt && (
         <time dateTime={new Date(updatedAt).toISOString()}>
           {uiText("Policy updated {{1}}", policyDateFormat.format(updatedAt))}
@@ -286,14 +289,14 @@ export default function PolicyImageOverlay({ handover, exportImage, fullBleed = 
       )}
       <div className="pf-policy-image-tools">
         <div className="pf-policy-preview">
-          {editEntry.dataUrl ? <img src={editEntry.dataUrl} alt="" /> : <small>{uiText("No policy image uploaded")}</small>}
+          {editEntry.dataUrl || vgpPolicy ? <img src={editEntry.dataUrl || src} alt="" /> : <small>{uiText("No policy image uploaded")}</small>}
           <button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()}>{uiText(uploading ? "Preparing image…" : editEntry.dataUrl ? "Replace policy image" : "Upload policy image")}</button>
           <input ref={fileInputRef} type="file" accept={POLICY_IMAGE_TYPES} hidden onChange={handleFileChange} />
         </div>
         {editKey !== activeKey && editUpdatedAt && <time dateTime={new Date(editUpdatedAt).toISOString()}>
           {uiText("Policy updated {{1}}", policyDateFormat.format(editUpdatedAt))}
         </time>}
-        <details>
+        {!vgpPolicy && <details>
           <summary>{uiText("Policy image size and position")}</summary>
           <label>{uiText("Size")} · {editEntry.scale}%
             <input type="range" min="70" max="130" value={editEntry.scale} onChange={event => persist(editKey, { scale: Number(event.target.value) })} />
@@ -305,7 +308,7 @@ export default function PolicyImageOverlay({ handover, exportImage, fullBleed = 
             <button type="button" onClick={applyLayoutToAll}>{uiText("Apply policy size and position to all")}</button>
             <button type="button" onClick={() => persist(editKey, { scale: 100, offsetY: 0 })}>{uiText("Reset position")}</button>
           </div>
-        </details>
+        </details>}
       </div>
       {status && <small role="status">{status}</small>}
     </section>,
