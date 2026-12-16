@@ -1,4 +1,5 @@
 import { createDesignDraft } from "./DesignDraft.js";
+import { runQueuedDesignSave } from "./DesignSaveRequest.js";
 import { isDesignStorageKey } from "../../../services/state-api/src/design-storage.js";
 import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges, recoverMissingProjectDraft } from "./ProjectCloudScope.js";
 
@@ -71,7 +72,9 @@ let migrationReviewAvailable = false;
 const designDraft = createDesignDraft();
 const posters = designDraft.posters;
 let activePoster = null;
+let designSaveScope = 0;
 export function setDesignDraftPoster(code) {
+  if (activePoster !== code) designSaveScope += 1;
   activePoster = code;
   notifyDesignDraft();
 }
@@ -79,6 +82,8 @@ function draftFor(key) { return activePoster && posters.handles(key) ? posters :
 const DESIGN_SAVE_META = "plotflow-design-save-meta-v1";
 let designSaveSupported = false;
 let designSaveInProgress = false;
+let designSaveRequested = false;
+let designSaveWaiting = false;
 
 export function usesManualDesignSave() {
   return VSP_WORKSPACE && (stagingHost || productionHost) && designSaveSupported;
@@ -92,7 +97,8 @@ export function getDesignDraftStatus() {
   let lastSaved = null;
   try { lastSaved = JSON.parse(remoteStorage[DESIGN_SAVE_META] || "null"); }
   catch { /* Older projects may not have save metadata. */ }
-  return { dirty: designDraft.dirty() || Boolean(activePoster && posters.dirty(activePoster)), saving: designSaveInProgress, lastSaved,
+  return { dirty: designDraft.dirty() || Boolean(activePoster && posters.dirty(activePoster)), saving: designSaveInProgress, requesting: designSaveRequested, waiting: designSaveWaiting,
+    scope: designSaveScope, allDirty: designDraft.dirty() || posters.dirty(), lastSaved,
     writable: bootstrapComplete && !writeBlocked && cloudRole !== null && cloudRole !== "viewer" };
 }
 // Only expose bounded, non-sensitive diagnostic codes, never response bodies or URLs.
@@ -854,6 +860,32 @@ export async function prepareWorkspaceLogout() {
   return await writeCloudState() && synced();
 }
 
+// One queued request per workspace; the captured scope prevents a delayed save
+// from committing a different poster if navigation changes the active unit.
+export async function requestDesignSave() {
+  if (designSaveRequested) return "busy";
+  if (!usesManualDesignSave()) return "unavailable";
+  designSaveRequested = true;
+  notifyDesignDraft();
+  try {
+    return await runQueuedDesignSave({
+      getContext: getDesignDraftStatus,
+      save: saveDesignDraft,
+      wait: () => new Promise(resolve => window.setTimeout(resolve, 250)),
+      onWaiting: () => {
+        if (!designSaveWaiting) {
+          designSaveWaiting = true;
+          notifyDesignDraft();
+        }
+      },
+    });
+  } finally {
+    designSaveRequested = false;
+    designSaveWaiting = false;
+    notifyDesignDraft();
+  }
+}
+
 export async function saveDesignDraft() {
   if (!usesManualDesignSave() || !getDesignDraftStatus().writable || !designSaveSupported) return "unavailable";
   if (saving || refreshingCloud || designSaveInProgress) return "busy";
@@ -922,7 +954,7 @@ export async function saveDesignDraft() {
 }
 
 export function discardDesignDraft() {
-  if (designSaveInProgress) return;
+  if (designSaveInProgress || designSaveRequested) return;
   designDraft.clear();
   posters.clear();
   window.location.reload();
