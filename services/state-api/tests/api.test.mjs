@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/index.js';
-import { projectRole } from '../src/auth.js';
+import { configuredProjectRoles, projectRole } from '../src/auth.js';
 
 const state = { version: 1, projectId: 'project-a', storage: { 'layout': '{}' } };
 const env = {
@@ -346,6 +346,27 @@ test('additional VSP editors are scoped to staging and preserve existing members
   });
   const updated = await handler(editor.email)(endpoint, scope);
   assert.equal(updated.status, 200);
+});
+
+test('isolated staging administrator allowlist preserves members and cannot elevate production', () => {
+  const project = 'vinhomes-saigon-park';
+  const scope = {
+    PLOTFLOW_ISOLATED_VSP: '1',
+    STAGING_UI_ACCESS_AUD: 'staging-aud',
+    VSP_STAGING_ADMIN_EMAILS: ' New-Admin@example.org,existing-editor@example.org',
+    PROJECT_ACL_JSON: JSON.stringify({ [project]: {
+      'existing-editor@example.org': 'editor', 'existing-viewer@example.org': 'viewer',
+    } }),
+  };
+  const identity = { email: 'new-admin@example.org' };
+  assert.equal(projectRole(scope, project, identity), 'admin');
+  assert.equal(projectRole(scope, project, { email: 'existing-editor@example.org' }), 'admin');
+  assert.equal(projectRole(scope, project, { email: 'existing-viewer@example.org' }), 'viewer');
+  assert.equal(configuredProjectRoles(scope, project)[identity.email], 'admin');
+  assert.equal(projectRole(scope, 'another-project', identity), null);
+  assert.equal(projectRole({ ...scope, PLOTFLOW_ISOLATED_VSP: '' }, project, identity), null);
+  assert.equal(projectRole({ ...scope, STAGING_UI_ACCESS_AUD: '' }, project, identity), null);
+  assert.equal(projectRole(scope, project, { email: 'prefix-new-admin@example.org' }), null);
 });
 
 test('explicit design save attributes the authenticated editor and preserves sales state', async () => {
