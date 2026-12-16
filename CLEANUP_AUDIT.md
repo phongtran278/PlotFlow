@@ -111,3 +111,9 @@ The current PR has accumulated hundreds of commits and a large changed-file surf
 ## Source of truth
 
 Read `ARCHITECTURE_RULES.md` before future source changes. It defines canonical Home owners, deletion rules, runtime safety constraints, and the no-patch-stacking policy.
+
+## Cleanup batch — 2026-12-16 staging repository audit
+
+Full history and current-tree evidence: [183-commit inventory](docs/handoff/STAGING_CLEANUP_20261216.md).
+
+Removed confirmed unreachable `FocusDeck.jsx`, its sole private stylesheet `FocusDeckPosition.css`, and the disabled historical `overviewV2Migration.js` reset script. Shared utility hook, active CSS, storage keys, masterplan tiles and all environment bindings remain untouched. Git history remains intact. CSS ceiling tightened by 14 removed occurrences. CI and deployment results must be verified separately.
