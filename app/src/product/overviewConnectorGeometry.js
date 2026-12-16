@@ -528,13 +528,15 @@ function solveConnectorRoutes(connectors, {
 
 // Keep perimeter leaders simple and permit adjacent lots to share a narrow
 // approach, provided their leaders never intersect.
-export function routeOverviewPerimeter(connectors, { boxes, frame, avoid }) {
+export function routeOverviewPerimeter(connectors, { boxes, frame, avoid, maxObstacleHits = 3 }) {
+  if (maxObstacleHits === 0 && connectors.some((c,i) => connectors.slice(0,i).some(d => samePoint(c.b,d.b)))) return null;
   const choices = connectors.map(connector => {
     const card = boxes.find(box => box.code === connector.code);
     if (!card) return [];
     const { b, code } = connector;
     const a = connectorStartPoint(card.x, card.y, card.width, card.height, b.x, b.y, 0);
-    const straight = { code, points: [a, b], segments: [{ a, b }] };
+    const straightSegments = connectorPathSegments([a,b]);
+    const straight = { code, points: [a,b], segments: straightSegments, trunk: withoutTip(straightSegments, DEFAULT_CLEARANCE * 2), length: Math.hypot(b.x-a.x,b.y-a.y) };
     const paths = candidatePaths(connector, boxes, frame, DEFAULT_CLEARANCE, false, false, true, avoid, true)
       .filter(path => path.segments.length <= 3);
     if (boxes.every(box => box === card || !touchesBox(straight.segments[0], box, CARD_GAP))) paths.unshift(straight);
@@ -545,7 +547,7 @@ export function routeOverviewPerimeter(connectors, { boxes, frame, avoid }) {
     }).sort((a, b) => a.score - b.score).slice(0, 48);
   }).sort((a, b) => a.length - b.length);
 
-  for (const allowedHits of [0, 1, 2, 3]) {
+  for (const allowedHits of [0, 1, 2, 3].filter(hits => hits <= maxObstacleHits)) {
     const placed = [];
     let remaining = 1800;
     function search(available, hits) {
