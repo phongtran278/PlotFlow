@@ -35,6 +35,9 @@ export class PostgresRepository {
   finally{await client.end().catch(()=>{});}
  }
  verify(){return this.withClient(()=>true);}
+ // Read only immutable published snapshots. No joins to draft/revision/identity tables.
+ publicList(locale){return this.withClient(async c=>(await c.query(`SELECT slug,locale,public_payload->>'title' AS title,public_payload->'body' AS body,published_at FROM cms.public_entries WHERE locale=$1 ORDER BY published_at DESC,slug LIMIT 100`,[locale])).rows);}
+ publicGet(locale,slug){return this.withClient(async c=>(await c.query(`SELECT slug,locale,public_payload->>'title' AS title,public_payload->'body' AS body,published_at FROM cms.public_entries WHERE locale=$1 AND slug=$2`,[locale,slug])).rows[0]||null);}
  async permissions(actor){return this.withClient(async c=>(await rights(c,actor)).map(x=>x.permission));}
  hasOwner(){return this.withClient(async c=>(await c.query("SELECT EXISTS(SELECT FROM cms.grants WHERE permission='owner') AS present")).rows[0].present);}
  bootstrap(actor){return this.withClient(async c=>{
