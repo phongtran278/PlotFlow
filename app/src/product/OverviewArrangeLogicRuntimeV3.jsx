@@ -3,7 +3,7 @@ import { applyOverviewCardCorners } from "./overviewCardCorners.js";
 import { overviewConnectorObstacles, overviewProtectedMapAreas, overviewRightLabelBoxes, overlapsOverviewArea } from "./overviewProtectedMapAreas.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { countConnectorObstacleHits, routeOverviewConnectors, routeOverviewPerimeter } from "./overviewConnectorGeometry.js";
-import { PERIMETER_LAYOUT, overviewPerimeterLayout, overviewPerimeterObstacles } from "./overviewPerimeterLayout.js";
+import { PERIMETER_LAYOUT, MIXED_PERIMETER_LAYOUT, adaptivePerimeterLayout, overviewPerimeterLayout, overviewPerimeterObstacles } from "./overviewPerimeterLayout.js";
 import { LOT_NUMBER_LAYOUT, numberOverviewLots, placeOverviewLotNumbers, renderOverviewLotMarkers } from "./overviewLotNumbers.js";
 import { useEffect } from "react";
 import { localizeRuntime, t } from "../i18n/language.js";
@@ -422,6 +422,9 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const safe = safeArea(bounds);
       const frame = { x: 0, y: safe.topPx, width: bounds.width, height: safe.heightPx };
       if (connectors.length !== items.length) return null;
+      if (perimeter && perimeter === MIXED_PERIMETER_LAYOUT) return routeOverviewPerimeter(connectors, {
+        boxes, frame, avoid: overviewConnectorObstacles(stage.dataset.overviewProjectId, { ...bounds, x: 0, y: 0 }), maxObstacleHits: 0,
+      });
       if (perimeter) return routeOverviewPerimeter(connectors, {
         boxes, frame, avoid: overviewPerimeterObstacles({ width: bounds.width, height: bounds.height }),
       });
@@ -630,6 +633,36 @@ export default function OverviewArrangeLogicRuntimeV3() {
       return { feasible: false, reason: "No corner layout keeps the map information visible" };
     }
 
+    function supportsMixedPerimeter() {
+      return items.length >= 12;
+    }
+
+    function solveMixedPerimeter() {
+      const bounds = pdfBounds();
+      if (!bounds || items.some(item => !item.anchor.resolved)) return { feasible: false };
+      const safe = safeArea(bounds);
+      const protectedAreas = overviewProtectedMapAreas(stage.dataset.overviewProjectId,bounds);
+      const avoid = overviewConnectorObstacles(stage.dataset.overviewProjectId,{...bounds,x:0,y:0});
+      const gaps = [...new Set([Math.max(8,ui.gap),8,6])];
+      let attempts = 0;
+      for (const ratio of scaleRatios()) {
+        const visited = new Set();
+        for (const inset of [EDGE_PAD_PX,6,3]) for (const gap of gaps) {
+          for (const penalty of [0,.12,.4]) {
+            const layout = adaptivePerimeterLayout(items,bounds,safe.topPx,protectedAreas,item=>sized(item,ratio),gap,inset,penalty,avoid);
+            if (!layout || !layoutBoxes(layout,ratio,bounds)) continue;
+            const key = JSON.stringify(items.map(item=>layout[item.code]));
+            if (visited.has(key)) continue;
+            visited.add(key);
+            if (++attempts > 36) return { feasible:false, reason:"No safe layout found" };
+            const routes = connectorRoutes(layout,ratio,bounds,undefined,MIXED_PERIMETER_LAYOUT);
+            if (routes?.length === items.length) return { feasible:true, mode:MIXED_PERIMETER_LAYOUT, layout,ratio,gap,lanes:4 };
+          }
+        }
+      }
+      return { feasible:false, reason:"No safe layout found" };
+    }
+
     function supportsPerimeter() {
       return items.length === 14 && overviewDiagonalLimit(stage) > 0;
     }
@@ -717,7 +750,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
     function solutionFor(mode) {
       if (!solutions.has(mode)) {
         const solution = mode === LOT_NUMBER_LAYOUT ? solveLotNumbers()
-          : mode === PERIMETER_LAYOUT ? solvePerimeter() : mode === "corners" ? solveCorners() : solve(mode);
+          : mode === MIXED_PERIMETER_LAYOUT ? solveMixedPerimeter() : mode === PERIMETER_LAYOUT ? solvePerimeter() : mode === "corners" ? solveCorners() : solve(mode);
         solutions.set(mode, solution);
       }
       return solutions.get(mode);
@@ -735,6 +768,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
 
     function findSolution(preferred) {
       solutions.clear();
+      // Dense inventory: maximize readable card size around all four edges first.
+      if (supportsMixedPerimeter() && solutionFor(MIXED_PERIMETER_LAYOUT).feasible) return MIXED_PERIMETER_LAYOUT;
       const modes = [preferred, ...MODES.filter(mode => mode !== preferred)];
       const first = modes.filter(mode => !denseRouting() || MODES.slice(0, 3).includes(mode)).find(mode => {
         if (denseRouting() && mode !== preferred) solutions.set(mode, solve(mode, 42));
@@ -806,7 +841,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
 
     function modeLabel(mode) {
       if (mode === LOT_NUMBER_LAYOUT) return "Lot numbers";
-      if (mode === PERIMETER_LAYOUT) return "Connector lines";
+      if (mode === PERIMETER_LAYOUT || mode === MIXED_PERIMETER_LAYOUT) return "Connector lines";
       return mode === "corners" ? "Lower corners"
         : mode === "smart" ? "Smart L/R"
         : mode === "balanced" ? "Balanced"
@@ -862,7 +897,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       if (markers) renderOverviewLotMarkers(svg, markers);
       const labels = new Map(markers?.map(marker => [marker.code, marker.label]));
       const routes = numbered ? null
-        : connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds, undefined, selectedMode === PERIMETER_LAYOUT);
+        : connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds, undefined, selectedMode === MIXED_PERIMETER_LAYOUT ? MIXED_PERIMETER_LAYOUT : selectedMode === PERIMETER_LAYOUT);
       const routeByCode = new Map((routes || []).map(route => [route.code, route.points]));
       items.forEach((item) => {
         const point = selectedSolution.layout[item.code];
@@ -945,7 +980,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
     }
 
     function persistScale(ratio) {
-      if (!items.length || (selectedMode !== PERIMETER_LAYOUT && selectedMode !== LOT_NUMBER_LAYOUT && Math.abs(ratio - 1) < 0.001 && currentGroup() !== ALL_OVERVIEW_GROUP)) return;
+      if (!items.length || (selectedMode !== PERIMETER_LAYOUT && selectedMode !== MIXED_PERIMETER_LAYOUT && selectedMode !== LOT_NUMBER_LAYOUT && Math.abs(ratio - 1) < 0.001 && currentGroup() !== ALL_OVERVIEW_GROUP)) return;
       const group = currentGroup();
       const styles = readJson(overviewGroupStyleKey(stage), {});
       const finalScale = clamp(arrangedScale(items[0], ratio), 0.2, 2.2);
@@ -968,7 +1003,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const numbered = selectedMode === LOT_NUMBER_LAYOUT;
       const markers = numbered ? numberedMarkers(selectedSolution.layout, selectedSolution.ratio, bounds) : null;
       const routes = numbered ? null
-        : connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds, undefined, selectedMode === PERIMETER_LAYOUT);
+        : connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds, undefined, selectedMode === MIXED_PERIMETER_LAYOUT ? MIXED_PERIMETER_LAYOUT : selectedMode === PERIMETER_LAYOUT);
       if (numbered ? markers?.length !== items.length : routes?.length !== items.length) return;
       const numbers = new Map(markers?.map(marker => [marker.code, marker.number]));
       const safe = safeArea(bounds);
@@ -992,7 +1027,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
           layout[item.code].connectorLayout = LOT_NUMBER_LAYOUT;
           layout[item.code].lotNumber = numbers.get(item.code);
         } else if (!selectedSolution.affected) {
-          if (selectedMode === PERIMETER_LAYOUT) layout[item.code].connectorLayout = PERIMETER_LAYOUT;
+          if (selectedMode === PERIMETER_LAYOUT || selectedMode === MIXED_PERIMETER_LAYOUT) layout[item.code].connectorLayout = selectedMode;
           else layout[item.code].connectorLayout = "orthogonal";
         }
         delete layout[item.code].width;
@@ -1109,10 +1144,10 @@ export default function OverviewArrangeLogicRuntimeV3() {
         button.innerHTML = '<strong data-ui-text="Lower corners"></strong><small data-ui-text="Use open corners and keep amenity labels visible"></small>';
         overlay.querySelector('[data-arrange-mode="balanced"]').after(button);
       }
-      if (supportsPerimeter()) {
+      if (supportsMixedPerimeter() || supportsPerimeter()) {
         const button = document.createElement("button");
         button.type = "button";
-        button.dataset.arrangeMode = PERIMETER_LAYOUT;
+        button.dataset.arrangeMode = supportsMixedPerimeter() ? MIXED_PERIMETER_LAYOUT : PERIMETER_LAYOUT;
         button.innerHTML = '<strong data-ui-text="Connector lines"></strong><small data-ui-text="Use the lower edge and favor straight connectors"></small>';
         overlay.querySelector('[data-arrange-mode="smart"]').before(button);
       }
