@@ -1,4 +1,5 @@
 import { releaseReviewLimit, validateReleaseReview } from "./release-review.js";
+import { configuredProjectRoles } from "./auth.js";
 
 const roles = new Set(['viewer', 'editor', 'admin', 'sales', 'revoked']);
 const avatars = new Set(['initials', 'sphere', 'rings', 'tiles']);
@@ -20,7 +21,7 @@ const plainText = (value, max) => typeof value === 'string' && value.trim() &&
 export const WORKSPACE_RECORD_ROUTE = /^\/v1\/projects\/(vinhomes-saigon-park)\/(profile|members|release-review|units\/([A-Z0-9][A-Z0-9-]{0,39})\/versions(?:\/([0-9a-f-]{36}))?|sales(?:\/([A-Z0-9][A-Z0-9-]{0,39})\/([a-f0-9-]{36}))?)$/;
 
 function configuredMembers(env, projectId) {
-  return Object.fromEntries(Object.entries(JSON.parse(env.PROJECT_ACL_JSON || '{}')[projectId] || {})
+  return Object.fromEntries(Object.entries(configuredProjectRoles(env, projectId))
     .filter(([, role]) => roles.has(role) && role !== 'revoked'));
 }
 
