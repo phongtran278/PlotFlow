@@ -1,3 +1,4 @@
+import { confirmLeaveDesignDraft } from "../project/DesignSaveNavigation.js";
 import DesignSaveControls from "../project/DesignSaveControls.jsx";
 import { t } from "../i18n/language.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
@@ -126,6 +127,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   const inventoryId = inventories.find(inventory => inventory.id === requestedInventory)?.id || inventories[0]?.id || "";
   function selectInventory(id) {
     if (id !== inventoryId && inventories.some(inventory => inventory.id === id)) {
+      if (!confirmLeaveDesignDraft({ all: true })) return;
       setInventorySelection({ projectId: project.id, id });
       try { sessionStorage.setItem(inventoryKey, id); }
       catch { /* The current selection stays available in memory. */ }
@@ -258,6 +260,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }, [detailVisible, exclusiveEditor]);
 
   function openProject(next) {
+    if (!confirmLeaveDesignDraft({ all: true })) return;
     writeProductRoute("project", next, "landing", { basePath });
     setProject(next);
     setScreen("project");
@@ -266,6 +269,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }
 
   function openProjects() {
+    if (!confirmLeaveDesignDraft({ all: true })) return;
     writeProductRoute("home", project, "landing", { basePath });
     setScreen("home");
     setMode("landing");
@@ -274,6 +278,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
 
   function openMode(nextMode) {
     const safeMode = VALID_MODES.has(nextMode) ? nextMode : "landing";
+    if (safeMode !== mode && !confirmLeaveDesignDraft({ all: true })) return;
     writeProductRoute("project", project, safeMode, { basePath, handover: requestedGroup });
     setScreen("project");
     setMode(safeMode);
@@ -291,7 +296,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
           screen={screen}
           mode={mode}
           project={project}
-          onExitWorkspace={onExitWorkspace}
+          onExitWorkspace={() => { if (confirmLeaveDesignDraft({ all: true })) onExitWorkspace?.(); }}
           onProjects={openProjects}
           onMode={openMode}
           onSignIn={guest ? onSignIn : undefined}
