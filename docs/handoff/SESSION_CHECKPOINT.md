@@ -3,6 +3,16 @@
 > **Cập nhật / Updated:** 2026-12-14 (Asia/Ho_Chi_Minh)  
 > **Repository:** [phongtran278/PlotFlow](https://github.com/phongtran278/PlotFlow)
 
+## CMS Phase 00 — 2026-12-16 21:29 (Asia/Ho_Chi_Minh)
+
+- **Request / Yêu cầu:** Architecture audit for a PlotFlow-native CMS: Blog, Project Manager, landing pages, media and provisioning; no implementation/deployment.
+- **Audit baseline / Mốc:** staging `cae231f0716021a18db50e6348fa12f8ada6c46c`, production `a0ddac027fd9f54400bffeb7ec4e90c3238af5b3`, main `dd423f497b9146025e4b8bf34ab6ee9a7a3dcf3e`. Latest staging compare ahead of production by 185, behind 0; main older.
+- **Draft PR / Tài liệu:** [#299](https://github.com/phongtran278/PlotFlow/pull/299), branch `docs/cms-phase-00-architecture-20261216`, blueprint commit `9cfa3802d672041a4c79607e2ea3edd5bcf36171`, [blueprint](../architecture/PLOTFLOW_CMS_PHASE_00_BLUEPRINT.md). Docs only. / Chỉ tài liệu.
+- **Recommendation pending owner approval / Chờ duyệt:** Custom modular CMS with dedicated CMS Worker/DB/media per environment, shared design tokens and verified identity, separate roles; Blog first; engine owns all inventory/unit state. No ADR accepted or grants made.
+- **Evidence / Kiểm tra:** Read selected source and handoff, confirmed blueprint readback and docs-only initial diff. Existing CI [staging](https://github.com/phongtran278/PlotFlow/actions/runs/49814726346) UI deploy succeeded, State API step skipped; [production](https://github.com/phongtran278/PlotFlow/actions/runs/49738978756) UI deploy succeeded. No new runtime tests or provider/dashboard/DB verification in this task. / Chưa xác minh live, chưa chạy test mới.
+- **Blockers / Rủi ro:** Need actual deployed API/DB isolation and Access verification, VGP inventory route contract discrepancy, and owner approval to add CMS resources. No private inventory import. Preserve VSP legacy keys and VGP project/zone/inventory IDs.
+- **Next / Tiếp theo:** Review #299 and approve ADR CMS-001 + Phase 01 scope; recheck staging baseline, run isolated foundation spike and confirm cost/roles. Do not merge docs PR automatically because staging pushes can trigger deployment. No production release approval. / Không tự merge, không deploy.
+
 ## Đã hoàn tất Đợt 1 → Đợt 5 (khóa trần nợ) / Completed Phases 1–4 + Phase 5 Debt Ceiling
 
 | Đợt / Phase | Kết quả / Outcome | Bằng chứng / Evidence |
