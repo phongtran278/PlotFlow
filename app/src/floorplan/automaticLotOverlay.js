@@ -80,6 +80,7 @@ export function automaticLotOverlay(page, crop, detection) {
 export function simplifyGreenParadiseBoundary(result, anchor) {
   if (!result.accepted) return result;
   const points = [...result.shape.points];
+  if (!isInsidePolygon(anchor, points)) return { ...result, accepted: false, reason: "anchor-outside-boundary" };
   const x = points.map(point => point.x);
   const y = points.map(point => point.y);
   const tolerance = Math.min(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)) * 0.035;
