@@ -4,6 +4,7 @@ import { canUseWorkspaceRecords } from "../project/WorkspaceRecords.js";
 import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
 import { t } from "../i18n/language.js";
 import "./WorkspaceNav.css";
+import DailyInsight from "./DailyInsight.jsx";
 import { PlotFlowIcon } from "../design-system/PlotFlowIcon.jsx";
 import ArtworkProfile from "../project/ArtworkProfile.jsx";
 import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
@@ -33,11 +34,13 @@ export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, o
           <span aria-hidden="true">←</span> {t("All Projects")}
         </button>
       </div>
-      {!project?.previewOnly && <nav className="pf-shell-nav-modes" aria-label={t("Project navigation")}>
+      {!project?.previewOnly && <div className="pf-shell-nav-middle"><nav className="pf-shell-nav-modes" aria-label={t("Project navigation")}>
         <button type="button" className={mode === "landing" ? "active" : ""} aria-current={mode === "landing" ? "page" : undefined} onClick={() => onMode("landing")}>{useDesignSystem && <PlotFlowIcon name="layout" />}{t("Project Home")}</button>
         <button type="button" className={mode === "overview" ? "active" : ""} aria-current={mode === "overview" ? "page" : undefined} onClick={() => onMode("overview")}>{useDesignSystem && <PlotFlowIcon name="overview" />}{t("Overview")}</button>
         <button type="button" className={mode === "detail" ? "active" : ""} aria-current={mode === "detail" ? "page" : undefined} onClick={() => onMode("detail")}>{useDesignSystem && <PlotFlowIcon name="detail" />}{t("Detail")}</button>
-      </nav>}
+      </nav>
+        {!onSignIn && (mode === "overview" || mode === "detail") && <DailyInsight />}
+      </div>}
       <div className="pf-shell-nav-right">
         <div className="pf-shell-nav-context">{project?.name || "Project"}</div>
         <LanguageSwitch />

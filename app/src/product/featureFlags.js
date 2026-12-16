@@ -4,16 +4,21 @@ export const RELEASE_METADATA_PATH = "/site/plotflow-release.json";
 
 export function resolveFeatureFlags(environment, env = {}) {
   const value = env.PLOTFLOW_FEATURE_CONNECTOR_EDITOR;
+  const insight = env.PLOTFLOW_FEATURE_DAILY_INSIGHT;
   return Object.freeze({
     connectorEditor: value === "true" || value === "1" ? true
       : value === "false" || value === "0" ? false
+      : environment !== "production",
+    dailyInsight: insight === "true" || insight === "1" ? true
+      : insight === "false" || insight === "0" ? false
       : environment !== "production",
   });
 }
 
 export function parseFeatureFlags(value, defaults) {
   return { connectorEditor: typeof value?.connectorEditor === "boolean"
-    ? value.connectorEditor : defaults.connectorEditor };
+    ? value.connectorEditor : defaults.connectorEditor,
+    dailyInsight: typeof value?.dailyInsight === "boolean" ? value.dailyInsight : defaults.dailyInsight };
 }
 
 export function featureFlagsResponse(request, environment, env) {
