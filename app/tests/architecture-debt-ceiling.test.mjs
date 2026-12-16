@@ -9,7 +9,8 @@ const SRC_DIR = path.join(APP_DIR, "src");
 
 // Baseline measured after syncing main (1,970) with pre-existing staging CSS (+18 in WorkspaceDesignSystem, InventoryTabs, HeroOrbitDiagram): 1,988 occurrences across app/src/**/*.css.
 // Lower this ceiling as legacy CSS is consolidated into canonical component owners.
-const IMPORTANT_DEBT_CEILING = 1988;
+// December 16 audit: removed 14 unreachable occurrences in the retired FocusDeck stylesheet.
+const IMPORTANT_DEBT_CEILING = 1974;
 
 const GRANDFATHERED_PATCH_FILES = new Set([
   "components/LotHighlightEditorFix.css",
