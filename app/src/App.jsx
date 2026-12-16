@@ -52,7 +52,7 @@ import { brandFont, buildBrandFontCss } from "./data/brandConfig";
 import InventoryTabs from "./product/InventoryTabs.jsx";
 import { useProjectContext } from "./project/ProjectContext.jsx";
 import { getActiveProjectStorage } from "./project/ProjectStorage.js";
-import { canEditUnitProfiles, canEditWorkspaceDrafts, watchCloudProjectState } from "./project/CloudProjectState.js";
+import { setDesignDraftPoster, canEditUnitProfiles, canEditWorkspaceDrafts, watchCloudProjectState } from "./project/CloudProjectState.js";
 import { readUnitProfiles, saveUnitArchitecture, saveUnitMapField, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
 import { inventoryStorageDomain } from "./core/sales/projectSalesSource.js";
 import { loadBundledManifest, normalizeUnitCode } from "./floorplan/pdfLocator";
@@ -336,6 +336,10 @@ function InventoryWorkspace() {
     [units, selectedUnitCode]
   );
   const selectedCode = normalizeUnitCode(selectedUnit?.unitCode);
+  useEffect(() => {
+    setDesignDraftPoster(posterUnitCode(inventoryId, selectedCode));
+    return () => setDesignDraftPoster(null);
+  }, [inventoryId, selectedCode]);
 
   const {
     pdfDocRef,
