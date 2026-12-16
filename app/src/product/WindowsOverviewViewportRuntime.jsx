@@ -1,5 +1,5 @@
 import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewDiagonalLimit } from "./overviewHandoverGroups.js";
-import { overviewProtectedMapAreas, overviewRightLabelBoxes } from "./overviewProtectedMapAreas.js";
+import { overviewConnectorObstacles, overviewProtectedMapAreas, overviewRightLabelBoxes } from "./overviewProtectedMapAreas.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { alternateOverviewConnector, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors, routeOverviewPerimeter } from "./overviewConnectorGeometry.js";
 import { PERIMETER_LAYOUT, overviewPerimeterObstacles } from "./overviewPerimeterLayout.js";
@@ -367,6 +367,8 @@ export default function WindowsOverviewViewportRuntime() {
       }
       root.querySelectorAll(".pf-numbered-overlay,.pf-card-lot-number").forEach(node => node.remove());
       const avoid = diagonalLimit ? overviewRightLabelBoxes(pdf) : [];
+      const dense = diagonalLimit > 0 && segments.length === boxes.length && boxes.length >= 12;
+      const strictAvoid = dense ? overviewConnectorObstacles(stage.dataset.overviewProjectId, pdf) : [];
       const routing = { frame, boxes, diagonalLimit, avoid };
       const geometry = { ...routing, segments };
       const moving = movingCode && segments.find(segment => segment.code === movingCode);
@@ -376,7 +378,9 @@ export default function WindowsOverviewViewportRuntime() {
       const aroundMap = perimeter && !moving && segments.length === boxes.length
         ? routeOverviewPerimeter(segments, { boxes, frame, avoid: overviewPerimeterObstacles(pdf) })
         : null;
-      let solution = aroundMap ?? reuse ?? routeOverviewConnectors(segments, { ...routing, partial: true });
+      const spaced = dense && !moving && !segments.some(({ code }) => preferences[code])
+        ? routeOverviewConnectors(segments, { frame, boxes, strict: true, avoid: strictAvoid }) : null;
+      let solution = spaced ?? aroundMap ?? reuse ?? routeOverviewConnectors(segments, { ...routing, partial: true });
       if (!drag && (solution?.length ?? 0) < segments.length) {
         const expanded = routeOverviewConnectors(segments, {
           ...routing, partial: true, detours: true, budget: 2200,

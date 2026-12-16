@@ -225,7 +225,7 @@ function routesConflict(first, second, gap) {
 
 // In dense single-lane layouts, route the two stacks independently. A turn
 // corridor outside the lots lets adjacent wires bend in order, without crossing.
-function routeCardStacks(connectors, boxes, frame) {
+function routeCardStacks(connectors, boxes, frame, clearance = null) {
   if (!frame || connectors.length < 2) return null;
   const middle = frame.x + frame.width / 2;
   const byCode = new Map(connectors.map(connector => [connector.code, connector]));
@@ -248,7 +248,7 @@ function routeCardStacks(connectors, boxes, frame) {
     const start = Math.max(...entries.map(entry => entry.x * direction)) + CARD_GAP + 1;
     const end = Math.min(...entries.map(entry => entry.b.x * direction)) - CARD_GAP - 1;
     const pitch = Math.min(DEFAULT_CLEARANCE, (end - start) / (entries.length + 1));
-    if (pitch < 0.8) return null;
+    if (pitch < (clearance ?? 0.8)) return null;
 
     for (const [index, { box, b, x, y }] of entries.entries()) {
       const turn = (start + pitch * (y < b.y ? entries.length - index : index + 1)) * direction;
@@ -263,7 +263,9 @@ function routeCardStacks(connectors, boxes, frame) {
             return route.segments.some(previous => tooClose(segment, previous, minimum));
           }))) return null;
       const vertices = [segments[0].a, ...segments.map(segment => segment.b)];
-      routes.push({ code: box.code, points: vertices, segments, trunk: withoutTip(segments, DEFAULT_CLEARANCE * 2) });
+      const route = { code: box.code, points: vertices, segments, trunk: withoutTip(segments, DEFAULT_CLEARANCE * 2) };
+      if (clearance !== null && routes.some(other => routesConflict(route, other, clearance))) return null;
+      routes.push(route);
     }
   }
   return routes;
@@ -298,6 +300,9 @@ export function alternateOverviewConnector(connector, routes, { boxes, frame, di
 
 export function routeOverviewConnectors(connectors, options = {}) {
   const { avoid = [], boxes = [], frame, diagonalLimit = 0 } = options;
+  if (options.strict) {
+    return solveConnectorRoutes(connectors, { ...options, boxes: [...boxes, ...avoid], partial: false, diagonalLimit: 0 });
+  }
   if (!avoid.length) return solveConnectorRoutes(connectors, options);
 
   const protectedBoxes = [...boxes, ...avoid];
@@ -324,9 +329,11 @@ export function routeOverviewConnectors(connectors, options = {}) {
 }
 
 function solveConnectorRoutes(connectors, {
-  clearance = DEFAULT_CLEARANCE, budget = 850, frame = null, boxes = [], partial = false, detours = false, diagonalLimit = 0,
+  clearance = DEFAULT_CLEARANCE, budget = 850, frame = null, boxes = [], partial = false, detours = false, diagonalLimit = 0, strict = false,
 } = {}) {
-  const orderedStacks = routeCardStacks(connectors, boxes, frame);
+  const orderedStacks = strict
+    ? [clearance, Math.min(5, clearance), Math.min(4, clearance)].map(gap => routeCardStacks(connectors, boxes, frame, gap)).find(Boolean)
+    : routeCardStacks(connectors, boxes, frame);
   const byCode = new Map(connectors.map(connector => [connector.code, connector]));
   function simplify(routes, ordered = false) {
     if (!ordered && !diagonalLimit) return routes;
@@ -338,7 +345,7 @@ function solveConnectorRoutes(connectors, {
     }
     return result;
   }
-  if (orderedStacks) return simplify(orderedStacks, true);
+  if (orderedStacks) return strict ? orderedStacks : simplify(orderedStacks, true);
   const choices = connectors.map(connector => candidatePaths(connector, boxes, frame, clearance, detours));
   const allRoutable = choices.every(paths => paths.length);
   const order = connectors.map((_, index) => index).sort((a, b) => choices[a].length - choices[b].length);
@@ -360,7 +367,7 @@ function solveConnectorRoutes(connectors, {
     return allowSkipping && search(index + 1, gap, remaining, true, availableDiagonals);
   }
 
-  const gaps = new Set([clearance, Math.min(5, clearance), Math.min(3, clearance)]);
+  const gaps = new Set(strict ? [clearance, Math.min(5, clearance), Math.min(4, clearance)] : [clearance, Math.min(5, clearance), Math.min(3, clearance)]);
   // Match the Auto Arrange preview before spending the search budget on layouts
   // that omit connectors. A missing path must not hide an available full solution.
   if (allRoutable) {

@@ -1,6 +1,6 @@
 import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewDiagonalLimit, overviewGroupStyleKey } from "./overviewHandoverGroups.js";
 import { applyOverviewCardCorners } from "./overviewCardCorners.js";
-import { overviewProtectedMapAreas, overviewRightLabelBoxes, overlapsOverviewArea } from "./overviewProtectedMapAreas.js";
+import { overviewConnectorObstacles, overviewProtectedMapAreas, overviewRightLabelBoxes, overlapsOverviewArea } from "./overviewProtectedMapAreas.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
 import { countConnectorObstacleHits, routeOverviewConnectors, routeOverviewPerimeter } from "./overviewConnectorGeometry.js";
 import { PERIMETER_LAYOUT, overviewPerimeterLayout, overviewPerimeterObstacles } from "./overviewPerimeterLayout.js";
@@ -160,10 +160,14 @@ export default function OverviewArrangeLogicRuntimeV3() {
       return [...new Set(ratios.filter(ratio => ratio >= floor - 0.001))];
     }
 
+    function denseRouting() {
+      return items.length >= 12 && overviewDiagonalLimit(stage) > 0;
+    }
+
     function gapCandidates() {
-      const preferred = clamp(ui.gap, 0, 120);
+      const preferred = clamp(ui.gap, denseRouting() ? 12 : 0, 120);
       const candidates = [preferred, 32, 24, 20, 16, 14, 12, 10, 8, 6, 4, 2, 0]
-        .filter((gap) => gap <= preferred + 0.001);
+        .filter((gap) => gap <= preferred + 0.001 && (!denseRouting() || gap >= 12));
       return [...new Set(candidates)].sort((a, b) => b - a);
     }
 
@@ -225,12 +229,12 @@ export default function OverviewArrangeLogicRuntimeV3() {
         if (currentGroup() !== ALL_OVERVIEW_GROUP && !overviewDiagonalLimit(stage)) return [primary];
         const byHorizontalPosition = [...items].sort((a, b) => a.anchor.x - b.anchor.x || a.anchor.y - b.anchor.y);
         const middle = Math.ceil(items.length / 2);
-        return [primary, primarySplit(mode === "smart" ? "balanced" : "smart", ratio, gapPx),
-          ...[0, -1, 1, -2, 2].map(offset => ({
-            left: byHorizontalPosition.slice(0, middle + offset),
-            right: byHorizontalPosition.slice(middle + offset),
-          })),
-        ];
+        const byX = [0, -1, 1, -2, 2].map(offset => ({
+          left: byHorizontalPosition.slice(0, middle + offset),
+          right: byHorizontalPosition.slice(middle + offset),
+        }));
+        const alternate = primarySplit(mode === "smart" ? "balanced" : "smart", ratio, gapPx);
+        return denseRouting() ? [byX[0], primary, ...byX.slice(1), alternate] : [primary, alternate, ...byX];
       }
       const sorted = [...items].sort((a, b) => a.anchor.y - b.anchor.y || a.code.localeCompare(b.code));
       const entries = [];
@@ -258,10 +262,10 @@ export default function OverviewArrangeLogicRuntimeV3() {
       return [...first, ...entries.map(entry => entry.groups).filter(groups => !firstKeys.has(signatureFor(groups)))];
     }
 
-    function packLanes(list, ratio, bounds, gapPx) {
+    function packLanes(list, ratio, bounds, gapPx, slope = 0) {
       if (!list.length) return [];
       const safe = safeArea(bounds);
-      const sorted = [...list].sort((a, b) => a.anchor.y - b.anchor.y || a.code.localeCompare(b.code));
+      const sorted = [...list].sort((a, b) => (a.anchor.y - b.anchor.y) + slope * (a.anchor.x - b.anchor.x) || a.code.localeCompare(b.code));
       const lanes = [[]];
       const loads = [0];
       sorted.forEach((item) => {
@@ -349,10 +353,10 @@ export default function OverviewArrangeLogicRuntimeV3() {
       return true;
     }
 
-    function placeSide(list, side, mode, ratio, gapPx, bounds, layout) {
+    function placeSide(list, side, mode, ratio, gapPx, bounds, layout, slope = 0) {
       if (!list.length) return { feasible: true, lanes: 0 };
       const safe = safeArea(bounds);
-      const lanes = packLanes(list, ratio, bounds, gapPx);
+      const lanes = packLanes(list, ratio, bounds, gapPx, slope);
       const xs = laneXPositions(lanes, side, ratio, bounds, mode === "compact");
       if (!xs) return { feasible: false, reason: t(side === "left" ? "Left side needs more horizontal room" : "Right side needs more horizontal room") };
       for (let laneIndex = 0; laneIndex < lanes.length; laneIndex += 1) {
@@ -412,6 +416,13 @@ export default function OverviewArrangeLogicRuntimeV3() {
       }));
       const safe = safeArea(bounds);
       const frame = { x: 0, y: safe.topPx, width: bounds.width, height: safe.heightPx };
+      if (denseRouting()) {
+        if (connectors.length !== items.length) return null;
+        return routeOverviewConnectors(connectors, {
+          boxes, frame, strict: true, budget: budget ?? 850,
+          avoid: overviewConnectorObstacles(stage.dataset.overviewProjectId, { ...bounds, x: 0, y: 0 }),
+        });
+      }
       if (perimeter) {
         return routeOverviewPerimeter(connectors, {
           boxes, frame, avoid: overviewPerimeterObstacles({ width: bounds.width, height: bounds.height }),
@@ -429,6 +440,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       let lastReason = "No safe geometry found";
       const sizes = scaleRatios();
       const gaps = gapCandidates();
+      if (denseRouting()) attemptLimit = Math.min(attemptLimit, 144);
       const airyGap = Math.min(120, Math.max(gaps[0] + 8, 30));
       const quickGaps = [...new Set([
         mode === "compact" ? gaps[0] : airyGap,
@@ -438,7 +450,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       let best = null;
       let firstFeasibleAttempt = 0;
       const visited = new Set();
-      const balancedColumns = overviewDiagonalLimit(stage) && items.length === 14
+      const balancedColumns = overviewDiagonalLimit(stage) && items.length === 14 && !denseRouting()
         && mode !== "left" && mode !== "right";
       const phases = [[quickGaps, 1024, mode !== "left" && mode !== "right", balancedColumns],
         [quickGaps, 12, false], [gaps, 24, false]];
@@ -446,12 +458,12 @@ export default function OverviewArrangeLogicRuntimeV3() {
         for (const ratio of sizes) {
           for (const gapPx of availableGaps) {
             const splits = candidateSplits(mode, ratio, gapPx);
-            for (const groups of splits.slice(0, splitCount)) {
+            for (const groups of splits.slice(0, splitCount)) for (const slope of denseRouting() ? [0, -0.18, 0.18] : [0]) {
               if (requireBalance && groups.left.length !== 7) continue;
               const layout = {};
-              const left = placeSide(groups.left, "left", mode, ratio, gapPx, bounds, layout);
+              const left = placeSide(groups.left, "left", mode, ratio, gapPx, bounds, layout, slope);
               if (!left.feasible) { lastReason = left.reason; continue; }
-              const right = placeSide(groups.right, "right", mode, ratio, gapPx, bounds, layout);
+              const right = placeSide(groups.right, "right", mode, ratio, gapPx, bounds, layout, -slope);
               if (!right.feasible) { lastReason = right.reason; continue; }
               if (singleLane && (left.lanes > 1 || right.lanes > 1)) continue;
               if (!sideContractSatisfied(mode, layout, ratio, bounds)) {
@@ -461,7 +473,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
               const signature = JSON.stringify([ratio, items.map(item => layout[item.code])]);
               if (visited.has(signature)) continue;
               visited.add(signature);
-              const extraAttempts = items.length <= 10 && mode !== "compact" && best?.gap < ui.gap ? 56 : 16;
+              const extraAttempts = denseRouting() ? 32 : items.length <= 10 && mode !== "compact" && best?.gap < ui.gap ? 56 : 16;
               if (++routeAttempts > attemptLimit || (best && routeAttempts > firstFeasibleAttempt + extraAttempts)) break searchLayout;
               const routes = connectorRoutes(layout, ratio, bounds, 420);
               if (!routes) { lastReason = "Connectors touch or cross"; continue; }
@@ -469,6 +481,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
               const imbalance = Math.abs(groups.left.length - groups.right.length);
               const balancedLayout = balancedColumns && imbalance === 0 && lanes === 2;
               const score = layoutScore(routes, bounds, ratio, gapPx, lanes, imbalance)
+                + (denseRouting() ? Math.max(0, 18 - gapPx) / 12 + imbalance * 0.12 + Math.max(0, lanes - 2) : 0)
                 + (balancedColumns && !balancedLayout ? 10 : 0);
               if (!best) firstFeasibleAttempt = routeAttempts;
               if (!best || score < best.score) best = { feasible: true, mode, layout, ratio, gap: gapPx, lanes, score, balancedLayout };
@@ -630,15 +643,18 @@ export default function OverviewArrangeLogicRuntimeV3() {
 
     function findSolution(preferred) {
       solutions.clear();
-      if (overviewDiagonalLimit(stage)) {
+      if (overviewDiagonalLimit(stage) && !denseRouting()) {
         const saved = readJson(overviewCardLayoutKey(stage), {});
         if (items.some(item => saved[item.code]?.connectorLayout === LOT_NUMBER_LAYOUT) && solutionFor(LOT_NUMBER_LAYOUT).feasible) {
           return LOT_NUMBER_LAYOUT;
         }
       }
-      if (supportsPerimeter() && solutionFor(PERIMETER_LAYOUT).feasible) return PERIMETER_LAYOUT;
+      if (!denseRouting() && supportsPerimeter() && solutionFor(PERIMETER_LAYOUT).feasible) return PERIMETER_LAYOUT;
       const modes = [preferred, ...MODES.filter(mode => mode !== preferred)];
-      const first = modes.find(mode => solutionFor(mode)?.feasible);
+      const first = modes.filter(mode => !denseRouting() || MODES.slice(0, 3).includes(mode)).find(mode => {
+        if (denseRouting() && mode !== preferred) solutions.set(mode, solve(mode, 42));
+        return solutionFor(mode)?.feasible;
+      });
       if (!first) {
         if (overviewDiagonalLimit(stage) && solutionFor(LOT_NUMBER_LAYOUT).feasible) return LOT_NUMBER_LAYOUT;
         return supportsCorners() && solutionFor("corners").feasible ? "corners" : undefined;
@@ -653,7 +669,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
         }
       }
       const existing = solutions.get(best);
-      if (!existing.balancedLayout && supportsCorners() && existing.gap < ui.gap) {
+      if (!denseRouting() && !existing.balancedLayout && supportsCorners() && existing.gap < ui.gap) {
         const corners = solutionFor("corners");
         if (corners.feasible && corners.gap > existing.gap && corners.ratio >= existing.ratio * 0.95) return "corners";
       }
@@ -808,7 +824,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       });
       const label = overlay.querySelector("[data-arrange-mode-label]");
       if (label) label.textContent = selectedSolution.affected ? t("Affected area") : t(modeLabel(selectedMode));
-      const conflicts = numbered ? markers?.length !== items.length : !routes || (selectedMode === "corners" && routes.length !== items.length);
+      const conflicts = numbered ? markers?.length !== items.length : !routes || ((denseRouting() || selectedMode === "corners") && routes.length !== items.length);
       const sideOk = sideContractSatisfied(selectedMode, selectedSolution.layout, selectedSolution.ratio, bounds);
       const hint = overlay.querySelector("[data-arrange-hint]");
       hint.textContent = t(numbered ? "Match the number on each card to its lot. Drag a card to adjust the layout."
@@ -867,7 +883,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const markers = numbered ? numberedMarkers(selectedSolution.layout, selectedSolution.ratio, bounds) : null;
       const routes = numbered ? null
         : connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds, undefined, selectedMode === PERIMETER_LAYOUT);
-      if (numbered ? markers?.length !== items.length : !routes || (selectedMode === "corners" && routes.length !== items.length)) return;
+      if (numbered ? markers?.length !== items.length : !routes || ((denseRouting() || selectedMode === "corners") && routes.length !== items.length)) return;
       const numbers = new Map(markers?.map(marker => [marker.code, marker.number]));
       const safe = safeArea(bounds);
       if (selectedSolution.ratio !== null) persistScale(selectedSolution.ratio);
@@ -890,13 +906,19 @@ export default function OverviewArrangeLogicRuntimeV3() {
           layout[item.code].connectorLayout = LOT_NUMBER_LAYOUT;
           layout[item.code].lotNumber = numbers.get(item.code);
         } else if (!selectedSolution.affected) {
-          if (selectedMode === PERIMETER_LAYOUT) layout[item.code].connectorLayout = PERIMETER_LAYOUT;
+          if (selectedMode === PERIMETER_LAYOUT && !denseRouting()) layout[item.code].connectorLayout = PERIMETER_LAYOUT;
           else delete layout[item.code].connectorLayout;
         }
         delete layout[item.code].width;
         delete layout[item.code].height;
       });
       localStorage.setItem(overviewCardLayoutKey(stage), JSON.stringify(layout));
+      if (denseRouting() && !selectedSolution.affected) {
+        const key = `${overviewCardLayoutKey(stage)}:connector-routes`;
+        const preferences = readJson(key, {});
+        items.forEach(item => delete preferences[item.code]);
+        localStorage.setItem(key, JSON.stringify(preferences));
+      }
       window.dispatchEvent(new CustomEvent("pf-overview-auto-arranged", {
         detail: {
           mode: selectedMode,
@@ -983,7 +1005,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
                 <button type="button" data-arrange-scope="all">${t("Rearrange all")}</button>
               </div>
               <div class="pf-arrange-full-options" data-arrange-full-options>
-              <label class="pf-arrange-gap-control"><span data-ui-text="Preferred gap"></span><input data-arrange-gap type="number" min="0" max="120" step="1" value="${ui.gap}"><b>px</b></label>
+              <label class="pf-arrange-gap-control"><span data-ui-text="Preferred gap"></span><input data-arrange-gap type="number" min="${denseRouting() ? 12 : 0}" max="120" step="1" value="${denseRouting() ? Math.max(12, ui.gap) : ui.gap}"><b>px</b></label>
               <button type="button" data-arrange-mode="smart"><strong data-ui-text="Smart L/R"></strong><small data-ui-text="Follow lot side first, then solve conflicts"></small></button>
               <button type="button" data-arrange-mode="balanced"><strong data-ui-text="Balanced"></strong><small data-ui-text="Balance visual load across both sides"></small></button>
               <button type="button" data-arrange-mode="compact"><strong data-ui-text="Compact"></strong><small data-ui-text="Balanced with tighter lane spacing"></small></button>
@@ -1036,7 +1058,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
 
       overlay.addEventListener("input", (event) => {
         if (!event.target.matches("[data-arrange-gap]")) return;
-        ui.gap = clamp(event.target.value, 0, 120);
+        ui.gap = clamp(event.target.value, denseRouting() ? 12 : 0, 120);
         localStorage.setItem(ARRANGE_UI_KEY, JSON.stringify(ui));
         updatePreview();
       });
