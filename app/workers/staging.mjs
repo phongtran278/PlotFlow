@@ -1,3 +1,4 @@
+import { FEATURE_FLAGS_PATH, RELEASE_METADATA_PATH, featureFlagsResponse, releaseMetadataResponse } from "../src/product/featureFlags.js";
 import { PROJECTS } from "../src/product/projectCatalog.js";
 
 const legacyLogin = new Set(["/login", "/login/", "/login.html"]);
@@ -28,6 +29,10 @@ const PRESENCE_PATH = /^\/units\/[A-Z0-9][A-Z0-9-]{0,31}\/(?:presence|cursor)$/;
 export default {
   async fetch(request, env) {
     const { origin, pathname } = new URL(request.url);
+    if (pathname === FEATURE_FLAGS_PATH || pathname === RELEASE_METADATA_PATH) {
+      if (origin !== STAGING_ORIGIN) return new Response("Not Found", { status: 404 });
+      return pathname === FEATURE_FLAGS_PATH ? featureFlagsResponse(request, "staging", env) : releaseMetadataResponse(request, env.ASSETS);
+    }
     if (!pathname.startsWith("/v1/")) return (await publicEntry(request, env.ASSETS)) || env.ASSETS.fetch(request);
     const resource = pathname.startsWith(PROJECT_PATH) ? pathname.slice(PROJECT_PATH.length) : "";
     const isWorkspaceResource = PRESENCE_PATH.test(resource) || RECORDS_PATH.test(resource);
@@ -38,3 +43,4 @@ export default {
     return env.STATE_API.fetch(request);
   },
 };
+

@@ -1,3 +1,4 @@
+import { connectorEditorAvailable, embeddedFeatureDefaults, readFeatureFlags } from "./featureFlags.js";
 import { completeConnectorRoutes, connectorIssues, createConnectorEditor } from "./overviewConnectorEditor.js";
 import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewDiagonalLimit } from "./overviewHandoverGroups.js";
 import { overviewConnectorObstacles, overviewProtectedMapAreas, overviewRightLabelBoxes } from "./overviewProtectedMapAreas.js";
@@ -52,6 +53,8 @@ export default function WindowsOverviewViewportRuntime() {
     let routeSignature = "";
     let routeLayout = null;
     const hydrationTimers = new Set();
+    let featureFlags = embeddedFeatureDefaults();
+    let disposed = false;
     const connectorEditor = createConnectorEditor({
       onUpdate(preferences) {
         if (!syncStage()) return;
@@ -60,6 +63,13 @@ export default function WindowsOverviewViewportRuntime() {
         positionConnectorsWorld();
       },
       onFocus: selectUnitByCode,
+    });
+
+    readFeatureFlags().then(flags => {
+      if (disposed || flags.connectorEditor === featureFlags.connectorEditor) return;
+      featureFlags = flags;
+      routeSignature = "";
+      syncGeometryNow();
     });
 
     function syncStage() {
@@ -458,7 +468,7 @@ export default function WindowsOverviewViewportRuntime() {
       paths.forEach(path => path.remove());
       if (drag) return;
       const svg = lines[0]?.parentElement;
-      if (svg && svg instanceof SVGElement) {
+      if (svg && svg instanceof SVGElement && connectorEditorAvailable(featureFlags, preferences)) {
         connectorEditor.sync({ key: overviewCardLayoutKey(stage) + ":" + stage.dataset.overviewGroup,
           svg, frame, boxes, routes: complete, issues, preferences, w, h });
       } else connectorEditor.hide();
@@ -767,6 +777,7 @@ export default function WindowsOverviewViewportRuntime() {
     document.addEventListener("pointerout", onNumberedCardHover);
 
     return () => {
+      disposed = true;
       connectorEditor.destroy();
       cancelAnimationFrame(dragFrame);
       drag = null;
@@ -795,4 +806,5 @@ export default function WindowsOverviewViewportRuntime() {
 
   return null;
 }
+
 
