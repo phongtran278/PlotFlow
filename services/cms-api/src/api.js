@@ -1,4 +1,6 @@
-// CMS Foundation: private editorial CRUD only. Public blog routing is Phase 02.
+// CMS editorial CRUD and published-only staging blog.
+import {isBlogRoute,blogResponse,previewResponse} from './blog.js';
+import {parseMeta,parseLink} from './blog-content.js';
 export const STAGING_ORIGIN = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
 const ROOT = '/v1/cms/admin';
 const ENTRY = /^\/v1\/cms\/admin\/entries\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(publish|unpublish|revisions|restore))?$/;
@@ -11,9 +13,11 @@ const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-
 const text = (v,max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 const exact = (ObjectValue,keys) => ObjectValue && typeof ObjectValue === 'object' && !Array.isArray(ObjectValue) && Object.keys(ObjectValue).every(k=>keys.includes(k)) && keys.every(k=>Object.hasOwn(ObjectValue,k));
 export function validateDraft(input){
-  if (!exact(input,['slug','locale','title','body']) || !text(input.title,160) || !['vi','en'].includes(input.locale) || typeof input.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug) || input.slug.length>100 || !Array.isArray(input.body) || input.body.length>100) fail(422,'invalid_draft');
-  for(const block of input.body){
-    if(!exact(block,['type','text']) || !['paragraph','heading','code'].includes(block.type) || !text(block.text,8000)) fail(422,'invalid_block');
+  if (!exact(input,['slug','locale','title','body']) || !text(input.title,160) || !['vi','en'].includes(input.locale) || typeof input.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug) || input.slug.length>100 || input.slug==='index' || !Array.isArray(input.body) || input.body.length>100) fail(422,'invalid_draft');
+  for(const [i,block] of input.body.entries()){
+    if(!exact(block,['type','text']) || !['paragraph','heading','code','meta','link'].includes(block.type) || !text(block.text,8000)) fail(422,'invalid_block');
+    if(block.type==='meta'&&(i!==0||!parseMeta(block.text)))fail(422,'invalid_metadata');
+    if(block.type==='link'&&!parseLink(block.text))fail(422,'invalid_link');
   }
   if(new TextEncoder().encode(JSON.stringify(input)).byteLength>MAX_BODY) fail(413,'body_too_large');
   return {slug:input.slug,locale:input.locale,title:input.title.trim(),body:input.body.map(b=>({type:b.type,text:b.text}))};
@@ -37,8 +41,10 @@ export function createCms({authenticate,repositoryFactory}){
     try {
       const url=new URL(request.url),path=url.pathname;
       if(url.origin!==STAGING_ORIGIN||env.CMS_ENV!=='staging'||env.CMS_ENABLED!=='1')return reply({error:'not_found'},404);
+      if(isBlogRoute(path))return await blogResponse(request,await repositoryFactory(env));
+      const preview=/^\/admin\/preview\/([a-f0-9-]{36})$/.exec(path);
       const isEntry=ENTRY.exec(path),isShell=path==='/admin'||path==='/admin/',isAsset=safeAsset(path);
-      const known = isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry;
+      const known = isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry||preview;
       if(!known)return reply({error:'not_found'},404);
       if(!['GET','HEAD'].includes(request.method))assertOrigin(request);
       const identity=await authenticate(request,env);
@@ -59,6 +65,7 @@ export function createCms({authenticate,repositoryFactory}){
       }
       const canRead=rights.some(x=>['owner','editor','publisher'].includes(x));
       if(!canRead)fail(403,'cms_forbidden');
+      if(preview){allowedMethod(request,['GET','HEAD']);if(!uuid(preview[1]))fail(404,'not_found');return previewResponse(await repo.get(preview[1]),request.method);}
       const canEdit=rights.includes('owner')||rights.includes('editor');
       const canPublish=rights.includes('owner')||rights.includes('publisher');
       if(path===ROOT+'/entries'){

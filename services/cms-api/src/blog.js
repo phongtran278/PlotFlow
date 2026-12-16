@@ -1,0 +1,45 @@
+import {splitBody,parseLink,headings} from './blog-content.js';
+const slugPattern='[a-z0-9]+(?:-[a-z0-9]+)*';
+const PUBLIC_ENTRY=new RegExp('^/v1/cms/public/posts/('+slugPattern+')$');
+const BLOG_ENTRY=new RegExp('^/blog/('+slugPattern+')/?$');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const baseHeaders={'cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-robots-tag':'noindex, nofollow','content-security-policy':"default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
+const urlFor=(slug,lang)=>'/blog/'+encodeURIComponent(slug)+'?lang='+lang;
+const labels={vi:{blog:'Nhật ký PlotFlow',subtitle:'Học từ chính quá trình xây dựng sản phẩm.',chapters:'Mục lục bài viết',contents:'Trong bài này',back:'Tất cả bài viết',empty:'Chưa có bài viết được xuất bản.',notFound:'Không tìm thấy bài viết',unavailable:'Blog đang tạm thời không khả dụng.',preview:'Bản xem trước riêng tư · nháp đã lưu',home:'Trang chủ'},en:{blog:'PlotFlow Journal',subtitle:'Learning through building.',chapters:'Article index',contents:'On this page',back:'All articles',empty:'No published articles yet.',notFound:'Article not found',unavailable:'Blog is temporarily unavailable.',preview:'Private preview · saved draft',home:'Home'}};
+export function publicDto(row){
+ // Only explicitly selected publication fields; never expose entry/revision/actor IDs.
+ const {meta,blocks}=splitBody(row.body);
+ return {slug:row.slug,locale:row.locale,title:row.title,summary:meta.summary,category:meta.category,tags:meta.tags,body:blocks.map(b=>({type:b.type,text:b.text})),publishedAt:row.published_at?new Date(row.published_at).toISOString():null};
+}
+function shell(title,lang,content,preview=false){const t=labels[lang];return '<!doctype html><html lang="'+lang+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+esc(title)+' · PlotFlow</title><link rel="stylesheet" href="/blog/styles.css"></head><body><header><a class="brand" href="/">PlotFlow<span> / Journal</span></a><nav><a href="/">'+t.home+'</a><a href="/blog?lang=vi"'+(lang==='vi'?' aria-current="page"':'')+'>VI</a><a href="/blog?lang=en"'+(lang==='en'?' aria-current="page"':'')+'>EN</a></nav></header><main>'+(preview?'<p class="preview">'+t.preview+'</p>':'')+content+'</main><footer>PlotFlow · Staging</footer></body></html>';}
+function articleMarkup(dto,lang,preview=false){
+ const t=labels[lang],heads=headings(dto.body);
+ const toc=heads.length?'<aside><h2>'+t.contents+'</h2><ol>'+heads.map(h=>'<li><a href="#'+h.id+'">'+esc(h.text)+'</a></li>').join('')+'</ol></aside>':'';
+ const blocks=dto.body.map((b,i)=>{
+ if(b.type==='heading')return '<h2 id="section-'+(i+1)+'">'+esc(b.text)+'</h2>';
+ if(b.type==='code')return '<pre><code>'+esc(b.text)+'</code></pre>';
+ if(b.type==='link'){const l=parseLink(b.text);return l?'<p><a href="'+esc(l.url)+'" rel="noopener noreferrer">'+esc(l.label)+'</a></p>':'';}
+ return '<p class="prose">'+esc(b.text)+'</p>';
+ }).join('');
+ return shell(dto.title,lang,'<a class="back" href="'+(preview?'/admin':'/blog?lang='+lang)+'">'+(preview?'← Studio':'← '+t.back)+'</a><div class="article-head"><p class="eyebrow">'+esc(dto.category||'Journal')+'</p><h1>'+esc(dto.title)+'</h1>'+(dto.summary?'<p class="lead">'+esc(dto.summary)+'</p>':'')+'<div class="meta">'+(dto.publishedAt?esc(dto.publishedAt.slice(0,10)):'')+dto.tags.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div></div><div class="article-grid"><article>'+blocks+'</article>'+toc+'</div>',preview);
+}
+function listMarkup(rows,lang){const t=labels[lang],items=rows.map(row=>{const p=publicDto(row);return '<li><a href="'+urlFor(p.slug,lang)+'"><span class="eyebrow">'+esc(p.category||'Journal')+' · '+esc(p.publishedAt?.slice(0,10)||'')+'</span><h2>'+esc(p.title)+'</h2>'+(p.summary?'<p>'+esc(p.summary)+'</p>':'')+'<span class="read">↗</span></a></li>';}).join('');return shell(t.blog,lang,'<section class="hero"><p class="eyebrow">Build first. Learn later.</p><h1>'+t.blog+'</h1><p class="lead">'+t.subtitle+'</p></section><section><h2 class="index-title">'+t.chapters+'</h2>'+(rows.length?'<ol class="index">'+items+'</ol>':'<p class="empty">'+t.empty+'</p>')+'</section>');}
+const css=`*{box-sizing:border-box}body{margin:0;background:#f7f7f3;color:#202622;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}header,footer{display:flex;justify-content:space-between;align-items:center;padding:20px max(24px,calc((100vw - 1120px)/2));border-bottom:1px solid #dedfd9;gap:16px}header{position:sticky;top:0;background:#f7f7f3;z-index:2}footer{border-top:1px solid #dedfd9;border-bottom:0;color:#66706a;margin-top:64px}.brand{font-weight:700;letter-spacing:-.04em;font-size:22px;text-decoration:none}.brand span{font-size:15px;color:#68736b;font-weight:400}nav{display:flex;gap:18px}a{color:#235d4a;text-decoration-thickness:1px;text-underline-offset:4px}nav a[aria-current]{font-weight:700}main{max-width:1120px;margin:auto;padding:48px 24px}.hero{padding:32px 0 54px}.eyebrow{font-size:12px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:#53665b}h1{font-family:Georgia,serif;font-size:clamp(42px,7vw,84px);line-height:1.04;letter-spacing:-.045em;font-weight:400;max-width:950px;margin:14px 0 22px;overflow-wrap:anywhere}.lead{font-size:clamp(18px,3vw,24px);color:#5e6961;max-width:760px}.index-title{font-size:15px;font-weight:600;color:#647068}.index{padding:0;list-style:none;border-top:1px solid #d8ddd5}.index li{border-bottom:1px solid #d8ddd5}.index a{display:block;text-decoration:none;color:inherit;position:relative;padding:26px 52px 26px 0}.index h2{font-size:clamp(24px,3vw,34px);letter-spacing:-.035em;line-height:1.25;margin:8px 0}.index p{color:#626b64;margin:0}.read{position:absolute;right:8px;top:40px;color:#235d4a}.article-head{padding:35px 0;border-bottom:1px solid #d8ddd5}.meta{display:flex;gap:8px;flex-wrap:wrap;color:#617067}.meta span{border:1px solid #d8ddd5;padding:3px 10px;border-radius:20px}.article-grid{display:grid;grid-template-columns:minmax(0,740px) minmax(160px,1fr);gap:64px;padding-top:34px;align-items:start}article{font-size:18px;min-width:0;overflow-wrap:anywhere}article h2{font-size:30px;letter-spacing:-.03em;margin-top:42px;scroll-margin-top:100px}article p{white-space:pre-wrap}article pre{background:#e8ebe5;padding:20px;border-radius:8px;overflow:auto;font-size:14px;white-space:pre}aside{position:sticky;top:100px;border-left:1px solid #d8ddd5;padding-left:20px;font-size:14px}aside h2{font-size:15px}aside ol{padding-left:20px}aside li{margin:10px 0}.preview{background:#f0e7c8;padding:12px;border-radius:5px}.empty{color:#68736b;padding:36px 0}a:focus-visible{outline:2px solid #235d4a;outline-offset:4px}@media(max-width:760px){header{position:static;padding:16px}.brand span{display:none}main{padding:24px 18px}.hero{padding:16px 0 36px}.article-grid{display:flex;flex-direction:column-reverse;gap:24px}aside{position:static;border:1px solid #d8ddd5;padding:12px 20px;width:100%}article{width:100%}article h2{scroll-margin-top:20px}nav{gap:12px}}`;
+function respond(body,status,kind,method){return new Response(method==='HEAD'?null:body,{status,headers:{...baseHeaders,'content-type':kind+'; charset=utf-8'}});}
+export function previewResponse(row,method){return respond(articleMarkup(publicDto(row),row.locale,true),200,'text/html',method);}
+export function isBlogRoute(path){return path==='/blog'||path.startsWith('/blog/')||path==='/v1/cms/public/posts'||path.startsWith('/v1/cms/public/posts/');}
+export async function blogResponse(request,repo){
+ const u=new URL(request.url),p=u.pathname,lang=u.searchParams.get('lang')||'vi',api=p.startsWith('/v1/');
+ const out=(value,status=200)=>respond(api?JSON.stringify(value):value,status,api?'application/json':'text/html',request.method);
+ if(!['GET','HEAD'].includes(request.method))return out(api?{error:'method_not_allowed'}:'Method not allowed',405);
+ if(!['vi','en'].includes(lang))return out(api?{error:'invalid_locale'}:'Invalid locale',400);
+ if(p==='/blog/styles.css')return respond(css,200,'text/css',request.method);
+ const index=['/blog','/blog/','/blog/index','/blog/index/','/v1/cms/public/posts'].includes(p);
+ const match=(api?PUBLIC_ENTRY:BLOG_ENTRY).exec(p);
+ if(!index&&(!match||match[1].length>100))return out(api?{error:'not_found'}:shell(labels[lang].notFound,lang,'<h1>'+labels[lang].notFound+'</h1>'),404);
+ try{
+ if(index){const rows=await repo.publicList(lang);return out(api?{posts:rows.map(publicDto).map(({body,...rest})=>rest)}:listMarkup(rows,lang));}
+ const row=await repo.publicGet(lang,match[1]);if(!row)return out(api?{error:'not_found'}:shell(labels[lang].notFound,lang,'<h1>'+labels[lang].notFound+'</h1>'),404);
+ const dto=publicDto(row);return out(api?dto:articleMarkup(dto,lang));
+ }catch{return out(api?{error:'cms_unavailable'}:shell(labels[lang].unavailable,lang,'<h1>'+labels[lang].unavailable+'</h1>'),503);}
+}
