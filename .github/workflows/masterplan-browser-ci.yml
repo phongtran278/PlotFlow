@@ -3,9 +3,12 @@ on:
   push:
     branches:
       - qa/direct-staging-deploy
+      - release/direct-production-deploy
   pull_request:
     branches:
+      - main
       - qa/direct-staging-deploy
+      - release/direct-production-deploy
     paths:
       - 'app/**'
       - 'assets/**'
@@ -15,6 +18,7 @@ on:
       - '.github/workflows/masterplan-browser-ci.yml'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -22,9 +26,10 @@ jobs:
   media:
     outputs:
       deploy_state_api: ${{ steps.state-api-change.outputs.deploy }}
+      release_candidate: ${{ steps.parity.outputs.release_candidate }}
     # Playwright 1.58.2 supports Ubuntu 24.04, not the current ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: app
@@ -32,8 +37,31 @@ jobs:
       - uses: actions/checkout@v5
         with:
           lfs: true
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
+      - name: Require synchronized lineage and verified release candidate
+        id: parity
+        env:
+          TARGET_BRANCH: ${{ github.base_ref || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          production=origin/release/direct-production-deploy
+          staging=origin/qa/direct-staging-deploy
+          if [ "$TARGET_BRANCH" = "qa/direct-staging-deploy" ]; then
+            git merge-base --is-ancestor "$production" HEAD || {
+              echo "::error::Production changes missing from staging. Merge production into the staging candidate first."
+              exit 1
+            }
+          elif [ "$TARGET_BRANCH" = "release/direct-production-deploy" ]; then
+            candidate=$(git rev-parse "$staging")
+            git diff --quiet HEAD "$candidate" -- || {
+              echo "::error::Release source differs from the staging-tested tree."
+              exit 1
+            }
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/masterplan-browser-ci.yml/runs?head_sha=$candidate&event=push&status=success&per_page=10" --jq '[.workflow_runs[] | select(.head_branch=="qa/direct-staging-deploy" and .conclusion=="success")] | length')
+            test "$count" -gt 0 || { echo "::error::No successful staging deployment for this candidate."; exit 1; }
+            echo "release_candidate=$candidate" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
@@ -107,6 +135,31 @@ jobs:
         run: |
           export PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/plotflow-browser/node_modules/playwright/index.mjs"
           node tools/browser-detail-raster.mjs
+      - name: Verify same-origin production build (no deployment)
+        env:
+          VITE_GOOGLE_DRIVE_CLIENT_ID: ${{ vars.PLOTFLOW_GOOGLE_DRIVE_CLIENT_ID }}
+        run: node tools/build-private-state-production.mjs
+      - name: Package the verified production build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/direct-production-deploy'
+        run: |
+          payload="$RUNNER_TEMP/plotflow-production-bundle"
+          mkdir -p "$payload"
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc", "utf8")); if (c.name !== "plotflow-workspace-production" || c.workers_dev !== false || c.preview_urls !== false || c.assets?.directory !== "./dist" || c.main !== "workers/production.mjs" || c.services?.length !== 1 || c.services[0]?.binding !== "STATE_API" || c.services[0]?.service !== "plotflow-state-api-staging") process.exit(1)'
+          test -f dist/site/index.html
+          node -e 'require("fs").writeFileSync("dist/site/plotflow-release.json", JSON.stringify({environment:"production",commit:process.env.GITHUB_SHA}))'
+          tar -czf "$payload/production.tar.gz" -C "$GITHUB_WORKSPACE" app/dist app/wrangler.production.jsonc app/workers/production.mjs app/workers/sheet-tabs.mjs app/src/product/projectCatalog.js app/src/product/featureFlags.js app/src/project/ProjectProfile.js app/src/projects services/state-api/src/auth.js
+          printf '%s\n' "$GITHUB_SHA" > "$payload/source-commit.txt"
+          cd "$payload"
+          sha256sum production.tar.gz > production.tar.gz.sha256
+          sha256sum -c production.tar.gz.sha256
+      - name: Save the verified production bundle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/direct-production-deploy'
+        uses: actions/upload-artifact@v6
+        with:
+          name: plotflow-production-build
+          path: ${{ runner.temp }}/plotflow-production-bundle/
+          compression-level: 0
+          retention-days: 2
       - name: Verify dedicated staging build with same-origin State API (no deployment)
         env:
           VITE_PROJECT_STATE_URL: ''
@@ -133,18 +186,20 @@ jobs:
             echo 'deploy=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Package the verified staging build
+        if: github.event_name != 'push' || github.ref == 'refs/heads/qa/direct-staging-deploy'
         run: |
           bundle="$RUNNER_TEMP/plotflow-staging-bundle"
           mkdir -p "$bundle"
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist" || c.main !== "workers/staging.mjs" || c.services?.length !== 1 || c.services[0]?.binding !== "STATE_API" || c.services[0]?.service !== "plotflow-state-api-staging-isolated") process.exit(1)'
-          tar -czf "$bundle/staging.tar.gz" dist wrangler.jsonc workers/staging.mjs src/product/projectCatalog.js src/project/ProjectProfile.js src/projects
+          node -e 'require("fs").writeFileSync("dist/site/plotflow-release.json", JSON.stringify({environment:"staging",commit:process.env.GITHUB_SHA}))'
+          tar -czf "$bundle/staging.tar.gz" dist wrangler.jsonc workers/staging.mjs src/product/projectCatalog.js src/product/featureFlags.js src/project/ProjectProfile.js src/projects
           tar -C ../services/state-api -czf "$bundle/state-api.tar.gz" src wrangler.jsonc package.json package-lock.json
           printf '%s\n' "$GITHUB_SHA" > "$bundle/source-commit.txt"
           cd "$bundle"
           sha256sum staging.tar.gz state-api.tar.gz > staging.tar.gz.sha256
           sha256sum -c staging.tar.gz.sha256
       - name: Save staging build
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/qa/direct-staging-deploy'
         uses: actions/upload-artifact@v6
         with:
           name: plotflow-staging-build
@@ -227,3 +282,52 @@ jobs:
           start=$SECONDS
           "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --message "PlotFlow staging CI $GITHUB_SHA"
           printf 'Wrangler deploy duration: %s seconds. Deployed to the staging UI Worker.\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
+
+
+
+  deploy-production:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/direct-production-deploy'
+    needs: media
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: plotflow-production-deploy
+    steps:
+      - name: Require explicit approval of the staging-tested source
+        env:
+          RELEASE_CANDIDATE: ${{ needs.media.outputs.release_candidate }}
+          APPROVED_CANDIDATE: ${{ vars.PLOTFLOW_APPROVED_STAGING_SHA }}
+        run: |
+          test -n "$RELEASE_CANDIDATE" && test "$RELEASE_CANDIDATE" = "$APPROVED_CANDIDATE" || {
+            echo "::error::Set PLOTFLOW_APPROVED_STAGING_SHA in the production environment to the reviewed staging SHA after API/data compatibility review."
+            exit 1
+          }
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Download the verified production bundle
+        uses: actions/download-artifact@v5
+        with:
+          name: plotflow-production-build
+          path: bundle
+      - name: Verify commit, files, and production Worker
+        run: |
+          test "$(cat bundle/source-commit.txt)" = "$GITHUB_SHA"
+          (cd bundle && sha256sum -c production.tar.gz.sha256)
+          mkdir -p release-build
+          tar -xzf bundle/production.tar.gz -C release-build
+          cd release-build/app
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc", "utf8")); if (c.name !== "plotflow-workspace-production" || c.workers_dev !== false || c.preview_urls !== false || c.main !== "workers/production.mjs" || c.services?.length !== 1 || c.services[0]?.service !== "plotflow-state-api-staging") process.exit(1)'
+          test -f dist/site/plotflow-release.json
+          node --input-type=module -e 'await import("./workers/production.mjs")'
+      - name: Install Wrangler without deployment credentials
+        run: npm install --prefix "$RUNNER_TEMP/plotflow-wrangler" --no-audit --no-fund wrangler@4.102.0
+      - name: Deploy the approved production UI (never the staging State API)
+        working-directory: release-build/app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Missing production token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing production account}"
+          "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.production.jsonc --message "PlotFlow production CI $GITHUB_SHA"

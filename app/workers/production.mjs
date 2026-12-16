@@ -1,3 +1,4 @@
+import { FEATURE_FLAGS_PATH, RELEASE_METADATA_PATH, featureFlagsResponse, releaseMetadataResponse } from "../src/product/featureFlags.js";
 import { sheetTabsResponse } from "./sheet-tabs.mjs";
 import { verifyAccessJwt } from "../../services/state-api/src/auth.js";
 
@@ -65,6 +66,8 @@ export default {
     if (url.origin !== PRODUCTION_ORIGIN) {
       return new Response("Not Found", { status: 404 });
     }
+    if (url.pathname === FEATURE_FLAGS_PATH) return featureFlagsResponse(request, "production", env);
+    if (url.pathname === RELEASE_METADATA_PATH) return releaseMetadataResponse(request, env.ASSETS);
     if (url.pathname === "/site/session") return workspaceSession(request, env);
     if (url.pathname === "/v1/google-sheet-tabs") {
       const identity = await verifyAccessJwt(request, env).catch(() => null)
@@ -89,3 +92,4 @@ export default {
     return new Response("Not Found", { status: 404 });
   },
 };
+

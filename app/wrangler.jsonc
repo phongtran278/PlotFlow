@@ -11,7 +11,7 @@
     "not_found_handling": "single-page-application",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/", "/pricing", "/pricing/", "/access-denied", "/session-expired", "/du-an", "/du-an/*", "/login", "/login/", "/login.html", "/v1/*"
+      "/", "/pricing", "/pricing/", "/access-denied", "/session-expired", "/du-an", "/du-an/*", "/login", "/login/", "/login.html", "/v1/*", "/site/feature-flags.json", "/site/plotflow-release.json"
     ]
   },
   "main": "workers/staging.mjs",
@@ -22,3 +22,4 @@
     }
   ]
 }
+
