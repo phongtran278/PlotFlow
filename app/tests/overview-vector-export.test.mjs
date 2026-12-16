@@ -184,6 +184,56 @@ test("dense opposing stacks keep routes for every lot, including adjacent lot ce
   }
 });
 
+test("strict dense routing rejects a blocked route instead of crossing an annotation", () => {
+  const frame = { x: 0, y: 0, width: 300, height: 200 };
+  const connector = { code: "A", a: { x: 20, y: 100 }, b: { x: 280, y: 100 } };
+  const avoid = [{ x: 130, y: 0, width: 40, height: 200 }];
+  assert.equal(routeOverviewConnectors([connector], { frame, avoid, strict: true }), null);
+  assert.equal(routeOverviewConnectors([connector], { frame, avoid }).length, 1);
+});
+
+test("strict routing separates closely spaced trunks and uses only orthogonal paths", () => {
+  const frame = { x: 0, y: 0, width: 300, height: 200 };
+  const connectors = [
+    { code: "A", a: { x: 10, y: 50 }, b: { x: 270, y: 51 } },
+    { code: "B", a: { x: 10, y: 80 }, b: { x: 270, y: 53 } },
+  ];
+  const routes = routeOverviewConnectors(connectors, { frame, strict: true, budget: 5000 });
+  assert.equal(routes?.length, connectors.length);
+  for (const route of routes) {
+    assert.deepEqual(route.points.at(-1), connectors.find(connector => connector.code === route.code).b);
+    assert.ok(route.segments.every(({ a, b }) => a.x === b.x || a.y === b.y));
+  }
+  assert.ok(routes[0].segments.every(a => routes[1].segments.every(b => !connectorsConflict(a, b))));
+  // These parallel segments run almost the whole width. Strict routing must
+  // avoid this spacing everywhere except the short approach to nearby lots.
+  assert.equal(routeOverviewConnectors([
+    { code: "A", a: { x: 10, y: 50 }, b: { x: 270, y: 50 } },
+    { code: "B", a: { x: 10, y: 52 }, b: { x: 270, y: 52 } },
+  ], { frame, strict: true }), null);
+});
+
+test("strict routing keeps sixteen cards connected with visible spacing and protected labels", () => {
+  const frame = { x: 0, y: 0, width: 1000, height: 700 };
+  const boxes = [0, 1].flatMap(side => Array.from({ length: 8 }, (_, index) => ({
+    code: `${side}-${index}`, x: side ? 920 : 10, y: 90 + index * 65, width: 70, height: 42,
+  })));
+  const connectors = boxes.map((box, index) => ({
+    code: box.code, b: { x: index < 8 ? 370 : 640, y: 120 + (index % 8) * 65 },
+  }));
+  const avoid = [{ x: 455, y: 200, width: 90, height: 120 }];
+  const routes = routeOverviewConnectors(connectors, { frame, boxes, avoid, strict: true });
+  assert.equal(routes?.length, 16);
+  assert.equal(countConnectorObstacleHits(routes, avoid), 0);
+  for (const [index, route] of routes.entries()) {
+    assert.deepEqual(route.points.at(-1), connectors.find(connector => connector.code === route.code).b);
+    assert.ok(route.segments.every(({ a, b }) => a.x === b.x || a.y === b.y));
+    for (const other of routes.slice(0, index)) {
+      assert.ok(route.segments.every(a => other.segments.every(b => !connectorsConflict(a, b))));
+    }
+  }
+});
+
 test("Overview PDF retains source drawing commands and adds vector label outlines and connectors", async () => {
   const source = await PDFDocument.create();
   source.addPage([600, 400]).drawLine({ start: { x: 17, y: 19 }, end: { x: 25, y: 28 } });
