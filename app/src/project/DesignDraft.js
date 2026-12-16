@@ -1,6 +1,7 @@
 export function createDesignDraft() {
   const entries = new Map();
   return {
+    posters: createPosterDrafts(),
     dirty: () => entries.size > 0,
     read(key, confirmed) {
       return entries.has(key) ? entries.get(key).value : confirmed;
@@ -36,7 +37,7 @@ const profileMap = /^plotflow:[^:]+:unit-profiles:/;
 const parseMap = value => value == null ? {} : JSON.parse(value);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-export function createPosterDrafts() {
+function createPosterDrafts() {
   const maps = new Map();
   function selected(key, id, code) {
     return code == null || id === code || (profileMap.test(key) && id === code.replace(/^(PFCO|PFEX)-/, ""));

@@ -1,4 +1,4 @@
-import { createDesignDraft, createPosterDrafts } from "./DesignDraft.js";
+import { createDesignDraft } from "./DesignDraft.js";
 import { isDesignStorageKey } from "../../../services/state-api/src/design-storage.js";
 import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges, recoverMissingProjectDraft } from "./ProjectCloudScope.js";
 
@@ -69,13 +69,13 @@ let writeBlocked = false;
 let bootstrapComplete = false;
 let migrationReviewAvailable = false;
 const designDraft = createDesignDraft();
-const posters = createPosterDrafts();
+const posters = designDraft.posters;
 let activePoster = null;
 export function setDesignDraftPoster(code) {
   activePoster = code;
   notifyDesignDraft();
 }
-function draftFor(key) { return posters.handles(key) ? posters : designDraft; }
+function draftFor(key) { return activePoster && posters.handles(key) ? posters : designDraft; }
 const DESIGN_SAVE_META = "plotflow-design-save-meta-v1";
 let designSaveSupported = false;
 let designSaveInProgress = false;
@@ -92,7 +92,7 @@ export function getDesignDraftStatus() {
   let lastSaved = null;
   try { lastSaved = JSON.parse(remoteStorage[DESIGN_SAVE_META] || "null"); }
   catch { /* Older projects may not have save metadata. */ }
-  return { dirty: designDraft.dirty() || posters.dirty(activePoster), saving: designSaveInProgress, lastSaved,
+  return { dirty: designDraft.dirty() || Boolean(activePoster && posters.dirty(activePoster)), saving: designSaveInProgress, lastSaved,
     writable: bootstrapComplete && !writeBlocked && cloudRole !== null && cloudRole !== "viewer" };
 }
 // Only expose bounded, non-sensitive diagnostic codes, never response bodies or URLs.
@@ -858,7 +858,7 @@ export async function saveDesignDraft() {
   if (!usesManualDesignSave() || !getDesignDraftStatus().writable || !designSaveSupported) return "unavailable";
   if (saving || refreshingCloud || designSaveInProgress) return "busy";
   const base = remoteStorage;
-  const batch = posters.capture(activePoster);
+  const batch = activePoster ? posters.capture(activePoster) : new Map();
   const shared = designDraft.prepare(base);
   let pending = shared && { ...shared, ...posters.prepare(base, batch) };
   if (!pending) return "conflict";
