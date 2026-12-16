@@ -21,3 +21,9 @@ Tài liệu này lưu quyết định dài hạn được chủ dự án xác nh
 - Không commit secret hoặc dữ liệu giỏ hàng riêng tư vào public repo. / Never commit secrets or private inventory data to the public repo.
 
 Nếu quyết định cũ không rõ hoặc mâu thuẫn code/config hiện tại, kiểm tra PR/docs/live system; chỉ hỏi Phong nếu không thể giải quyết an toàn bằng bằng chứng. / If a historical decision is unclear or conflicts with current code/config, inspect PRs/docs/live system; ask the owner only if it cannot be resolved safely.
+
+## 2026-12-16 — CMS-001 / Custom Modular CMS
+
+- Owner approved the Phase 00 modular CMS direction and Phase 01 staging foundation, with a separate CMS database, roles and Worker. / Phong duyệt hướng CMS module và Phase 01 staging, tách DB/role/Worker.
+- Owner selected one staging CMS owner identity (configured only through a private Worker secret) and approved isolated resources on the existing PostgreSQL server if no unexpected cost; no production release or broader permissions authorized. / Chỉ một CMS owner staging qua secret riêng, tài nguyên riêng nếu không có chi phí ngoài dự kiến; không cấp quyền rộng hoặc deploy production.
+- [Phase 00 blueprint](../architecture/PLOTFLOW_CMS_PHASE_00_BLUEPRINT.md) from [PR #299](https://github.com/phongtran278/PlotFlow/pull/299). Phase 01 does not enable public Blog routes. Production stays unchanged.
