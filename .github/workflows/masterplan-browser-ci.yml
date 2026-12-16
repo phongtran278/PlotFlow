@@ -231,7 +231,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/qa/direct-staging-deploy'
     needs: media
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     environment: plotflow-staging-deploy
     steps:
       - uses: actions/setup-node@v5
@@ -257,6 +257,39 @@ jobs:
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("../staging-state-api/wrangler.jsonc", "utf8")); if (c.name !== "plotflow-state-api-staging-isolated" || c.keep_vars !== true || c.main !== "src/index.js") process.exit(1)'
       - name: Install Wrangler without deployment credentials
         run: npm install --prefix "$RUNNER_TEMP/plotflow-wrangler" --no-audit --no-fund wrangler@4.102.0
+      - name: Checkout exact CMS staging source
+        if: vars.PLOTFLOW_CMS_STAGING_DEPLOY == '1'
+        uses: actions/checkout@v5
+        with:
+          path: cms-source
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build isolated CMS Worker and Admin assets
+        if: vars.PLOTFLOW_CMS_STAGING_DEPLOY == '1'
+        run: |
+          test "$(git -C cms-source rev-parse HEAD)" = "$GITHUB_SHA"
+          (cd cms-source/app && npm ci --no-audit --no-fund && npx --no-install vite build --config vite.cms.config.js)
+          (cd cms-source/services/cms-api && npm ci --omit=dev --no-audit --no-fund && npm test)
+          test -f cms-source/services/cms-api/dist/index.html
+      - name: Deploy CMS Worker (staging only; independent of gateway)
+        if: vars.PLOTFLOW_CMS_STAGING_DEPLOY == '1'
+        working-directory: cms-source/services/cms-api
+        env:
+          CMS_STAGING_HYPERDRIVE_ID: ${{ vars.CMS_STAGING_HYPERDRIVE_ID }}
+          CMS_STAGING_ACCESS_TEAM_DOMAIN: ${{ vars.CMS_STAGING_ACCESS_TEAM_DOMAIN }}
+          CMS_STAGING_ACCESS_AUD: ${{ vars.CMS_STAGING_ACCESS_AUD }}
+          CMS_BOOTSTRAP_OWNER_EMAIL: ${{ secrets.CMS_BOOTSTRAP_OWNER_EMAIL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Missing staging deployment token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing staging account ID}"
+          node tools/configure-staging.mjs
+          "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.staging.generated.json --message "PlotFlow CMS staging CI $GITHUB_SHA"
+          if [ -n "$CMS_BOOTSTRAP_OWNER_EMAIL" ]; then
+            printf '%s' "$CMS_BOOTSTRAP_OWNER_EMAIL" | "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" secret put CMS_BOOTSTRAP_OWNER_EMAIL --config wrangler.staging.generated.json
+          fi
       - name: Install isolated State API dependencies
         if: needs.media.outputs.deploy_state_api == 'true'
         working-directory: staging-state-api
