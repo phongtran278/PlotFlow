@@ -344,11 +344,12 @@ export default function WindowsOverviewViewportRuntime() {
 
       const frame = artworkContentBounds(stage);
       const preferences = readRoutePreferences();
-      const savedLayout = overviewDiagonalLimit(stage) ? readCardLayout(stage) : null;
+      const savedLayout = readCardLayout(stage);
+      const orthogonal = cards.length > 0 && cards.every(card => savedLayout[codeForCard(card)]?.connectorLayout === "orthogonal");
       const perimeter = savedLayout && cards.length > 0
         && cards.every(card => savedLayout[codeForCard(card)]?.connectorLayout === PERIMETER_LAYOUT);
       const numbered = Boolean(savedLayout && cards.some(card => savedLayout[codeForCard(card)]?.connectorLayout === LOT_NUMBER_LAYOUT));
-      const signature = JSON.stringify([frame, segments, boxes, preferences, perimeter, numbered,
+      const signature = JSON.stringify([frame, segments, boxes, preferences, perimeter, numbered, orthogonal,
         numbered && cards.map(card => savedLayout[codeForCard(card)]?.lotNumber)]);
       if (routeRoot === root && routeSignature === signature) return;
       const diagonalLimit = overviewDiagonalLimit(stage);
@@ -367,9 +368,9 @@ export default function WindowsOverviewViewportRuntime() {
       }
       root.querySelectorAll(".pf-numbered-overlay,.pf-card-lot-number").forEach(node => node.remove());
       const avoid = diagonalLimit ? overviewRightLabelBoxes(pdf) : [];
-      const dense = diagonalLimit > 0 && segments.length === boxes.length && boxes.length >= 12;
-      const strictAvoid = dense ? overviewConnectorObstacles(stage.dataset.overviewProjectId, pdf) : [];
-      const routing = { frame, boxes, diagonalLimit, avoid };
+      const dense = segments.length === boxes.length && boxes.length >= 12;
+      const strictAvoid = dense || orthogonal ? overviewConnectorObstacles(stage.dataset.overviewProjectId, pdf) : [];
+      const routing = { frame, boxes, diagonalLimit: orthogonal ? 0 : diagonalLimit, avoid: orthogonal ? strictAvoid : avoid };
       const geometry = { ...routing, segments };
       const moving = movingCode && segments.find(segment => segment.code === movingCode);
       const canReuse = moving && routeRoot === root && routeLayout?.solution?.length === segments.length
@@ -378,8 +379,8 @@ export default function WindowsOverviewViewportRuntime() {
       const aroundMap = perimeter && !moving && segments.length === boxes.length
         ? routeOverviewPerimeter(segments, { boxes, frame, avoid: overviewPerimeterObstacles(pdf) })
         : null;
-      const spaced = dense && !moving && !segments.some(({ code }) => preferences[code])
-        ? routeOverviewConnectors(segments, { frame, boxes, strict: true, avoid: strictAvoid }) : null;
+      const spaced = (dense || orthogonal) && !moving && !segments.some(({ code }) => preferences[code])
+        ? routeOverviewConnectors(segments, { frame, boxes, strict: true, adaptive: true, clearance: 4, avoid: strictAvoid }) : null;
       let solution = spaced ?? aroundMap ?? reuse ?? routeOverviewConnectors(segments, { ...routing, partial: true });
       if (!drag && (solution?.length ?? 0) < segments.length) {
         const expanded = routeOverviewConnectors(segments, {
@@ -766,3 +767,4 @@ export default function WindowsOverviewViewportRuntime() {
 
   return null;
 }
+

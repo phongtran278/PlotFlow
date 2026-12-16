@@ -298,10 +298,142 @@ export function alternateOverviewConnector(connector, routes, { boxes, frame, di
   return null;
 }
 
+// A bounded orthogonal visibility-grid search. Every accepted path is validated
+// against the same collision predicate as the preview and the live renderer.
+function routeAdaptiveGrid(connectors, boxes, frame, clearance) {
+  if (!frame || !connectors.length) return null;
+  const pads = connectors.map(c => Math.min(clearance, ...connectors.filter(d => d !== c)
+    .map(d => Math.hypot(c.b.x - d.b.x, c.b.y - d.b.y) * 0.65)));
+  if (pads.some(pad => pad <= EPSILON)) return null;
+  const gapByCode = new Map(connectors.map((c, i) => [c.code, pads[i]]));
+  const byCode = new Map(boxes.map(box => [box.code, box]));
+  const targetByCode = new Map(connectors.map(c => [c.code, c.b]));
+  const pairGap = (a,b) => {
+    const p = targetByCode.get(a), q = targetByCode.get(b);
+    return Math.min(clearance, Math.hypot(p.x-q.x,p.y-q.y)*0.65);
+  };
+  const minX = frame.x, maxX = frame.x + frame.width;
+  const minY = frame.y, maxY = frame.y + frame.height;
+  const inside = p => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY;
+  if (connectors.some(c => !inside(c.b))) return null;
+  function pathFor(connector, previous) {
+    const card = byCode.get(connector.code);
+    const ports = cardPorts(connector.a, connector.b, card).filter(p => p && inside(p));
+    const obstacles = boxes.filter(box => box !== card).map(box => ({ ...box, pad: CARD_GAP }));
+    if (card) obstacles.push({ ...card, pad: -EPSILON });
+    // Reserve every other lot endpoint, even before its wire has been routed.
+    const spacing = other => pairGap(connector.code,other.code);
+    for (const other of connectors) {
+      if (other === connector) continue;
+      const pad = spacing(other);
+      obstacles.push({ x: other.b.x, y: other.b.y, width: 0, height: 0, pad });
+    }
+    for (const route of previous) {
+      const pad = spacing(route);
+      for (const { a, b } of route.segments) {
+        obstacles.push({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y),
+          width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y), pad });
+      }
+    }
+    const xs = new Set([minX, maxX, connector.b.x, ...ports.map(p => p.x)]);
+    const ys = new Set([minY, maxY, connector.b.y, ...ports.map(p => p.y)]);
+    for (const box of obstacles) {
+      const d = box.pad + 0.08;
+      xs.add(box.x - d); xs.add(box.x + box.width + d);
+      ys.add(box.y - d); ys.add(box.y + box.height + d);
+    }
+    const X = [...xs].filter(x => x >= minX && x <= maxX).sort((a,b) => a-b);
+    const Y = [...ys].filter(y => y >= minY && y <= maxY).sort((a,b) => a-b);
+    if (X.length * Y.length > 90000) return null;
+    const W = X.length, H = Y.length;
+    const goal = Y.indexOf(connector.b.y) * W + X.indexOf(connector.b.x);
+    const point = i => ({ x: X[i % W], y: Y[Math.floor(i / W)] });
+    const best = new Float64Array(W * H * 3).fill(Infinity);
+    const parent = new Int32Array(best.length).fill(-1);
+    const queue = [];
+    function push(entry) {
+      let i = queue.length; queue.push(entry);
+      while (i) { const p = (i - 1) >> 1; if (queue[p].f <= entry.f) break; queue[i] = queue[p]; i = p; }
+      queue[i] = entry;
+    }
+    function pop() {
+      const first = queue[0], last = queue.pop();
+      if (queue.length) {
+        let i = 0;
+        while (i * 2 + 1 < queue.length) {
+          let child = i * 2 + 1;
+          if (child + 1 < queue.length && queue[child + 1].f < queue[child].f) child++;
+          if (queue[child].f >= last.f) break;
+          queue[i] = queue[child]; i = child;
+        }
+        queue[i] = last;
+      }
+      return first;
+    }
+    const h = p => Math.abs(p.x - connector.b.x) + Math.abs(p.y - connector.b.y);
+    for (const port of ports) {
+      const id = (Y.indexOf(port.y) * W + X.indexOf(port.x)) * 3;
+      best[id] = 0; push({ id, g: 0, f: h(port) });
+    }
+    let visits = 0;
+    while (queue.length && visits++ < 18000) {
+      const { id, g } = pop();
+      if (g !== best[id]) continue;
+      const node = Math.floor(id / 3), dir = id % 3, a = point(node);
+      if (node === goal) {
+        const points = [];
+        for (let cur = id; cur >= 0; cur = parent[cur]) points.unshift(point(Math.floor(cur / 3)));
+        const compressed = points.filter((p, i) => !i || i === points.length - 1 ||
+          (points[i-1].x !== points[i+1].x && points[i-1].y !== points[i+1].y));
+        const segments = connectorPathSegments(compressed);
+        if (!segments.length) return null;
+        return { code: connector.code, points: compressed, segments, trunk: withoutTip(segments, clearance * 2),
+          length: segments.reduce((sum, s) => sum + Math.hypot(s.a.x-s.b.x,s.a.y-s.b.y), 0) };
+      }
+      const col = node % W, row = Math.floor(node / W);
+      const next = [[col > 0, node-1, 1], [col < W-1, node+1, 1],
+        [row > 0, node-W, 2], [row < H-1, node+W, 2]];
+      for (const [valid, n, d] of next) {
+        if (!valid) continue;
+        const b = point(n);
+        if (obstacles.some(box => touchesBox({ a,b }, box, box.pad))) continue;
+        const cost = g + Math.abs(a.x-b.x) + Math.abs(a.y-b.y) + (dir && dir !== d ? clearance * 2 : 0);
+        const key = n*3+d;
+        if (cost >= best[key]) continue;
+        best[key] = cost; parent[key] = id; push({ id:key, g:cost, f:cost+h(b) });
+      }
+    }
+    return null;
+  }
+  const distance = c => {
+    const box = byCode.get(c.code);
+    return box ? Math.abs(box.x+box.width/2-c.b.x)+Math.abs(box.y+box.height/2-c.b.y) : 0;
+  };
+  const sorted = [...connectors].sort((a,b) => distance(a)-distance(b) || a.code.localeCompare(b.code));
+  const crowded = [...sorted].sort((a,b) => gapByCode.get(a.code)-gapByCode.get(b.code));
+  for (const order of [sorted, [...sorted].reverse(), crowded]) {
+    const routes = [];
+    for (const connector of order) {
+      const path = pathFor(connector, routes);
+      if (!path || routes.some(other => {
+        // Never allow intersecting or touching wires, even if nearby lots need
+        // tighter spacing than the normal preferred clearance.
+        const gap = pairGap(path.code,other.code);
+        return path.segments.some(a => other.segments.some(b => tooClose(a,b,gap)));
+      })) break;
+      routes.push(path);
+    }
+    if (routes.length === connectors.length) return routes;
+  }
+  return null;
+}
+
 export function routeOverviewConnectors(connectors, options = {}) {
   const { avoid = [], boxes = [], frame, diagonalLimit = 0 } = options;
   if (options.strict) {
-    return solveConnectorRoutes(connectors, { ...options, boxes: [...boxes, ...avoid], partial: false, diagonalLimit: 0 });
+    const protectedBoxes = [...boxes, ...avoid];
+    return solveConnectorRoutes(connectors, { ...options, boxes: protectedBoxes, partial: false, diagonalLimit: 0 })
+      ?? (options.adaptive ? routeAdaptiveGrid(connectors, protectedBoxes, frame, options.clearance ?? DEFAULT_CLEARANCE) : null);
   }
   if (!avoid.length) return solveConnectorRoutes(connectors, options);
 
@@ -439,3 +571,4 @@ export function routeOverviewPerimeter(connectors, { boxes, frame, avoid }) {
   }
   return null;
 }
+
