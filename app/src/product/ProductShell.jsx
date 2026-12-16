@@ -1,4 +1,5 @@
 import { readFreestyleUnits } from "../core/sales/freestyleUnits.js";
+import { confirmLeaveDesignDraft } from "../project/DesignSaveNavigation.js";
 import DesignSaveControls from "../project/DesignSaveControls.jsx";
 import { t } from "../i18n/language.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
@@ -149,10 +150,12 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   const visibleInventories = zones.length ? inventories.filter(inventory => inventory.zoneId === activeZoneId) : inventories;
   function selectInventory(id) {
     if (id !== inventoryId && inventories.some(inventory => inventory.id === id)) {
+      if (!confirmLeaveDesignDraft({ all: true })) return false;
       setInventorySelection({ projectId: project.id, id });
       try { sessionStorage.setItem(inventoryKey, id); }
       catch { /* The current selection stays available in memory. */ }
     }
+    return true;
   }
   function selectZone(nextZoneId) {
     if (!nextZoneId || nextZoneId === activeZoneId) return;
@@ -294,6 +297,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }, [detailVisible, exclusiveEditor]);
 
   function openProject(next) {
+    if (!confirmLeaveDesignDraft({ all: true })) return;
     writeProductRoute("project", next, "landing", { basePath });
     setProject(next);
     setScreen("project");
@@ -302,6 +306,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }
 
   function openProjects() {
+    if (!confirmLeaveDesignDraft({ all: true })) return;
     writeProductRoute("home", project, "landing", { basePath });
     setScreen("home");
     setMode("landing");
@@ -310,6 +315,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
 
   function openMode(nextMode) {
     const safeMode = !project.previewOnly && VALID_MODES.has(nextMode) ? nextMode : "landing";
+    if (safeMode !== mode && !confirmLeaveDesignDraft({ all: true })) return;
     writeProductRoute("project", project, safeMode, { basePath, handover: requestedGroup });
     setScreen("project");
     setMode(safeMode);
@@ -327,7 +333,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
           screen={screen}
           mode={mode}
           project={project}
-          onExitWorkspace={onExitWorkspace}
+          onExitWorkspace={() => { if (confirmLeaveDesignDraft({ all: true })) onExitWorkspace?.(); }}
           onProjects={openProjects}
           onMode={openMode}
           useDesignSystem={workspaceDesignEnabled && !guest}
@@ -392,7 +398,7 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
           zoneId={activeZoneId}
           onZone={selectZone}
           onInventory={id => {
-            selectInventory(id);
+            if (!selectInventory(id)) return;
             if (workspaceDesignEnabled) selectOverviewGroup(ALL_OVERVIEW_GROUP);
           }}
           overviewGroup={overviewGroup}
