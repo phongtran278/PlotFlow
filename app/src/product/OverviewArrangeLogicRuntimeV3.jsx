@@ -997,6 +997,10 @@ export default function OverviewArrangeLogicRuntimeV3() {
 
     function applySelected() {
       if (!selectedSolution?.feasible || (overlay && activeLayer() !== previewLayer)) return;
+      if (items.some(item => readJson(`${overviewCardLayoutKey(stage)}:connector-routes`, {})[item.code]?.locked)) {
+        window.alert("Mở khóa dây nối trước khi áp dụng Auto Arrange / Unlock connectors before applying Auto Arrange.");
+        return;
+      }
       const bounds = pdfBounds();
       if (!bounds) return;
       if (!sideContractSatisfied(selectedMode, selectedSolution.layout, selectedSolution.ratio, bounds)) return;
@@ -1037,7 +1041,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       if (!numbered && !selectedSolution.affected) {
         const key = `${overviewCardLayoutKey(stage)}:connector-routes`;
         const preferences = readJson(key, {});
-        items.forEach(item => delete preferences[item.code]);
+        items.forEach(item => { if (preferences[item.code]?.mode !== "manual") delete preferences[item.code]; });
         localStorage.setItem(key, JSON.stringify(preferences));
       }
       window.dispatchEvent(new CustomEvent("pf-overview-auto-arranged", {
