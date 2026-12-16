@@ -52,6 +52,7 @@ import { brandFont, buildBrandFontCss } from "./data/brandConfig";
 import InventoryTabs from "./product/InventoryTabs.jsx";
 import { useProjectContext } from "./project/ProjectContext.jsx";
 import { getActiveProjectStorage } from "./project/ProjectStorage.js";
+import { confirmLeaveDesignDraft } from "./project/DesignSaveNavigation.js";
 import { setDesignDraftPoster, canEditUnitProfiles, canEditWorkspaceDrafts, watchCloudProjectState } from "./project/CloudProjectState.js";
 import { readUnitProfiles, saveUnitArchitecture, saveUnitMapField, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
 import { inventoryStorageDomain } from "./core/sales/projectSalesSource.js";
@@ -641,6 +642,7 @@ function InventoryWorkspace() {
   }
 
   function openIssue(issue) {
+    if (issue.unitCode !== selectedUnitCode && !confirmLeaveDesignDraft()) return;
     issuesDialogRef.current?.close();
     setSelectedUnitCode(issue.unitCode);
     if (issue.kind === "missing") setManualLocateRequest({ code: issue.code });
@@ -674,6 +676,7 @@ function InventoryWorkspace() {
 
   function openWorkspace() {
     if (!draftCodes.size) return;
+    if (!draftCodes.has(selectedUnitCode) && !confirmLeaveDesignDraft()) return;
     setWorkspaceUnitCodes(draftCodes);
     setDraftUnitCodes(null);
     setExportUnitCodes((previous) => new Set([...previous].filter((code) => draftCodes.has(code))));
@@ -864,7 +867,7 @@ function InventoryWorkspace() {
           <div className="unit-list-header"><span>{uiText("CHỌN CĂN VÀ XUẤT ẢNH")}</span><strong>{1080 * exportScale}×{1920 * exportScale}</strong></div>
           <DetailUnitSelection showHandover={!isVgpDetail} units={units} currentCode={selectedUnit?.unitCode}
             selectedCodes={selectedExportCodes} onSelectionChange={(codes, checked) => updateSelection(setExportUnitCodes, codes, checked)}
-            onOpen={(code) => { setSelectedUnitCode(code); closeFineTune(); }}
+            onOpen={(code) => { if (code !== selectedUnitCode && !confirmLeaveDesignDraft()) return; setSelectedUnitCode(code); closeFineTune(); }}
             disabled={isExporting || sourceClass === "loading"} />
           <div className="export-scale-picker">
             {[1,2,3,4,5].map((scale) => <button key={scale} type="button" className={exportScale === scale ? "active" : ""} onClick={() => setExportScale(scale)}>{scale}×</button>)}
@@ -928,7 +931,7 @@ function InventoryWorkspace() {
             const result = locatorResults[code];
             const badge = statusLabel(result?.status, overrides[code] || manuallyLocated[code]);
             return (
-              <button key={unit.unitCode} className={`unit-select ${selectedUnit?.unitCode === unit.unitCode ? "active" : ""}`} onClick={() => { setSelectedUnitCode(unit.unitCode); closeFineTune(); }} disabled={isExporting}>
+              <button key={unit.unitCode} className={`unit-select ${selectedUnit?.unitCode === unit.unitCode ? "active" : ""}`} onClick={() => { if (unit.unitCode !== selectedUnitCode && !confirmLeaveDesignDraft()) return; setSelectedUnitCode(unit.unitCode); closeFineTune(); }} disabled={isExporting}>
                 <span className="unit-main"><strong>{unit.unitCode}</strong><em className={`floorplan-badge ${badge.className}`}>{badge.icon} {badge.text}</em></span>
                 <span>{formatUnitPrice(unit.priceEarly)}</span>
               </button>
