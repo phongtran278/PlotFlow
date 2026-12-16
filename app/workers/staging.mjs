@@ -1,4 +1,5 @@
 import { FEATURE_FLAGS_PATH, RELEASE_METADATA_PATH, featureFlagsResponse, releaseMetadataResponse } from "../src/product/featureFlags.js";
+import { cmsGateway } from "./cms-gateway.mjs";
 import { PROJECTS } from "../src/product/projectCatalog.js";
 
 const legacyLogin = new Set(["/login", "/login/", "/login.html"]);
@@ -29,6 +30,8 @@ const PRESENCE_PATH = /^\/units\/[A-Z0-9][A-Z0-9-]{0,31}\/(?:presence|cursor)$/;
 export default {
   async fetch(request, env) {
     const { origin, pathname } = new URL(request.url);
+    const cmsResponse = await cmsGateway(request, env);
+    if (cmsResponse) return cmsResponse;
     if (pathname === FEATURE_FLAGS_PATH || pathname === RELEASE_METADATA_PATH) {
       if (origin !== STAGING_ORIGIN) return new Response("Not Found", { status: 404 });
       return pathname === FEATURE_FLAGS_PATH ? featureFlagsResponse(request, "staging", env) : releaseMetadataResponse(request, env.ASSETS);

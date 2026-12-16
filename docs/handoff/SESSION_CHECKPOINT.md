@@ -3,6 +3,15 @@
 > **Cập nhật / Updated:** 2026-12-14 (Asia/Ho_Chi_Minh)  
 > **Repository:** [phongtran278/PlotFlow](https://github.com/phongtran278/PlotFlow)
 
+## CMS Phase 01 Foundation — 2026-12-16 / Staging only
+
+- Base: `c1e290a6606c33bbf7f4b2b5183b5fb215586ca5` after save UX PR #300. Production remains `a0ddac027fd9f54400bffeb7ec4e90c3238af5b3`.
+- Phase 00 ADR approved; carry [blueprint](../architecture/PLOTFLOW_CMS_PHASE_00_BLUEPRINT.md) into the staging foundation branch. Phase 00 original PR #299 remains a historical draft; do not merge it independently if this foundation PR adds its document.
+- Branch: `feat/cms-foundation-staging-20261216`. [Provisioning and acceptance runbook](../architecture/PLOTFLOW_CMS_PHASE_01_STAGING.md).
+- Implemented isolated CMS API and React Admin shell, guarded database migration, JWT + separate permissions, versioned draft, publication snapshot, restore, audit, and staging gateway default off. / Code nền móng đã chuẩn bị, cờ staging tắt mặc định.
+- Local targeted routing/auth/API checks: 23/23 passed, mock storage. PostgreSQL integration, browser fixture and full workspace regression CI pending. Actual provider resource binding, cost, DB grants, backup, Access and authenticated staging smoke not yet verified. / Không báo Phase 01 đã live.
+- Next: pass CI, verify running staging and provision isolated database/role/cache-disabled Hyperdrive/Worker; configure owner secret privately; verify and enable only after tests. Do not change State API storage or production. / Chưa kích hoạt trước khi đủ điều kiện.
+
 ## Đã hoàn tất Đợt 1 → Đợt 5 (khóa trần nợ) / Completed Phases 1–4 + Phase 5 Debt Ceiling
 
 | Đợt / Phase | Kết quả / Outcome | Bằng chứng / Evidence |

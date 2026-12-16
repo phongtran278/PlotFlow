@@ -1,0 +1,88 @@
+name: PlotFlow CMS foundation checks
+on:
+  pull_request:
+    branches: [qa/direct-staging-deploy, main, release/direct-production-deploy]
+    paths: ['services/cms-api/**', 'app/cms-admin/**', 'app/vite.cms.config.js', 'app/workers/cms-gateway.mjs', 'app/workers/staging.mjs', 'app/tests/cms-gateway.test.mjs', '.github/workflows/cms-foundation-ci.yml']
+  push:
+    branches: [qa/direct-staging-deploy]
+    paths: ['services/cms-api/**', 'app/cms-admin/**', 'app/vite.cms.config.js', 'app/workers/cms-gateway.mjs', 'app/workers/staging.mjs', 'app/tests/cms-gateway.test.mjs', '.github/workflows/cms-foundation-ci.yml']
+permissions:
+  contents: read
+jobs:
+  cms-api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: cms-fixture-admin-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: services/cms-api/package-lock.json
+      - name: Create disposable role-separated fixture
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$PG_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE plotflow_cms_staging_migrator NOLOGIN;
+          CREATE ROLE plotflow_cms_staging_app LOGIN PASSWORD 'cms-fixture-app-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+          CREATE DATABASE plotflow_cms_staging OWNER plotflow_cms_staging_migrator;
+          REVOKE CONNECT ON DATABASE plotflow_cms_staging FROM PUBLIC;
+          GRANT CONNECT ON DATABASE plotflow_cms_staging TO plotflow_cms_staging_app;
+          CREATE DATABASE plotflow_engine_fixture;
+          REVOKE CONNECT ON DATABASE plotflow_engine_fixture FROM PUBLIC;
+          SQL
+          docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_engine_fixture -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA plotflow;
+          CREATE TABLE plotflow.project_state(id int PRIMARY KEY);
+          INSERT INTO plotflow.project_state VALUES (1);
+          SQL
+          if (echo 'SET ROLE plotflow_cms_staging_migrator;'; cat services/cms-api/migrations/001_foundation.sql) | docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_engine_fixture -v ON_ERROR_STOP=1; then
+            echo 'Migration unexpectedly accepted the engine DB'; exit 1
+          fi
+          (echo 'SET ROLE plotflow_cms_staging_migrator;'; cat services/cms-api/migrations/001_foundation.sql) | docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_cms_staging -v ON_ERROR_STOP=1
+      - run: npm ci && npm test
+        working-directory: services/cms-api
+      - name: PostgreSQL isolation and concurrent-write regression
+        working-directory: services/cms-api
+        env:
+          CMS_TEST_URL: postgresql://plotflow_cms_staging_app:cms-fixture-app-only@127.0.0.1:5432/plotflow_cms_staging
+          CMS_CI_POSTGRES_PASSWORD: cms-fixture-admin-only
+        run: npm run test:postgres
+      - run: node --test app/tests/cms-gateway.test.mjs
+  admin-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Build isolated React Studio without workspace media
+        working-directory: app
+        run: npm ci && npx --no-install vite build --config vite.cms.config.js
+      - name: Check Admin bundle and isolated build output
+        run: |
+          test -f services/cms-api/dist/index.html
+          grep -q '/admin/assets/' services/cms-api/dist/index.html
+          test ! -d app/dist
+          du -sh services/cms-api/dist
+      - name: Browser smoke on isolated Admin fixture
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cms-browser" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/cms-browser/node_modules/.bin/playwright" install --with-deps chromium
+          PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/cms-browser/node_modules/playwright/index.mjs" node services/cms-api/tools/browser-smoke.mjs

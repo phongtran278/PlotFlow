@@ -1,0 +1,94 @@
+// CMS Foundation: private editorial CRUD only. Public blog routing is Phase 02.
+export const STAGING_ORIGIN = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
+const ROOT = '/v1/cms/admin';
+const ENTRY = /^\/v1\/cms\/admin\/entries\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(publish|unpublish|revisions|restore))?$/;
+const MAX_BODY = 32 * 1024;
+const headers = { 'cache-control':'private, no-store', 'x-content-type-options':'nosniff', 'referrer-policy':'no-referrer', 'x-robots-tag':'noindex, nofollow', 'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" };
+const reply = (body,status=200,extra={}) => Response.json(body,{status,headers:{...headers,...extra}});
+export class CmsError extends Error { constructor(status,code){super(code);this.status=status;this.code=code;} }
+const fail = (status,code) => { throw new CmsError(status,code); };
+const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+const text = (v,max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+const exact = (ObjectValue,keys) => ObjectValue && typeof ObjectValue === 'object' && !Array.isArray(ObjectValue) && Object.keys(ObjectValue).every(k=>keys.includes(k)) && keys.every(k=>Object.hasOwn(ObjectValue,k));
+export function validateDraft(input){
+  if (!exact(input,['slug','locale','title','body']) || !text(input.title,160) || !['vi','en'].includes(input.locale) || typeof input.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug) || input.slug.length>100 || !Array.isArray(input.body) || input.body.length>100) fail(422,'invalid_draft');
+  for(const block of input.body){
+    if(!exact(block,['type','text']) || !['paragraph','heading','code'].includes(block.type) || !text(block.text,8000)) fail(422,'invalid_block');
+  }
+  if(new TextEncoder().encode(JSON.stringify(input)).byteLength>MAX_BODY) fail(413,'body_too_large');
+  return {slug:input.slug,locale:input.locale,title:input.title.trim(),body:input.body.map(b=>({type:b.type,text:b.text}))};
+}
+async function readJson(request){
+  if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')||'')) fail(415,'json_required');
+  if(Number(request.headers.get('content-length')||0)>MAX_BODY) fail(413,'body_too_large');
+  if(!request.body) fail(400,'invalid_json');
+  const reader=request.body.getReader(); const pieces=[]; let bytes=0;
+  try { for(;;){ const {done,value}=await reader.read(); if(done)break; bytes+=value.byteLength; if(bytes>MAX_BODY){await reader.cancel();fail(413,'body_too_large');} pieces.push(value); } } finally { reader.releaseLock(); }
+  const data=new Uint8Array(bytes); let pos=0; for(const p of pieces){data.set(p,pos);pos+=p.byteLength;}
+  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));}catch{fail(400,'invalid_json');}
+}
+function revision(request){const h=request.headers.get('if-match'); if(!h)fail(428,'version_required'); const m=/^"([1-9][0-9]{0,9})"$/.exec(h); if(!m||!Number.isSafeInteger(Number(m[1])))fail(400,'invalid_version');return Number(m[1]);}
+function etag(entry){return {'etag':`"${entry.lock_version}"`};}
+function assertOrigin(request){ if(request.headers.get('origin')!==STAGING_ORIGIN || request.headers.get('sec-fetch-site')==='cross-site')fail(403,'origin_not_allowed'); }
+function allowedMethod(request,methods){if(!methods.includes(request.method))fail(405,'method_not_allowed');}
+function safeAsset(path){return /^\/admin\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path);}
+export function createCms({authenticate,repositoryFactory}){
+  return {async fetch(request,env){
+    try {
+      const url=new URL(request.url),path=url.pathname;
+      if(url.origin!==STAGING_ORIGIN||env.CMS_ENV!=='staging'||env.CMS_ENABLED!=='1')return reply({error:'not_found'},404);
+      const isEntry=ENTRY.exec(path),isShell=path==='/admin'||path==='/admin/',isAsset=safeAsset(path);
+      const known = isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry;
+      if(!known)return reply({error:'not_found'},404);
+      if(!['GET','HEAD'].includes(request.method))assertOrigin(request);
+      const identity=await authenticate(request,env);
+      if(!identity?.id||typeof identity.id!=='string'||typeof identity.email!=='string')fail(401,'unauthorized');
+      const issuer=String(env.ACCESS_TEAM_DOMAIN||'').replace(/\/$/,'');
+      if(!issuer)fail(503,'auth_not_configured');
+      const actor={issuer,subject:identity.id};
+      // Static assets have no user data, but still require Access verification.
+      if(isAsset){allowedMethod(request,['GET','HEAD']);return asset(request,env,path.slice('/admin'.length));}
+      const repo=await repositoryFactory(env);
+      const rights=await repo.permissions(actor);
+      const bootstrapEligible=String(env.CMS_BOOTSTRAP_OWNER_EMAIL||'').trim().toLowerCase()===identity.email.trim().toLowerCase() && identity.email.length>0 && !(await repo.hasOwner());
+      if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible)fail(403,'cms_forbidden');return asset(request,env,'/index.html');}
+      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible)fail(403,'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible});}
+      if(path===ROOT+'/bootstrap'){
+        allowedMethod(request,['POST']);if(!bootstrapEligible)fail(403,'bootstrap_forbidden');
+        await repo.bootstrap(actor);return reply({ok:true},201);
+      }
+      const canRead=rights.some(x=>['owner','editor','publisher'].includes(x));
+      if(!canRead)fail(403,'cms_forbidden');
+      const canEdit=rights.includes('owner')||rights.includes('editor');
+      const canPublish=rights.includes('owner')||rights.includes('publisher');
+      if(path===ROOT+'/entries'){
+        allowedMethod(request,['GET','POST']);
+        if(request.method==='GET')return reply({entries:await repo.list()});
+        if(!canEdit)fail(403,'editor_required');
+        const entry=await repo.create(actor,validateDraft(await readJson(request)));return reply(entry,201,etag(entry));
+      }
+      const [,id,action]=isEntry;
+      if(!action&&request.method==='GET'){const entry=await repo.get(id);return reply(entry,200,etag(entry));}
+      if(action==='revisions'){allowedMethod(request,['GET']);return reply({revisions:await repo.revisions(id)});}
+      if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const entry=await repo.edit(actor,id,revision(request),validateDraft(await readJson(request)));return reply(entry,200,etag(entry));}
+      allowedMethod(request,['POST']);
+      if(action==='restore'){
+        if(!canEdit)fail(403,'editor_required');const body=await readJson(request);if(!exact(body,['revisionId'])||!uuid(body.revisionId))fail(422,'invalid_revision');
+        const entry=await repo.restore(actor,id,revision(request),body.revisionId);return reply(entry,200,etag(entry));
+      }
+      if(!canPublish)fail(403,'publisher_required');
+      const entry=await repo.publish(actor,id,revision(request),action==='publish');return reply(entry,200,etag(entry));
+    }catch(error){
+      if(error instanceof CmsError)return reply({error:error.code},error.status);
+      // Never return driver errors, connection strings, or user data.
+      return reply({error:'cms_unavailable'},503);
+    }
+  }};
+}
+async function asset(request,env,path){
+  if(!env.ADMIN_ASSETS)fail(503,'admin_assets_unavailable');
+  const response=await env.ADMIN_ASSETS.fetch(new Request(new URL(path,STAGING_ORIGIN),{method:request.method}));
+  if(!response.ok)fail(404,'not_found');
+  const secured=new Headers(response.headers);for(const [k,v] of Object.entries(headers))secured.set(k,v);
+  return new Response(response.body,{status:response.status,headers:secured});
+}

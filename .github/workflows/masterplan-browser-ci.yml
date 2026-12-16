@@ -192,7 +192,7 @@ jobs:
           mkdir -p "$bundle"
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist" || c.main !== "workers/staging.mjs" || c.services?.length !== 1 || c.services[0]?.binding !== "STATE_API" || c.services[0]?.service !== "plotflow-state-api-staging-isolated") process.exit(1)'
           node -e 'require("fs").writeFileSync("dist/site/plotflow-release.json", JSON.stringify({environment:"staging",commit:process.env.GITHUB_SHA}))'
-          tar -czf "$bundle/staging.tar.gz" dist wrangler.jsonc workers/staging.mjs src/product/projectCatalog.js src/product/featureFlags.js src/project/ProjectProfile.js src/projects
+          tar -czf "$bundle/staging.tar.gz" dist wrangler.jsonc workers/staging.mjs workers/cms-gateway.mjs src/product/projectCatalog.js src/product/featureFlags.js src/project/ProjectProfile.js src/projects
           tar -C ../services/state-api -czf "$bundle/state-api.tar.gz" src wrangler.jsonc package.json package-lock.json
           printf '%s\n' "$GITHUB_SHA" > "$bundle/source-commit.txt"
           cd "$bundle"
@@ -273,12 +273,15 @@ jobs:
       - name: Deploy to the staging UI Worker and measure time
         working-directory: staging-build
         env:
+          PLOTFLOW_CMS_STAGING_ENABLED: ${{ vars.PLOTFLOW_CMS_STAGING_ENABLED }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
         run: |
           : "${CLOUDFLARE_API_TOKEN:?Set this secret in the plotflow-staging-deploy environment}"
           : "${CLOUDFLARE_ACCOUNT_ID:?Set this variable in the plotflow-staging-deploy environment}"
+          # Optional CMS binding: only after isolated database and Worker are provisioned and verified.
+          node -e 'const fs=require("node:fs");const c=JSON.parse(fs.readFileSync("wrangler.jsonc","utf8"));if(c.name!=="plotflow-ui-staging"||c.services.length!==1)throw Error("Unexpected gateway target");if(process.env.PLOTFLOW_CMS_STAGING_ENABLED==="1"){c.services.push({binding:"CMS_API",service:"plotflow-cms-api-staging"});c.vars={...c.vars,PLOTFLOW_CMS_ENABLED:"1"};fs.writeFileSync("wrangler.jsonc",JSON.stringify(c,null,2));}'
           start=$SECONDS
           "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --message "PlotFlow staging CI $GITHUB_SHA"
           printf 'Wrangler deploy duration: %s seconds. Deployed to the staging UI Worker.\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
