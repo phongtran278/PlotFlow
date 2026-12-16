@@ -150,14 +150,19 @@ export default function OverviewArrangeLogicRuntimeV3() {
     }
 
     function scaleRatios() {
-      const smallestScale = Math.min(...items.map(item => item.baseScale));
-      const denseExclusive = denseRouting() || overviewDiagonalLimit(stage) > 0;
-      const minimum = currentGroup() === ALL_OVERVIEW_GROUP || denseExclusive ? 0.26 : MIN_AUTO_SCALE;
-      const floor = Math.min(1, minimum / smallestScale);
-      const ratios = [1, 0.94, 0.9, 0.86, 0.82, 0.78, 0.74, 0.72, 0.66, 0.60, 0.54, 0.48];
-      if (denseExclusive) ratios.push(0.42, 0.38, 0.34, 0.30);
-      ratios.push(floor);
-      return [...new Set(ratios.filter(ratio => ratio >= floor - 0.001))];
+      const smallest = Math.min(...items.map(item => item.baseScale));
+      const largest = Math.max(...items.map(item => item.baseScale));
+      const dense = denseRouting();
+      const minimum = dense ? 0.20 : overviewDiagonalLimit(stage) > 0 ? 0.26 : MIN_AUTO_SCALE;
+      // Search from the natural card size, not the previously arranged size.
+      // A small inventory may grow again after arranging a large inventory.
+      const ceiling = Math.max(1, 1 / largest);
+      const floor = Math.min(ceiling, minimum / smallest);
+      const targets = [1, .94, .90, .86, .82, .78, .74, .70, .66, .60, .54, .48,
+        .44, .42, .40, .38, .36, .34, .32, .30, .28, .26, .24, .22, .20];
+      const ratios = [ceiling, 1, ...targets.map(scale => scale / largest), floor];
+      return [...new Set(ratios.filter(ratio => ratio >= floor - .00001 && ratio <= ceiling + .00001))]
+        .sort((a,b) => b-a);
     }
 
     function denseRouting() {
@@ -428,8 +433,9 @@ export default function OverviewArrangeLogicRuntimeV3() {
 
     // Spread the cards over a single column before testing packed/multi-lane
     // layouts: crowded lot endpoints benefit from separate approach corridors.
-    function spreadLayout(mode, ratio, gap, bounds, groups, inset = EDGE_PAD_PX, slope = 0) {
+    function spreadLayout(mode, ratio, gap, bounds, groups, inset = EDGE_PAD_PX, slope = 0, skipLabels = false) {
       const safe = safeArea(bounds);
+      const protectedAreas = overviewProtectedMapAreas(stage.dataset.overviewProjectId, bounds);
       const layout = {};
       for (const [side, list] of [["left", groups.left], ["right", groups.right]]) {
         if (!list.length) continue;
@@ -437,28 +443,62 @@ export default function OverviewArrangeLogicRuntimeV3() {
           + slope * (side === "left" ? 1 : -1) * (a.anchor.x - b.anchor.x) * bounds.width / bounds.height || a.code.localeCompare(b.code));
         const width = Math.max(...column.map(item => sized(item, ratio).width));
         const height = Math.max(...column.map(item => sized(item, ratio).height));
+        const x = side === "left" ? inset + width / 2 : bounds.width - inset - width / 2;
         const top = safe.topPx + height / 2, bottom = bounds.height - height / 2;
         const step = (bottom-top) / Math.max(1, column.length-1);
         if (column.length > 1 && step < height + gap) return null;
-        const x = (inset + width / 2) / bounds.width;
-        column.forEach((item, index) => {
-          layout[item.code] = { x: side === "left" ? x : 1-x,
-            y: (column.length === 1 ? (top+bottom)/2 : top+step*index) / bounds.height };
-        });
+        const blocked = skipLabels ? protectedAreas
+          .filter(area => x - width/2 < area.x + area.width + 1 && x + width/2 > area.x - 1)
+          .map(area => [area.y - height/2 - 1, area.y + area.height + height/2 + 1])
+          .sort((a,b) => a[0]-b[0]) : [];
+        const forward = y => {
+          for (const [lo,hi] of blocked) if (y > lo && y < hi) y = hi;
+          return y;
+        };
+        const backward = y => {
+          for (const [lo,hi] of [...blocked].reverse()) if (y > lo && y < hi) y = lo;
+          return y;
+        };
+        // Compute the latest feasible slot from the bottom, then distribute
+        // evenly from the top while skipping any protected label intervals.
+        const latest = [];
+        let next = bottom;
+        for (let i=column.length-1;i>=0;i--) {
+          latest[i] = backward(next);
+          next = latest[i] - height - gap;
+        }
+        let previous = top - height - gap;
+        for (let i=0;i<column.length;i++) {
+          const target = column.length === 1 ? (top+bottom)/2 : top+step*i;
+          const earliest = forward(previous+height+gap);
+          if (earliest > latest[i]+.001) return null;
+          const preferred = forward(clamp(target,earliest,latest[i]));
+          const y = preferred <= latest[i] ? preferred : backward(latest[i]);
+          if (y < earliest-.001 || y > bottom+.001) return null;
+          layout[column[i].code] = { x: x/bounds.width, y: y/bounds.height };
+          previous = y;
+        }
       }
       return sideContractSatisfied(mode, layout, ratio, bounds) && layoutBoxes(layout, ratio, bounds) ? layout : null;
     }
 
     function solveSpread(mode, bounds, ratios, gap, limit = 3) {
-      let tries = 0;
+      // Budget routing per size so a crowded large-card candidate cannot
+      // exhaust the search before smaller (but still readable) sizes are tried.
       for (const ratio of ratios) {
         const groups = candidateSplits(mode, ratio, gap);
-        for (const split of groups.slice(0, 5)) for (const inset of [EDGE_PAD_PX, 3]) for (const slope of [0, -0.18, 0.18]) {
-          const layout = spreadLayout(mode, ratio, gap, bounds, split, inset, slope);
+        let tries = 0;
+        const visited = new Set();
+        candidates: for (const slope of [0, -0.18, 0.18]) for (const skipLabels of [true,false])
+          for (const inset of [EDGE_PAD_PX, 3, 1]) for (const split of groups.slice(0, 5)) {
+          const layout = spreadLayout(mode, ratio, gap, bounds, split, inset, slope, skipLabels);
           if (!layout) continue;
-          if (++tries > limit) return null;
+          const key = JSON.stringify(items.map(item => layout[item.code]));
+          if (visited.has(key)) continue;
+          visited.add(key);
+          if (++tries > limit) break candidates;
           const routes = connectorRoutes(layout, ratio, bounds, 420, false, true);
-          if (!routes) continue;
+          if (!routes || routes.length !== items.length) continue;
           const lanes = Number(split.left.length > 0) + Number(split.right.length > 0);
           return { feasible: true, mode, layout, ratio, gap, lanes,
             score: layoutScore(routes, bounds, ratio, gap, lanes, Math.abs(split.left.length - split.right.length)) };
@@ -475,7 +515,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const gaps = gapCandidates();
       if (items.some(item => !item.anchor.resolved)) return { feasible: false, reason: "All lots need a map position" };
       if (denseRouting()) {
-        const spread = solveSpread(mode, bounds, sizes, gaps.at(-1), attemptLimit <= 42 ? 2 : 12);
+        const spread = solveSpread(mode, bounds, sizes, gaps.at(-1), attemptLimit <= 42 ? 2 : 6);
         if (spread) return spread;
         attemptLimit = Math.min(attemptLimit, 72);
       }
@@ -886,7 +926,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
         footer.textContent = selectedSolution.affected
           ? `${coverage} · ${t("{{1}} cards can move", selectedSolution.affected.size)}`
           : numbered || selectedMode === PERIMETER_LAYOUT ? coverage
-          : [coverage, gapText, (selectedMode === "corners" ? t("{{1}} cards in lower corners", selectedSolution.cornerCount) : t(selectedSolution.lanes === 1 ? "{{1}} lane" : "{{1}} lanes", selectedSolution.lanes)), selectedSolution.ratio < 0.999 ? t("Auto fit {{1}}%", percent) : ""].filter(Boolean).join(" · ");
+          : [coverage, gapText, (selectedMode === "corners" ? t("{{1}} cards in lower corners", selectedSolution.cornerCount) : t(selectedSolution.lanes === 1 ? "{{1}} lane" : "{{1}} lanes", selectedSolution.lanes)), Math.abs(selectedSolution.ratio - 1) > 0.001 ? t("Auto fit {{1}}%", percent) : ""].filter(Boolean).join(" · ");
       }
       const apply = overlay.querySelector("[data-arrange-apply]");
       if (apply) {
@@ -905,7 +945,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
     }
 
     function persistScale(ratio) {
-      if (!items.length || (selectedMode !== PERIMETER_LAYOUT && selectedMode !== LOT_NUMBER_LAYOUT && ratio >= 0.999 && currentGroup() !== ALL_OVERVIEW_GROUP)) return;
+      if (!items.length || (selectedMode !== PERIMETER_LAYOUT && selectedMode !== LOT_NUMBER_LAYOUT && Math.abs(ratio - 1) < 0.001 && currentGroup() !== ALL_OVERVIEW_GROUP)) return;
       const group = currentGroup();
       const styles = readJson(overviewGroupStyleKey(stage), {});
       const finalScale = clamp(arrangedScale(items[0], ratio), 0.2, 2.2);
