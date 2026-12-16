@@ -118,6 +118,19 @@ export async function buildFloorplanIndex(pdfDoc, onProgress) {
   if (pdfDoc?.__plotflowPreparedMasterplan && preparedManifest) {
     const total = pdfDoc.numPages || 1;
     onProgress?.({ pageNumber: total, totalPages: total, textItems: 0, codes: Object.keys(preparedManifest.index).length });
+    if (preparedManifest.renderer?.includes("pdftotext-bbox")) {
+      // These entries store the lower-left corner and actual extents in PDF points.
+      // Attach the top-origin bounds used by the locator and saved crop signature.
+      return Object.fromEntries(Object.entries(preparedManifest.index).map(([code, matches]) => [
+        code,
+        matches.map(match => {
+          const { height: pageHeight } = preparedManifest.pages[match.pageNumber];
+          const { x, y, width, height } = match;
+          if (match.bbox || ![pageHeight, x, y, width, height].every(Number.isFinite)) return match;
+          return { ...match, bbox: { x0: x, y0: pageHeight - y - height, x1: x + width, y1: pageHeight - y } };
+        }),
+      ]));
+    }
     return preparedManifest.index;
   }
   const custom = await customLocator();
