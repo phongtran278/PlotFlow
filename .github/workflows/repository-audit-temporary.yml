@@ -1,0 +1,28 @@
+name: PlotFlow read-only repository inventory
+on:
+  push:
+    branches:
+      - cleanup/staging-repository-audit-20261216
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GIT_LFS_SKIP_SMUDGE: '1'
+      AUDIT_BASE: a0ddac027fd9f54400bffeb7ec4e90c3238af5b3
+      AUDIT_HEAD: 159625d0c45554cf016687ebc62c9ad552924ab2
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          lfs: false
+          persist-credentials: false
+      - name: Inventory all commits and scan current tracked code
+        run: python3 app/tools/repository-audit.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: plotflow-repo-audit-183
+          path: ${{ runner.temp }}/plotflow-repo-audit.json
+          retention-days: 14
