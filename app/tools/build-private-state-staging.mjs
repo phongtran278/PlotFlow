@@ -17,6 +17,7 @@ const result = spawnSync('npm', ['run', 'build'], {
 });
 if (result.error || result.status !== 0) throw new Error('Staging build failed');
 process.env.VITE_PLOTFLOW_MATERIAL_HOME = '1';
+process.env.PLOTFLOW_PUBLIC_SITE_ORIGIN = expected;
 await import('./build-public-site.mjs');
 let endpointFound = false;
 let count = 0;
