@@ -1,11 +1,12 @@
 import {CmsError} from './api.js';
+import {azureMediaConfigured,createAzureMediaStore} from './azure-media.js';
 const fail=(status,code)=>{throw new CmsError(status,code);};
 export const MAX_MEDIA=3*1024*1024;
 const ADMIN='/v1/cms/admin/media', PUBLIC='/v1/cms/public/media';
 const UUID='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 export const mediaRoute=path=>path===ADMIN||new RegExp('^'+ADMIN+'/'+UUID+'$').test(path);
 export const publicMediaRoute=path=>new RegExp('^'+PUBLIC+'/'+UUID+'$').test(path);
-export const mediaEnabled=env=>env.CMS_MEDIA_ENABLED==='1'&&!!env.CMS_MEDIA_BUCKET;
+export const mediaEnabled=env=>env.CMS_ENV==='staging'&&env.CMS_MEDIA_ENABLED==='1'&&(!!env.CMS_MEDIA_TEST_STORE||azureMediaConfigured(env));
 const ascii=(b,o,n)=>String.fromCharCode(...b.subarray(o,o+n));
 const u24=(b,o)=>b[o]+b[o+1]*256+b[o+2]*65536;
 const validSize=(w,h)=>Number.isInteger(w)&&Number.isInteger(h)&&w>0&&h>0&&w<=1920&&h<=1920;
@@ -41,6 +42,7 @@ const key=id=>'images/'+id+'.webp';
 const json=(x,status=200)=>Response.json(x,{status,headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff','x-robots-tag':'noindex, nofollow'}});
 export async function handleMedia(request,env,repo,actor,canEdit=false,isPublic=false){
  if(!mediaEnabled(env))fail(404,'media_disabled');
+ const store=env.CMS_MEDIA_TEST_STORE||createAzureMediaStore(env);
  const path=new URL(request.url).pathname,id=path.split('/').pop(),list=path===ADMIN;
  if(list&&request.method==='GET')return json({assets:await repo.mediaList()});
  if(list&&request.method==='POST'){
@@ -49,16 +51,16 @@ export async function handleMedia(request,env,repo,actor,canEdit=false,isPublic=
   const meta=mediaMetadata(request.headers.get('x-cms-media')),bytes=await boundedBody(request),dimensions=inspectWebP(bytes);
   const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
   const asset={id:crypto.randomUUID(),...meta,...dimensions,bytes:bytes.length,sha256};
-  // Only the dedicated private bucket is used; a failed DB insert removes the orphan.
+  // Only the dedicated private container is used; a failed DB insert removes the orphan.
   const k=key(asset.id);await repo.mediaCheckQuota(bytes.length);
-  const stored=await env.CMS_MEDIA_BUCKET.put(k,bytes,{httpMetadata:{contentType:'image/webp'},sha256,storageClass:'Standard',onlyIf:{etagDoesNotMatch:'*'}});if(!stored)fail(409,'media_id_collision');
+  const stored=await store.put(k,bytes,{httpMetadata:{contentType:'image/webp'},sha256,storageClass:'Standard',onlyIf:{etagDoesNotMatch:'*'}});if(!stored)fail(409,'media_id_collision');
   try{return json(await repo.mediaCreate(actor,asset),201);}catch(e){
    // Known rejected transactions may be cleaned up. Unknown commit outcome: keep private orphan for reconciliation, never delete a possibly committed object's bytes.
-   if(e instanceof CmsError)await env.CMS_MEDIA_BUCKET.delete(k).catch(()=>{});throw e;
+   if(e instanceof CmsError)await store.delete(k).catch(()=>{});throw e;
   }
  }
  if(list||!['GET','HEAD'].includes(request.method))fail(405,'method_not_allowed');
  const row=await repo.mediaGet(id,isPublic);if(!row)fail(404,'media_not_found');
- const object=await env.CMS_MEDIA_BUCKET.get(key(id));if(!object||object.size!==row.bytes||!object.checksums?.sha256||Array.from(new Uint8Array(object.checksums.sha256),x=>x.toString(16).padStart(2,'0')).join('')!==row.sha256)fail(404,'media_not_found');
+ const object=await store.get(key(id));if(!object||object.size!==row.bytes||!object.checksums?.sha256||Array.from(new Uint8Array(object.checksums.sha256),x=>x.toString(16).padStart(2,'0')).join('')!==row.sha256)fail(404,'media_not_found');
  return new Response(request.method==='HEAD'?null:object.body,{headers:{'content-type':'image/webp','content-length':String(row.bytes),'cache-control':'private, no-store','x-content-type-options':'nosniff','x-robots-tag':'noindex, nofollow','content-security-policy':"default-src 'none'; sandbox",'content-disposition':'inline'}});
 }

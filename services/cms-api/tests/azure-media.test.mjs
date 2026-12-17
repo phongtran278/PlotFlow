@@ -1,0 +1,23 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {createAzureMediaStore,azureMediaConfigured} from '../src/azure-media.js';
+const id='00000000-0000-0000-0000-000000000001', key='images/'+id+'.webp';
+const env={CMS_ENV:'staging',CMS_MEDIA_PROVIDER:'azure',CMS_AZURE_CLIENT_ID:id,CMS_AZURE_TENANT_ID:id,CMS_AZURE_CLIENT_SECRET:'fixture-only'};
+const bytes=new Uint8Array([12,34,56]);
+test('Azure scoped OAuth, no public URL, conditional write and read SHA validation',async()=>{
+ const calls=[];
+ const req=async(url,options)=>{calls.push({url,options});if(url.startsWith('https://login.microsoftonline.com/')){assert.equal(options.body.get('scope'),'https://storage.azure.com/.default');return Response.json({access_token:'fixture-bearer',expires_in:3600});}
+ assert.equal(url,'https://plotflowstaging.blob.core.windows.net/plotflow-cms-media-staging/'+key);assert.equal(options.headers.authorization,'Bearer fixture-bearer');assert.equal(options.redirect,'error');
+ if(options.method==='PUT'){assert.equal(options.headers['if-none-match'],'*');assert.equal(options.headers['content-md5'],createHash('md5').update(bytes).digest('base64'));return new Response(null,{status:201,headers:{'content-md5':options.headers['content-md5']}});}
+ if(options.method==='GET')return new Response(bytes,{headers:{'content-type':'image/webp','content-length':String(bytes.length)}});
+ return new Response(null,{status:202});};
+ const store=createAzureMediaStore(env,req);assert.ok(await store.put(key,bytes,{}));const read=await store.get(key);assert.deepEqual(read.body,bytes);assert.equal(Buffer.from(read.checksums.sha256).toString('hex'),createHash('sha256').update(bytes).digest('hex'));await store.delete(key);assert.equal(calls.length,4);
+ await assert.rejects(store.get('../plotflow-state-private/secret'),/unavailable/);
+ assert.equal(azureMediaConfigured({...env,CMS_ENV:'production'}),false);assert.equal(azureMediaConfigured({...env,CMS_AZURE_CLIENT_SECRET:''}),false);
+});
+test('Azure collision, malformed body and auth failure fail closed',async()=>{
+ const local={...env};let get=false;const mock=async(url,opts)=>url.includes('login.microsoftonline.com')?Response.json({access_token:'fixture',expires_in:3600}):opts.method==='PUT'?new Response(null,{status:412}):new Response(bytes,{headers:{'content-type':'image/webp','content-length':'1'}});
+ const store=createAzureMediaStore(local,mock);assert.equal(await store.put(key,bytes,{}),null);await assert.rejects(store.get(key),/unavailable/);
+ await assert.rejects(createAzureMediaStore({...env},async()=>new Response(null,{status:401})).get(key),/unavailable/);
+});

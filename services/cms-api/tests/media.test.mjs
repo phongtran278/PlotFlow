@@ -17,7 +17,7 @@ test('role checks, disabled flag, bounded upload, private and published-only ima
  const repo={permissions:async a=>a.subject==='owner'?['owner']:a.subject==='publisher'?['publisher']:[],hasOwner:async()=>true,mediaList:async()=>[...rows.values()],mediaCheckQuota:async()=>{},mediaCreate:async(_,a)=>{if(failInsert)throw new CmsError(409,'media_quota_reached');rows.set(a.id,a);return a;},mediaGet:async(i,pub)=>pub&&!published?null:rows.get(i)};
  const bucket={put:async(k,v,o)=>{objects.set(k,{body:v,size:v.length,checksums:{sha256:Uint8Array.from(Buffer.from(o.sha256,'hex')).buffer}});return {};},get:async k=>objects.get(k),delete:async k=>objects.delete(k)};
  const cms=createCms({authenticate:async r=>r.headers.has('x-fixture')?{id:r.headers.get('x-fixture'),email:'test@invalid.example'}:null,repositoryFactory:async()=>repo});
- const request=(path,role,method='GET',body,extra={},e=env)=>cms.fetch(new Request(base+path,{method,headers:{...(role?{'x-fixture':role}:{}),origin:base,...extra},...(body?{body}:{})}),{...e,CMS_MEDIA_BUCKET:bucket});
+ const request=(path,role,method='GET',body,extra={},e=env)=>cms.fetch(new Request(base+path,{method,headers:{...(role?{'x-fixture':role}:{}),origin:base,...extra},...(body?{body}:{})}),{...e,CMS_MEDIA_TEST_STORE:bucket});
  const root='/v1/cms/admin/media',headers={'content-type':'image/webp','x-cms-media':META};
  assert.equal((await request(root,null)).status,401);assert.equal((await request(root,'other')).status,403);assert.equal((await request(root,'publisher','POST',bytes,headers)).status,403);
  assert.equal((await request(root,'owner','GET',null,{}, {...env,CMS_MEDIA_ENABLED:'0'})).status,404);
