@@ -275,6 +275,7 @@ jobs:
         if: vars.PLOTFLOW_CMS_STAGING_DEPLOY == '1'
         working-directory: cms-source/services/cms-api
         env:
+          CMS_STAGING_MEDIA_ENABLED: ${{ vars.CMS_STAGING_MEDIA_ENABLED }}
           CMS_STAGING_HYPERDRIVE_ID: ${{ vars.CMS_STAGING_HYPERDRIVE_ID }}
           CMS_STAGING_ACCESS_TEAM_DOMAIN: ${{ vars.CMS_STAGING_ACCESS_TEAM_DOMAIN }}
           CMS_STAGING_ACCESS_AUD: ${{ vars.CMS_STAGING_ACCESS_AUD }}

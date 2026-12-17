@@ -11,7 +11,12 @@ export function parseLink(value){
 }
 export function splitBody(body){
  const meta=body?.[0]?.type==='meta'?parseMeta(body[0].text):null;
- return {meta:meta||emptyMeta(),blocks:(Array.isArray(body)?body:[]).filter(b=>['paragraph','heading','code','link'].includes(b.type))};
+ return {meta:meta||emptyMeta(),blocks:(Array.isArray(body)?body:[]).filter(b=>['paragraph','heading','code','link','image','cover'].includes(b.type))};
 }
 export function packBody(meta,blocks){return [...(meta.category||meta.summary||meta.tags.length?[{type:'meta',text:JSON.stringify(meta)}]:[]),...blocks.filter(b=>b.text.trim())];}
 export function headings(blocks){return blocks.flatMap((b,i)=>b.type==='heading'?[{id:'section-'+(i+1),text:b.text}]:[]);}
+
+export function parseImage(value){
+ if(typeof value!=='string')return null;const i=value.indexOf('|');if(i<0)return null;const id=value.slice(0,i),alt=value.slice(i+1);if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id)||!alt.trim()||alt.length>240||/[\x00-\x1f\x7f]/.test(alt))return null;return {id,alt:alt.trim()};
+}
+export const mediaIds=body=>[...new Set(body.filter(b=>b.type==='image'||b.type==='cover').map(b=>parseImage(b.text)?.id).filter(Boolean))];

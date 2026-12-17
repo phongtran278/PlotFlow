@@ -30,6 +30,13 @@ test('only known marketing assets use the public fallback', async () => {
   const env = { ASSETS: { fetch: request => new Response(new URL(request.url).pathname) } };
   const request = (path, headers = {}) => worker.fetch(new Request(origin + path, { headers }), env);
   assert.equal((await request('/site/assets/index-build.js')).status, 200);
+  for (const path of ['/site/plotflow-og.jpg', '/site/plotflow-og.jpg?v=white-3']) {
+    const response = await request(path);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), '/site/plotflow-og.jpg');
+  }
+  assert.equal((await request('/site/other.jpg')).status, 404);
+  assert.equal((await request('/site/plotflow-og.jpg/extra')).status, 404);
   assert.equal((await request('/site/missing')).status, 404);
   assert.equal((await request('/du-an/unknown')).status, 404);
   const session = await request('/site/session', { Cookie: 'CF_Authorization=invalid' });
