@@ -1,0 +1,39 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {createCms,CmsError,STAGING_ORIGIN as base,validateDraft} from '../src/api.js';import {inspectWebP,MAX_MEDIA} from '../src/media.js';
+import {previewResponse,blogResponse} from '../src/blog.js';
+const bytes=Uint8Array.from(Buffer.from('UklGRjQAAABXRUJQVlA4ICgAAABwAQCdASoQAAgAAQAcJaACdAFAAAD+82js3/9NI//ppH/9NI+HMAAA','base64'));
+const id='00000000-0000-0000-0000-000000000001';
+const META=encodeURIComponent(JSON.stringify({name:'Test',alt:'Ảnh mẫu',collection:'Journal'}));
+const env={CMS_ENV:'staging',CMS_ENABLED:'1',CMS_MEDIA_ENABLED:'1',ACCESS_TEAM_DOMAIN:'https://fixture.cloudflareaccess.com'};
+test('static WebP framing, dimensions, metadata rejection, and size bound',()=>{
+ assert.deepEqual(inspectWebP(bytes),{width:16,height:8});
+ assert.throws(()=>inspectWebP(new TextEncoder().encode('<svg/>')),{code:'invalid_webp'});
+ const bad=bytes.slice();bad.set(new TextEncoder().encode('EXIF'),12);assert.throws(()=>inspectWebP(bad),{code:'invalid_webp'});
+ const badsize=bytes.slice();badsize[4]=0;assert.throws(()=>inspectWebP(badsize),{code:'invalid_webp'});
+ assert.throws(()=>inspectWebP(new Uint8Array(MAX_MEDIA+1)),{code:'invalid_webp'});
+});
+test('role checks, disabled flag, bounded upload, private and published-only image retrieval, checksum',async()=>{
+ const rows=new Map(),objects=new Map();let published=false,failInsert=false;
+ const repo={permissions:async a=>a.subject==='owner'?['owner']:a.subject==='publisher'?['publisher']:[],hasOwner:async()=>true,mediaList:async()=>[...rows.values()],mediaCheckQuota:async()=>{},mediaCreate:async(_,a)=>{if(failInsert)throw new CmsError(409,'media_quota_reached');rows.set(a.id,a);return a;},mediaGet:async(i,pub)=>pub&&!published?null:rows.get(i)};
+ const bucket={put:async(k,v,o)=>{objects.set(k,{body:v,size:v.length,checksums:{sha256:Uint8Array.from(Buffer.from(o.sha256,'hex')).buffer}});return {};},get:async k=>objects.get(k),delete:async k=>objects.delete(k)};
+ const cms=createCms({authenticate:async r=>r.headers.has('x-fixture')?{id:r.headers.get('x-fixture'),email:'test@invalid.example'}:null,repositoryFactory:async()=>repo});
+ const request=(path,role,method='GET',body,extra={},e=env)=>cms.fetch(new Request(base+path,{method,headers:{...(role?{'x-fixture':role}:{}),origin:base,...extra},...(body?{body}:{})}),{...e,CMS_MEDIA_BUCKET:bucket});
+ const root='/v1/cms/admin/media',headers={'content-type':'image/webp','x-cms-media':META};
+ assert.equal((await request(root,null)).status,401);assert.equal((await request(root,'other')).status,403);assert.equal((await request(root,'publisher','POST',bytes,headers)).status,403);
+ assert.equal((await request(root,'owner','GET',null,{}, {...env,CMS_MEDIA_ENABLED:'0'})).status,404);
+ assert.equal((await request(root,'owner','POST',bytes,{'content-type':'image/png','x-cms-media':META})).status,415);
+ assert.equal((await request(root,'owner','POST',bytes,{...headers,'content-length':String(MAX_MEDIA+1)})).status,413);
+ assert.equal((await request(root,'owner','POST',bytes,{...headers,origin:'https://evil.example'})).status,403);
+ let r=await request(root,'owner','POST',bytes,headers);assert.equal(r.status,201);const a=await r.json();assert.equal(a.width,16);assert.equal(a.sha256.length,64);
+ assert.equal((await request(root+'/'+a.id,null)).status,401);assert.equal((await request(root+'/'+a.id,'owner')).headers.get('content-type'),'image/webp');
+ const publicPath='/v1/cms/public/media/'+a.id;assert.equal((await request(publicPath,null)).status,404);published=true;r=await request(publicPath,null);assert.equal(r.status,200);assert.deepEqual(new Uint8Array(await r.arrayBuffer()),bytes);assert.equal(r.headers.get('cache-control'),'private, no-store');published=false;assert.equal((await request(publicPath,null)).status,404);
+ failInsert=true;assert.equal((await request(root,'owner','POST',bytes,headers)).status,409);assert.equal(objects.size,1);
+ assert.equal((await request(root+'/'+a.id,'owner','DELETE')).status,405);
+});
+test('image refs are typed and escaped, private preview never points to public images',async()=>{
+ const image={type:'image',text:id+'|<unsafe alt>'},cover={...image,type:'cover'},entry={title:'Article',slug:'article',locale:'vi',body:[cover,image]};
+ assert.equal(validateDraft(entry).body.length,2);assert.throws(()=>validateDraft({...entry,body:[image,cover]}),{code:'cover_position'});
+ assert.throws(()=>validateDraft({...entry,body:[{type:'image',text:'https://evil.example/x'}]}),{code:'invalid_image_reference'});
+ const priv=await previewResponse(entry,'GET').text();assert.match(priv,/\/v1\/cms\/admin\/media\//);assert.doesNotMatch(priv,/\/v1\/cms\/public\/media\//);assert.match(priv,/&lt;unsafe alt&gt;/);
+ const r=await blogResponse(new Request(base+'/blog/article'),{publicGet:async()=>entry});const html=await r.text();assert.match(html,/\/v1\/cms\/public\/media\//);assert.match(html,/article-cover/);assert.match(r.headers.get('content-security-policy'),/img-src 'self'/); // CSP also checked below
+});

@@ -21,3 +21,16 @@ test('real PostgreSQL: isolation, optimistic concurrency, immutable revisions, p
  const engine=new URL(url);engine.pathname='/plotflow_engine_fixture';const denied=new Client({connectionString:engine.href});try{await assert.rejects(denied.connect(),{code:'42501'});}finally{await denied.end().catch(()=>{});}
  const wrongRole=new URL(url);wrongRole.username='postgres';wrongRole.password=process.env.CMS_CI_POSTGRES_PASSWORD||'';await assert.rejects(new PostgresRepository(wrongRole.href).verify(),{code:'database_boundary_rejected'});
 });
+
+test('media DB fixture: immutable metadata, reference validation and publication gate',async()=>{
+ const a={id:'00000000-0000-0000-0000-000000000031',name:'Fixture',alt:'Fixture alt',collection:'Journal',bytes:64,width:16,height:8,sha256:'a'.repeat(64)};
+ await repo.mediaCheckQuota(a.bytes);await repo.mediaCreate(owner,a);
+ assert.equal((await repo.mediaList()).some(x=>x.id===a.id),true);
+ assert.equal(await repo.mediaGet(a.id,true),null);
+ const d={slug:'media-fixture',locale:'vi',title:'Media fixture',body:[{type:'cover',text:a.id+'|Alt'}]};
+ await assert.rejects(repo.create(owner,{...d,slug:'bad-media',body:[{type:'image',text:'00000000-0000-0000-0000-000000000099|Missing'}]}),{code:'unknown_media_reference'});
+ const e=await repo.create(owner,d);assert.equal(await repo.mediaGet(a.id,true),null);
+ await repo.publish(owner,e.id,e.lock_version,true);assert.equal((await repo.mediaGet(a.id,true)).id,a.id);
+ await repo.publish(owner,e.id,e.lock_version+1,false);assert.equal(await repo.mediaGet(a.id,true),null);
+ await inspect(async c=>{await assert.rejects(c.query('DELETE FROM cms.media_assets WHERE id=$1',[a.id]),{code:'42501'});});
+});

@@ -1,6 +1,7 @@
 // CMS editorial CRUD and published-only staging blog.
 import {isBlogRoute,blogResponse,previewResponse} from './blog.js';
-import {parseMeta,parseLink} from './blog-content.js';
+import {mediaRoute,publicMediaRoute,mediaEnabled,handleMedia} from './media.js';
+import {parseMeta,parseLink,parseImage,mediaIds} from './blog-content.js';
 export const STAGING_ORIGIN = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
 const ROOT = '/v1/cms/admin';
 const ENTRY = /^\/v1\/cms\/admin\/entries\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(publish|unpublish|revisions|restore))?$/;
@@ -15,9 +16,11 @@ const exact = (ObjectValue,keys) => ObjectValue && typeof ObjectValue === 'objec
 export function validateDraft(input){
   if (!exact(input,['slug','locale','title','body']) || !text(input.title,160) || !['vi','en'].includes(input.locale) || typeof input.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug) || input.slug.length>100 || input.slug==='index' || !Array.isArray(input.body) || input.body.length>100) fail(422,'invalid_draft');
   for(const [i,block] of input.body.entries()){
-    if(!exact(block,['type','text']) || !['paragraph','heading','code','meta','link'].includes(block.type) || !text(block.text,8000)) fail(422,'invalid_block');
+    if(!exact(block,['type','text']) || !['paragraph','heading','code','meta','link','image','cover'].includes(block.type) || !text(block.text,8000)) fail(422,'invalid_block');
     if(block.type==='meta'&&(i!==0||!parseMeta(block.text)))fail(422,'invalid_metadata');
     if(block.type==='link'&&!parseLink(block.text))fail(422,'invalid_link');
+    if(['image','cover'].includes(block.type)&&!parseImage(block.text))fail(422,'invalid_image_reference');
+    if(block.type==='cover'&&(i>1||(i===1&&input.body[0].type!=='meta')))fail(422,'cover_position');
   }
   if(new TextEncoder().encode(JSON.stringify(input)).byteLength>MAX_BODY) fail(413,'body_too_large');
   return {slug:input.slug,locale:input.locale,title:input.title.trim(),body:input.body.map(b=>({type:b.type,text:b.text}))};
@@ -41,10 +44,11 @@ export function createCms({authenticate,repositoryFactory}){
     try {
       const url=new URL(request.url),path=url.pathname;
       if(url.origin!==STAGING_ORIGIN||env.CMS_ENV!=='staging'||env.CMS_ENABLED!=='1')return reply({error:'not_found'},404);
+      if(publicMediaRoute(path))return await handleMedia(request,env,await repositoryFactory(env),null,false,true);
       if(isBlogRoute(path))return await blogResponse(request,await repositoryFactory(env));
       const preview=/^\/admin\/preview\/([a-f0-9-]{36})$/.exec(path);
       const isEntry=ENTRY.exec(path),isShell=path==='/admin'||path==='/admin/',isAsset=safeAsset(path);
-      const known = isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry||preview;
+      const known = isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry||preview||mediaRoute(path);
       if(!known)return reply({error:'not_found'},404);
       if(!['GET','HEAD'].includes(request.method))assertOrigin(request);
       const identity=await authenticate(request,env);
@@ -58,7 +62,7 @@ export function createCms({authenticate,repositoryFactory}){
       const rights=await repo.permissions(actor);
       const bootstrapEligible=String(env.CMS_BOOTSTRAP_OWNER_EMAIL||'').trim().toLowerCase()===identity.email.trim().toLowerCase() && identity.email.length>0 && !(await repo.hasOwner());
       if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible)fail(403,'cms_forbidden');return asset(request,env,'/index.html');}
-      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible)fail(403,'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible});}
+      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible)fail(403,'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(mediaEnabled(env)?{mediaEnabled:true}:{})});}
       if(path===ROOT+'/bootstrap'){
         allowedMethod(request,['POST']);if(!bootstrapEligible)fail(403,'bootstrap_forbidden');
         await repo.bootstrap(actor);return reply({ok:true},201);
@@ -68,22 +72,25 @@ export function createCms({authenticate,repositoryFactory}){
       if(preview){allowedMethod(request,['GET','HEAD']);if(!uuid(preview[1]))fail(404,'not_found');return previewResponse(await repo.get(preview[1]),request.method);}
       const canEdit=rights.includes('owner')||rights.includes('editor');
       const canPublish=rights.includes('owner')||rights.includes('publisher');
+      if(mediaRoute(path))return await handleMedia(request,env,repo,actor,canEdit);
+      const draftInput=async()=>{const draft=validateDraft(await readJson(request));if(mediaIds(draft.body).length&&!mediaEnabled(env))fail(422,'media_disabled');return draft;};
       if(path===ROOT+'/entries'){
         allowedMethod(request,['GET','POST']);
         if(request.method==='GET')return reply({entries:await repo.list()});
         if(!canEdit)fail(403,'editor_required');
-        const entry=await repo.create(actor,validateDraft(await readJson(request)));return reply(entry,201,etag(entry));
+        const entry=await repo.create(actor,await draftInput());return reply(entry,201,etag(entry));
       }
       const [,id,action]=isEntry;
       if(!action&&request.method==='GET'){const entry=await repo.get(id);return reply(entry,200,etag(entry));}
       if(action==='revisions'){allowedMethod(request,['GET']);return reply({revisions:await repo.revisions(id)});}
-      if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const entry=await repo.edit(actor,id,revision(request),validateDraft(await readJson(request)));return reply(entry,200,etag(entry));}
+      if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const entry=await repo.edit(actor,id,revision(request),await draftInput());return reply(entry,200,etag(entry));}
       allowedMethod(request,['POST']);
       if(action==='restore'){
         if(!canEdit)fail(403,'editor_required');const body=await readJson(request);if(!exact(body,['revisionId'])||!uuid(body.revisionId))fail(422,'invalid_revision');
         const entry=await repo.restore(actor,id,revision(request),body.revisionId);return reply(entry,200,etag(entry));
       }
       if(!canPublish)fail(403,'publisher_required');
+      if(action==='publish'&&!mediaEnabled(env)&&mediaIds((await repo.get(id)).body||[]).length)fail(422,'media_disabled');
       const entry=await repo.publish(actor,id,revision(request),action==='publish');return reply(entry,200,etag(entry));
     }catch(error){
       if(error instanceof CmsError)return reply({error:error.code},error.status);

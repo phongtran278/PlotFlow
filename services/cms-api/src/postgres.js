@@ -1,5 +1,9 @@
 import {Client} from 'pg';
 import {CmsError} from './api.js';
+import {mediaIds} from './blog-content.js';
+async function verifyMedia(c,body){const ids=mediaIds(body);if(!ids.length)return;const {rows}=await c.query('SELECT id FROM cms.media_assets WHERE id=ANY($1::uuid[])',[ids]);if(rows.length!==ids.length)fail(422,'unknown_media_reference');}
+const MEDIA_FIELDS='id,name,alt,collection,bytes,width,height,sha256,created_at';
+async function mediaQuota(c,bytes){const {rows}=await c.query('SELECT count(*)::int AS n,COALESCE(sum(bytes),0)::int AS total FROM cms.media_assets');if(rows[0].n>=100||rows[0].total+bytes>200*1024*1024)fail(409,'media_quota_reached');}
 const fail=(status,code)=>{throw new CmsError(status,code);};
 const VIEW=`SELECT e.id,e.slug,e.locale,e.lock_version,e.published_revision_id,e.updated_at,
  r.id AS draft_revision_id,r.title,r.body,r.revision_no
@@ -13,6 +17,7 @@ async function rights(client,actor,permissions){
  return rows;
 }
 async function newRevision(client,id,actor,title,body){
+ await verifyMedia(client,body);
  const {rows}=await client.query(`INSERT INTO cms.revisions(entry_id,revision_no,title,body,author_id)
  SELECT $1,COALESCE(MAX(revision_no),0)+1,$2,$3::jsonb,$4 FROM cms.revisions WHERE entry_id=$1 RETURNING id`,[id,title,JSON.stringify(body),actor]);
  return rows[0].id;
@@ -35,6 +40,11 @@ export class PostgresRepository {
   finally{await client.end().catch(()=>{});}
  }
  verify(){return this.withClient(()=>true);}
+ mediaList(){return this.withClient(async c=>(await c.query('SELECT '+MEDIA_FIELDS+' FROM cms.media_assets ORDER BY created_at DESC,id LIMIT 100')).rows);}
+ mediaCheckQuota(bytes){return this.withClient(c=>mediaQuota(c,bytes));}
+ mediaCreate(actor,a){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner','editor']))[0].id;await c.query('SELECT pg_advisory_xact_lock(47218302)');await mediaQuota(c,a.bytes);const {rows}=await c.query('INSERT INTO cms.media_assets(id,name,alt,collection,bytes,width,height,sha256,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING '+MEDIA_FIELDS,[a.id,a.name,a.alt,a.collection,a.bytes,a.width,a.height,a.sha256,actorId]);return rows[0];},true);}
+ mediaGet(id,isPublic){return this.withClient(async c=>(await c.query('SELECT '+MEDIA_FIELDS+' FROM cms.media_assets WHERE id=$1'+(isPublic?` AND EXISTS(SELECT 1 FROM cms.public_entries p CROSS JOIN LATERAL jsonb_array_elements(p.public_payload->'body') b WHERE b->>'type' IN ('image','cover') AND split_part(b->>'text','|',1)=$1::text)` : ''),[id])).rows[0]||null);}
+
  // Read only immutable published snapshots. No joins to draft/revision/identity tables.
  publicList(locale){return this.withClient(async c=>(await c.query(`SELECT slug,locale,public_payload->>'title' AS title,public_payload->'body' AS body,published_at FROM cms.public_entries WHERE locale=$1 ORDER BY published_at DESC,slug LIMIT 100`,[locale])).rows);}
  publicGet(locale,slug){return this.withClient(async c=>(await c.query(`SELECT slug,locale,public_payload->>'title' AS title,public_payload->'body' AS body,published_at FROM cms.public_entries WHERE locale=$1 AND slug=$2`,[locale,slug])).rows[0]||null);}
@@ -71,7 +81,7 @@ export class PostgresRepository {
   const actorId=(await rights(c,actor,['owner','publisher']))[0].id,row=await lockEntry(c,id,expected),entry=await requireEntry(c,id);
   if(!publish&&!row.published_revision_id)fail(409,'not_published');
   const revision=publish?entry.draft_revision_id:row.published_revision_id;
-  if(publish){const dto={slug:entry.slug,locale:entry.locale,title:entry.title,body:entry.body,schemaVersion:1};
+  if(publish){await verifyMedia(c,entry.body);const dto={slug:entry.slug,locale:entry.locale,title:entry.title,body:entry.body,schemaVersion:1};
    await c.query(`INSERT INTO cms.public_entries(entry_id,revision_id,slug,locale,public_payload) VALUES($1,$2,$3,$4,$5::jsonb)
      ON CONFLICT(entry_id) DO UPDATE SET revision_id=EXCLUDED.revision_id,public_payload=EXCLUDED.public_payload,published_at=now()`,[id,revision,entry.slug,entry.locale,JSON.stringify(dto)]);
   }else await c.query('DELETE FROM cms.public_entries WHERE entry_id=$1',[id]);
