@@ -345,7 +345,7 @@ body.plotflow-floorplan-editing .focus-deck {
 
 .unified-floorplan-v2 .unified-floorplan-topbar {
   min-height: 58px;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(110px, 1fr) minmax(120px, 1fr) minmax(0, 2fr);
   gap: 8px;
   padding: 8px 14px;
 }
@@ -503,3 +503,31 @@ body.plotflow-floorplan-editing .pf-product-root.is-exclusive-editor .component-
 }
 .unified-road-width input { width: 52px; min-width: 0; padding: 3px 4px; color: inherit; text-align: right; }
 .unified-road-width input[aria-invalid="true"] { outline: 1px solid #a43932; }
+
+
+/* The map owns its save controls; no fixed overlay on Apply or language. */
+.unified-floorplan-v2 .unified-floorplan-topbar > .unified-topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.unified-floorplan-v2 .unified-topbar-actions > .pf-design-save {
+  position: relative;
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.unified-floorplan-v2 .unified-topbar-actions > .unified-save {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+@media (max-width: 820px) {
+  .unified-floorplan-v2 .unified-floorplan-topbar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .unified-floorplan-v2 .unified-floorplan-topbar > .unified-topbar-actions {
+    grid-column: 1 / -1;
+  }
+}
