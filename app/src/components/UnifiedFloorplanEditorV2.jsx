@@ -3,6 +3,7 @@ import { parseUnitRoadWidth } from "../core/sales/unitProfiles.js";
 import { readQuickTextOverride } from "./QuickTextOverride.jsx";
 import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
 import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
+import DesignSaveControls from "../project/DesignSaveControls.jsx";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import PosterCanvas from "./PosterCanvas";
@@ -651,7 +652,11 @@ export default function UnifiedFloorplanEditorV2({
           <strong>{unit?.unitCode}</strong>
           <div className="unified-lot-status">{presence}<CloudSaveStatus compact /></div>
         </div>
-        <div className="unified-topbar-actions"><LanguageSwitch /><button type="button" className="unified-save" onClick={saveAndDone} disabled={!canSave}>{saveState.pending ? uiText("Đang lưu…") : uiText(usesManualDesignSave() ? "Apply" : "Save & Done")}</button></div>
+        <div className="unified-topbar-actions">
+          <LanguageSwitch />
+          <button type="button" className="unified-save" onClick={saveAndDone} disabled={!canSave}>{saveState.pending ? uiText("Đang lưu…") : uiText(usesManualDesignSave() ? "Apply" : "Save & Done")}</button>
+          <DesignSaveControls />
+        </div>
       </header>
       <div className="unified-auto-toolbar" role="group" aria-label={uiText("Lot map controls")}>
         {canEditRoadWidth && (
