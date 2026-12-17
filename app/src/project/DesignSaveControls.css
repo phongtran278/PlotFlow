@@ -71,7 +71,6 @@
 }
 .pf-design-save-actions button:disabled { opacity: var(--pf-state-disabled-opacity); cursor: default; }
 .pf-design-save-live { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.is-exclusive-editor > .pf-design-save { position: fixed; top: var(--pf-space-3); right: var(--pf-space-4); z-index: 5001; }
 
 @media (min-width: 1440px) {
   .pf-design-save-live[data-visible="true"] { position: static; width: auto; height: auto; clip-path: none; color: var(--pf-warning); font: 500 var(--pf-type-label)/1.2 var(--pf-font-ui); max-width: 88px; overflow: hidden; text-overflow: ellipsis; }
