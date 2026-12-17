@@ -57,7 +57,7 @@ const RECORDS_PATH = /^\/v1\/projects\/vinhomes-saigon-park\/(?:profile|members|
 const STATE_PATH = /^\/v1\/projects\/[a-z0-9]+(?:-[a-z0-9]+)*\/state$/;
 const WORKSPACE_ASSET = /^\/(?:assets|masterplan|overview-masterplan)\/[^/].*$/;
 const WORKSPACE_PAGE = /^\/projects(?:\/|$)/;
-const MARKETING_ASSET = /^\/site\/(?:plotflow\.svg|assets\/[a-zA-Z0-9_.-]+\.(?:js|css))$/;
+const MARKETING_ASSET = /^\/site\/(?:plotflow\.svg|plotflow-og\.jpg|assets\/[a-zA-Z0-9_.-]+\.(?:js|css))$/;
 
 export default {
   async fetch(request, env) {
