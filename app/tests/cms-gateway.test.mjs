@@ -15,3 +15,11 @@ test('CMS gateway passes only exact staging origin and forwards original authent
 test('workspace, public pages, state API and VGP routes are not intercepted',async()=>{
  for(const path of ['/','/pricing','/projects/vinhomes-saigon-park/detail','/du-an/vinhomes-green-paradise','/v1/projects/vinhomes-saigon-park/state','/v1/projects/vinhomes-green-paradise/inventories/vinh-tien/common','/administer','/blogger','/v1/cms-other'])assert.equal(await cmsGateway(request(path),{}),null);
 });
+
+// Cloudflare static asset SPA fallback otherwise intercepts Blog before the Worker.
+import {readFileSync} from 'node:fs';
+test('staging assets route all CMS routes to Worker first, including Blog and CSS',()=>{
+ const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+ assert.equal(config.name,'plotflow-ui-staging');
+ for(const path of ['/admin','/admin/*','/v1/*','/blog','/blog/*'])assert.ok(config.assets.run_worker_first.includes(path),path);
+});
