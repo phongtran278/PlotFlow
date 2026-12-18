@@ -251,6 +251,12 @@ export default function CloudSaveStatus({ compact = false }) {
     {state?.conflicts?.length > 0 && <ul aria-label={uiText("Các căn cần đối chiếu")}>
       {state.conflicts.map(({ unitCode, section }) => <li key={unitCode + section}><strong>{unitCode}</strong> · {uiText(section)}</li>)}
     </ul>}
+    {status === "version_conflict" && usesManualDesignSave() && <div className="cloud-conflict-buttons">
+      <button type="button" disabled={switching} onClick={switchToCloud}>
+        {switching ? uiText("Đang chuyển…") : uiText("Dùng bản cloud và giữ bản nháp")}
+      </button>
+      {backupMessage && <p role="status">{backupMessage}</p>}
+    </div>}
     {status === "manual_migration_required" && <div className="cloud-conflict-actions">
       {review && <section aria-label={uiText("Các mục khác nhau")}>
         <h3>{uiText("Các mục khác nhau")}</h3>

@@ -1,4 +1,4 @@
-import { getDesignDraftStatus, usesManualDesignSave } from "./CloudProjectState.js";
+import { discardCurrentDesignDraft, getDesignDraftStatus, usesManualDesignSave } from "./CloudProjectState.js";
 import { t } from "../i18n/language.js";
 
 export function confirmLeaveDesignDraft({ all = false } = {}) {
@@ -9,5 +9,6 @@ export function confirmLeaveDesignDraft({ all = false } = {}) {
     return false;
   }
   if (!(all ? state.allDirty : state.dirty)) return true;
-  return window.confirm(t("This design has unsaved changes. Switch anyway? Your draft stays in this tab, but will be lost if you reload without saving."));
+  if (!window.confirm(t("Discard unsaved changes and switch? Cancel to stay and save first."))) return false;
+  return discardCurrentDesignDraft({ all });
 }
