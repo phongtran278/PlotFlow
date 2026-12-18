@@ -10,7 +10,7 @@ const source = readFileSync(new URL('../src/project/CloudProjectState.js', impor
 const ui = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
 const key = 'plotflow-design-assignments-r1';
 function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
-  const calls=[], events={}, mutations=[], statuses=[], retryDelays=[], data=new Map(Object.entries(local));
+  const calls=[], events={}, mutations=[], statuses=[], emitted=[], retryDelays=[], data=new Map(Object.entries(local));
   class Storage {
     get length(){return data.size}
     key(i){return [...data.keys()][i]}
@@ -19,13 +19,13 @@ function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
     removeItem(k){mutations.push(k);data.delete(k)}
     clear(){data.clear()}
   }
-  const window={location:new URL(origin),localStorage:new Storage(),dispatchEvent(){if(window.__plotflowCloudStateStatus)statuses.push(window.__plotflowCloudStateStatus.status)},addEventListener(n,f){events[n]=f},clearTimeout(){},setTimeout(fn,delay){if(delay===750||delay===1750){retryDelays.push(delay);Promise.resolve().then(fn)}return 1}};
-  const context={window,Storage,Event,createDesignDraft,isDesignStorageKey,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,collectVspUnitChanges,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{},URLSearchParams,AbortSignal,
+  const window={location:new URL(origin),localStorage:new Storage(),dispatchEvent(event){emitted.push(event.type);if(window.__plotflowCloudStateStatus)statuses.push(window.__plotflowCloudStateStatus.status)},addEventListener(n,f){events[n]=f},clearTimeout(){},setTimeout(fn,delay){if(delay===750||delay===1750){retryDelays.push(delay);Promise.resolve().then(fn)}return 1}};
+  const context={window,Storage,Event,createDesignDraft,isDesignStorageKey,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,collectVspUnitChanges,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{constructor(type,init){this.type=type;this.detail=init?.detail}},URLSearchParams,AbortSignal,
     fetch:async(url,opts)=>{calls.push({url,opts});if(server)return server(opts);assert.ok(responses.length,'unexpected network call');const next=responses.shift();if(next instanceof Error)throw next;return next}};
   const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:ui,...env};
   const code=source.replace(/^import .*\n/gm, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
   vm.runInNewContext(code,context);
-  return {window,data,calls,events,mutations,statuses,retryDelays,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict,useLatest:context.useLatestCloudVersion,drafts:context.readCloudRecoveryDrafts,saveDesign:context.saveDesignDraft,designStatus:context.getDesignDraftStatus,setPoster:context.setDesignDraftPoster,discardCurrent:context.discardCurrentDesignDraft,refresh:context.refreshCloudProjectState};
+  return {window,data,calls,events,mutations,statuses,emitted,retryDelays,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict,useLatest:context.useLatestCloudVersion,drafts:context.readCloudRecoveryDrafts,saveDesign:context.saveDesignDraft,designStatus:context.getDesignDraftStatus,setPoster:context.setDesignDraftPoster,discardCurrent:context.discardCurrentDesignDraft,refresh:context.refreshCloudProjectState};
 }
 const state={version:1,projectId:'vinhomes-saigon-park',storage:{[key]:'{}',untracked:'preserve'}};
 const get=()=>new Response(JSON.stringify(state),{headers:{'x-plotflow-state-etag':'"old"'}});
@@ -597,5 +597,54 @@ test('manual design: unrelated cross-tab cache event cannot stop a properly vers
   assert.equal(h.window.__plotflowCloudStateStatus.status,'version_conflict');
   assert.equal(h.designStatus().writable,true);
   assert.equal(await h.saveDesign(),'saved');assert.deepEqual(server.read(),{[unitA]:{houseId:'A'}});
-  assert.equal(await h.useLatest(),true);assert.equal(h.window.__plotflowCloudStateStatus.status,'recovery_archived');
+  assert.equal(h.designStatus().writable,true);assert.equal(h.designStatus().dirty,false);
+});
+
+test('manual design: visible refresh detects overlap before save and preserves local preview',async()=>{
+  const server=designServer({[unitA]:{houseId:'old'}}), a=harness({server:server.handle}), b=harness({server:server.handle});
+  await Promise.all([a.bootstrap(),b.bootstrap()]);
+  editPoster(a,unitA,{houseId:'A'});editPoster(b,unitA,{houseId:'B'});
+  assert.equal(await a.saveDesign(),'saved');
+  await b.refresh(state.projectId);
+  assert.equal(b.designStatus().dirty,true);
+  const conflict=b.designStatus().conflicts[0];
+  assert.equal(conflict.cloud,'A');assert.equal(conflict.mine,'B');
+  assert.equal(JSON.parse(b.window.localStorage.getItem(key))[unitA].houseId,'B');
+  assert.equal(await b.saveDesign({[conflict.id]:'mine'}),'saved');
+  await a.refresh(state.projectId);
+  assert.equal(JSON.parse(a.window.localStorage.getItem(key))[unitA].houseId,'B');
+  assert.equal(a.designStatus().dirty,false);
+});
+test('manual design: refresh emits reconciliation even when another tab already updated native cache',async()=>{
+  const server=designServer({[unitA]:{houseId:'old'}}), a=harness({server:server.handle});
+  await a.bootstrap();a.setPoster(unitA);a.emitted.length=0;
+  server.change(unitA,{houseId:'new'});
+  a.data.set(key,JSON.stringify(server.read()));
+  await a.refresh(state.projectId);
+  assert.ok(a.emitted.includes('plotflow-unit-settings-reconciled'));
+  assert.equal(JSON.parse(a.window.localStorage.getItem(key))[unitA].houseId,'new');
+  assert.equal(a.designStatus().dirty,false);
+});
+test('manual design: incoming independent changes compose with draft and subsequent editing',async()=>{
+  const server=designServer({[unitA]:{houseId:'old',amenity1Id:'old'}}),a=harness({server:server.handle}),b=harness({server:server.handle});
+  await Promise.all([a.bootstrap(),b.bootstrap()]);
+  editPoster(a,unitA,{houseId:'A'});editPoster(b,unitA,{amenity1Id:'park'});
+  assert.equal(await a.saveDesign(),'saved');await b.refresh(state.projectId);
+  assert.equal(b.designStatus().conflicts.length,0);
+  assert.deepEqual(JSON.parse(b.window.localStorage.getItem(key))[unitA],{houseId:'A',amenity1Id:'park'});
+  editPoster(b,unitA,{amenity2Id:'lake'});
+  assert.equal(await b.saveDesign(),'saved');
+  assert.deepEqual(server.read()[unitA],{houseId:'A',amenity1Id:'park',amenity2Id:'lake'});
+});
+test('manual design: a newer incoming cloud version invalidates old conflict selection',async()=>{
+  const server=designServer({[unitA]:{houseId:'old'}}),a=harness({server:server.handle});
+  await a.bootstrap();editPoster(a,unitA,{houseId:'mine'});
+  server.change(unitA,{houseId:'first'});await a.refresh(state.projectId);
+  const first=a.designStatus().conflicts[0];
+  server.change(unitA,{houseId:'second'});await a.refresh(state.projectId);
+  assert.notEqual(a.designStatus().conflicts[0].id,first.id);
+  assert.equal(await a.saveDesign({[first.id]:'mine'}),'conflict');
+  assert.equal(server.read()[unitA].houseId,'second');
+  server.change(unitA,{houseId:'mine'});await a.refresh(state.projectId);
+  assert.equal(a.designStatus().conflicts.length,0);
 });

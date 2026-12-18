@@ -4,7 +4,7 @@ const posterMap = /^plotflow-(?:design-assignments-r1|lot-overlays-r1-v9|floorpl
 const profileMap = /^plotflow:[^:]+:unit-profiles:/;
 const parseMap = value => value == null ? {} : JSON.parse(value);
 
-function choose(base, mine, cloud, location, choices, conflicts) {
+function choose(base, mine, cloud, location, choices, conflicts, preview = false) {
   if (same(mine, base)) return cloud;
   if (same(cloud, base) || same(mine, cloud)) return mine;
   // A choice is bound to the exact three values: a subsequent cloud change
@@ -13,29 +13,56 @@ function choose(base, mine, cloud, location, choices, conflicts) {
   if (choices[id] === "mine") return mine;
   if (choices[id] === "cloud") return cloud;
   conflicts.push({ id, ...location, mine, cloud });
-  return cloud;
+  return preview ? mine : cloud;
 }
-function mergeEntry(key, unit, base, mine, cloud, choices, conflicts) {
+const fieldMergeKey = key => key === "plotflow-design-assignments-r1" || profileMap.test(key);
+function packFields(key, value) {
+  if (!profileMap.test(key)) return { ...(value || {}) };
+  const { architectureCode, architectureLabel, ...rest } = value || {};
+  return { ...rest, architecture: [architectureCode, architectureLabel] };
+}
+function unpackFields(key, value) {
+  if (!profileMap.test(key)) return value;
+  const { architecture, ...rest } = value;
+  if (architecture?.[0] !== undefined) rest.architectureCode = architecture[0];
+  if (architecture?.[1] !== undefined) rest.architectureLabel = architecture[1];
+  return rest;
+}
+function mergeEntry(key, unit, base, mine, cloud, choices, conflicts, preview = false) {
   if (same(mine, base) || same(cloud, base) || same(mine, cloud) ||
-      !(key === "plotflow-design-assignments-r1" || profileMap.test(key)) ||
+      !fieldMergeKey(key) ||
       (base !== undefined && !object(base)) || !object(mine) || !object(cloud)) {
-    return choose(base, mine, cloud, { key, unit, field: null }, choices, conflicts);
+    return choose(base, mine, cloud, { key, unit, field: null }, choices, conflicts, preview);
   }
-  const pack = value => {
-    const { architectureCode, architectureLabel, ...rest } = value || {};
-    return profileMap.test(key) ? { ...rest, architecture: [architectureCode, architectureLabel] } : value || {};
-  };
-  const [before, ours, theirs] = [base, mine, cloud].map(pack);
+  const [before, ours, theirs] = [base, mine, cloud].map(value => packFields(key, value));
   const result = Object.create(null);
   for (const field of new Set([...Object.keys(before), ...Object.keys(ours), ...Object.keys(theirs)])) {
-    const value = choose(before[field], ours[field], theirs[field], { key, unit, field }, choices, conflicts);
-    if (value === undefined) continue;
-    if (profileMap.test(key) && field === "architecture") {
-      if (value[0] !== undefined) result.architectureCode = value[0];
-      if (value[1] !== undefined) result.architectureLabel = value[1];
-    } else result[field] = value;
+    const value = choose(before[field], ours[field], theirs[field], { key, unit, field }, choices, conflicts, preview);
+    if (value !== undefined) result[field] = value;
   }
-  return result;
+  return unpackFields(key, result);
+}
+
+// The displayed map includes remote fields that the user has not touched.
+// On a subsequent edit, record only what actually changed in that view;
+// otherwise newly arrived cloud fields would be mistaken for local edits.
+function updateEntry(key, entry, confirmed, visible, next) {
+  if (!entry || !fieldMergeKey(key) || !object(visible) || !object(next) ||
+      !object(entry.value) || (entry.base !== undefined && !object(entry.base)) ||
+      (confirmed !== undefined && !object(confirmed))) {
+    return { base: entry ? entry.base : confirmed, value: next };
+  }
+  const [base, mine, current, before, after] = [entry.base, entry.value, confirmed, visible, next].map(value => packFields(key, value));
+  for (const field of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (same(before[field], after[field])) continue;
+    if (same(base[field], mine[field])) {
+      if (current[field] === undefined) delete base[field];
+      else base[field] = current[field];
+    }
+    if (after[field] === undefined) delete mine[field];
+    else mine[field] = after[field];
+  }
+  return { base: unpackFields(key, base), value: unpackFields(key, mine) };
 }
 
 export function createDesignDraft() {
@@ -84,8 +111,9 @@ function createPosterDrafts() {
       if (!maps.has(key)) return base;
       const map = parseMap(base);
       for (const [id, entry] of maps.get(key)) {
-        if (entry.value === undefined) delete map[id];
-        else map[id] = entry.value;
+        const value = mergeEntry(key, id, entry.base, entry.value, map[id], {}, [], true);
+        if (value === undefined) delete map[id];
+        else map[id] = value;
       }
       return JSON.stringify(map);
     },
@@ -94,9 +122,9 @@ function createPosterDrafts() {
       const changes = maps.get(key) || new Map();
       for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
         if (same(before[id], after[id])) continue;
-        const original = changes.has(id) ? changes.get(id).base : confirmed[id];
-        if (same(original, after[id])) changes.delete(id);
-        else changes.set(id, { base: original, value: after[id] });
+        const entry = updateEntry(key, changes.get(id), confirmed[id], before[id], after[id]);
+        if (same(entry.base, entry.value)) changes.delete(id);
+        else changes.set(id, entry);
       }
       if (changes.size) maps.set(key, changes);
       else maps.delete(key);
