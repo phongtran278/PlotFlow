@@ -748,6 +748,9 @@ try {
     throw new Error(`Could not open the lot map for AS83-32: ${locatorStatus}`, { cause: error });
   }
   const lotMap = detail.locator(".unified-floorplan-v2");
+  const roadMode = lotMap.locator(".unified-road-width select");
+  await roadMode.waitFor({ state: "visible" });
+  await roadMode.selectOption("manual");
   const roadWidth = lotMap.locator(".unified-road-width input");
   const applyLotMap = lotMap.locator(".unified-save");
   try {
@@ -766,11 +769,13 @@ try {
 
   const posterRoadWidth = poster.locator(".spec-tab-row").filter({ hasText: "LỘ GIỚI" });
   await posterRoadWidth.getByText("18.5M", { exact: true }).waitFor();
-  if (await posterRoadWidth.getByRole("button").count()) {
-    throw Error("Road width should be edited from the lot map");
-  }
+  const posterRoadMode = posterRoadWidth.locator(".spec-road-mode select");
+  if (await posterRoadMode.inputValue() !== "manual") throw Error("Road width manual mode must be indicated on the poster");
+  if (!(await posterRoadWidth.locator(".spec-road-mode").getAttribute("title"))) throw Error("Road width mode explanation must be available on hover");
+  if (!(await posterRoadMode.locator("option[value=full]").isDisabled())) throw Error("Full mode must stay disabled for unverified frontage data");
   await detail.reload();
   await posterRoadWidth.getByText("18.5M", { exact: true }).waitFor();
+  if (await posterRoadMode.inputValue() !== "manual") throw Error("Road width mode should survive reload");
   await context.route("https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/export?format=csv&gid=72", route => route.fulfill({
     headers: {
       "Access-Control-Allow-Origin": "*",
