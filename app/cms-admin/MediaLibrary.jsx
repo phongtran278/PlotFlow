@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import {canonicalCanvasWebP} from './canvas-webp.mjs';
 const ROOT='/v1/cms/admin/media';
 export async function fetchMedia(){const r=await fetch(ROOT,{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'Media unavailable');return d.assets;}
 async function optimize(file){
@@ -9,7 +10,7 @@ async function optimize(file){
   canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
   canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.85));if(!blob||blob.type!=='image/webp'||blob.size>3*1024*1024)throw Error('WebP optimization failed or image exceeds 3 MB');
-  return blob;
+  return new Blob([canonicalCanvasWebP(new Uint8Array(await blob.arrayBuffer()))],{type:'image/webp'});
  }finally{bitmap.close();}
 }
 export default function MediaLibrary({lang,canEdit}){
