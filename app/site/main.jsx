@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Component, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import HomeLanding from "../src/components/HomeLanding.jsx";
 import PricingPage from "../src/components/PricingPage.jsx";
@@ -135,4 +135,20 @@ function PublicSite() {
   </>;
 }
 
-createRoot(document.getElementById("root")).render(<PublicSite />);
+class PublicSiteBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error) { console.error("PlotFlow public site failed to render", error); }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <main id="pf-site-error" style={{ maxWidth: "32rem", margin: "15vh auto", padding: 24, fontFamily: "system-ui" }}>
+      <h1>PlotFlow</h1>
+      <p>Trang chưa tải được. Bạn có thể mở Workspace trực tiếp.</p>
+      <a href="/projects">Open Workspace</a>
+      {" · "}
+      <a href="/">Try again / Thử lại</a>
+    </main>;
+  }
+}
+
+createRoot(document.getElementById("root")).render(<PublicSiteBoundary><PublicSite /></PublicSiteBoundary>);
