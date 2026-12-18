@@ -26,7 +26,7 @@ function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
   const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:api,...env};
   const code=source.replace(/^import .*\n/gm, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
   vm.runInNewContext(code,context);
-  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict,useLatest:context.useLatestCloudVersion,drafts:context.readCloudRecoveryDrafts,saveDesign:context.saveDesignDraft,designStatus:context.getDesignDraftStatus};
+  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict,useLatest:context.useLatestCloudVersion,drafts:context.readCloudRecoveryDrafts,saveDesign:context.saveDesignDraft,designStatus:context.getDesignDraftStatus,setPoster:context.setDesignDraftPoster,discardCurrent:context.discardCurrentDesignDraft,refresh:context.refreshCloudProjectState};
 }
 const state={version:1,projectId:'vinhomes-saigon-park',storage:{[key]:'{}',untracked:'preserve'}};
 const get=()=>new Response(JSON.stringify(state),{headers:{'x-plotflow-state-etag':'"old"'}});
@@ -464,3 +464,88 @@ for (const [origin, env] of [[ui, {}], [productionOrigin, {
     assert.equal(h.designStatus().lastSaved.by, 'Editor');
   });
 }
+
+function designServer(initial = {}) {
+  let revision = 1, storage = {[key]: JSON.stringify(initial)}, fail = false;
+  const headers = () => ({'x-plotflow-state-etag': '"'+revision+'"', 'x-plotflow-state-role':'editor', 'x-plotflow-design-save':'1'});
+  const response = () => new Response(JSON.stringify({...state,storage}), {headers:headers()});
+  return {
+    read: () => JSON.parse(storage[key]), fail: value => {fail=value;},
+    change: (code, value) => {storage[key]=JSON.stringify({...JSON.parse(storage[key]), [code]:value});revision++;},
+    handle(opts) {
+      if (!opts.method || opts.method === "GET") return response();
+      if (fail) return new Response('{}',{status:503});
+      if (opts.headers['If-Match'] !== headers()['x-plotflow-state-etag']) return new Response('{}',{status:412});
+      Object.assign(storage, JSON.parse(opts.body).changes);
+      storage['plotflow-design-save-meta-v1'] = JSON.stringify({by:'Editor',at:'2026-12-18T00:00:00Z'});
+      revision++;
+      return response();
+    }
+  };
+}
+function editPoster(h, code, value) {
+  h.setPoster(code);
+  const map = JSON.parse(h.window.localStorage.getItem(key) || '{}');
+  map[code] = {...map[code],...value};
+  h.window.localStorage.setItem(key, JSON.stringify(map));
+}
+const unitA='AS55-26', unitB='AS62-18';
+test('manual design: two isolated sessions save different units without losing either',async()=>{
+  const server=designServer(), a=harness({server:server.handle}), b=harness({server:server.handle});
+  await Promise.all([a.bootstrap(),b.bootstrap()]);
+  editPoster(a,unitA,{houseId:'A'}); editPoster(b,unitB,{houseId:'B'});
+  assert.equal(await a.saveDesign(),'saved'); assert.equal(await b.saveDesign(),'saved');
+  assert.deepEqual(server.read(),{[unitA]:{houseId:'A'},[unitB]:{houseId:'B'}});
+  const fresh=harness({server:server.handle}); await fresh.bootstrap();
+  assert.deepEqual(JSON.parse(fresh.window.localStorage.getItem(key)),server.read());
+});
+test('manual design: two sessions merge independent attributes on one unit',async()=>{
+  const server=designServer({[unitA]:{houseId:'old',amenity1Id:'old'}}), a=harness({server:server.handle}), b=harness({server:server.handle});
+  await Promise.all([a.bootstrap(),b.bootstrap()]);
+  editPoster(a,unitA,{houseId:'new-house'}); editPoster(b,unitA,{amenity1Id:'new-park'});
+  assert.equal(await a.saveDesign(),'saved'); assert.equal(await b.saveDesign(),'saved');
+  assert.deepEqual(server.read()[unitA],{houseId:'new-house',amenity1Id:'new-park'});
+});
+test('manual design: overlapping edits are not overwritten and explicit field choice is version-bound',async()=>{
+  const server=designServer({[unitA]:{houseId:'old'}}), a=harness({server:server.handle}), b=harness({server:server.handle});
+  await Promise.all([a.bootstrap(),b.bootstrap()]);
+  editPoster(a,unitA,{houseId:'A'}); editPoster(b,unitA,{houseId:'B',amenity1Id:'park'});
+  assert.equal(await a.saveDesign(),'saved'); assert.equal(await b.saveDesign(),'conflict');
+  assert.equal(server.read()[unitA].houseId,'A');
+  const first=b.designStatus().conflicts[0]; assert.equal(first.field,'houseId'); assert.equal(first.cloud,'A'); assert.equal(first.mine,'B');
+  server.change(unitA,{houseId:'C'});
+  assert.equal(await b.saveDesign({[first.id]:'mine'}),'conflict');
+  assert.equal(server.read()[unitA].houseId,'C');
+  const second=b.designStatus().conflicts[0]; assert.notEqual(first.id,second.id);
+  assert.equal(await b.saveDesign({[second.id]:'cloud'}),'saved');
+  assert.deepEqual(server.read()[unitA],{houseId:'C',amenity1Id:'park'});
+});
+test('manual design: F5 discards ordinary trial edits; failed Save archives a retryable draft without publishing',async()=>{
+  const server=designServer({[unitA]:{houseId:'old'}}), a=harness({server:server.handle});
+  await a.bootstrap(); editPoster(a,unitA,{houseId:'trial'});
+  const fresh=harness({server:server.handle,local:Object.fromEntries(a.data)}); await fresh.bootstrap();
+  assert.equal(JSON.parse(fresh.window.localStorage.getItem(key))[unitA].houseId,'old');
+  assert.equal(fresh.designStatus().dirty,false);
+  server.fail(true); assert.equal(await a.saveDesign(),'failed');
+  assert.equal(a.designStatus().dirty,true); assert.equal(a.designStatus().failedDraftArchive,true);
+  assert.equal(JSON.parse(a.drafts().at(-1).storage[key])[unitA].houseId,'trial');
+  assert.equal(server.read()[unitA].houseId,'old');
+  server.fail(false); assert.equal(await a.saveDesign(),'saved');
+  assert.equal(server.read()[unitA].houseId,'trial');
+});
+test('manual design: explicit discard on navigation does not publish and clears only current poster',async()=>{
+  const server=designServer(), h=harness({server:server.handle});await h.bootstrap();
+  editPoster(h,unitA,{houseId:'A'});editPoster(h,unitB,{houseId:'B'});
+  assert.equal(h.discardCurrent(),true);assert.equal(h.designStatus().dirty,false);
+  h.setPoster(unitA);assert.equal(h.designStatus().dirty,true);assert.equal(await h.saveDesign(),'saved');
+  assert.deepEqual(server.read(),{[unitA]:{houseId:'A'}});
+});
+test('manual design: unrelated cross-tab cache event cannot stop a properly versioned poster save',async()=>{
+  const server=designServer(), h=harness({server:server.handle});await h.bootstrap();
+  editPoster(h,unitA,{houseId:'A'});
+  h.events.storage({storageArea:h.window.localStorage,key:'plotflow-sheet-history-r1',newValue:'[]'});
+  assert.equal(h.window.__plotflowCloudStateStatus.status,'version_conflict');
+  assert.equal(h.designStatus().writable,true);
+  assert.equal(await h.saveDesign(),'saved');assert.deepEqual(server.read(),{[unitA]:{houseId:'A'}});
+  assert.equal(await h.useLatest(),true);assert.equal(h.window.__plotflowCloudStateStatus.status,'recovery_archived');
+});
