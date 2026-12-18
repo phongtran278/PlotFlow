@@ -4192,3 +4192,10 @@ body.pf-product-detail .component-stage.detail-workspace-setup-mode { overflow: 
 .sheet-tab-picker select { width: 100%; min-height: 36px; border: 1px solid #c9d8d1; border-radius: 8px; background: #fff; padding: 0 8px; color: #193e34; font: inherit; }
 .sheet-active-tab { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0; padding: 6px 8px; border-radius: 6px; background: #e7f1eb; color: #234a3e; font-size: 12px; }
 .sheet-active-tab a { color: inherit; font-weight: 650; overflow-wrap: anywhere; }
+
+/* Editor only: absolutely positioned mode control doesn't change exported typography. */
+.poster-unit-info .spec-road-wrap { display: inline-flex; align-items: center; position: relative; white-space: nowrap; }
+.poster-unit-info .spec-road-mode { position: absolute; left: 100%; margin-left: 6px; display: inline-flex; align-items: center; gap: 3px; color: rgba(255,255,255,.85); font: 500 12px/1.2 sans-serif; white-space: nowrap; z-index: 2; }
+.poster-unit-info .spec-road-mode select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.poster-unit-info .spec-road-mode:focus-within { outline: 1px solid white; border-radius: 3px; }
+.poster-unit-info .spec-road-mode small { position: absolute; top: 100%; left: 0; color: #692725; background: #fff; white-space: normal; width: 160px; padding: 4px; }

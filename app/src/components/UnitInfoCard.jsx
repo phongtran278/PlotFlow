@@ -1,3 +1,4 @@
+import { formatRoadWidth } from "../core/sales/roadWidth.js";
 import { detailPriceRows } from "../core/sales/detailPriceRows.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useState } from "react";
@@ -113,7 +114,7 @@ export function displayUnitType(unit) {
 const DEMO_PRICES = ["7.358", "7.328", "6.874", "7.539", "7.872", "8.120"];
 const PRICE_NOTE = "*Lưu ý: Giá chưa bao gồm VAT & KPBT - đã trừ chiết khấu";
 
-export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChangeFloors = null }) {
+export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChangeFloors = null, roadWidthEditor = false, onChangeRoadWidth = null }) {
   const [floorError, setFloorError] = useState("");
   const [priceStyle, setPriceStyle] = useState(() => readPriceStyle(unit?.unitCode));
 
@@ -143,7 +144,7 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChang
     { label: "TCBG", value: show(unit.handover) },
     { label: "DT ĐẤT", value: show(unit.landArea, "M²") },
     { label: "DTXD", value: show(unit.constructionArea, "M²") },
-    { label: "LỘ GIỚI", value: show(unit.roadWidth, "M") },
+    { label: "LỘ GIỚI", value: unit.roadWidthState ? formatRoadWidth(unit.roadWidth) : show(unit.roadWidth, "M") },
   ];
   const prices = pricePreviewCount
     ? DEMO_PRICES.slice(0, pricePreviewCount).map((value, index) => ({
@@ -205,6 +206,11 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChang
                 <span aria-hidden="true">⌄</span>
                 {floorError && <small role="alert">{floorError}</small>}
               </span>
+            ) : label === "LỘ GIỚI" && unit.roadWidthState && roadWidthEditor ? (
+              <span className="spec-road-wrap">
+                <strong className="spec-tab-value">{value}</strong>
+                <RoadWidthMode state={unit.roadWidthState} onChange={onChangeRoadWidth} />
+              </span>
             ) : <strong className="spec-tab-value">{value.toLocaleUpperCase("vi-VN")}</strong>}
           </div>
         ))}
@@ -233,4 +239,26 @@ function PriceBox({ field, label, value }) {
       </div>
     </div>
   );
+}
+
+function RoadWidthMode({ state, onChange }) {
+  const [error, setError] = useState("");
+  const labels = { auto: "Auto", manual: "Manual", full: "Full" };
+  const tips = {
+    auto: state.needsReview ? uiText("Chưa có dữ liệu lộ giới đã xác minh.") : uiText("Tự động chọn lộ giới lớn nhất."),
+    manual: uiText("Sử dụng lộ giới nhập thủ công."),
+    full: uiText("Hiển thị tất cả lộ giới tiếp giáp."),
+  };
+  const icons = { auto: "✦", manual: "✎", full: "▱" };
+  return <span className="spec-road-mode" title={tips[state.mode]} onPointerDown={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
+    <span aria-hidden="true">{icons[state.mode]} {labels[state.mode]}{state.needsReview ? " !" : ""}</span>
+    {onChange && <select aria-label={uiText("Chế độ lộ giới")} value={state.mode} onChange={e => {
+      try { onChange({ mode: e.target.value, manual: state.manual || state.roads[0] }); setError(""); }
+      catch (err) { setError(err.message); }
+    }}>
+      {Object.entries(labels).map(([key, label]) => <option key={key} value={key} disabled={key === "full" && state.roads.length < 2}>{label}</option>)}
+    </select>}
+    {onChange && <span aria-hidden="true">⌄</span>}
+    {error && <small role="alert">{error}</small>}
+  </span>;
 }

@@ -154,8 +154,11 @@ export default function UnifiedFloorplanEditorV2({
   const originalRoadWidth = String(unit?.profileFields?.includes("roadWidth")
     ? unit.roadWidth : readQuickTextOverride(unit?.posterCode || unit?.unitCode).roadWidth ?? unit?.roadWidth ?? "");
   const [roadInput, setRoadInput] = useState(null);
-  const roadWidth = roadInput ?? originalRoadWidth;
-  const roadEdited = roadInput !== null && roadInput.trim() !== originalRoadWidth.trim();
+  const roadState = unit?.roadWidthState;
+  const [roadMode, setRoadMode] = useState(roadState?.mode || "manual");
+  const initialManual = roadState?.manual || (roadState?.roads?.length ? String(Math.max(...roadState.roads)) : "");
+  const roadWidth = roadInput ?? (roadState ? initialManual : originalRoadWidth);
+  const roadEdited = roadState ? roadMode !== roadState.mode || (roadMode === "manual" && roadInput !== null && roadInput.trim() !== initialManual) : roadInput !== null && roadInput.trim() !== originalRoadWidth.trim();
   const parsedRoadWidth = parseUnitRoadWidth(roadWidth);
   const stageRef = useRef(null);
   const renderSequence = useRef(0);
@@ -616,14 +619,15 @@ export default function UnifiedFloorplanEditorV2({
 
   async function saveAndDone() {
     if (!crop || !canSave) return;
-    if (canEditRoadWidth && roadEdited && !parsedRoadWidth) {
+    if (canEditRoadWidth && roadEdited && roadMode === "manual" && !parsedRoadWidth) {
       setSaveState({ pending: false, error: uiText("Nhập lộ giới bằng số mét lớn hơn 0.") });
       return;
     }
     setSaveState({ pending: true, error: "" });
     try {
       await onSave?.(view, { ...overlayToCropSpace(pageOverlay, crop), stale: false }, {
-        roadWidth: canEditRoadWidth && roadEdited ? parsedRoadWidth : undefined,
+        roadWidth: canEditRoadWidth && roadEdited && !roadState ? parsedRoadWidth : undefined,
+        roadWidthSettings: canEditRoadWidth && roadEdited && roadState ? { mode: roadMode, manual: parsedRoadWidth } : undefined,
       });
       setSaveState({ pending: false, error: "" });
     } catch (error) {
@@ -669,10 +673,13 @@ export default function UnifiedFloorplanEditorV2({
         {canEditRoadWidth && (
           <label className="unified-road-width">
             <span>{uiText("Lộ giới")}</span>
-            <input inputMode="decimal" value={roadWidth} placeholder="—" disabled={saveState.pending}
+            {roadState && <select aria-label={uiText("Chế độ lộ giới")} value={roadMode} disabled={saveState.pending} onChange={e => setRoadMode(e.target.value)}>
+              <option value="auto">Auto</option><option value="manual">Manual</option><option value="full" disabled={roadState.roads.length < 2}>Full</option>
+            </select>}
+            {roadMode === "manual" ? <><input inputMode="decimal" value={roadWidth} placeholder="—" disabled={saveState.pending}
               aria-invalid={roadEdited && !parsedRoadWidth}
-              onChange={event => setRoadInput(event.target.value)} />
-            <span aria-hidden="true">m</span>
+              onChange={event => setRoadInput(event.target.value)} /><span aria-hidden="true">m</span></>
+              : <span>{roadState?.roads.length ? (roadMode === "full" ? roadState.roads.map(n => n + "m").join(" & ") : Math.max(...roadState.roads) + "m") : uiText("Cần xác minh")}</span>}
           </label>
         )}
         <div className="unified-map-tools" role="group" aria-label={uiText("Công cụ vẽ")}>
