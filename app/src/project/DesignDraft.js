@@ -123,6 +123,10 @@ function createPosterDrafts() {
       }
       return { changes, conflicts };
     },
+    prepare(base, batch) {
+      const { changes, conflicts } = this.plan(base, batch);
+      return conflicts.length ? null : changes;
+    },
     confirm(batch) {
       for (const [key, changes] of batch) {
         const current = maps.get(key);
