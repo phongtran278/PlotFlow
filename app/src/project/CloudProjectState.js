@@ -97,6 +97,14 @@ export function usesManualDesignSave() {
 }
 
 function notifyDesignDraft() {
+  if (usesManualDesignSave() && bootstrapComplete && !designSaveInProgress) {
+    try {
+      designConflicts = [
+        ...designDraft.plan(remoteStorage, designDraft.capture()).conflicts,
+        ...posters.plan(remoteStorage, activePoster ? posters.capture(activePoster) : new Map()).conflicts,
+      ];
+    } catch { /* Preserve the existing review if an opaque legacy map cannot be parsed. */ }
+  }
   window.dispatchEvent(new Event("plotflow-design-draft"));
 }
 
@@ -515,9 +523,59 @@ function installStorageTracking() {
 
 let refreshingCloud = false;
 
+// Manual design changes live in the tab, never in the shared storage cache.
+// Adopt validated cloud design keys independently of that cache, and always
+// publish a view update when the confirmed revision changes—even when another
+// tab has already written the same bytes to localStorage.
+function adoptManualCloudSnapshot(snapshot, nextEtag, role) {
+  const base = scopedStorage(remoteStorage);
+  const local = collectStorage({ strict: true });
+  const latest = scopedStorage(snapshot.storage);
+  const nonDesign = source => Object.fromEntries(Object.entries(source)
+    .filter(([key]) => !isDesignStorageKey(CLOUD_PROJECT_ID, key)));
+  const baseOther = nonDesign(base), localOther = nonDesign(local), latestOther = nonDesign(latest);
+  const localOtherMatches = storageSignature(localOther) === storageSignature(latestOther);
+  let other = localOther;
+  if (!writeBlocked) {
+    const reconciled = reconcileProjectStorage(baseOther, localOther, latestOther);
+    if (reconciled.storage) other = reconciled.storage;
+    else {
+      writeBlocked = true;
+      window.clearTimeout(saveTimer);
+      saveTimer = 0;
+      notifyState("version_conflict");
+    }
+  } else if (localOtherMatches && window.__plotflowCloudStateStatus?.status === "version_conflict") {
+    writeBlocked = false;
+    migrationReviewAvailable = false;
+    notifyState("saved");
+  }
+  const next = { ...other, ...Object.fromEntries(Object.entries(latest)
+    .filter(([key]) => isDesignStorageKey(CLOUD_PROJECT_ID, key))) };
+  applyStorage(next);
+  if (storageSignature(collectStorage({ strict: true })) !== storageSignature(next)) {
+    writeBlocked = true;
+    notifyState("load_error", "local_cache_unavailable");
+    return false;
+  }
+  remoteStorage = { ...snapshot.storage };
+  remoteEtag = nextEtag;
+  unitRevisions = readUnitRevisions(snapshot.unitRevisions, nextEtag);
+  if (role) cloudRole = role;
+  rememberConfirmedCache(latest);
+  // Do not publish unsaved design drafts; the normal save queue continues to
+  // cover independent non-design changes only.
+  if (!writeBlocked && storageSignature(other) !== storageSignature(latestOther)) scheduleCloudSave();
+  notifyDesignDraft();
+  window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+  window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+  return true;
+}
+
 export async function refreshCloudProjectState(projectId, signal) {
+  const canReadWhileBlocked = usesManualDesignSave() && manualSaveAllowed();
   if (!VSP_WORKSPACE || projectId !== CLOUD_PROJECT_ID
-    || !bootstrapComplete || !remoteEtag || writeBlocked || saving || refreshingCloud) return false;
+    || !bootstrapComplete || !remoteEtag || (writeBlocked && !canReadWhileBlocked) || saving || refreshingCloud) return false;
   const baseEtag = remoteEtag;
   const base = scopedStorage(remoteStorage);
   refreshingCloud = true;
@@ -531,7 +589,8 @@ export async function refreshCloudProjectState(projectId, signal) {
     if (!nextEtag || nextEtag === baseEtag) return false;
     const snapshot = validateCloudSnapshot(await response.json(), CLOUD_PROJECT_ID);
     // Another save or a tab change may have completed while the GET was pending.
-    if (signal?.aborted || remoteEtag !== baseEtag || writeBlocked || saving) return false;
+    if (signal?.aborted || remoteEtag !== baseEtag || (writeBlocked && !canReadWhileBlocked) || saving) return false;
+    if (usesManualDesignSave()) return adoptManualCloudSnapshot(snapshot, nextEtag, response.headers.get("x-plotflow-state-role"));
 
     const latest = scopedStorage(snapshot.storage);
     const local = collectStorage({ strict: true });
@@ -947,6 +1006,8 @@ export async function saveDesignDraft(choices = {}) {
       const tag = normalizeEtag(latest.headers.get("x-plotflow-state-etag"));
       if (!tag) return outcome = "unconfirmed";
       const snapshot = validateCloudSnapshot(await latest.json(), CLOUD_PROJECT_ID);
+      if (!adoptManualCloudSnapshot(snapshot, tag, latest.headers.get("x-plotflow-state-role"))) return outcome = "failed";
+      if (cloudRole === "viewer") return outcome = "unavailable";
       pending = plan(snapshot.storage);
       if (designConflicts.length) return outcome = "conflict";
       response = await send(tag);
@@ -970,7 +1031,7 @@ export async function saveDesignDraft(choices = {}) {
     // design patch succeeded. Preserve unsynced non-design edits separately.
     const nonDesign = source => Object.fromEntries(Object.entries(scopedStorage(source))
       .filter(([key]) => !isDesignStorageKey(CLOUD_PROJECT_ID, key)));
-    const previousNonDesign = nonDesign(base);
+    const previousNonDesign = nonDesign(remoteStorage);
     const localNonDesign = nonDesign(current);
     const savedNonDesign = nonDesign(savedKeys);
     if (!writeBlocked && storageSignature(localNonDesign) === storageSignature(previousNonDesign)) {
