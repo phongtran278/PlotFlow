@@ -1,4 +1,5 @@
 export const interfaceMessages = {
+  "Review changes": {"en":"Review changes","vi":"Đối chiếu"},
   "Discard unsaved changes and switch? Cancel to stay and save first.": {"en": "Discard unsaved changes and switch? Cancel to stay and save first.", "vi": "Bỏ thay đổi chưa lưu và chuyển căn? Chọn Hủy để ở lại và lưu trước."},
   "Choose the version for each conflicting field": {"en": "Choose the version for each conflicting field", "vi": "Chọn phiên bản cho từng mục xung đột"},
   "Cloud version": {"en": "Cloud version", "vi": "Bản cloud"},

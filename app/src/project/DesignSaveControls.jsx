@@ -41,6 +41,11 @@ export default function DesignSaveControls() {
     };
   }, [enabled]);
   useEffect(() => { setResult(""); setChoices({}); }, [state.scope]);
+  const conflictSignature = JSON.stringify(state.conflicts.map(item => item.id));
+  useEffect(() => {
+    if (state.conflicts.length && popover.current) popover.current.open = true;
+    setChoices(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => state.conflicts.some(item => item.id === id))));
+  }, [conflictSignature]);
   useEffect(() => {
     if (!enabled) return;
     function closeOnOutside(event) {
@@ -74,14 +79,18 @@ export default function DesignSaveControls() {
   const pending = state.requesting || state.saving;
   const status = state.saving ? "Saving…" : state.waiting || state.requesting ? "Waiting for sync…"
     : state.dirty ? "Unsaved" : previous ? "Saved" : "No design changes to save";
-  const error = state.dirty && errors[result];
+  const error = state.dirty && (state.conflicts.length ? errors.conflict : result !== "conflict" && errors[result]);
   const disabled = !state.dirty || pending || !state.writable || state.conflicts.some(item => !choices[item.id]);
-  const label = t(state.saving ? "Saving…" : pending ? "Waiting for sync…" : !state.dirty && previous ? "Saved" : "Save");
+  const label = t(state.saving ? "Saving…" : pending ? "Waiting for sync…" : !state.dirty && previous ? "Saved" : state.conflicts.length ? "Review changes" : "Save");
   return (
     <div className="pf-design-save" ref={root} data-dirty={state.dirty ? "true" : "false"}>
       <button
         type="button" className="pf-design-save-primary" aria-keyshortcuts="Control+S Meta+S"
-        title={t("Save design (Ctrl/Cmd+S)")} onClick={save} disabled={disabled}>
+        title={t("Save design (Ctrl/Cmd+S)")} onClick={() => {
+          if (state.conflicts.length && state.conflicts.some(item => !choices[item.id])) {
+            if (popover.current) popover.current.open = true;
+          } else void save();
+        }} disabled={state.conflicts.length ? pending || !state.dirty || !state.writable : disabled}>
         {label}
       </button>
       <details className="pf-design-save-details" ref={popover}>
@@ -100,7 +109,7 @@ export default function DesignSaveControls() {
               {["cloud", "mine"].map(choice => <label key={choice}>
                 <input type="radio" name={item.id} checked={choices[item.id] === choice}
                   disabled={pending} onChange={() => setChoices(previous => ({...previous, [item.id]: choice}))}/>
-                <span>{t(choice === "cloud" ? "Cloud version" : "My version")}: {String(JSON.stringify(item[choice]) ?? "—").slice(0, 200)}</span>
+                <span>{t(choice === "cloud" ? "Cloud version" : "My version")}: {String(typeof item[choice] === "string" ? item[choice] : JSON.stringify(item[choice]) ?? "—").slice(0, 200)}</span>
               </label>)}
             </fieldset>)}
             <button type="button" disabled={disabled} onClick={save}>{t("Save selected versions")}</button>
