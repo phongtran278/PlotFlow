@@ -11,10 +11,11 @@ test("trial edits stay separate from the confirmed values until acknowledged", (
   draft.set(key, confirmed[key], "new");
   assert.equal(draft.read(key, confirmed[key]), "new");
   assert.equal(confirmed[key], "old");
-  assert.deepEqual(draft.prepare(confirmed), { [key]: "new" });
+  const batch = draft.capture();
+  assert.deepEqual(draft.plan(confirmed, batch).changes, { [key]: "new" });
   draft.set(key, confirmed[key], "newer");
-  draft.confirm({ [key]: "new" });
-  assert.deepEqual(draft.prepare({ [key]: "new" }), { [key]: "newer" });
+  draft.confirm(batch);
+  assert.deepEqual(draft.plan({ [key]: "new" }, draft.capture()).changes, { [key]: "newer" });
   draft.clear();
   assert.equal(draft.read(key, confirmed[key]), "old");
 });
@@ -22,7 +23,7 @@ test("trial edits stay separate from the confirmed values until acknowledged", (
 test("a changed remote version blocks publication without clearing the draft", () => {
   const draft = createDesignDraft();
   draft.set(key, "old", "new");
-  assert.equal(draft.prepare({ [key]: "someone else's edit" }), null);
+  assert.equal(draft.plan({ [key]: "someone else's edit" }, draft.capture()).conflicts.length, 1);
   assert.equal(draft.read(key, "someone else's edit"), "new");
 });
 
@@ -34,3 +35,4 @@ test("sales sources are outside the design publication boundary", () => {
   assert.equal(isDesignStorageKey(project, `plotflow:${project}:sales-source:v1`), false);
   assert.equal(isDesignStorageKey(project, "plotflow-artwork-workflow-v1"), false);
 });
+

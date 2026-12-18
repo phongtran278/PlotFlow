@@ -2,7 +2,7 @@ import { PFButton } from "../design-system/PlotFlowControls.jsx";
 import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getLanguage, t } from "../i18n/language.js";
-import { discardDesignDraft, getDesignDraftStatus, requestDesignSave, usesManualDesignSave } from "./CloudProjectState.js";
+import { discardDesignDraft, getDesignDraftStatus, requestDesignSave, readCloudRecoveryDrafts, usesManualDesignSave } from "./CloudProjectState.js";
 import "./DesignSaveControls.css";
 
 const errors = {
@@ -18,18 +18,20 @@ export default function DesignSaveControls() {
   const enabled = usesManualDesignSave();
   const [state, setState] = useState(getDesignDraftStatus);
   const [result, setResult] = useState("");
+  const [choices, setChoices] = useState({});
   const root = useRef(null);
   const popover = useRef(null);
   const trigger = useRef(null);
   const SaveButton = workspaceDesignEnabled ? PFButton : "button";
   const save = useCallback(async () => {
     const current = getDesignDraftStatus();
-    if (!current.dirty || current.requesting || current.saving || !current.writable) return;
+    if (!current.dirty || current.requesting || current.saving || !current.writable || current.conflicts.some(item => !choices[item.id])) return;
     setResult("");
-    const outcome = await requestDesignSave();
+    const outcome = await requestDesignSave(choices);
+    if (outcome === "saved") setChoices({});
     setResult(outcome);
     if (errors[outcome] && popover.current) popover.current.open = true;
-  }, []);
+  }, [choices]);
   useEffect(() => {
     if (!enabled) return;
     const update = () => setState(getDesignDraftStatus());
@@ -41,7 +43,7 @@ export default function DesignSaveControls() {
       window.removeEventListener("plotflow-cloud-state-status", update);
     };
   }, [enabled]);
-  useEffect(() => { setResult(""); }, [state.scope]);
+  useEffect(() => { setResult(""); setChoices({}); }, [state.scope]);
   useEffect(() => {
     if (!enabled) return;
     function closeOnOutside(event) {
@@ -76,7 +78,7 @@ export default function DesignSaveControls() {
   const status = state.saving ? "Saving…" : state.waiting || state.requesting ? "Waiting for sync…"
     : state.dirty ? "Unsaved" : previous ? "Saved" : "No design changes to save";
   const error = state.dirty && errors[result];
-  const disabled = !state.dirty || pending || !state.writable;
+  const disabled = !state.dirty || pending || !state.writable || state.conflicts.some(item => !choices[item.id]);
   const label = t(state.saving ? "Saving…" : pending ? "Waiting for sync…" : !state.dirty && previous ? "Saved" : "Save");
   return (
     <div className="pf-design-save" ref={root} data-dirty={state.dirty ? "true" : "false"}>
@@ -94,6 +96,26 @@ export default function DesignSaveControls() {
           <strong>{t("Design save")}</strong>
           {lastSaved && <p className="pf-design-save-meta">{lastSaved}</p>}
           <p role="status">{t(error || status)}</p>
+          {state.conflicts.length > 0 && <section className="pf-design-conflict">
+            <strong>{t("Choose the version for each conflicting field")}</strong>
+            {state.conflicts.map(item => <fieldset key={item.id}>
+              <legend>{item.unit ? item.unit + " · " : ""}{t(item.field || item.key)}</legend>
+              {["cloud", "mine"].map(choice => <label key={choice}>
+                <input type="radio" name={item.id} checked={choices[item.id] === choice}
+                  disabled={pending} onChange={() => setChoices(previous => ({...previous, [item.id]: choice}))}/>
+                <span>{t(choice === "cloud" ? "Cloud version" : "My version")}: {String(JSON.stringify(item[choice]) ?? "—").slice(0, 200)}</span>
+              </label>)}
+            </fieldset>)}
+            <button type="button" disabled={disabled} onClick={save}>{t("Save selected versions")}</button>
+          </section>}
+          {state.failedDraftArchive && <div className="pf-design-save-actions">
+            <button type="button" onClick={() => {
+              const blob = new Blob([JSON.stringify(readCloudRecoveryDrafts(), null, 2)], {type:"application/json"});
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a"); a.href = url; a.download = "plotflow-design-recovery.json";
+              try { a.click(); } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000); }
+            }}>{t("Download recovery draft")}</button>
+          </div>}
           {!state.writable && state.dirty && <p>{t("Design saving is currently unavailable.")}</p>}
           {state.allDirty && !state.dirty && <p>{t("Other units have unsaved changes. Open the unit to save its draft.")}</p>}
           {state.allDirty && <div className="pf-design-save-actions">
@@ -107,3 +129,4 @@ export default function DesignSaveControls() {
     </div>
   );
 }
+

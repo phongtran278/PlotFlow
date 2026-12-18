@@ -1,4 +1,16 @@
 export const interfaceMessages = {
+  "Discard unsaved changes and switch? Cancel to stay and save first.": {"en": "Discard unsaved changes and switch? Cancel to stay and save first.", "vi": "Bỏ thay đổi chưa lưu và chuyển căn? Chọn Hủy để ở lại và lưu trước."},
+  "Choose the version for each conflicting field": {"en": "Choose the version for each conflicting field", "vi": "Chọn phiên bản cho từng mục xung đột"},
+  "Cloud version": {"en": "Cloud version", "vi": "Bản cloud"},
+  "My version": {"en": "My version", "vi": "Bản của tôi"},
+  "Save selected versions": {"en": "Save selected versions", "vi": "Lưu các phiên bản đã chọn"},
+  "Download recovery draft": {"en": "Download recovery draft", "vi": "Tải bản nháp khôi phục"},
+  "houseId": {"en": "houseId", "vi": "Mẫu nhà"},
+  "amenity1Id": {"en": "amenity1Id", "vi": "Tiện ích 01"},
+  "amenity2Id": {"en": "amenity2Id", "vi": "Tiện ích 02"},
+  "floors": {"en": "floors", "vi": "Số tầng"},
+  "architecture": {"en": "architecture", "vi": "Mẫu kiến trúc"},
+
   "Đang kết nối lại…": {"en":"Reconnecting…","vi":"Đang kết nối lại…"},
   "Đã kết nối cloud": {"en":"Cloud connected","vi":"Đã kết nối cloud"},
   "PlotFlow đang thử tải lại bản cloud. Chưa có thao tác ghi dữ liệu.": {"en":"PlotFlow is retrying the cloud read. No data has been written.","vi":"PlotFlow đang thử tải lại bản cloud. Chưa có thao tác ghi dữ liệu."},
