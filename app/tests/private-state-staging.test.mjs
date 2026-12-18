@@ -10,7 +10,7 @@ const source = readFileSync(new URL('../src/project/CloudProjectState.js', impor
 const ui = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
 const key = 'plotflow-design-assignments-r1';
 function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
-  const calls=[], events={}, mutations=[], data=new Map(Object.entries(local));
+  const calls=[], events={}, mutations=[], statuses=[], retryDelays=[], data=new Map(Object.entries(local));
   class Storage {
     get length(){return data.size}
     key(i){return [...data.keys()][i]}
@@ -19,13 +19,13 @@ function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
     removeItem(k){mutations.push(k);data.delete(k)}
     clear(){data.clear()}
   }
-  const window={location:new URL(origin),localStorage:new Storage(),dispatchEvent(){},addEventListener(n,f){events[n]=f},clearTimeout(){},setTimeout(){return 1}};
+  const window={location:new URL(origin),localStorage:new Storage(),dispatchEvent(){if(window.__plotflowCloudStateStatus)statuses.push(window.__plotflowCloudStateStatus.status)},addEventListener(n,f){events[n]=f},clearTimeout(){},setTimeout(fn,delay){if(delay===750||delay===1750){retryDelays.push(delay);Promise.resolve().then(fn)}return 1}};
   const context={window,Storage,Event,createDesignDraft,isDesignStorageKey,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,collectVspUnitChanges,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{},URLSearchParams,AbortSignal,
     fetch:async(url,opts)=>{calls.push({url,opts});if(server)return server(opts);assert.ok(responses.length,'unexpected network call');const next=responses.shift();if(next instanceof Error)throw next;return next}};
   const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:ui,...env};
   const code=source.replace(/^import .*\n/gm, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
   vm.runInNewContext(code,context);
-  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict,useLatest:context.useLatestCloudVersion,drafts:context.readCloudRecoveryDrafts,saveDesign:context.saveDesignDraft,designStatus:context.getDesignDraftStatus};
+  return {window,data,calls,events,mutations,statuses,retryDelays,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict,useLatest:context.useLatestCloudVersion,drafts:context.readCloudRecoveryDrafts,saveDesign:context.saveDesignDraft,designStatus:context.getDesignDraftStatus};
 }
 const state={version:1,projectId:'vinhomes-saigon-park',storage:{[key]:'{}',untracked:'preserve'}};
 const get=()=>new Response(JSON.stringify(state),{headers:{'x-plotflow-state-etag':'"old"'}});
@@ -57,14 +57,16 @@ test('load failure diagnostic is bounded and never enables writes or clears loca
     [new Response(JSON.stringify(state)),'missing_read_version'],
   ];
   for(const [response,diagnostic] of cases){
-    const h=harness({local:{[key]:'{"local":true}'},responses:[response]});
+    const transient = ['storage_unavailable','service_unavailable','http_error','network_or_access','timeout'].includes(diagnostic);
+    const h=harness({local:{[key]:'{"local":true}'},responses:Array.from({length:transient?3:1},()=>response instanceof Response?response.clone():response)});
     await h.bootstrap();
     assert.equal(h.window.__plotflowCloudStateStatus.status,'load_error');
     assert.equal(h.window.__plotflowCloudStateStatus.diagnostic,diagnostic);
     assert.equal(h.data.get(key),'{"local":true}');
     assert.equal(await h.flush(),false);
-    assert.equal(h.calls.length,1);
-    assert.equal(h.calls[0].opts.method,'GET');
+    assert.equal(h.calls.length,transient?3:1);
+    assert.ok(h.calls.every(call=>call.opts.method==='GET'));
+    assert.deepEqual(h.retryDelays,transient?[750,1750]:[]);
   }
 });
 test('staging transport mismatch reports configuration without any network request',async()=>{
@@ -101,7 +103,7 @@ test('conflict review preserves both scoped snapshots without writes or unrelate
   assert.equal(h.calls.length,1);
 });
 test('conflict review is unavailable without verified staging snapshot or a mismatch',async()=>{
-  const failed=harness({responses:[new Response('{}',{status:503})]});
+  const failed=harness({responses:Array.from({length:3},()=>new Response('{}',{status:503}))});
   await failed.bootstrap();assert.equal(failed.review(),null);
   const synced=harness({responses:[get()]});
   await synced.bootstrap();assert.equal(synced.review(),null);
@@ -469,3 +471,46 @@ for (const [origin, env] of [[ui, {}], [productionOrigin, {
     assert.equal(h.designStatus().lastSaved.by, 'Editor');
   });
 }
+
+test('initial transient read errors are retried with bounded backoff, then cloud becomes writable without any PUT', async () => {
+  const headers = {'x-plotflow-state-etag':'"latest"', 'x-plotflow-state-role':'editor', 'x-plotflow-design-save':'1'};
+  const h = harness({responses:[new Response('{}',{status:503}),new TypeError('network'),new Response(JSON.stringify(state),{headers})]});
+  await h.bootstrap();
+  assert.deepEqual(h.calls.map(call=>call.opts.method),['GET','GET','GET']);
+  assert.deepEqual(h.retryDelays,[750,1750]);
+  assert.equal(h.window.__plotflowCloudStateStatus.status,'connected');
+  assert.equal(h.data.get(key),'{}');
+  assert.equal(h.designStatus().writable,true);
+  assert.ok(h.statuses.includes('reconnecting'));
+  const changed='{"TL6-23":{"houseId":"draft"}}';
+  h.window.localStorage.setItem(key,changed);
+  assert.equal(h.window.localStorage.getItem(key),changed);
+  assert.equal(h.data.get(key),'{}');
+  assert.equal(h.designStatus().dirty,true);
+  assert.equal(h.calls.length,3);
+});
+test('successful retry still protects local versus cloud conflicts and does not automatically write', async () => {
+  const h = harness({local:{[key]:'local'},responses:[new Response('{}',{status:502}),get()]});
+  await h.bootstrap();
+  assert.equal(h.window.__plotflowCloudStateStatus.status,'manual_migration_required');
+  assert.equal(h.review().local.storage[key],'local');
+  assert.equal(h.review().remote.storage[key],'{}');
+  assert.equal(await h.flush(),false);
+  assert.deepEqual(h.calls.map(call=>call.opts.method),['GET','GET']);
+});
+test('retry stops immediately if a subsequent request is denied', async () => {
+  const h = harness({responses:[new Response('{}',{status:503}),new Response('{}',{status:403})]});
+  await h.bootstrap();
+  assert.equal(h.window.__plotflowCloudStateStatus.diagnostic,'access_denied');
+  assert.equal(h.window.__plotflowCloudStateStatus.status,'load_error');
+  assert.equal(await h.flush(),false);
+  assert.deepEqual(h.calls.map(call=>call.opts.method),['GET','GET']);
+  assert.deepEqual(h.retryDelays,[750]);
+});
+test('GET retries do not apply to unrelated HTTP errors', async () => {
+  const h = harness({responses:[new Response('{}',{status:400})]});
+  await h.bootstrap();
+  assert.equal(h.window.__plotflowCloudStateStatus.diagnostic,'http_error');
+  assert.equal(h.calls.length,1);
+  assert.deepEqual(h.retryDelays,[]);
+});

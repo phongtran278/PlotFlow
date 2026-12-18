@@ -17,6 +17,7 @@ import App from "./App.jsx";
 import HomeLanding from "./components/HomeLanding.jsx";
 import PricingPage from "./components/PricingPage.jsx";
 import { useLanguage } from "./i18n/LanguageSwitch.jsx";
+import { t as uiText } from "./i18n/language.js";
 import WorkspaceController from "./components/WorkspaceController.jsx";
 import WorkspaceScrollSurfaceFix from "./components/WorkspaceScrollSurfaceFix.jsx";
 import ProjectSettings from "./components/ProjectSettings.jsx";
@@ -260,9 +261,20 @@ async function startPlotFlow() {
   const salesOnly = canUseWorkspaceRecords(workspaceProjectId)
     && (location.pathname === salesPath || location.pathname === salesPath + "/");
   const skipLegacyStartup = salesOnly || currentProjectSkipsLegacyStartup();
-  const legacyReady = skipLegacyStartup ? false : await prepareLegacyWorkspace();
-  if (skipLegacyStartup || legacyReady) {
-    createRoot(document.getElementById("root")).render(<RootExperience salesOnly={salesOnly} legacyReady={legacyReady} />);
+  const root = createRoot(document.getElementById("root"));
+  function showReconnect(event) {
+    if (event.detail?.status !== "reconnecting") return;
+    root.render(<div role="status" aria-live="polite" style={{display:"grid",placeContent:"center",minHeight:"100vh",fontFamily:"system-ui",color:"#485568",fontSize:14}}>
+      {uiText("Đang kết nối lại…")}
+    </div>);
+  }
+  window.addEventListener("plotflow-cloud-state-status", showReconnect);
+  try {
+    const legacyReady = skipLegacyStartup ? false : await prepareLegacyWorkspace();
+    if (skipLegacyStartup || legacyReady) root.render(<RootExperience salesOnly={salesOnly} legacyReady={legacyReady} />);
+    else root.render(null);
+  } finally {
+    window.removeEventListener("plotflow-cloud-state-status", showReconnect);
   }
 }
 
