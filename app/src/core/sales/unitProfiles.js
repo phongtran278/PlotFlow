@@ -1,4 +1,5 @@
 import { normalizeUnitCode } from "../../floorplan/unitCode.js";
+import { ROAD_WIDTH_PROJECT, ROAD_WIDTH_MODES, parseRoadMetres } from "./roadWidth.js";
 import { createProjectStorage } from "../../project/ProjectStorage.js";
 
 const DOMAIN = "unit-profiles";
@@ -115,11 +116,20 @@ export function saveUnitArchitecture(projectId, unitCode, { code: architectureCo
 
 export function saveUnitMapField(projectId, unitCode, key, value) {
   const code = normalizeUnitCode(unitCode);
+  if (projectId === ROAD_WIDTH_PROJECT && key === "roadWidthSettings") {
+    if (!code || !ROAD_WIDTH_MODES.includes(value?.mode)) return null;
+    const manual = parseRoadMetres(value.manual);
+    if (value.mode === "manual" && !manual) return null;
+    const profiles = readUnitProfiles(projectId);
+    const next = { ...profiles, [code]: { ...profiles[code], roadWidthMode: value.mode, ...(manual ? { roadWidth: manual } : {}) } };
+    window.localStorage.setItem(createProjectStorage(projectId).key(DOMAIN), JSON.stringify(next));
+    return next;
+  }
   const parsed = key === "roadWidth" ? parseUnitRoadWidth(value)
     : key === "floors" && /^[1-9]\d?$/.test(fieldValue(value)) ? fieldValue(value) : null;
   if (!code || !parsed) return null;
   const profiles = readUnitProfiles(projectId);
-  const next = { ...profiles, [code]: { ...profiles[code], [key]: parsed } };
+  const next = { ...profiles, [code]: { ...profiles[code], [key]: parsed, ...(projectId === ROAD_WIDTH_PROJECT && key === "roadWidth" ? { roadWidthMode: "manual" } : {}) } };
   window.localStorage.setItem(createProjectStorage(projectId).key(DOMAIN), JSON.stringify(next));
   return next;
 }

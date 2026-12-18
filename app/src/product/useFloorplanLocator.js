@@ -383,7 +383,7 @@ export function useFloorplanLocator({
     return loadFineTuneCandidate(code, index, manual);
   }
 
-  async function saveFineTune(view, overlay, { roadWidth } = {}) {
+  async function saveFineTune(view, overlay, { roadWidth, roadWidthSettings } = {}) {
     const code = fineTuneUnitCode;
     const match = locatorResults[code]?.matches[fineTuneCandidateIndex];
     if (!match || !fineTunePageRender) return;
@@ -396,7 +396,8 @@ export function useFloorplanLocator({
     await decodeFloorplanPreview(hq.dataUrl);
     if (request !== fineTuneRequestRef.current) return;
     const signature = cropSignature(match, fineTuneCandidateIndex, view);
-    if (roadWidth) saveMapField(code, "roadWidth", roadWidth);
+    if (roadWidthSettings) saveMapField(code, "roadWidthSettings", roadWidthSettings);
+    else if (roadWidth) saveMapField(code, "roadWidth", roadWidth);
     const nextOverrides = { ...loadOverrides(inventoryId), [code]: { selectedMatchIndex: fineTuneCandidateIndex, view } };
     const nextLots = { ...readPosterMap("plotflow-lot-overlays-r1-v9"), [code]: { ...overlay, cropSignature: signature, stale: false } };
     previewGenerationRef.current += 1;

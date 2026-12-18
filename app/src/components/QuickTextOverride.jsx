@@ -38,20 +38,20 @@ function normalizeCode(value = "") {
     .trim();
 }
 
-function readAll() {
+export function readQuickTextOverrides() {
   const value = getActiveProjectStorage().readJson("quick-text-overrides", { legacyKey: STORAGE_KEY, preserveLegacyKey: true, fallback: {} });
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
-export function readQuickTextOverride(unitCode) {
+export function readQuickTextOverride(unitCode, overrides = readQuickTextOverrides()) {
   const code = normalizeCode(unitCode);
-  return code ? (readPosterValue(readAll(), code) || {}) : {};
+  return code ? (readPosterValue(overrides, code) || {}) : {};
 }
 
 function saveQuickTextOverride(unitCode, patch) {
   const code = normalizeCode(unitCode);
   if (!code) return;
-  const all = readAll();
+  const all = readQuickTextOverrides();
   all[code] = { ...(readPosterValue(all, code) || {}), ...patch };
   getActiveProjectStorage().writeJson("quick-text-overrides", all, { legacyKey: STORAGE_KEY, preserveLegacyKey: true });
   window.dispatchEvent(new CustomEvent("plotflow-quick-text-updated", { detail: { unitCode: code, override: all[code] } }));
@@ -60,7 +60,7 @@ function saveQuickTextOverride(unitCode, patch) {
 function resetQuickTextOverride(unitCode) {
   const code = normalizeCode(unitCode);
   if (!code) return;
-  const all = readAll();
+  const all = readQuickTextOverrides();
   all[code] = {};
   getActiveProjectStorage().writeJson("quick-text-overrides", all, { legacyKey: STORAGE_KEY, preserveLegacyKey: true });
   window.dispatchEvent(new CustomEvent("plotflow-quick-text-updated", { detail: { unitCode: code, override: {} } }));

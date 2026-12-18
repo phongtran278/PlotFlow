@@ -20,6 +20,8 @@ import {
   writeSalesSource,
 } from "../core/sales/projectSalesSource.js";
 import { getGoogleSheetCSVUrl } from "../core/sales/unitImport.js";
+import { resolveRoadWidth } from "../core/sales/roadWidth.js";
+import { readQuickTextOverride, readQuickTextOverrides } from "../components/QuickTextOverride.jsx";
 import { withUnitProfile } from "../core/sales/unitProfiles.js";
 import { normalizeUnitCode } from "../floorplan/pdfLocator";
 import { t as uiText } from "../i18n/language.js";
@@ -99,12 +101,21 @@ export function useProjectSalesInventory({
   );
 
   const defaultFloors = String(profile?.detail?.defaultFloors ?? "").trim();
-  const sheetUnits = useMemo(() => sourceUnits.map(unit => {
+  const sheetUnits = useMemo(() => {
+    const quickText = readQuickTextOverrides();
+    return sourceUnits.map(unit => {
     if (unit.freestyle) return { ...unit, posterCode: posterUnitCode(inventoryId, unit.unitCode) };
     const resolved = { ...withUnitProfile(unit, unitProfiles, SHARED_PROFILE), posterCode: posterUnitCode(inventoryId, unit.unitCode) };
+    const road = resolveRoadWidth(projectId, unit, unitProfiles[normalizeUnitCode(unit.unitCode)], readQuickTextOverride(resolved.posterCode, quickText).roadWidth);
+    if (road) {
+      resolved.roadWidth = road.value;
+      resolved.roadWidthState = road;
+      resolved.profileFields = [...new Set([...(resolved.profileFields || []), "roadWidth"])];
+    }
     return defaultFloors && !String(resolved.floors ?? "").trim()
       ? { ...resolved, floors: defaultFloors } : resolved;
-  }), [sourceUnits, unitProfiles, defaultFloors, inventoryId]);
+    });
+  }, [sourceUnits, unitProfiles, defaultFloors, inventoryId, projectId]);
 
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);
