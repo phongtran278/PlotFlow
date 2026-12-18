@@ -102,8 +102,8 @@ export function getDesignDraftStatus() {
     writable: bootstrapComplete && !writeBlocked && cloudRole !== null && cloudRole !== "viewer" };
 }
 // Only expose bounded, non-sensitive diagnostic codes, never response bodies or URLs.
-function cloudLoadFailure(code) {
-  return Object.assign(new Error("Cloud state load failed: " + code), { cloudDiagnostic: code });
+function cloudLoadFailure(code, retryable = false) {
+  return Object.assign(new Error("Cloud state load failed: " + code), { cloudDiagnostic: code, retryable });
 }
 function notifyState(status, diagnostic = null, conflicts = []) {
   if (typeof window !== "undefined") {
@@ -165,31 +165,32 @@ function applyStorage(snapshot = {}) {
   }
 }
 
-async function readCloudState() {
+async function readCloudState({ timeoutMs = 15000 } = {}) {
   if (!API_MODE && !LEGACY_ENABLED) return null;
   let response;
   try {
     response = await fetch(API_MODE ? STATE_API_URL : CLOUD_STATE_URL, {
       method: "GET", cache: "no-store", credentials: API_MODE ? "include" : "same-origin",
-      ...(API_MODE ? { redirect: "error", signal: AbortSignal.timeout(15000) } : {}),
+      ...(API_MODE ? { redirect: "error", signal: AbortSignal.timeout(timeoutMs) } : {}),
     });
   } catch (error) {
     if (!API_MODE) throw error;
     throw cloudLoadFailure(error?.name === "TimeoutError" || error?.name === "AbortError"
-      ? "timeout" : "network_or_access");
+      ? "timeout" : "network_or_access", true);
   }
   if (!API_MODE && response.status === 404) throw new Error("Cloud snapshot missing; manual recovery required");
   if (!response.ok) {
     if (!API_MODE) throw new Error(`Cloud state GET failed (${response.status})`);
     const codes = { 401: "authentication_required", 403: "access_denied", 404: "endpoint_not_found",
       502: "storage_unavailable", 503: "service_unavailable" };
-    throw cloudLoadFailure(codes[response.status] || "http_error");
+    throw cloudLoadFailure(codes[response.status] || "http_error", [500, 502, 503, 504].includes(response.status));
   }
   let value;
   try {
     value = validateCloudSnapshot(await response.json(), CLOUD_PROJECT_ID);
   } catch (error) {
     if (!API_MODE) throw error;
+    if (error?.name === "TimeoutError" || error?.name === "AbortError") throw cloudLoadFailure("timeout", true);
     throw cloudLoadFailure("invalid_snapshot");
   }
   if (API_MODE) {
@@ -202,6 +203,21 @@ async function readCloudState() {
   unitRevisions = readUnitRevisions(value.unitRevisions, remoteEtag);
   remoteStorage = { ...value.storage };
   return value;
+}
+
+// Retry only an initial, read-only State API request. The existing version
+// reconciliation still runs once, after a validated snapshot arrives.
+const STARTUP_RETRY_DELAYS = [750, 1750];
+async function readCloudStateAtStartup() {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return { cloud: await readCloudState({ timeoutMs: attempt === 0 ? 15000 : 5000 }), retried: attempt > 0 };
+    } catch (error) {
+      if (!VSP_WORKSPACE || !error?.retryable || attempt >= STARTUP_RETRY_DELAYS.length) throw error;
+      notifyState("reconnecting");
+      await new Promise(resolve => window.setTimeout(resolve, STARTUP_RETRY_DELAYS[attempt]));
+    }
+  }
 }
 
 function scopedStorage(storage) {
@@ -688,7 +704,7 @@ export async function bootstrapCloudProjectState() {
 
   let recoveredLocalEdits = false;
   try {
-    const cloud = await readCloudState();
+    const { cloud, retried } = await readCloudStateAtStartup();
     const scoped = scopedStorage(cloud.storage);
     const local = collectStorage({ strict: API_MODE && privateWorkspace });
     const hasRemote = Object.keys(scoped).length > 0;
@@ -731,6 +747,7 @@ export async function bootstrapCloudProjectState() {
       }
       rememberConfirmedCache(scoped);
       if (archivedLegacyDraft || readCloudRecoveryDrafts().length) notifyState("recovery_archived");
+      else if (retried) notifyState("connected");
       recoveredLocalEdits = Boolean(recovered && storageSignature(recovered) !== storageSignature(scoped));
       if (hasRemote) console.info(`[PlotFlow] cloud project restored: ${CLOUD_PROJECT_ID}`);
     }

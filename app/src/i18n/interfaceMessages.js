@@ -1,4 +1,8 @@
 export const interfaceMessages = {
+  "Đang kết nối lại…": {"en":"Reconnecting…","vi":"Đang kết nối lại…"},
+  "Đã kết nối cloud": {"en":"Cloud connected","vi":"Đã kết nối cloud"},
+  "PlotFlow đang thử tải lại bản cloud. Chưa có thao tác ghi dữ liệu.": {"en":"PlotFlow is retrying the cloud read. No data has been written.","vi":"PlotFlow đang thử tải lại bản cloud. Chưa có thao tác ghi dữ liệu."},
+  "Đã tải và đối chiếu bản cloud. Bản nháp chưa lưu vẫn cần bấm Lưu.": {"en":"Cloud version loaded and checked. Unsaved drafts still require Save.","vi":"Đã tải và đối chiếu bản cloud. Bản nháp chưa lưu vẫn cần bấm Lưu."},
   "Saved": {"en":"Saved","vi":"Đã lưu"},
   "Saving…": {"en":"Saving…","vi":"Đang lưu…"},
   "Waiting for sync…": {"en":"Waiting for sync…","vi":"Chờ đồng bộ…"},

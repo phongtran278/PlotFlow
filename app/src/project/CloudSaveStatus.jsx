@@ -5,6 +5,16 @@ import "./CloudSaveStatus.css";
 import { canUseArtworkWorkflow, getCloudConflictReview, resetLocalCloudConflict, readCloudRecoveryDrafts, useLatestCloudVersion as applyLatestCloudVersion, previewLatestDraftRecovery, recoverLatestDraft, usesManualDesignSave } from "./CloudProjectState.js";
 
 const messages = {
+  reconnecting: {
+    get label() { return uiText("Đang kết nối lại…"); },
+    get title() { return uiText("Đang kết nối lại…"); },
+    get detail() { return uiText("PlotFlow đang thử tải lại bản cloud. Chưa có thao tác ghi dữ liệu."); },
+  },
+  connected: {
+    get label() { return uiText("Đã kết nối cloud"); },
+    get title() { return uiText("Đã kết nối cloud"); },
+    get detail() { return uiText("Đã tải và đối chiếu bản cloud. Bản nháp chưa lưu vẫn cần bấm Lưu."); },
+  },
   saved: { get label() { return uiText("Đã lưu"); }, get title() { return uiText("Đã lưu lên máy chủ"); }, get detail() { return uiText("Máy chủ đã xác nhận lưu phiên bản mới."); } },
   recovering: {
     get label() { return uiText("Đang đồng bộ"); },
@@ -230,13 +240,13 @@ export default function CloudSaveStatus({ compact = false }) {
     label: uiText("Account access required"), title: uiText("Account access required"),
   } : messages[status];
   if (!message || (status === "saved" && usesManualDesignSave())) return null;
-  const informational = ["saved", "recovering", "recovery_archived"].includes(status);
+  const informational = ["saved", "recovering", "recovery_archived", "reconnecting", "connected"].includes(status);
   const hasRecoveryDrafts = readCloudRecoveryDrafts().length > 0;
   const canSwitchInPlace = canUseArtworkWorkflow("vinhomes-saigon-park");
   const details = <div role={compact ? undefined : informational ? "status" : "alert"} style={{
     ...(!compact && { position: "fixed", bottom: 20, right: 20, zIndex: 2147483000 }),
     maxWidth: 430, padding: "16px 18px", background: "#ffffff",
-    border: informational ? "2px solid #16803d" : "2px solid #ad3838", borderRadius: 12, color: "#272727",
+    border: status === "reconnecting" ? "2px solid #788392" : informational ? "2px solid #16803d" : "2px solid #ad3838", borderRadius: 12, color: "#272727",
     boxShadow: "0 12px 34px rgba(0,0,0,.20)", fontFamily: "system-ui, sans-serif",
   }}>
     <strong style={{ display: "block", marginBottom: 8, fontSize: 16 }}>{message.title}</strong>
@@ -301,13 +311,13 @@ export default function CloudSaveStatus({ compact = false }) {
       <span className="cloud-save-announcement" role={informational ? "status" : "alert"}>{message.title}</span>
       <button
         type="button"
-        className={informational ? "is-saved" : ""}
+        className={status === "reconnecting" ? "is-reconnecting" : informational ? "is-saved" : ""}
         aria-haspopup="dialog"
         aria-label={message.title}
         title={message.title}
         onClick={() => dialog.current?.showModal()}
       >
-        <span aria-hidden="true">{status === "saved" ? "✓" : informational ? "↻" : "!"}</span>
+        <span aria-hidden="true">{["saved", "connected"].includes(status) ? "✓" : informational ? "↻" : "!"}</span>
         <span className="cloud-save-indicator-label">{message.label}</span>
       </button>
       <dialog ref={dialog} className="cloud-save-dialog" aria-label={message.title}>
