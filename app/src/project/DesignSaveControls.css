@@ -75,3 +75,11 @@
 @media (min-width: 1440px) {
   .pf-design-save-live[data-visible="true"] { position: static; width: auto; height: auto; clip-path: none; color: var(--pf-warning); font: 500 var(--pf-type-label)/1.2 var(--pf-font-ui); max-width: 88px; overflow: hidden; text-overflow: ellipsis; }
 }
+
+
+.pf-design-conflict { margin-top: 12px; max-height: 42vh; overflow-y: auto; }
+.pf-design-conflict fieldset { margin: 8px 0; padding: 8px; border: 1px solid var(--pf-line); border-radius: var(--pf-radius-sm); min-width: 0; }
+.pf-design-conflict legend { overflow-wrap: anywhere; font-weight: 600; }
+.pf-design-conflict label { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0; overflow-wrap: anywhere; }
+.pf-design-conflict label span { min-width: 0; }
+.pf-design-conflict button { padding: 6px 10px; border: 1px solid var(--pf-line); border-radius: var(--pf-radius-sm); cursor: pointer; }
