@@ -37,3 +37,21 @@ test('image refs are typed and escaped, private preview never points to public i
  const priv=await previewResponse(entry,'GET').text();assert.match(priv,/\/v1\/cms\/admin\/media\//);assert.doesNotMatch(priv,/\/v1\/cms\/public\/media\//);assert.match(priv,/&lt;unsafe alt&gt;/);
  const r=await blogResponse(new Request(base+'/blog/article'),{publicGet:async()=>entry});const html=await r.text();assert.match(html,/\/v1\/cms\/public\/media\//);assert.match(html,/article-cover/);assert.match(r.headers.get('content-security-policy'),/img-src 'self'/); // CSP also checked below
 });
+
+import {canonicalCanvasWebP} from '../../../app/cms-admin/canvas-webp.mjs';
+test('canvas transport removes known metadata and normalizes padding without weakening server validation',()=>{
+ const chunk=(tag,data)=>{const b=Buffer.alloc(8+data.length+(data.length%2));b.write(tag,0);b.writeUInt32LE(data.length,4);Buffer.from(data).copy(b,8);return b;};
+ const riff=(...parts)=>{const b=Buffer.concat([Buffer.from('RIFF0000WEBP'),...parts]);b.writeUInt32LE(b.length-8,4);return new Uint8Array(b);};
+ const x=chunk('VP8X',Uint8Array.of(0x2c,0,0,0,15,0,0,7,0,0)),image=bytes.slice(12);
+ const withMetadata=riff(x,chunk('ICCP',Uint8Array.of(1,2,3)),image,chunk('EXIF',Uint8Array.of(1)),chunk('XMP ',Uint8Array.of(2)));
+ assert.throws(()=>inspectWebP(withMetadata),{code:'invalid_webp'});
+ const normalized=canonicalCanvasWebP(withMetadata);
+ assert.deepEqual(inspectWebP(normalized),{width:16,height:8});
+ assert.deepEqual(normalized.slice(30),image);
+ assert.deepEqual(canonicalCanvasWebP(bytes),bytes);
+ assert.throws(()=>canonicalCanvasWebP(riff(chunk('VP8X',Uint8Array.of(2,0,0,0,15,0,0,7,0,0)),image)));
+ assert.throws(()=>canonicalCanvasWebP(riff(image,chunk('JUNK',Uint8Array.of(1)))));
+ const odd=chunk('VP8 ',image.slice(8,8+39));odd[odd.length-1]=255;
+ assert.equal(canonicalCanvasWebP(riff(odd)).at(-1),0);
+ assert.throws(()=>canonicalCanvasWebP(bytes.slice(0,-1)));
+});
