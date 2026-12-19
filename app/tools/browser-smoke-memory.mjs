@@ -480,6 +480,45 @@ try {
     }
   }
   await detail.setViewportSize({ width: 1100, height: 720 });
+  // View switching is not an instruction to Fit either canvas.
+  const projectNav = detail.getByRole("navigation", { name: "Điều hướng dự án" });
+  await zoomField.fill("160");
+  await detail.waitForFunction(() => document.querySelector(".studio-poster-viewport")?.dataset.workspaceZoom === "160");
+  const detailPosition = await detail.locator(".studio-canvas-scroll").evaluate(el => {
+    el.scrollLeft = 130;
+    el.scrollTop = 220;
+    return { left: el.scrollLeft, top: el.scrollTop };
+  });
+  if (!detailPosition.top) throw Error("Detail QA needs a pannable poster");
+  await projectNav.getByRole("button", { name: "Tổng quan", exact: true }).click();
+  const switchStage = detail.locator(".pf-masterplan-stage[data-overview-render-mode='raster']");
+  await switchStage.waitFor({ state: "visible" });
+  await detail.waitForFunction(() => document.querySelector(".pf-masterplan-stage")?.dataset.pfOverviewZoomReady === "1");
+  const beforeOverview = await switchStage.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    el.dispatchEvent(new WheelEvent("wheel", {
+      deltaY: -300, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+      bubbles: true, cancelable: true,
+    }));
+    return el.dataset.overviewGroup;
+  });
+  await detail.waitForFunction(() => Number(document.querySelector(".pf-masterplan-stage")?.style.getPropertyValue("--pf-overview-zoom")) > 1);
+  const overviewZoom = await switchStage.evaluate(el => Number(el.style.getPropertyValue("--pf-overview-zoom")));
+  await projectNav.getByRole("button", { name: "Chi tiết", exact: true }).click();
+  await zoomField.waitFor({ state: "visible" });
+  // Also catch a delayed auto-Fit, not merely the first rendered frame.
+  await detail.waitForTimeout(350);
+  const restoredDetail = await detail.locator(".studio-canvas-scroll").evaluate(el => ({ left: el.scrollLeft, top: el.scrollTop }));
+  if (await zoomField.inputValue() !== "160" || Math.abs(restoredDetail.left - detailPosition.left) > 3 ||
+      Math.abs(restoredDetail.top - detailPosition.top) > 3) throw Error("View switch reset the Detail zoom/pan");
+  await projectNav.getByRole("button", { name: "Tổng quan", exact: true }).click();
+  await switchStage.waitFor({ state: "visible" });
+  await detail.waitForFunction(expected => {
+    const el = document.querySelector(".pf-masterplan-stage");
+    return el?.dataset.overviewGroup === expected.group
+      && Math.abs(Number(el.style.getPropertyValue("--pf-overview-zoom")) - expected.zoom) < 0.01;
+  }, { group: beforeOverview, zoom: overviewZoom });
+  await projectNav.getByRole("button", { name: "Chi tiết", exact: true }).click();
   await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
   const handTool = detail.locator(".workspace-hand-toggle");
   await handTool.click();
@@ -875,3 +914,4 @@ try {
   await browser?.close().catch(() => {});
   if (server) { server.kill("SIGTERM"); }
 }
+

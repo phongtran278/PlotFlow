@@ -107,10 +107,15 @@ export default function DetailModeRecovery() {
 
     function schedulePreviewFit() {
       const unit = String(document.querySelector(".unit-select.active strong")?.textContent || "").trim();
-      if (!unit || unit === lastPreviewUnit) return;
-      lastPreviewUnit = unit;
+      if (!unit) return;
+      const project = document.querySelector("[data-active-project]")?.dataset.activeProject || "";
+      const inventory = document.querySelector("[data-detail-inventory]")?.dataset.detailInventory || "";
+      const key = JSON.stringify([project, inventory, unit]);
+      if (key === lastPreviewUnit) return;
+      lastPreviewUnit = key;
       window.clearTimeout(fitTimer);
       fitTimer = window.setTimeout(() => {
+        fitTimer = null;
         if (!document.body.classList.contains("pf-product-detail")) return;
         if (document.querySelector(".lot-editor-shell,.component-stage.finetune-mode,.component-stage.layout-studio-mode")) return;
         document.querySelector(".workspace-fit")?.click();
@@ -122,7 +127,14 @@ export default function DetailModeRecovery() {
         if (backButton || layoutNote || saveExitButton || hasDetailModeClass()) {
           removeBack();
         }
-        lastPreviewUnit = "";
+        // Overview only hides Detail; do not treat returning as a new unit
+        // and trigger a delayed Fit that resets zoom and pan.
+        if (fitTimer !== null) {
+          window.clearTimeout(fitTimer);
+          fitTimer = null;
+          lastPreviewUnit = "";
+        }
+        if (!document.body.classList.contains("pf-product-overview")) lastPreviewUnit = "";
         return;
       }
 
@@ -200,3 +212,4 @@ export default function DetailModeRecovery() {
 
   return null;
 }
+

@@ -1,10 +1,12 @@
 import { readFreestyleUnits } from "../core/sales/freestyleUnits.js";
 import { confirmLeaveDesignDraft } from "../project/DesignSaveNavigation.js";
+import { setDesignDraftView } from "../project/CloudProjectState.js";
+import { isWorkspaceViewSwitch } from "../project/DesignSaveScope.js";
 import { t } from "../i18n/language.js";
 import { canonicalHandoverGroup } from "../core/sales/overviewRow.js";
 import { readUnitProfiles } from "../core/sales/unitProfiles.js";
 import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./ProductShell.css";
 import "./WorkspaceDesignSystem.css";
 import { openInventorySource } from "./InventorySourceDialog.jsx";
@@ -172,7 +174,19 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   ) : [];
   const sellUnits = workspaceMounted ? (liveSellUnits.length ? liveSellUnits : sampleOverviewUnits) : [];
   const workspaceRef = useRef(null);
+  const detailScrollRef = useRef(null);
   const overviewSyncReadyRef = useRef(false);
+  function rememberDetailScroll() {
+    const root = workspaceRef.current;
+    if (!root || mode !== "detail" || screen !== "project") return;
+    detailScrollRef.current = {
+      projectId: project.id, inventoryId,
+      positions: [".unit-sidebar", ".component-stage", ".component-canvas", ".studio-canvas-scroll", ".design-assignment-dock"].map(selector => {
+        const node = root.querySelector(selector);
+        return [selector, node?.scrollLeft || 0, node?.scrollTop || 0];
+      }),
+    };
+  }
 
   useEffect(() => {
     if (exclusiveEditor) return undefined;
@@ -183,14 +197,36 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
     }
     function onPopState() {
       const next = readProductRoute(basePath);
+      const sameProject = screen === "project" && next.screen === "project" && next.project.id === project.id;
+      const switchingView = sameProject && isWorkspaceViewSwitch(mode, next.mode);
+      const changingGroup = sameProject && mode === "overview" && next.mode === "overview" && next.handover !== requestedGroup;
+      if (!switchingView && (!sameProject || mode !== next.mode || changingGroup)
+          && !confirmLeaveDesignDraft({ all: !changingGroup, overview: changingGroup })) {
+        writeProductRoute(screen, project, mode, { replace: true, basePath, handover: requestedGroup });
+        return;
+      }
+      if (switchingView) {
+        rememberDetailScroll();
+        if (mode === "overview") {
+          const currentGroup = document.querySelector(".pf-masterplan-stage")?.dataset.overviewGroup;
+          if (currentGroup) setRequestedGroup(currentGroup);
+        }
+      }
       setProject(next.project);
       setScreen(next.screen);
       setMode(next.mode);
-      setRequestedGroup(next.mode === "overview" ? next.handover : "");
+      if (switchingView && next.mode === "overview") {
+        // A view switch resumes the most recently used Overview, not an old
+        // history entry's group (which may have a different draft).
+        const rememberedGroup = requestedGroup || next.handover;
+        setRequestedGroup(rememberedGroup);
+        writeProductRoute(next.screen, next.project, next.mode, { replace: true, basePath, handover: rememberedGroup });
+      } else if (next.mode === "overview") setRequestedGroup(next.handover);
+      else if (!sameProject) setRequestedGroup("");
     }
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [exclusiveEditor, basePath]);
+  }, [exclusiveEditor, basePath, screen, project, mode, inventoryId, requestedGroup]);
 
   useEffect(() => {
     if (!workspaceMounted) return undefined;
@@ -201,16 +237,20 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
     return () => window.removeEventListener(SALES_EVENT, sync);
   }, [project.id, workspaceMounted]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (exclusiveEditor) return undefined;
-    const detail = { screen, mode, projectId: project.id, legacyWorkspace };
     document.body.classList.toggle("pf-product-home", screen === "home");
     document.body.classList.toggle("pf-product-project", screen === "project" && mode === "landing");
     document.body.classList.toggle("pf-product-overview", screen === "project" && mode === "overview");
     document.body.classList.toggle("pf-product-detail", screen === "project" && mode === "detail" && !inventoryWorkspace);
     document.body.classList.toggle("pf-workspace-design", workspaceDesignEnabled && !guest && screen === "project");
-    window.dispatchEvent(new CustomEvent("plotflow-product-view-changed", { detail }));
     return () => document.body.classList.remove("pf-product-home", "pf-product-project", "pf-product-overview", "pf-product-detail", "pf-workspace-design");
+  }, [screen, mode, exclusiveEditor, project.id, inventoryWorkspace, guest]);
+  useEffect(() => {
+    if (exclusiveEditor) return;
+    window.dispatchEvent(new CustomEvent("plotflow-product-view-changed", {
+      detail: { screen, mode, projectId: project.id, legacyWorkspace },
+    }));
   }, [screen, mode, exclusiveEditor, project.id, legacyWorkspace, inventoryWorkspace, guest]);
 
   const developers = useMemo(() => ["All", ...Array.from(new Set(PROJECTS.map((item) => item.developer)))], []);
@@ -232,6 +272,13 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   }, [sellUnits]);
 
   const overviewGroup = overviewGroups.includes(requestedGroup) ? requestedGroup : overviewGroups[1] || ALL_OVERVIEW_GROUP;
+  const inventoryLabel = inventories.find(inventory => inventory.id === inventoryId)?.label || inventoryId;
+  useLayoutEffect(() => {
+    if (!guest) setDesignDraftView({
+      mode: exclusiveEditor ? "detail" : screen === "project" ? mode : "landing",
+      projectId: project.id, inventoryId, inventoryLabel, group: overviewGroup,
+    });
+  }, [guest, exclusiveEditor, screen, mode, project.id, inventoryId, inventoryLabel, overviewGroup]);
   const visibleSellUnits = useMemo(
     () => overviewUnitsForGroup(sellUnits, overviewGroup),
     [sellUnits, overviewGroup],
@@ -269,19 +316,29 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
 
   const detailVisible = workspaceMounted && screen === "project" && mode === "detail";
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (exclusiveEditor) return undefined;
     const root = workspaceRef.current;
     if (!root) return undefined;
     if (detailVisible) {
       restoreImages(root);
-      const sidebar = root.querySelector(".unit-sidebar");
-      if (sidebar && sidebar.scrollTop > 0) sidebar.scrollTo({ top: 0, behavior: "auto" });
+      const saved = detailScrollRef.current;
+      if (saved?.projectId === project.id && saved.inventoryId === inventoryId) {
+        const restoreScroll = () => {
+          for (const [selector, left, top] of saved.positions) {
+            const node = root.querySelector(selector);
+            if (node) node.scrollTo({ left, top, behavior: "instant" });
+          }
+        };
+        restoreScroll();
+        const frame = requestAnimationFrame(restoreScroll);
+        return () => cancelAnimationFrame(frame);
+      }
     } else {
       hibernateImages(root);
     }
     return undefined;
-  }, [detailVisible, exclusiveEditor]);
+  }, [detailVisible, exclusiveEditor, project.id, inventoryId]);
 
   useEffect(() => {
     if (exclusiveEditor) return undefined;
@@ -314,13 +371,19 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
 
   function openMode(nextMode) {
     const safeMode = !project.previewOnly && VALID_MODES.has(nextMode) ? nextMode : "landing";
-    if (safeMode !== mode && !confirmLeaveDesignDraft({ all: true })) return;
-    writeProductRoute("project", project, safeMode, { basePath, handover: requestedGroup });
+    const switchingView = isWorkspaceViewSwitch(mode, safeMode);
+    if (safeMode !== mode && !switchingView && !confirmLeaveDesignDraft({ all: true })) return;
+    if (switchingView) {
+      rememberDetailScroll();
+      if (mode === "overview") setRequestedGroup(overviewGroup);
+    }
+    writeProductRoute("project", project, safeMode, { basePath, handover: overviewGroup });
     setScreen("project");
     setMode(safeMode);
   }
 
   function selectOverviewGroup(group) {
+    if (mode === "overview" && group !== overviewGroup && !confirmLeaveDesignDraft({ overview: true })) return;
     writeProductRoute("project", project, "overview", { basePath, handover: group });
     setRequestedGroup(group);
   }
@@ -416,3 +479,4 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
   );
   return guest ? shell : <ProjectProvider project={project} inventoryId={inventoryId} onInventory={selectInventory} zones={zones} zoneId={activeZoneId} onZone={selectZone}>{shell}</ProjectProvider>;
 }
+

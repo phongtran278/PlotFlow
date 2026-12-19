@@ -1,4 +1,10 @@
 export const interfaceMessages = {
+  "Overview saved": {"en":"Overview saved","vi":"Đã lưu tổng thể"},
+  "Detail saved": {"en":"Detail saved","vi":"Đã lưu chi tiết"},
+  "Dismiss save notification": {"en":"Dismiss save notification","vi":"Đóng thông báo lưu"},
+  "Another workspace or unit has unsaved changes. Return to it to save its draft.": {"en":"Another workspace or unit has unsaved changes. Return to it to save its draft.","vi":"Không gian làm việc hoặc căn khác còn thay đổi chưa lưu. Quay lại để lưu bản nháp."},
+  "Discard unsaved Overview changes and switch group? Cancel to stay and save first.": {"en":"Discard unsaved Overview changes and switch group? Cancel to stay and save first.","vi":"Bỏ thay đổi Tổng thể chưa lưu và chuyển loại hình? Chọn Hủy để ở lại và lưu trước."},
+  "Discard all unsaved design changes and leave this workspace? Cancel to stay and save first.": {"en":"Discard all unsaved design changes and leave this workspace? Cancel to stay and save first.","vi":"Bỏ toàn bộ thay đổi chưa lưu và rời không gian làm việc? Chọn Hủy để ở lại và lưu trước."},
   "Review changes": {"en":"Review changes","vi":"Đối chiếu"},
   "Discard unsaved changes and switch? Cancel to stay and save first.": {"en": "Discard unsaved changes and switch? Cancel to stay and save first.", "vi": "Bỏ thay đổi chưa lưu và chuyển căn? Chọn Hủy để ở lại và lưu trước."},
   "Choose the version for each conflicting field": {"en": "Choose the version for each conflicting field", "vi": "Chọn phiên bản cho từng mục xung đột"},
@@ -411,3 +417,4 @@ export const interfaceMessages = {
   "One mutually exclusive choice when conserving space matters.": {"en": "One mutually exclusive choice when conserving space matters.", "vi": "Dùng để chọn một mục khi cần tiết kiệm chỗ."},
   "PROOF {{1}}": {"en": "PROOF {{1}}", "vi": "MINH CHỨNG {{1}}"},
 };
+

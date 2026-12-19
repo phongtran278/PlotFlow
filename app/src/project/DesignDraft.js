@@ -69,7 +69,7 @@ export function createDesignDraft() {
   const entries = new Map();
   return {
     posters: createPosterDrafts(),
-    dirty: () => entries.size > 0,
+    dirty: (accept = () => true) => [...entries.keys()].some(accept),
     read(key, confirmed) { return entries.has(key) ? entries.get(key).value : confirmed; },
     set(key, confirmed, value) {
       const entry = entries.get(key);
@@ -79,7 +79,7 @@ export function createDesignDraft() {
       else entries.set(key, { base, value });
       return true;
     },
-    capture: () => new Map(entries),
+    capture: (accept = () => true) => new Map([...entries].filter(([key]) => accept(key))),
     plan(confirmed, batch, choices = {}) {
       const conflicts = [];
       const changes = Object.fromEntries([...batch].map(([key, {base, value}]) => [
@@ -95,7 +95,7 @@ export function createDesignDraft() {
         else entries.set(key, { base: saved.value, value: entry.value });
       }
     },
-    clear() { entries.clear(); },
+    clear(accept = () => true) { for (const key of entries.keys()) if (accept(key)) entries.delete(key); },
   };
 }
 
@@ -175,3 +175,4 @@ function createPosterDrafts() {
     },
   };
 }
+
