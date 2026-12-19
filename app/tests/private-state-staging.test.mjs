@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createDesignDraft } from '../src/project/DesignDraft.js';
+import { captureDesignScope, designScopeKey, discardDesignScope, isOverviewDesignKey } from '../src/project/DesignSaveScope.js';
+import { runQueuedDesignSave } from '../src/project/DesignSaveRequest.js';
 import { isDesignStorageKey } from '../../services/state-api/src/design-storage.js';
-import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges } from '../src/project/ProjectCloudScope.js';
+import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges, recoverMissingProjectDraft } from '../src/project/ProjectCloudScope.js';
 
 const source = readFileSync(new URL('../src/project/CloudProjectState.js', import.meta.url), 'utf8');
 const ui = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
@@ -21,12 +23,12 @@ function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
     clear(){data.clear()}
   }
   const window={location:new URL(origin),localStorage:new Storage(),dispatchEvent(event){emitted.push(event.type)},addEventListener(n,f){events[n]=f},clearTimeout(){},setTimeout(){return 1}};
-  const context={window,Storage,Event,createDesignDraft,isDesignStorageKey,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,collectVspUnitChanges,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{constructor(type,init){this.type=type;this.detail=init?.detail}},URLSearchParams,AbortSignal,
+  const context={window,Storage,Event,createDesignDraft,captureDesignScope,designScopeKey,discardDesignScope,isOverviewDesignKey,runQueuedDesignSave,recoverMissingProjectDraft,isDesignStorageKey,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,collectVspUnitChanges,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{constructor(type,init){this.type=type;this.detail=init?.detail}},URLSearchParams,AbortSignal,
     fetch:async(url,opts)=>{calls.push({url,opts});if(server)return server(opts);assert.ok(responses.length,'unexpected network call');const next=responses.shift();if(next instanceof Error)throw next;return next}};
   const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:api,...env};
   const code=source.replace(/^import .*\n/gm, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
   vm.runInNewContext(code,context);
-  return {window,data,calls,events,mutations,emitted,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict,useLatest:context.useLatestCloudVersion,drafts:context.readCloudRecoveryDrafts,saveDesign:context.saveDesignDraft,designStatus:context.getDesignDraftStatus,setPoster:context.setDesignDraftPoster,discardCurrent:context.discardCurrentDesignDraft,refresh:context.refreshCloudProjectState};
+  return {window,data,calls,events,mutations,emitted,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict,useLatest:context.useLatestCloudVersion,drafts:context.readCloudRecoveryDrafts,saveDesign:context.saveDesignDraft,designStatus:context.getDesignDraftStatus,setPoster:context.setDesignDraftPoster,setView:context.setDesignDraftView,discardCurrent:context.discardCurrentDesignDraft,refresh:context.refreshCloudProjectState};
 }
 const state={version:1,projectId:'vinhomes-saigon-park',storage:{[key]:'{}',untracked:'preserve'}};
 const get=()=>new Response(JSON.stringify(state),{headers:{'x-plotflow-state-etag':'"old"'}});
@@ -449,6 +451,7 @@ for (const [origin, env] of [[ui, {}], [productionOrigin, {
       new Response(JSON.stringify(confirmed), { headers: { 'x-plotflow-state-etag': '"design-saved"' } }),
     ] });
     await h.bootstrap();
+    h.setPoster('TL6-23');
     h.window.localStorage.setItem(key, updated);
     assert.equal(h.window.localStorage.getItem(key), updated);
     assert.equal(h.data.get(key), '{}');
@@ -598,3 +601,35 @@ test('manual design: a newer incoming cloud version invalidates old conflict sel
   server.change(unitA,{houseId:'mine'});await a.refresh(state.projectId);
   assert.equal(a.designStatus().conflicts.length,0);
 });
+
+for (const [origin, env] of [[ui, {}], [productionOrigin, {VITE_PLOTFLOW_PRIVATE_STAGING:'', VITE_PLOTFLOW_PRIVATE_PRODUCTION:'1', VITE_STATE_API_BASE_URL:productionOrigin}]]) {
+ test(origin+' manual design: view switching retains independent drafts and publishes only captured save scope', async () => {
+  const overviewKey = 'phongflow-overview-card-layout-v2';
+  const server = designServer({[unitA]: {houseId:'old'}, [unitB]: {houseId:'other'}});
+  const h = harness({origin,env,server:server.handle});
+  await h.bootstrap();
+  const overview = {mode:'overview',projectId:state.projectId,inventoryId:'common',inventoryLabel:'Giỏ hàng chung',group:'Giãn xây'};
+  const detail = {...overview, mode:'detail'};
+  h.setView(detail);
+  editPoster(h, unitA, {houseId:'draft'});
+  assert.equal(h.designStatus().dirty,true);
+  h.setView(overview);
+  assert.equal(h.designStatus().dirty,false);
+  assert.equal(h.designStatus().allDirty,true);
+  h.window.localStorage.setItem(overviewKey, '{"AS55-26":{"left":100}}');
+  assert.equal(h.designStatus().dirty,true);
+  assert.equal(await h.saveDesign(),'saved');
+  assert.deepEqual(Object.keys(JSON.parse(h.calls.at(-1).opts.body).changes),[overviewKey]);
+  assert.equal(server.read()[unitA].houseId,'old');
+  assert.equal(h.designStatus().dirty,false);
+  assert.equal(h.designStatus().lastSaved.by,'Editor');
+  h.setView(detail);
+  assert.equal(h.designStatus().dirty,true);
+  assert.equal(h.designStatus().lastSaved,null);
+  assert.equal(JSON.parse(h.window.localStorage.getItem(key))[unitA].houseId,'draft');
+  assert.equal(await h.saveDesign(),'saved');
+  assert.deepEqual(Object.keys(JSON.parse(h.calls.at(-1).opts.body).changes),[key]);
+  assert.deepEqual(server.read(),{[unitA]:{houseId:'draft'},[unitB]:{houseId:'other'}});
+  assert.equal(h.designStatus().allDirty,false);
+});
+}

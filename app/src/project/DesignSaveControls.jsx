@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { designSaveNotice } from "./DesignSaveScope.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getLanguage, t } from "../i18n/language.js";
 import { discardDesignDraft, getDesignDraftStatus, requestDesignSave, readCloudRecoveryDrafts, usesManualDesignSave } from "./CloudProjectState.js";
@@ -16,6 +18,9 @@ export default function DesignSaveControls() {
   const enabled = usesManualDesignSave();
   const [state, setState] = useState(getDesignDraftStatus);
   const [result, setResult] = useState("");
+  const [notice, setNotice] = useState(null);
+  const noticeTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
   const [choices, setChoices] = useState({});
   const root = useRef(null);
   const popover = useRef(null);
@@ -25,6 +30,14 @@ export default function DesignSaveControls() {
     if (!current.dirty || current.requesting || current.saving || !current.writable || current.conflicts.some(item => !choices[item.id])) return;
     setResult("");
     const outcome = await requestDesignSave(choices);
+    if (outcome === "saved") {
+      // The asynchronous response belongs to the scope captured at click time,
+      // not the view that happens to be visible when the request finishes.
+      window.clearTimeout(noticeTimer.current);
+      setNotice(current.context);
+      noticeTimer.current = window.setTimeout(() => setNotice(null), 3000);
+    }
+    if (getDesignDraftStatus().scope !== current.scope) return;
     if (outcome === "saved") setChoices({});
     setResult(outcome);
     if (errors[outcome] && popover.current) popover.current.open = true;
@@ -70,6 +83,8 @@ export default function DesignSaveControls() {
   }, [enabled, save]);
   if (!enabled) return null;
 
+  const noticeText = notice && designSaveNotice(notice, t);
+  const scopeText = designSaveNotice(state.context, t).subtitle;
   const previous = state.lastSaved;
   const timestamp = previous && new Date(previous.at);
   const lastSaved = previous?.by && Number.isFinite(timestamp?.getTime()) && t(
@@ -100,6 +115,7 @@ export default function DesignSaveControls() {
         </summary>
         <div className="pf-design-save-panel">
           <strong>{t("Design save")}</strong>
+          {scopeText && <p className="pf-design-save-meta">{scopeText}</p>}
           {lastSaved && <p className="pf-design-save-meta">{lastSaved}</p>}
           <p role="status">{t(error || status)}</p>
           {state.conflicts.length > 0 && <section className="pf-design-conflict">
@@ -123,7 +139,7 @@ export default function DesignSaveControls() {
             }}>{t("Download recovery draft")}</button>
           </div>}
           {!state.writable && state.dirty && <p>{t("Design saving is currently unavailable.")}</p>}
-          {state.allDirty && !state.dirty && <p>{t("Other units have unsaved changes. Open the unit to save its draft.")}</p>}
+          {state.otherDirty && <p>{t("Another workspace or unit has unsaved changes. Return to it to save its draft.")}</p>}
           {state.allDirty && <div className="pf-design-save-actions">
             <button type="button" disabled={pending} onClick={() => {
               if (window.confirm(t("Discard all unsaved design changes in this tab?"))) discardDesignDraft();
@@ -131,6 +147,15 @@ export default function DesignSaveControls() {
           </div>}
         </div>
       </details>
+      {noticeText && createPortal(
+        <div className="pf-design-save-toast" role="status" aria-live="polite" aria-atomic="true">
+          <span className="pf-design-save-toast-check" aria-hidden="true">✓</span>
+          <div><strong>{noticeText.title}</strong><p>{noticeText.subtitle}</p></div>
+          <button type="button" aria-label={t("Dismiss save notification")} onClick={() => {
+            window.clearTimeout(noticeTimer.current);
+            setNotice(null);
+          }}>×</button>
+        </div>, document.body)}
       <span className="pf-design-save-live" data-visible={state.dirty && !pending ? "true" : "false"} role="status" aria-live="polite">{t(error || status)}</span>
     </div>
   );

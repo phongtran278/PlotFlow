@@ -299,6 +299,7 @@ export default function WorkspaceController() {
       setTool("select");
     }
     function keydown(event) {
+      if (!document.body.classList.contains("pf-product-detail")) return;
       if (event.key === "Escape") endHandMode();
       if (editableTarget(event.target)) return;
       if (event.code === "Space") {
@@ -384,7 +385,7 @@ export default function WorkspaceController() {
         wheelFrame = 0;
         const direction = wheelDirection;
         wheelDirection = 0;
-        applyZoom(zoomRef.current + direction * 10);
+        if (document.body.classList.contains("pf-product-detail")) applyZoom(zoomRef.current + direction * 10);
       });
     }
 
@@ -474,3 +475,4 @@ export default function WorkspaceController() {
     )}
   </>;
 }
+

@@ -1,4 +1,5 @@
 import { createDesignDraft } from "./DesignDraft.js";
+import { captureDesignScope, designScopeKey, discardDesignScope, isOverviewDesignKey } from "./DesignSaveScope.js";
 import { runQueuedDesignSave } from "./DesignSaveRequest.js";
 import { isDesignStorageKey } from "../../../services/state-api/src/design-storage.js";
 import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges, recoverMissingProjectDraft } from "./ProjectCloudScope.js";
@@ -73,13 +74,23 @@ let migrationReviewAvailable = false;
 const designDraft = createDesignDraft();
 const posters = designDraft.posters;
 let activePoster = null;
+let designView = { mode: "detail", projectId: CLOUD_PROJECT_ID, inventoryId: "", group: "", inventoryLabel: "" };
 let designSaveScope = 0;
-export function setDesignDraftPoster(code) {
-  if (activePoster !== code) { designSaveScope += 1; designConflicts = []; }
-  activePoster = code;
+const savedByScope = new Map();
+function designContext() { return { ...designView, poster: activePoster }; }
+export function setDesignDraftView(view) {
+  const previous = designScopeKey(designContext());
+  designView = view;
+  if (previous !== designScopeKey(designContext())) { designSaveScope += 1; designConflicts = []; }
   notifyDesignDraft();
 }
-function draftFor(key) { return activePoster && posters.handles(key) ? posters : designDraft; }
+export function setDesignDraftPoster(code) {
+  const previous = designScopeKey(designContext());
+  activePoster = code;
+  if (previous !== designScopeKey(designContext())) { designSaveScope += 1; designConflicts = []; }
+  notifyDesignDraft();
+}
+function draftFor(key) { return posters.handles(key) ? posters : designDraft; }
 const DESIGN_SAVE_META = "plotflow-design-save-meta-v1";
 let designSaveSupported = false;
 let designSaveInProgress = false;
@@ -100,9 +111,10 @@ export function usesManualDesignSave() {
 function notifyDesignDraft() {
   if (usesManualDesignSave() && bootstrapComplete && !designSaveInProgress) {
     try {
+      const { shared, batch } = captureDesignScope(designDraft, designContext());
       designConflicts = [
-        ...designDraft.plan(remoteStorage, designDraft.capture()).conflicts,
-        ...posters.plan(remoteStorage, activePoster ? posters.capture(activePoster) : new Map()).conflicts,
+        ...designDraft.plan(remoteStorage, shared).conflicts,
+        ...posters.plan(remoteStorage, batch).conflicts,
       ];
     } catch { /* Preserve the existing review if an opaque legacy map cannot be parsed. */ }
   }
@@ -110,12 +122,18 @@ function notifyDesignDraft() {
 }
 
 export function getDesignDraftStatus() {
-  let lastSaved = null;
-  try { lastSaved = JSON.parse(remoteStorage[DESIGN_SAVE_META] || "null"); }
-  catch { /* Older projects may not have save metadata. */ }
-  return { dirty: designDraft.dirty() || Boolean(activePoster && posters.dirty(activePoster)), saving: designSaveInProgress, requesting: designSaveRequested, waiting: designSaveWaiting,
-    scope: designSaveScope, conflicts: designConflicts, failedDraftArchive, allDirty: designDraft.dirty() || posters.dirty(), lastSaved,
-    writable: bootstrapComplete && manualSaveAllowed() && cloudRole !== null && cloudRole !== "viewer" };
+  const context = designContext();
+  const { shared, batch } = captureDesignScope(designDraft, context);
+  const dirty = Boolean(shared.size || batch.size);
+  return { dirty, saving: designSaveInProgress, requesting: designSaveRequested, waiting: designSaveWaiting,
+    context, scope: designSaveScope, conflicts: designConflicts, failedDraftArchive,
+    allDirty: designDraft.dirty() || posters.dirty(),
+    overviewDirty: designDraft.dirty(isOverviewDesignKey),
+    otherDirty: context.mode === "overview"
+      ? designDraft.dirty(key => !isOverviewDesignKey(key)) || posters.dirty()
+      : designDraft.dirty(isOverviewDesignKey) || (posters.dirty() && !batch.size),
+    lastSaved: savedByScope.get(designScopeKey(context)) || null,
+    writable: context.projectId === CLOUD_PROJECT_ID && Boolean(designScopeKey(context)) && bootstrapComplete && manualSaveAllowed() && cloudRole !== null && cloudRole !== "viewer" };
 }
 // Only expose bounded, non-sensitive diagnostic codes, never response bodies or URLs.
 function cloudLoadFailure(code) {
@@ -959,8 +977,9 @@ export async function saveDesignDraft(choices = {}) {
   if (!usesManualDesignSave() || !getDesignDraftStatus().writable || !designSaveSupported) return "unavailable";
   if (saving || refreshingCloud || designSaveInProgress) return "busy";
   const base = remoteStorage;
-  const batch = activePoster ? posters.capture(activePoster) : new Map();
-  const shared = designDraft.capture();
+  const context = designContext();
+  const scopeKey = designScopeKey(context);
+  const { shared, batch } = captureDesignScope(designDraft, context);
   if (!batch.size && !shared.size) return "empty";
   designSaveInProgress = true;
   saving = true;
@@ -969,14 +988,16 @@ export async function saveDesignDraft(choices = {}) {
   notifyDesignDraft();
   let outcome = "failed";
   try {
+    let conflicts = [];
     const plan = snapshot => {
       const a = designDraft.plan(snapshot, shared, choices);
       const b = posters.plan(snapshot, batch, choices);
-      designConflicts = [...a.conflicts, ...b.conflicts];
+      conflicts = [...a.conflicts, ...b.conflicts];
+      if (designScopeKey(designContext()) === scopeKey) designConflicts = conflicts;
       return { ...a.changes, ...b.changes };
     };
     let pending = plan(base);
-    if (designConflicts.length) return outcome = "conflict";
+    if (conflicts.length) return outcome = "conflict";
     const send = etag => fetch(STATE_API_URL + "?design-save=1", {
       method: "PUT", credentials: "include", cache: "no-store", redirect: "error",
       signal: AbortSignal.timeout(15000),
@@ -993,7 +1014,7 @@ export async function saveDesignDraft(choices = {}) {
       if (!adoptManualCloudSnapshot(snapshot, tag, latest.headers.get("x-plotflow-state-role"))) return outcome = "failed";
       if (cloudRole === "viewer") return outcome = "unavailable";
       pending = plan(snapshot.storage);
-      if (designConflicts.length) return outcome = "conflict";
+      if (conflicts.length) return outcome = "conflict";
       response = await send(tag);
     }
     if (response.status === 412) return outcome = "conflict";
@@ -1035,6 +1056,8 @@ export async function saveDesignDraft(choices = {}) {
     rememberConfirmedCache(savedKeys);
     designDraft.confirm(shared);
     posters.confirm(batch);
+    try { savedByScope.set(scopeKey, JSON.parse(state.storage[DESIGN_SAVE_META])); }
+    catch { /* The server confirmed the save even if older metadata is malformed. */ }
     if (!writeBlocked) notifyState("saved");
     window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
     window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
@@ -1076,8 +1099,12 @@ export async function saveDesignDraft(choices = {}) {
 
 export function discardCurrentDesignDraft({ all = false } = {}) {
   if (designSaveInProgress || designSaveRequested) return false;
-  designDraft.clear();
-  posters.clear(all ? null : activePoster);
+  if (all) {
+    designDraft.clear();
+    posters.clear();
+  } else {
+    discardDesignScope(designDraft, designContext());
+  }
   designConflicts = [];
   failedDraftArchive = false;
   notifyDesignDraft();
@@ -1153,3 +1180,4 @@ export function resetLocalCloudConflict(expectedLocal) {
     suspendTracking = false;
   }
 }
+

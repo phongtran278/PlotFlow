@@ -245,6 +245,7 @@ function InventoryWorkspace() {
   const [exportProgress, setExportProgress] = useState({ current: 0, total: 0 });
   const [isLayoutEditing, setIsLayoutEditing] = useState(false);
   const previewZoomRef = useRef(0.38);
+  const previewHasFitRef = useRef(false);
   const previewZoomLabelRef = useRef(null);
   const [exportScale, setExportScale] = useState(3);
   function readPosterMap(key) {
@@ -492,6 +493,7 @@ function InventoryWorkspace() {
     const numeric = Number(requested);
     const next = Number(Math.min(1, Math.max(0.2, Number.isFinite(numeric) ? numeric : current)).toFixed(3));
     previewZoomRef.current = next;
+    previewHasFitRef.current = true;
 
     const host = componentCanvasRef.current;
     if (host) host.style.setProperty("--detail-preview-zoom", String(next));
@@ -500,7 +502,7 @@ function InventoryWorkspace() {
 
   function fitPreview() {
     const host = componentCanvasRef.current;
-    if (!host) return;
+    if (!host || host.closest(".pf-product-workspace")?.classList.contains("is-hidden") || !host.clientWidth) return;
     const rect = host.getBoundingClientRect();
     const availableW = Math.max(360, rect.width - 390);
     const availableH = Math.max(420, window.innerHeight - rect.top - 40);
@@ -510,9 +512,19 @@ function InventoryWorkspace() {
 
   useEffect(() => {
     if (choosingWorkspace || isLayoutEditing || fineTuneUnitCode) return;
-    const timer = setTimeout(fitPreview, 30);
-    window.addEventListener("resize", fitPreview);
-    return () => { clearTimeout(timer); window.removeEventListener("resize", fitPreview); };
+    // The Detail tree is retained while Overview is visible. Never fit a
+    // hidden canvas or reset a user's existing zoom when returning to it.
+    function fitInitialPreview() {
+      if (!previewHasFitRef.current) fitPreview();
+    }
+    const timer = setTimeout(fitInitialPreview, 30);
+    window.addEventListener("resize", fitInitialPreview);
+    window.addEventListener("plotflow-product-view-changed", fitInitialPreview);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", fitInitialPreview);
+      window.removeEventListener("plotflow-product-view-changed", fitInitialPreview);
+    };
   }, [choosingWorkspace, isLayoutEditing, fineTuneUnitCode]);
 
   useEffect(() => {
@@ -887,7 +899,7 @@ function InventoryWorkspace() {
                   <div className="preview-zoom-controls">
                     <button type="button" onClick={fitPreview}>{uiText("Fit")}</button>
                     <button type="button" onClick={() => setDetailPreviewZoom((z) => z - 0.05)}>−</button>
-                    <strong ref={previewZoomLabelRef}>38%</strong>
+                    <strong ref={previewZoomLabelRef}>{Math.round(previewZoomRef.current * 100)}%</strong>
                     <button type="button" onClick={() => setDetailPreviewZoom((z) => z + 0.05)}>+</button>
                     <button type="button" onClick={() => setDetailPreviewZoom(1)}>100%</button>
                   </div>
@@ -1023,3 +1035,4 @@ function AssetChip({ label, asset, onClick, expanded, emptyLabel = "Choose" }) {
 }
 
 export default App;
+
