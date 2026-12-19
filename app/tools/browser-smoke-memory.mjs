@@ -484,11 +484,15 @@ try {
   const projectNav = detail.getByRole("navigation", { name: "Điều hướng dự án" });
   await zoomField.fill("160");
   await detail.waitForFunction(() => document.querySelector(".studio-poster-viewport")?.dataset.workspaceZoom === "160");
-  const detailPosition = await detail.locator(".studio-canvas-scroll").evaluate(el => {
+  // Zoom applies its center-preserving scroll in an animation frame.
+  // Establish the deliberate pan only once that gesture has settled.
+  await detail.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await detail.locator(".studio-canvas-scroll").evaluate(el => {
     el.scrollLeft = 130;
     el.scrollTop = 220;
-    return { left: el.scrollLeft, top: el.scrollTop };
   });
+  await detail.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const detailPosition = await detail.locator(".studio-canvas-scroll").evaluate(el => ({ left: el.scrollLeft, top: el.scrollTop }));
   if (!detailPosition.top) throw Error("Detail QA needs a pannable poster");
   await projectNav.getByRole("button", { name: "Tổng quan", exact: true }).click();
   const switchStage = detail.locator(".pf-masterplan-stage[data-overview-render-mode='raster']");
@@ -509,8 +513,10 @@ try {
   // Also catch a delayed auto-Fit, not merely the first rendered frame.
   await detail.waitForTimeout(350);
   const restoredDetail = await detail.locator(".studio-canvas-scroll").evaluate(el => ({ left: el.scrollLeft, top: el.scrollTop }));
-  if (await zoomField.inputValue() !== "160" || Math.abs(restoredDetail.left - detailPosition.left) > 3 ||
-      Math.abs(restoredDetail.top - detailPosition.top) > 3) throw Error("View switch reset the Detail zoom/pan");
+  const restoredZoom = await zoomField.inputValue();
+  if (restoredZoom !== "160" || Math.abs(restoredDetail.left - detailPosition.left) > 3 ||
+      Math.abs(restoredDetail.top - detailPosition.top) > 3) throw Error("View switch reset the Detail zoom/pan: " +
+        JSON.stringify({ expected: { zoom: "160", ...detailPosition }, actual: { zoom: restoredZoom, ...restoredDetail } }));
   await projectNav.getByRole("button", { name: "Tổng quan", exact: true }).click();
   await switchStage.waitFor({ state: "visible" });
   await detail.waitForFunction(expected => {

@@ -331,7 +331,13 @@ export default function ProductShell({ children, onExitWorkspace, exclusiveEdito
           }
         };
         restoreScroll();
-        const frame = requestAnimationFrame(restoreScroll);
+        // The physical poster spacer is recomputed by the Detail runtime on
+        // its next animation frame. Restore again after that layout settles;
+        // a hidden scroll container can otherwise clamp the saved pan to 0.
+        let frame = requestAnimationFrame(() => {
+          restoreScroll();
+          frame = requestAnimationFrame(restoreScroll);
+        });
         return () => cancelAnimationFrame(frame);
       }
     } else {
