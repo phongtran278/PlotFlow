@@ -34,3 +34,23 @@ test('media DB fixture: immutable metadata, reference validation and publication
  await repo.publish(owner,e.id,e.lock_version+1,false);assert.equal(await repo.mediaGet(a.id,true),null);
  await inspect(async c=>{await assert.rejects(c.query('DELETE FROM cms.media_assets WHERE id=$1',[a.id]),{code:'42501'});});
 });
+
+test('project registry: protected seeds, CMS-only lifecycle, optimistic lock, immutable audit and no delete',async()=>{
+ assert.equal(await repo.projectsReady(),true);const seeds=await repo.projectList();assert.deepEqual(seeds.map(x=>x.slug).sort(),['vinhomes-green-paradise','vinhomes-saigon-park']);assert.ok(seeds.every(x=>x.managed_existing));
+ const p={slug:'qa-project',code:'QAP',name:'Synthetic QA',developer:'QA',location:'Staging',description:'No Engine',brand_color:'#57735D'};
+ await assert.rejects(repo.projectEdit(owner,seeds[0].id,1,p),{code:'existing_project_protected'});
+ await assert.rejects(repo.projectTransition(owner,seeds[0].id,1,'archive'),{code:'existing_project_protected'});
+ await assert.rejects(repo.projectCreate({...owner,subject:'unknown'},p),{code:'cms_forbidden'});
+ const x=await repo.projectCreate(owner,p);assert.equal(x.lifecycle,'draft');assert.equal(x.engine_project_id,null);
+ await assert.rejects(repo.projectCreate(owner,p),{code:'duplicate_slug'});
+ await assert.rejects(repo.projectEdit(owner,x.id,1,{...p,slug:'changed'}),{code:'immutable_project_identity'});
+ const edited=await repo.projectEdit(owner,x.id,1,{...p,name:'Edited'});assert.equal(edited.lock_version,2);
+ await assert.rejects(repo.projectEdit(owner,x.id,1,p),{code:'revision_conflict'});
+ const active=await repo.projectTransition(owner,x.id,2,'activate');assert.equal(active.lifecycle,'active');
+ const archived=await repo.projectTransition(owner,x.id,3,'archive');assert.equal(archived.lifecycle,'archived');
+ await assert.rejects(repo.projectEdit(owner,x.id,4,p),{code:'archived_project'});
+ const restored=await repo.projectTransition(owner,x.id,4,'restore');assert.equal(restored.lifecycle,'draft');
+ assert.equal((await new PostgresRepository(url).projectGet(x.id)).name,'Edited');
+ await inspect(async c=>{assert.equal((await c.query('SELECT count(*)::int AS n FROM cms.project_events WHERE project_id=$1',[x.id])).rows[0].n,5);assert.equal((await c.query("UPDATE cms.projects SET name='forbidden' WHERE id=$1",[seeds[0].id])).rowCount,0);await assert.rejects(c.query('DELETE FROM cms.projects WHERE id=$1',[x.id]),{code:'42501'});await assert.rejects(c.query('UPDATE cms.project_events SET action=\'edit\''),{code:'42501'});});
+ assert.deepEqual((await repo.projectList()).filter(x=>x.managed_existing).map(x=>x.name).sort(),seeds.map(x=>x.name).sort());
+});

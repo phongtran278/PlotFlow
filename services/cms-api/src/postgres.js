@@ -1,5 +1,6 @@
 import {Client} from 'pg';
 import {CmsError} from './api.js';
+import {nextLifecycle} from './projects.js';
 import {mediaIds} from './blog-content.js';
 async function verifyMedia(c,body){const ids=mediaIds(body);if(!ids.length)return;const {rows}=await c.query('SELECT id FROM cms.media_assets WHERE id=ANY($1::uuid[])',[ids]);if(rows.length!==ids.length)fail(422,'unknown_media_reference');}
 const MEDIA_FIELDS='id,name,alt,collection,bytes,width,height,sha256,created_at';
@@ -24,6 +25,10 @@ async function newRevision(client,id,actor,title,body){
 }
 async function lockEntry(client,id,expected){const {rows}=await client.query('SELECT * FROM cms.entries WHERE id=$1 FOR UPDATE',[id]);if(!rows[0])fail(404,'entry_not_found');if(rows[0].lock_version!==expected)fail(412,'revision_conflict');return rows[0];}
 async function saveDraft(client,row,actor,title,body,action){const rev=await newRevision(client,row.id,actor,title,body);await client.query('UPDATE cms.entries SET draft_revision_id=$2,lock_version=lock_version+1,updated_at=now() WHERE id=$1',[row.id,rev]);await log(client,actor,action,row.id);return requireEntry(client,row.id);}
+const PROJECT_FIELDS='id,slug,code,name,developer,location,description,brand_color,lifecycle,engine_project_id,managed_existing,lock_version,updated_at';
+async function projectRow(c,id,lock=false){const {rows}=await c.query('SELECT '+PROJECT_FIELDS+' FROM cms.projects WHERE id=$1'+(lock?' FOR UPDATE':''),[id]);if(!rows[0])fail(404,'project_not_found');return rows[0];}
+async function projectLock(c,id,version){const observed=await projectRow(c,id);if(observed.managed_existing)fail(403,'existing_project_protected');const row=await projectRow(c,id,true);if(row.lock_version!==version)fail(412,'revision_conflict');return row;}
+async function projectLog(c,actor,action,row){await c.query('INSERT INTO cms.project_events(project_id,actor_id,action,version,snapshot) VALUES($1,$2,$3,$4,$5::jsonb)',[row.id,actor,action,row.lock_version,JSON.stringify(row)]);}
 export class PostgresRepository {
  constructor(connectionString){if(!connectionString)fail(503,'database_not_configured');this.connectionString=connectionString;}
  async withClient(fn,transaction=false){
@@ -40,6 +45,13 @@ export class PostgresRepository {
   finally{await client.end().catch(()=>{});}
  }
  verify(){return this.withClient(()=>true);}
+ projectsReady(){return this.withClient(async c=>{const r=await c.query("SELECT to_regclass('cms.project_schema_version') IS NOT NULL AS ready");return r.rows[0].ready&&(await c.query('SELECT version FROM cms.project_schema_version')).rows[0]?.version===1;});}
+ projectList(){return this.withClient(async c=>(await c.query('SELECT '+PROJECT_FIELDS+' FROM cms.projects ORDER BY managed_existing DESC,updated_at DESC,id LIMIT 100')).rows);}
+ projectGet(id){return this.withClient(c=>projectRow(c,id));}
+ projectCreate(actor,p){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner','editor']))[0].id;await c.query('SELECT pg_advisory_xact_lock(47218303)');if((await c.query('SELECT count(*)::int AS n FROM cms.projects')).rows[0].n>=100)fail(409,'project_quota_reached');const row=(await c.query('INSERT INTO cms.projects(slug,code,name,developer,location,description,brand_color,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING '+PROJECT_FIELDS,[p.slug,p.code,p.name,p.developer,p.location,p.description,p.brand_color,actorId])).rows[0];await projectLog(c,actorId,'create',row);return row;},true);}
+ projectEdit(actor,id,version,p){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner','editor']))[0].id;const old=await projectLock(c,id,version);if(old.slug!==p.slug||old.code!==p.code)fail(409,'immutable_project_identity');if(old.lifecycle==='archived')fail(409,'archived_project');const row=(await c.query('UPDATE cms.projects SET name=$2,developer=$3,location=$4,description=$5,brand_color=$6,lock_version=lock_version+1,updated_at=now() WHERE id=$1 RETURNING '+PROJECT_FIELDS,[id,p.name,p.developer,p.location,p.description,p.brand_color])).rows[0];await projectLog(c,actorId,'edit',row);return row;},true);}
+ projectTransition(actor,id,version,action){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner']))[0].id;const old=await projectLock(c,id,version);const next=nextLifecycle(old.lifecycle,action);const row=(await c.query('UPDATE cms.projects SET lifecycle=$2,lock_version=lock_version+1,updated_at=now() WHERE id=$1 RETURNING '+PROJECT_FIELDS,[id,next])).rows[0];await projectLog(c,actorId,action,row);return row;},true);}
+
  mediaList(){return this.withClient(async c=>(await c.query('SELECT '+MEDIA_FIELDS+' FROM cms.media_assets ORDER BY created_at DESC,id LIMIT 100')).rows);}
  mediaCheckQuota(bytes){return this.withClient(c=>mediaQuota(c,bytes));}
  mediaCreate(actor,a){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner','editor']))[0].id;await c.query('SELECT pg_advisory_xact_lock(47218302)');await mediaQuota(c,a.bytes);const {rows}=await c.query('INSERT INTO cms.media_assets(id,name,alt,collection,bytes,width,height,sha256,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING '+MEDIA_FIELDS,[a.id,a.name,a.alt,a.collection,a.bytes,a.width,a.height,a.sha256,actorId]);return rows[0];},true);}
