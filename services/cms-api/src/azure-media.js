@@ -12,9 +12,9 @@ export function createAzureMediaStore(env,request=fetch){
  const token=async()=>{
   const now=Date.now();
   if(cached?.env===env&&cached.until>now+60000)return cached.value;
-  let response;try{response=await request('https://login.microsoftonline.com/'+env.CMS_AZURE_TENANT_ID+'/oauth2/v2.0/token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.CMS_AZURE_CLIENT_ID,client_secret:env.CMS_AZURE_CLIENT_SECRET,grant_type:'client_credentials',scope:'https://storage.azure.com/.default'})});}catch{throw unavailable('auth');}
-  if(!response.ok)throw unavailable('auth');let data;try{data=await response.json();}catch{throw unavailable('auth');}
-  if(!data||typeof data.access_token!=='string'||!data.access_token||!Number.isFinite(Number(data.expires_in))||Number(data.expires_in)<60)throw unavailable('auth');
+  let response;try{response=await request('https://login.microsoftonline.com/'+env.CMS_AZURE_TENANT_ID+'/oauth2/v2.0/token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.CMS_AZURE_CLIENT_ID,client_secret:env.CMS_AZURE_CLIENT_SECRET,grant_type:'client_credentials',scope:'https://storage.azure.com/.default'}).toString()});}catch{throw unavailable('token_transport');}
+  if(!response.ok){let code;try{code=(await response.json())?.error;}catch{}throw unavailable(code==='invalid_client'?'token_credentials':code==='invalid_scope'?'token_scope':'token_rejected');}let data;try{data=await response.json();}catch{throw unavailable('token_response');}
+  if(!data||typeof data.access_token!=='string'||!data.access_token||!Number.isFinite(Number(data.expires_in))||Number(data.expires_in)<60)throw unavailable('token_response');
   cached={env,value:data.access_token,until:now+Math.min(3600,Number(data.expires_in))*1000};return cached.value;
  };
  const call=async(key,method,headers={},body)=>{
@@ -28,7 +28,7 @@ export function createAzureMediaStore(env,request=fetch){
    const md5=createHash('md5').update(bytes).digest('base64');
    const res=await call(key,'PUT',{'x-ms-blob-type':'BlockBlob','x-ms-access-tier':'Hot','content-type':'image/webp','content-md5':md5,'if-none-match':'*'},bytes);
    if(res.status===409||res.status===412)return null;
-   if(res.status!==201)throw unavailable(res.status===401||res.status===403?'auth':'write');
+   if(res.status!==201){const code=res.headers.get('x-ms-error-code');throw unavailable(res.status===401?'blob_auth':res.status===403?(code==='AuthorizationPermissionMismatch'?'blob_permission':code==='AuthorizationFailure'?'blob_access':'blob_forbidden'):'write');}
    if(res.headers.get('content-md5')!==md5)throw unavailable('integrity');
    return {};
   },
