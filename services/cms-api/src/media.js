@@ -53,7 +53,7 @@ export async function handleMedia(request,env,repo,actor,canEdit=false,isPublic=
   const asset={id:crypto.randomUUID(),...meta,...dimensions,bytes:bytes.length,sha256};
   // Only the dedicated private container is used; a failed DB insert removes the orphan.
   const k=key(asset.id);try{await repo.mediaCheckQuota(bytes.length);}catch(e){if(e instanceof CmsError)throw e;fail(503,'media_database_unavailable');}
-  let stored;try{stored=await store.put(k,bytes,{httpMetadata:{contentType:'image/webp'},sha256,storageClass:'Standard',onlyIf:{etagDoesNotMatch:'*'}});}catch(e){const stage=e instanceof AzureMediaUnavailable?e.stage:'';fail(503,stage==='auth'?'media_storage_auth_unavailable':stage==='integrity'?'media_storage_integrity_unavailable':'media_storage_write_unavailable');}if(!stored)fail(409,'media_id_collision');
+  let stored;try{stored=await store.put(k,bytes,{httpMetadata:{contentType:'image/webp'},sha256,storageClass:'Standard',onlyIf:{etagDoesNotMatch:'*'}});}catch(e){const stage=e instanceof AzureMediaUnavailable?e.stage:'';fail(503,['token_transport','token_credentials','token_scope','token_rejected','token_response','blob_auth','blob_permission','blob_access','blob_forbidden','integrity'].includes(stage)?'media_storage_'+stage+'_unavailable':'media_storage_write_unavailable');}if(!stored)fail(409,'media_id_collision');
   try{return json(await repo.mediaCreate(actor,asset),201);}catch(e){
    // Known rejected transactions may be cleaned up. Unknown commit outcome: keep private orphan for reconciliation, never delete a possibly committed object's bytes.
    if(e instanceof CmsError){await store.delete(k).catch(()=>{});throw e;}fail(503,'media_database_unavailable');

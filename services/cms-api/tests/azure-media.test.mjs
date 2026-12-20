@@ -7,7 +7,7 @@ const env={CMS_ENV:'staging',CMS_MEDIA_PROVIDER:'azure',CMS_AZURE_CLIENT_ID:id,C
 const bytes=new Uint8Array([12,34,56]);
 test('Azure scoped OAuth, no public URL, conditional write and read SHA validation',async()=>{
  const calls=[];
- const req=async(url,options)=>{calls.push({url,options});if(url.startsWith('https://login.microsoftonline.com/')){assert.equal(options.body.get('scope'),'https://storage.azure.com/.default');return Response.json({access_token:'fixture-bearer',expires_in:3600});}
+ const req=async(url,options)=>{calls.push({url,options});if(url.startsWith('https://login.microsoftonline.com/')){assert.equal(new URLSearchParams(options.body).get('scope'),'https://storage.azure.com/.default');return Response.json({access_token:'fixture-bearer',expires_in:3600});}
  assert.equal(url,'https://plotflowstaging.blob.core.windows.net/plotflow-cms-media-staging/'+key);assert.equal(options.headers.authorization,'Bearer fixture-bearer');assert.equal(options.redirect,'error');
  if(options.method==='PUT'){assert.equal(options.headers['if-none-match'],'*');assert.equal(options.headers['content-md5'],createHash('md5').update(bytes).digest('base64'));return new Response(null,{status:201,headers:{'content-md5':options.headers['content-md5']}});}
  if(options.method==='GET')return new Response(bytes,{headers:{'content-type':'image/webp','content-length':String(bytes.length)}});
@@ -24,8 +24,21 @@ test('Azure collision, malformed body and auth failure fail closed',async()=>{
 
 test('Azure write failures classify only safe stages and do not expose upstream details',async()=>{
  const mock=(status,headers={})=>async(url)=>url.includes('login.microsoftonline.com')?Response.json({access_token:'fixture',expires_in:3600}):new Response(null,{status,headers});
- await assert.rejects(createAzureMediaStore({...env},async()=>new Response('upstream detail',{status:401})).put(key,bytes,{}),{stage:'auth',message:'Azure media storage unavailable'});
- await assert.rejects(createAzureMediaStore({...env},mock(403)).put(key,bytes,{}),{stage:'auth'});
+ await assert.rejects(createAzureMediaStore({...env},async()=>new Response('upstream detail',{status:401})).put(key,bytes,{}),{stage:'token_rejected',message:'Azure media storage unavailable'});
+ await assert.rejects(createAzureMediaStore({...env},mock(403)).put(key,bytes,{}),{stage:'blob_forbidden'});
  await assert.rejects(createAzureMediaStore({...env},mock(500)).put(key,bytes,{}),{stage:'write'});
  await assert.rejects(createAzureMediaStore({...env},mock(201)).put(key,bytes,{}),{stage:'integrity'});
+});
+
+test('Azure token transport, credentials and Blob access errors remain distinct and bounded',async()=>{
+ const expect=async(request,stage)=>assert.rejects(createAzureMediaStore({...env},request).put(key,bytes,{}),{stage,message:'Azure media storage unavailable'});
+ await expect(async()=>{throw Error('sensitive transport detail');},'token_transport');
+ await expect(async()=>Response.json({error:'invalid_client',error_description:'sensitive'},{status:400}),'token_credentials');
+ await expect(async()=>Response.json({error:'invalid_scope'},{status:400}),'token_scope');
+ await expect(async()=>Response.json({access_token:'fixture'}),'token_response');
+ const mock=(status,code)=>async(url)=>url.includes('login.microsoftonline.com')?Response.json({access_token:'fixture',expires_in:3600}):new Response(null,{status,headers:{'x-ms-error-code':code}});
+ await expect(mock(401,'AuthenticationFailed'),'blob_auth');
+ await expect(mock(403,'AuthorizationPermissionMismatch'),'blob_permission');
+ await expect(mock(403,'AuthorizationFailure'),'blob_access');
+ await expect(mock(403,'sensitive unexpected detail'),'blob_forbidden');
 });
