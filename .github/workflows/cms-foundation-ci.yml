@@ -52,6 +52,7 @@ jobs:
           fi
           (echo 'SET ROLE plotflow_cms_staging_migrator;'; cat services/cms-api/migrations/001_foundation.sql) | docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_cms_staging -v ON_ERROR_STOP=1
           (echo 'SET ROLE plotflow_cms_staging_migrator;'; cat services/cms-api/migrations/002_media.sql) | docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_cms_staging -v ON_ERROR_STOP=1
+          (echo 'SET ROLE plotflow_cms_staging_migrator;'; cat services/cms-api/migrations/003_projects.sql) | docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_cms_staging -v ON_ERROR_STOP=1
       - run: npm ci && npm test
         working-directory: services/cms-api
       - name: PostgreSQL isolation and concurrent-write regression

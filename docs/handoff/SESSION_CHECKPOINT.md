@@ -34,3 +34,7 @@
 
 1. **Khi cần đồng bộ staging:** Mở PR đưa `main` (đã có Đợt 2–5) vào `qa/direct-staging-deploy` và kiểm tra QA trực tiếp trên staging trước khi có bất kỳ đợt release nào lên production.
 2. **Đợt 5 tiếp diễn (theo nguyên tắc "chạm đâu gọn đó"):** Mỗi khi chỉnh UI Detail hoặc Overview, gom dần quy tắc từ `DetailExperience.css` / `DetailHomeLanguage.css` / `App.css` về component gốc + `plotflow-tokens.css` và hạ dần `IMPORTANT_DEBT_CEILING` trong `app/tests/architecture-debt-ceiling.test.mjs`.
+
+## 2026-12-20 — CMS Phase 03 acceptance / Phase 04 registry
+- Phase 03 owner upload and Azure Blob verified in PR #327; temporary QA article published on staging, both images loaded 1920×1920, then removed and public route returned not found. QA draft retained; production untouched.
+- Phase 04 implementation: see [registry runbook](../architecture/PLOTFLOW_CMS_PHASE_04_STAGING.md). Staging-only migration/CI/live QA required; no Engine onboarding or public landing cutover.
