@@ -55,3 +55,13 @@ test('canvas transport removes known metadata and normalizes padding without wea
  assert.equal(canonicalCanvasWebP(riff(odd)).at(-1),0);
  assert.throws(()=>canonicalCanvasWebP(bytes.slice(0,-1)));
 });
+
+test('upload exposes only bounded error categories to authenticated owner',async()=>{
+ const repo={permissions:async()=>['owner'],hasOwner:async()=>true,mediaCheckQuota:async()=>{},mediaCreate:async()=>{throw Error('private driver detail')}};
+ const bucket={put:async()=>{throw Error('private upstream detail')}};
+ const cms=createCms({authenticate:async()=>({id:'owner',email:'fixture@invalid.example'}),repositoryFactory:async()=>repo});
+ const upload=()=>cms.fetch(new Request(base+'/v1/cms/admin/media',{method:'POST',headers:{origin:base,'content-type':'image/webp','x-cms-media':META},body:bytes}),{...env,CMS_MEDIA_TEST_STORE:bucket});
+ let r=await upload();assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'media_storage_write_unavailable'});
+ bucket.put=async()=>({});r=await upload();assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'media_database_unavailable'});
+ repo.mediaCheckQuota=async()=>{throw Error('private database detail')};r=await upload();assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'media_database_unavailable'});
+});

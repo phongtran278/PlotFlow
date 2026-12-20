@@ -654,10 +654,11 @@ test('manual design: a newer incoming cloud version invalidates old conflict sel
 });
 
 
-test('manual design: view switching retains independent drafts and publishes only captured save scope', async () => {
+for (const [origin, env] of [[ui, {}], [productionOrigin, {VITE_PLOTFLOW_PRIVATE_STAGING:'', VITE_PLOTFLOW_PRIVATE_PRODUCTION:'1', VITE_STATE_API_BASE_URL:productionOrigin}]]) {
+ test(origin+' manual design: view switching retains independent drafts and publishes only captured save scope', async () => {
   const overviewKey = 'phongflow-overview-card-layout-v2';
   const server = designServer({[unitA]: {houseId:'old'}, [unitB]: {houseId:'other'}});
-  const h = harness({server:server.handle});
+  const h = harness({origin,env,server:server.handle});
   await h.bootstrap();
   const overview = {mode:'overview',projectId:state.projectId,inventoryId:'common',inventoryLabel:'Giỏ hàng chung',group:'Giãn xây'};
   const detail = {...overview, mode:'detail'};
@@ -683,3 +684,4 @@ test('manual design: view switching retains independent drafts and publishes onl
   assert.deepEqual(server.read(),{[unitA]:{houseId:'draft'},[unitB]:{houseId:'other'}});
   assert.equal(h.designStatus().allDirty,false);
 });
+}
