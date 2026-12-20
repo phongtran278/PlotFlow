@@ -21,3 +21,11 @@ test('Azure collision, malformed body and auth failure fail closed',async()=>{
  const store=createAzureMediaStore(local,mock);assert.equal(await store.put(key,bytes,{}),null);await assert.rejects(store.get(key),/unavailable/);
  await assert.rejects(createAzureMediaStore({...env},async()=>new Response(null,{status:401})).get(key),/unavailable/);
 });
+
+test('Azure write failures classify only safe stages and do not expose upstream details',async()=>{
+ const mock=(status,headers={})=>async(url)=>url.includes('login.microsoftonline.com')?Response.json({access_token:'fixture',expires_in:3600}):new Response(null,{status,headers});
+ await assert.rejects(createAzureMediaStore({...env},async()=>new Response('upstream detail',{status:401})).put(key,bytes,{}),{stage:'auth',message:'Azure media storage unavailable'});
+ await assert.rejects(createAzureMediaStore({...env},mock(403)).put(key,bytes,{}),{stage:'auth'});
+ await assert.rejects(createAzureMediaStore({...env},mock(500)).put(key,bytes,{}),{stage:'write'});
+ await assert.rejects(createAzureMediaStore({...env},mock(201)).put(key,bytes,{}),{stage:'integrity'});
+});
