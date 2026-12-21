@@ -11,7 +11,7 @@
     "not_found_handling": "single-page-application",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/", "/pricing", "/pricing/", "/access-denied", "/session-expired", "/du-an", "/du-an/*", "/login", "/login/", "/login.html", "/v1/*", "/site/feature-flags.json", "/site/plotflow-release.json", "/admin", "/admin/*", "/blog", "/blog/*"
+      "/", "/pricing", "/pricing/", "/access-denied", "/session-expired", "/du-an", "/du-an/*", "/login", "/login/", "/login.html", "/v1/*", "/site/feature-flags.json", "/site/plotflow-release.json", "/admin", "/admin/*", "/blog", "/blog/*", "/site/landing", "/site/landing/*"
     ]
   },
   "vars": { "PLOTFLOW_CMS_ENABLED": "0" },
