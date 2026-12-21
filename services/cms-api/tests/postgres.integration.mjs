@@ -54,3 +54,29 @@ test('project registry: protected seeds, CMS-only lifecycle, optimistic lock, im
  await inspect(async c=>{assert.equal((await c.query('SELECT count(*)::int AS n FROM cms.project_events WHERE project_id=$1',[x.id])).rows[0].n,5);assert.equal((await c.query("UPDATE cms.projects SET name='forbidden' WHERE id=$1",[seeds[0].id])).rowCount,0);await assert.rejects(c.query('DELETE FROM cms.projects WHERE id=$1',[x.id]),{code:'42501'});await assert.rejects(c.query('UPDATE cms.project_events SET action=\'edit\''),{code:'42501'});});
  assert.deepEqual((await repo.projectList()).filter(x=>x.managed_existing).map(x=>x.name).sort(),seeds.map(x=>x.name).sort());
 });
+
+test('landing pages: separate projects, protected seeds, snapshots, media, revisions and archive',async()=>{
+ assert.equal(await repo.landingsReady(),true);
+ const seeds=(await repo.projectList()).filter(p=>p.managed_existing);
+ const base={locale:'vi',title:'Original landing',description:'SEO',sections:[{id:'00000000-0000-4000-8000-000000000072',type:'hero',heading:'Original',text:'Public only',images:['00000000-0000-0000-0000-000000000031']}]};
+ await assert.rejects(repo.landingCreate(owner,{...base,projectId:seeds[0].id}),{code:'existing_project_protected'});
+ const make=async n=>repo.projectCreate(owner,{slug:'landing-qa-'+n,code:'LAND'+n,name:'Landing QA '+n,developer:'QA',location:'Staging',description:'CMS only',brand_color:'#57735D'});
+ const a=await make(1),b=await make(2);
+ const d={...base,projectId:a.id},x=await repo.landingCreate(owner,d),y=await repo.landingCreate(owner,{...base,projectId:b.id,title:'Second'});
+ assert.equal(await repo.landingPublic(a.slug,'vi'),null);assert.equal(await repo.mediaGet(base.sections[0].images[0],true),null);
+ await assert.rejects(repo.landingPublish(owner,x.id,1,true),{code:'project_not_ready'});
+ await repo.projectTransition(owner,a.id,1,'activate');await repo.projectTransition(owner,b.id,1,'activate');
+ const pub=await repo.landingPublish(owner,x.id,1,true);
+ await repo.landingPublish(owner,y.id,1,true);
+ assert.equal((await repo.landingPublic(a.slug,'vi')).title,'Original landing');assert.equal((await repo.landingPublic(b.slug,'vi')).title,'Second');
+ assert.equal((await repo.mediaGet(base.sections[0].images[0],true)).id,base.sections[0].images[0]);
+ const ed=await repo.landingEdit(owner,x.id,pub.lock_version,{...d,title:'Draft only'});
+ assert.equal((await repo.landingPublic(a.slug,'vi')).title,'Original landing');
+ await assert.rejects(repo.landingEdit(owner,x.id,pub.lock_version,d),{code:'revision_conflict'});
+ const restored=await repo.landingRestore(owner,x.id,ed.lock_version,1);assert.equal(restored.draft.title,'Original landing');
+ await repo.landingPublish(owner,x.id,restored.lock_version,false);assert.equal(await repo.landingPublic(a.slug,'vi'),null);
+ await repo.projectTransition(owner,b.id,2,'archive');assert.equal(await repo.landingPublic(b.slug,'vi'),null);assert.equal(await repo.mediaGet(base.sections[0].images[0],true),null);
+ await repo.projectTransition(owner,b.id,3,'restore');await repo.projectTransition(owner,b.id,4,'activate');assert.equal(await repo.landingPublic(b.slug,'vi'),null);
+ assert.equal((await repo.landingRevisions(x.id)).length,5);assert.equal((await repo.landingGet(x.id)).draft.title,'Original landing');
+ await inspect(async c=>{await assert.rejects(c.query('DELETE FROM cms.landing_pages WHERE id=$1',[x.id]),{code:'42501'});await assert.rejects(c.query("UPDATE cms.landing_events SET action='edit'"),{code:'42501'});});
+});

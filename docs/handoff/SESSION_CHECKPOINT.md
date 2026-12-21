@@ -38,3 +38,6 @@
 ## 2026-12-20 — CMS Phase 03 acceptance / Phase 04 registry
 - Phase 03 owner upload and Azure Blob verified in PR #327; temporary QA article published on staging, both images loaded 1920×1920, then removed and public route returned not found. QA draft retained; production untouched.
 - Phase 04 implementation: see [registry runbook](../architecture/PLOTFLOW_CMS_PHASE_04_STAGING.md). Staging-only migration/CI/live QA required; no Engine onboarding or public landing cutover.
+
+## 2026-12-21 — CMS Phase 05 / Landing Builder
+- Staging-only implementation; see [Phase 05 staging runbook](../architecture/PLOTFLOW_CMS_PHASE_05_STAGING.md). Pending CI, migration and real UAT; no existing project landing cutover or Engine changes.

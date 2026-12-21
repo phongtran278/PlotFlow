@@ -1,6 +1,7 @@
 // CMS editorial CRUD and published-only staging blog.
 import {isBlogRoute,blogResponse,previewResponse} from './blog.js';
 import {mediaRoute,publicMediaRoute,mediaEnabled,handleMedia} from './media.js';
+import {PAGE_ROOT,PAGE_ITEM,PAGE_PREVIEW,isLandingRoute,landingResponse,landingPreview,validateLanding,landingMediaIds} from './landing.js';
 import {PROJECT_ROOT,PROJECT_ITEM,validateProject} from './projects.js';
 import {parseMeta,parseLink,parseImage,mediaIds} from './blog-content.js';
 export const STAGING_ORIGIN = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
@@ -46,11 +47,13 @@ export function createCms({authenticate,repositoryFactory}){
       const url=new URL(request.url),path=url.pathname;
       if(url.origin!==STAGING_ORIGIN||env.CMS_ENV!=='staging'||env.CMS_ENABLED!=='1')return reply({error:'not_found'},404);
       if(publicMediaRoute(path))return await handleMedia(request,env,await repositoryFactory(env),null,false,true);
+      if(isLandingRoute(path))return await landingResponse(request,await repositoryFactory(env));
       if(isBlogRoute(path))return await blogResponse(request,await repositoryFactory(env));
       const preview=/^\/admin\/preview\/([a-f0-9-]{36})$/.exec(path);
       const isEntry=ENTRY.exec(path),isShell=path==='/admin'||path==='/admin/',isAsset=safeAsset(path);
       const projectItem=PROJECT_ITEM.exec(path),isProject=path===PROJECT_ROOT||!!projectItem;
-      const known = isProject||isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry||preview||mediaRoute(path);
+      const pageItem=PAGE_ITEM.exec(path),pagePreview=PAGE_PREVIEW.exec(path),isPage=path===PAGE_ROOT||!!pageItem||!!pagePreview;
+      const known = isPage||isProject||isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry||preview||mediaRoute(path);
       if(!known)return reply({error:'not_found'},404);
       if(!['GET','HEAD'].includes(request.method))assertOrigin(request);
       const identity=await authenticate(request,env);
@@ -64,7 +67,7 @@ export function createCms({authenticate,repositoryFactory}){
       const rights=await repo.permissions(actor);
       const bootstrapEligible=String(env.CMS_BOOTSTRAP_OWNER_EMAIL||'').trim().toLowerCase()===identity.email.trim().toLowerCase() && identity.email.length>0 && !(await repo.hasOwner());
       if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible)fail(403,'cms_forbidden');return asset(request,env,'/index.html');}
-      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible)fail(403,'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(mediaEnabled(env)?{mediaEnabled:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{})});}
+      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible)fail(403,'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(mediaEnabled(env)?{mediaEnabled:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
       if(path===ROOT+'/bootstrap'){
         allowedMethod(request,['POST']);if(!bootstrapEligible)fail(403,'bootstrap_forbidden');
         await repo.bootstrap(actor);return reply({ok:true},201);
@@ -75,6 +78,21 @@ export function createCms({authenticate,repositoryFactory}){
       const canEdit=rights.includes('owner')||rights.includes('editor');
       const canPublish=rights.includes('owner')||rights.includes('publisher');
       if(mediaRoute(path))return await handleMedia(request,env,repo,actor,canEdit);
+      if(isPage){
+        if(!repo.landingsReady||!await repo.landingsReady())fail(503,'landing_builder_unavailable');
+        const draft=async()=>{const d=validateLanding(await readJson(request));if(landingMediaIds(d).length&&!mediaEnabled(env))fail(422,'media_disabled');return d;};
+        if(pagePreview){allowedMethod(request,['GET','HEAD']);if(!uuid(pagePreview[1]))fail(404,'not_found');return landingPreview(await repo.landingPreview(pagePreview[1]),request.method);}
+        if(path===PAGE_ROOT){allowedMethod(request,['GET','POST']);if(request.method==='GET')return reply({pages:await repo.landingList()});if(!canEdit)fail(403,'editor_required');const row=await repo.landingCreate(actor,await draft());return reply(row,201,etag(row));}
+        const [,id,action]=pageItem;if(!uuid(id))fail(404,'not_found');
+        if(!action&&request.method==='GET'){const row=await repo.landingGet(id);return reply(row,200,etag(row));}
+        if(action==='revisions'){allowedMethod(request,['GET']);return reply({revisions:await repo.landingRevisions(id)});}
+        if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const row=await repo.landingEdit(actor,id,revision(request),await draft());return reply(row,200,etag(row));}
+        allowedMethod(request,['POST']);
+        if(action==='restore'){if(!canEdit)fail(403,'editor_required');const body=await readJson(request);if(!exact(body,['version'])||!Number.isSafeInteger(body.version)||body.version<1)fail(422,'invalid_revision');const row=await repo.landingRestore(actor,id,revision(request),body.version);return reply(row,200,etag(row));}
+        if(!canPublish)fail(403,'publisher_required');
+        if(action==='publish'&&!mediaEnabled(env)&&landingMediaIds((await repo.landingGet(id)).draft).length)fail(422,'media_disabled');
+        const row=await repo.landingPublish(actor,id,revision(request),action==='publish');return reply(row,200,etag(row));
+      }
       if(isProject){
         if(!repo.projectsReady||!await repo.projectsReady())fail(503,'project_registry_unavailable');
         if(path===PROJECT_ROOT){

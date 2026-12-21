@@ -1,6 +1,6 @@
 // CMS is deliberately not a part of the State API.
 export const CMS_STAGING_ORIGIN='https://plotflow-ui-staging.phongtran7076.workers.dev';
-export function isCmsRoute(path){return path==='/blog'||path.startsWith('/blog/')||path==='/admin'||path.startsWith('/admin/')||path==='/v1/cms'||path.startsWith('/v1/cms/');}
+export function isCmsRoute(path){return path==='/site/landing'||path.startsWith('/site/landing/')||path==='/blog'||path.startsWith('/blog/')||path==='/admin'||path.startsWith('/admin/')||path==='/v1/cms'||path.startsWith('/v1/cms/');}
 export async function cmsGateway(request,env){
  const {origin,pathname}=new URL(request.url);
  if(!isCmsRoute(pathname))return null;
