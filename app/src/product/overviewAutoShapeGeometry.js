@@ -89,3 +89,46 @@ export function editedHighlight(shape, points, pagePoints) {
   const changed = points.length !== shape.points.length || points.some((p, i) => Math.abs(p.x - shape.points[i].x) > 1e-7 || Math.abs(p.y - shape.points[i].y) > 1e-7);
   return changed ? {...shape, points, shapeSource: "manual", ...(pagePoints ? {pagePoints} : {})} : shape;
 }
+
+// Coarse page cells speed up lookup; accept only a unique vector containing the
+// source label and no neighboring unit's label.
+export function buildNativeLotVectorIndex(data, expectedHash) {
+  if (!expectedHash || data?.pdfSha256 !== expectedHash || data.scale !== 10000000 ||
+      !Array.isArray(data.polygons) || !data.polygons.length) throw Error("Native lot vector source mismatch");
+  const cells = new Map();
+  const cell = n => Math.floor(n * 100);
+  for (const row of data.polygons) {
+    if (!Array.isArray(row) || row.length < 6 || row.length > 24 || row.length % 2 ||
+        row.some(v => !Number.isInteger(v) || v < 0 || v > data.scale)) throw Error("Invalid native lot vector");
+    const points = [];
+    for (let i = 0; i < row.length; i += 2) points.push({ x: row[i] / data.scale, y: row[i+1] / data.scale });
+    const area = Math.abs(points.reduce((sum,p,i) => {
+      const q = points[(i+1)%points.length];
+      return sum + p.x*q.y - p.y*q.x;
+    },0))/2;
+    if (!(area > 0)) continue;
+    const x0=cell(Math.min(...points.map(p=>p.x))),x1=cell(Math.max(...points.map(p=>p.x)));
+    const y0=cell(Math.min(...points.map(p=>p.y))),y1=cell(Math.max(...points.map(p=>p.y)));
+    for(let x=x0;x<=x1;x++) for(let y=y0;y<=y1;y++){
+      const key=x+":"+y;
+      if(!cells.has(key)) cells.set(key,[]);
+      cells.get(key).push(points);
+    }
+  }
+  return cells;
+}
+export function resolveNativeLotVector(cells,match,page,manifestIndex,code) {
+  const {x,y}=matchPageCenter(match,page);
+  const anchor={x:x/page.width,y:y/page.height};
+  const candidates=(cells.get(Math.floor(anchor.x*100)+":"+Math.floor(anchor.y*100))||[])
+    .filter(points=>containsPagePoint(anchor,points));
+  if(candidates.length!==1) return null;
+  const points=candidates[0];
+  if(nativePolygonConflicts(points,match,page,manifestIndex,code).length) return null;
+  return points.map(p=>({...p}));
+}
+// An explicit retry only replaces the still-unmodified automatic record.
+export function replaceAutomaticHighlight(shapes,original,candidate) {
+  if(!original || highlightSource(original)!=="auto" || !shapes.includes(original)) return null;
+  return shapes.map(s=>s===original?{...s,...candidate,id:s.id,style:s.style}:s);
+}

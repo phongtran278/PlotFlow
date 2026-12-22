@@ -1,3 +1,4 @@
+import { normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
 import { isCardInOverviewGroup } from "./overviewHandoverGroups.js";
 import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
@@ -32,6 +33,9 @@ export default function OverviewInteractionRuntime() {
     const hidden = readJson(HIDDEN_KEY, {});
     const highlightOwners = storage.readJson("overview-highlight-owners", { legacyKey: HIGHLIGHT_OWNER_KEY, fallback: {} }) || {};
     let badges = readJson(BADGE_KEY, {});
+    const sourceFeedback = new Map();
+    const sourceLabels = {auto:"Auto", manual:"Manual highlight source", missing:"Needs highlight", pending:"Detecting shape…", waiting:"Awaiting Auto Shape"};
+    const sourceTitles = {auto:"Automatically detected lot boundary · click to edit", manual:"Manual lot boundary · Auto will not overwrite it", missing:"Auto could not find a reliable boundary · click to draw manually", pending:"Automatically detecting the lot boundary", waiting:"Waiting for automatic lot detection"};
 
     const cards = () => {
       if (!stage) return [];
@@ -212,6 +216,8 @@ export default function OverviewInteractionRuntime() {
       const unitCodes = codes();
       const validCodes = new Set(unitCodes);
       const shapes = currentShapes();
+      let sources = {};
+      try { sources=JSON.parse(stage.dataset.pfLotSources || "{}"); } catch { /* ignore malformed status */ }
       const lines = currentLines();
       const orphanLines = lines.filter((line, index) => {
         const code = line.dataset.unitCode || "";
@@ -235,9 +241,35 @@ export default function OverviewInteractionRuntime() {
         const toggle = group.querySelector("[data-layer-toggle]");
         toggle.title = uiText("Click to expand · double-click to zoom {{1}}", code);
         toggle.querySelector("span").textContent = code;
-        toggle.querySelector("small").textContent = needsPlacement ? uiText("Needs placement")
-          : unitShapes.length ? uiText("{{1}} highlights", unitShapes.length) : uiText("card · connector");
+        const source=sources[normalizeUnitCode(code)] || (unitShapes.length ?
+          (unitShapes.some(shape=>shape.dataset.highlightSource!=="auto") ? "manual" : "auto") : "waiting");
+        const sourceBadge=toggle.querySelector("small");
+        sourceBadge.className="pf-lot-source-badge";
+        sourceBadge.dataset.source=source;
+        sourceBadge.textContent=(needsPlacement?"⚠ ":"")+uiText(sourceLabels[source] || sourceLabels.waiting);
+        sourceBadge.title=(needsPlacement?uiText("Needs placement")+" · ":"")+uiText(sourceTitles[source] || sourceTitles.waiting);
+        sourceBadge.setAttribute("aria-label",sourceBadge.title);
         const body = group.querySelector(".pf-layer-unit-body");
+        if (source==="auto" || source==="missing") {
+          const actions=document.createElement("div");
+          actions.className="pf-lot-source-actions";
+          const retry=document.createElement("button");
+          retry.type="button"; retry.dataset.lotSourceAction="retry";
+          retry.textContent=uiText("Retry Auto Shape");
+          actions.appendChild(retry);
+          if (source==="missing") {
+            const draw=document.createElement("button");
+            draw.type="button"; draw.dataset.lotSourceAction="manual";
+            draw.textContent=uiText("Draw manually"); actions.appendChild(draw);
+          }
+          body.appendChild(actions);
+        }
+        const feedback=document.createElement("div");
+        feedback.className="pf-lot-source-feedback";
+        feedback.setAttribute("role","status");
+        feedback.textContent=uiText(sourceFeedback.get(code) || "");
+        feedback.hidden=!feedback.textContent;
+        body.appendChild(feedback);
         body.insertAdjacentHTML("beforeend", row("Info card", "card", !hidden[code]?.card));
         body.insertAdjacentHTML("beforeend", connectorBlock(!hidden[code]?.connector));
         unitShapes.forEach((shape, index) => {
@@ -323,6 +355,19 @@ export default function OverviewInteractionRuntime() {
       const remove = event.target.closest("[data-layer-remove]"); const highlightFocus = event.target.closest("[data-highlight-focus]"); const highlightRemove = event.target.closest("[data-highlight-remove]");
       const highlightLink = event.target.closest("[data-highlight-link]");
       const exceptionRemove = event.target.closest("[data-exception-remove-line]"); const action = event.target.closest("[data-layer-action]");
+      const lotAction=event.target.closest("[data-lot-source-action]");
+      if (lotAction && code) {
+        event.preventDefault();
+        const retry=lotAction.dataset.lotSourceAction==="retry";
+        const status=message=>{
+          sourceFeedback.set(code,message);
+          const row=[...panel.querySelectorAll(".pf-layer-unit")].find(el=>el.dataset.unitCode===code);
+          const feedback=row?.querySelector(".pf-lot-source-feedback");
+          if(feedback){feedback.textContent=uiText(message);feedback.hidden=false;}
+        };
+        window.dispatchEvent(new CustomEvent(retry?"pf-overview-auto-shape-request":"pf-overview-draw-highlight-request",{detail:{code,retryExisting:retry,status}}));
+        return;
+      }
       if (toggle && group && code) {
         event.preventDefault();
         openUnit = openUnit === code ? "" : code;
@@ -388,6 +433,7 @@ export default function OverviewInteractionRuntime() {
       syncLinkedUnitSelection();
     }
     function onGroupChanged() {
+      sourceFeedback.clear();
       selectedUnitCode = "";
       openUnit = "";
     }
@@ -401,6 +447,8 @@ export default function OverviewInteractionRuntime() {
     window.addEventListener("pf-overview-live-units-ready", refreshPanel);
     window.addEventListener("pf-overview-show-card", onShowCard);
     window.addEventListener("pf-overview-highlights-changed", onHighlightsChanged);
+    function onLotSourcesChanged(){requestAnimationFrame(renderPanel);}
+    window.addEventListener("pf-overview-lot-sources-changed",onLotSourcesChanged);
     window.addEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
     window.addEventListener("pf-overview-annotations-changed", refreshPanel);
     window.addEventListener("pf-overview-group-changed", onGroupChanged);
@@ -408,6 +456,8 @@ export default function OverviewInteractionRuntime() {
     scheduleInstall();
 
     const unsubscribeLanguage = subscribeLanguage(() => {
+      panel?.querySelectorAll(".pf-lot-source-badge").forEach(badge=>{const unresolved=badge.closest(".pf-layer-unit")?.classList.contains("is-unresolved");badge.textContent=(unresolved?"⚠ ":"")+uiText(sourceLabels[badge.dataset.source] || sourceLabels.waiting);badge.title=(unresolved?uiText("Needs placement")+" · ":"")+uiText(sourceTitles[badge.dataset.source] || sourceTitles.waiting);badge.setAttribute("aria-label",badge.title);});
+      panel?.querySelectorAll("[data-lot-source-action]").forEach(button=>{button.textContent=uiText(button.dataset.lotSourceAction==="retry"?"Retry Auto Shape":"Draw manually");});
       panel?.querySelectorAll("[data-unit-badge]").forEach((input) => {
         input.placeholder = uiText("VOS / Về ở sớm");
       });
@@ -422,6 +472,7 @@ export default function OverviewInteractionRuntime() {
       document.removeEventListener("click", onPanelClick); document.removeEventListener("dblclick", onPanelDoubleClick); document.removeEventListener("change", onPanelChange);
       window.removeEventListener("pf-overview-show-card", onShowCard);
       window.removeEventListener("pf-overview-live-units-ready", refreshPanel); window.removeEventListener("pf-overview-highlights-changed", onHighlightsChanged);
+      window.removeEventListener("pf-overview-lot-sources-changed",onLotSourcesChanged);
       window.removeEventListener("pf-overview-card-selection-changed", onCardSelectionChanged);
       window.removeEventListener("pf-overview-annotations-changed", refreshPanel); window.removeEventListener("pf-overview-group-changed", onGroupChanged); window.removeEventListener("plotflow-product-view-changed", refreshPanel);
       panel?.remove();

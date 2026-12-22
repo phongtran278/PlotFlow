@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useProjectContext } from "../project/ProjectContext.jsx";
 import "./OverviewPenRuntime.css";
 import { detectOverviewShape } from "./overviewAutoShape.js";
-import { pageToStage, stageToPage, addAutoShape, highlightSource, editedHighlight } from "./overviewAutoShapeGeometry.js";
+import { pageToStage, stageToPage, addAutoShape, highlightSource, editedHighlight, replaceAutomaticHighlight } from "./overviewAutoShapeGeometry.js";
 import { normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
 
 const SHAPES_DOMAIN = "overview-highlight-shapes";
@@ -404,16 +404,16 @@ export default function OverviewPenRuntime() {
       return editedHighlight(shape, points, shape.pagePoints && b ? points.map(q=>stageToPage(q,b)) : null);
     }
     async function onAutoShape(event) {
-      const {code:rawCode,stage:requestedStage,status,automatic=false}=event.detail||{};
+      const {code:rawCode,stage:requestedStage,status,automatic=false,retryExisting=false}=event.detail||{};
       const code=normalizeUnitCode(rawCode);
       if (!code||!stage||stage!==requestedStage||!stage.isConnected) return;
       if (draft.length||vertexDrag||transformDrag) {status?.("Finish current highlight edit first");return;}
       const owners=highlightOwners();
-      const existing=shapes.find(s=>normalizeUnitCode(s.unitCode || owners[s.id])===code);
-      if (existing) {
-        if (!automatic) {
-          selectShape(existing.id);
-        }
+      const owned=shapes.filter(s=>normalizeUnitCode(s.unitCode || owners[s.id])===code);
+      const existing=owned[0];
+      const canRetry=retryExisting && !automatic && owned.length===1 && highlightSource(existing)==="auto";
+      if (existing && !canRetry) {
+        if (!automatic) selectShape(existing.id);
         status?.("Existing highlight selected");
         return;
       }
@@ -437,8 +437,15 @@ export default function OverviewPenRuntime() {
         const b=overviewBounds();
         if(!b || (automatic && active) || draft.length || vertexDrag || transformDrag) { attemptedAutoShapes.delete(key); status?.("Overview changed; retry Auto Shape"); return; }
         const shape={id:`auto-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,unitCode:code,autoSource:"native-masterplan",shapeSource:"auto",pagePoints,points:pagePoints.map(q=>pageToStage(q,b)),style:{...currentStyle}};
-        if (shapes.some(s=>normalizeUnitCode(s.unitCode || highlightOwners()[s.id])===code)) return;
-        const next=addAutoShape(shapes,shape);
+        let next;
+        if (canRetry) {
+          const replaced=replaceAutomaticHighlight(shapes,existing,shape);
+          if (!replaced) {status?.("Overview changed; retry Auto Shape");return;}
+          next={shapes:replaced,id:existing.id};
+        } else {
+          if (shapes.some(s=>normalizeUnitCode(s.unitCode || highlightOwners()[s.id])===code)) return;
+          next=addAutoShape(shapes,shape);
+        }
         shapes=next.shapes;
         if (!manualSave || getDesignDraftStatus().writable) saveShapes(storage, shapes);
         if (automatic) { render(); emitHighlightsChanged(true); }
@@ -480,40 +487,20 @@ export default function OverviewPenRuntime() {
     }
 
     function renderLotSources(activeCards, owners) {
+      const statuses = {};
       for (const card of activeCards?.querySelectorAll(".pf-live-sales-callout") || []) {
         const code = normalizeUnitCode(card.dataset.unitCode);
         if (!code) continue;
         const matching = shapes.filter(shape => normalizeUnitCode(shape.unitCode || owners[shape.id]) === code);
         const key = lotKey(code);
-        const source = matching.length ? (matching.some(shape => highlightSource(shape) === "manual") ? "manual" : "auto")
-          : detectingKey === key ? "pending" : autoFailures.has(key) || attemptedAutoShapes.has(key) || stage.dataset.overviewAutoShape !== "true" || stage.dataset.overviewRenderMode !== "raster" ? "missing" : "waiting";
-        const labels = { auto: ["Auto", "Automatically detected lot boundary · click to edit"], manual: ["Manual highlight source", "Manual lot boundary · Auto will not overwrite it"], missing: ["Needs highlight", "Auto could not find a reliable boundary · click to draw manually"], pending: ["Detecting shape…", "Automatically detecting the lot boundary"], waiting: ["Awaiting Auto Shape", "Waiting for automatic lot detection"] };
-        let badge = card.querySelector(":scope > .pf-lot-shape-source");
-        if (!badge) {
-          badge = document.createElement("button");
-          badge.type = "button";
-          badge.className = "pf-lot-shape-source";
-          badge.addEventListener("pointerdown", event => event.stopPropagation());
-          badge.addEventListener("click", event => {
-            event.preventDefault(); event.stopPropagation();
-            const state = badge.dataset.source;
-            const unit = normalizeUnitCode(card.dataset.unitCode);
-            if (state === "pending" || state === "waiting") return;
-            const action = state === "missing" ? "pf-overview-draw-highlight-request" : "pf-overview-auto-shape-request";
-            const status = message => { if (autoStatus) { autoStatus.dataset.uiText = message; localizeRuntime(autoStatus.parentElement); } };
-            window.dispatchEvent(new CustomEvent(action, { detail: { code: unit, status } }));
-          });
-          card.appendChild(badge);
-        }
-        const [label, description] = labels[source];
-        if (badge.dataset.source !== source) {
-          badge.dataset.source = source;
-          badge.dataset.uiText = label;
-          badge.dataset.uiTitle = description;
-          badge.dataset.uiLabel = description;
-          badge.disabled = source === "pending" || source === "waiting";
-        }
-        localizeRuntime(card);
+        statuses[code] = detectingKey === key ? "pending"
+          : matching.length ? (matching.some(shape => highlightSource(shape) === "manual") ? "manual" : "auto")
+          : autoFailures.has(key) || attemptedAutoShapes.has(key) || stage.dataset.overviewAutoShape !== "true" || stage.dataset.overviewRenderMode !== "raster" ? "missing" : "waiting";
+      }
+      const encoded = JSON.stringify(statuses);
+      if (stage.dataset.pfLotSources !== encoded) {
+        stage.dataset.pfLotSources = encoded;
+        window.dispatchEvent(new CustomEvent("pf-overview-lot-sources-changed"));
       }
     }
 
@@ -528,7 +515,7 @@ export default function OverviewPenRuntime() {
         if (code && !codes.has(code)) return "";
         const style = normalizeStyle(shape.style);
         const selected = String(shape.id) === String(selectedId) ? " is-selected" : "";
-        return `<polygon class="pf-pen-shape${selected}" data-pen-shape-id="${escapeAttr(shape.id)}" data-unit-code="${escapeAttr(code)}" points="${pointsAttr(shape.points)}" fill="${style.fill}" fill-opacity="${style.fillOpacity}" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-opacity="${style.outline ? style.strokeOpacity : 0}" vector-effect="non-scaling-stroke" />`;
+        return `<polygon class="pf-pen-shape${selected}" data-pen-shape-id="${escapeAttr(shape.id)}" data-unit-code="${escapeAttr(code)}" data-highlight-source="${highlightSource(shape)}" points="${pointsAttr(shape.points)}" fill="${style.fill}" fill-opacity="${style.fillOpacity}" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-opacity="${style.outline ? style.strokeOpacity : 0}" vector-effect="non-scaling-stroke" />`;
       }).join("");
       renderLotSources(activeCards, owners);
       renderAnchors();
@@ -659,7 +646,7 @@ export default function OverviewPenRuntime() {
 
     function onPointerDown(event) {
       if (event.button !== 0 || !stage?.contains(event.target)) return;
-      if (event.target.closest?.(".pf-lot-shape-source,.pf-overview-control-rail,.pf-overview-zoom-toolbar,.pf-unit-navigator,.pf-overview-v2-controls,.pf-pen-style-menu,.pf-pen-screen-anchor-layer")) return;
+      if (event.target.closest?.(".pf-overview-control-rail,.pf-overview-zoom-toolbar,.pf-unit-navigator,.pf-overview-v2-controls,.pf-pen-style-menu,.pf-pen-screen-anchor-layer")) return;
 
       const shapeNode = event.target.closest?.("[data-pen-shape-id]");
       if (shapeNode && !draft.length) {
@@ -973,7 +960,6 @@ export default function OverviewPenRuntime() {
     function onAutoBatch() { if (layer?.isConnected) render(); scheduleDefaultAutoShapes(); }
     domObserver = new MutationObserver(() => {
       if (!button?.isConnected || !autoButton?.isConnected || !autoStatus?.isConnected || !styleMenu?.isConnected || !layer?.isConnected) syncWithRetry();
-      else if (stage?.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving) .pf-live-sales-callout:not(:has(> .pf-lot-shape-source))")) { render(); scheduleDefaultAutoShapes(); }
     });
     domObserver.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("pf-overview-live-units-ready", syncWithRetry);
@@ -1013,7 +999,7 @@ export default function OverviewPenRuntime() {
       window.removeEventListener("pointercancel", onTransformPointerUp, true);
       stage?.classList.remove("pf-highlight-transforming");
       detachStage();
-      stage?.querySelectorAll(".pf-lot-shape-source").forEach(node => node.remove());
+      if (stage) delete stage.dataset.pfLotSources;
       layer?.remove();
       anchorLayer?.remove();
       cursor?.remove();

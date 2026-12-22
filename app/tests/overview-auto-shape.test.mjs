@@ -75,3 +75,26 @@ test("lot source survives legacy data, manual edits and unchanged pointer moves"
  assert.equal(highlightSource(JSON.parse(JSON.stringify(changed))),"manual");
  assert.deepEqual(changed.pagePoints,pts);
 });
+
+import {buildNativeLotVectorIndex,resolveNativeLotVector,replaceAutomaticHighlight} from "../src/product/overviewAutoShapeGeometry.js";
+test("native vector lookup rejects changed PDF, ambiguity, and neighboring labels",()=>{
+ const p={width:100,height:100}, m={bbox:{x0:12,y0:12,x1:14,y1:14}};
+ const poly=[1000000,1000000,2000000,1000000,2000000,2000000,1000000,2000000];
+ const data={pdfSha256:"fixture",scale:10000000,polygons:[poly]};
+ assert.throws(()=>buildNativeLotVectorIndex(data,"wrong"));
+ const cells=buildNativeLotVectorIndex(data,"fixture");
+ assert.equal(resolveNativeLotVector(cells,m,p,{"AS-1":[m]},"AS-1").length,4);
+ assert.equal(resolveNativeLotVector(buildNativeLotVectorIndex({...data,polygons:[poly,poly]},"fixture"),m,p,{},"AS-1"),null);
+ assert.equal(resolveNativeLotVector(cells,m,p,{"AS-2":[{bbox:{x0:15,y0:15,x1:16,y1:16}}]},"AS-1"),null);
+});
+test("explicit retry keeps id/style; never overwrites manual or asynchronously modified record",()=>{
+ const base={id:"preserve",shapeSource:"auto",points:pts,style:{fill:"red"}};
+ const next={id:"new",shapeSource:"auto",points:pts.slice(0,4),style:{fill:"blue"}};
+ const result=replaceAutomaticHighlight([base],base,next);
+ assert.equal(result[0].id,"preserve");
+ assert.deepEqual(result[0].style,base.style);
+ assert.equal(result[0].points.length,4);
+ const manual={...base,shapeSource:"manual"};
+ assert.equal(replaceAutomaticHighlight([manual],manual,next),null);
+ assert.equal(replaceAutomaticHighlight([{...base}],base,next),null);
+});
