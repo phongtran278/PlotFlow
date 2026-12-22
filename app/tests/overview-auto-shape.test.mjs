@@ -98,3 +98,28 @@ test("explicit retry keeps id/style; never overwrites manual or asynchronously m
  assert.equal(replaceAutomaticHighlight([manual],manual,next),null);
  assert.equal(replaceAutomaticHighlight([{...base}],base,next),null);
 });
+
+import {highlightPresetPoints} from "../src/product/overviewAutoShapeGeometry.js";
+test("explicit manual reset preserves identity and style and rejects stale or missing detections",()=>{
+ const old={id:"manual",shapeSource:"manual",points:pts,style:{fill:"red"}};
+ const candidate={id:"new",shapeSource:"auto",points:pts.slice(0,4)};
+ assert.equal(replaceAutomaticHighlight([old],old,candidate),null);
+ const result=replaceAutomaticHighlight([old],old,candidate,{allowManualReset:true});
+ assert.equal(result[0].id,old.id);
+ assert.equal(result[0].style,old.style);
+ assert.equal(highlightSource(result[0]),"auto");
+ assert.equal(highlightSource(old),"manual");
+ assert.equal(replaceAutomaticHighlight([{...old}],old,candidate,{allowManualReset:true}),null);
+ assert.equal(replaceAutomaticHighlight([old],old,null,{allowManualReset:true}),null);
+});
+test("drag presets contain exact vertex counts and fit bounding box in every direction",()=>{
+ const a={x:10,y:20},b={x:30,y:50};
+ for(const [kind,n] of [["rectangle",4],["triangle",3],["pentagon",5],["hexagon",6],["octagon",8]]){
+  const p=highlightPresetPoints(kind,a,b);
+  assert.equal(p.length,n);assert.deepEqual(p,highlightPresetPoints(kind,b,a));
+  assert.equal(Math.min(...p.map(q=>q.x)),10);assert.equal(Math.max(...p.map(q=>q.x)),30);
+  assert.equal(Math.min(...p.map(q=>q.y)),20);assert.equal(Math.max(...p.map(q=>q.y)),50);
+ }
+ assert.deepEqual(highlightPresetPoints("rectangle",a,a),[]);
+ assert.deepEqual(highlightPresetPoints("pen",a,b),[]);
+});
