@@ -953,7 +953,23 @@ try {
   },null,{timeout:10000});
   if(before.length===1 && await detail.locator('.pf-pen-shape[data-unit-code="AS83-32"]').count()!==1) throw Error("Preset must replace existing selected lot rather than duplicate it");
   if(before.length===1 && await detail.locator('.pf-pen-shape[data-unit-code="AS83-32"]').getAttribute("data-pen-shape-id")!==before[0]) throw Error("Preset replacement must preserve highlight identity");
-  results.highlightPresetDrag={lot:"AS83-32",vertices:5,source:"manual",linkedToSelectedLot:true};
+    const drawnShape=detail.locator('.pf-pen-shape[data-unit-code="AS83-32"]');
+  const drawnId=await drawnShape.getAttribute("data-pen-shape-id");
+  const drawnPoints=await drawnShape.getAttribute("points");
+  if(!await detail.locator(".pf-auto-reset-tool").isVisible()||!await detail.locator(".pf-auto-reset-tool").isEnabled()) throw Error("Reset to Auto Shape must be accessible from toolbar after manual drawing");
+  const aligned=await detail.evaluate(()=>{
+    const stage=document.querySelector(".pf-masterplan-stage"),layer=stage.querySelector(".pf-overview-pen-layer");
+    const css=getComputedStyle(layer);
+    return Math.abs(parseFloat(css.width)-stage.clientWidth)<0.01&&Math.abs(parseFloat(css.height)-stage.clientHeight)<0.01;
+  });
+  if(!aligned) throw Error("Highlight canvas must use the raster client frame");
+  await detail.locator(".pf-masterplan-stage").evaluate(stage=>stage.focus({preventScroll:true}));
+  await detail.keyboard.press("Control+z");
+  await detail.waitForFunction(points=>!Array.from(document.querySelectorAll('.pf-pen-shape[data-unit-code="AS83-32"]')).some(p=>p.getAttribute("points")===points),drawnPoints,{timeout:10000});
+  await detail.keyboard.press("Control+Shift+z");
+  await detail.waitForFunction(({id,points})=>Array.from(document.querySelectorAll('.pf-pen-shape[data-unit-code="AS83-32"]')).some(p=>p.dataset.penShapeId===id&&p.getAttribute("points")===points),{id:drawnId,points:drawnPoints},{timeout:10000});
+  results.highlightHistory={undo:true,redo:true,resetInToolbar:true,alignedRasterFrame:true};
+results.highlightPresetDrag={lot:"AS83-32",vertices:5,source:"manual",linkedToSelectedLot:true};
   await detail.close();
   console.log("Masterplan header QA passed: "+results.headerOverlay.length+" live DOM alignment checks");
   console.log("Project isolation QA passed: "+results.projectIsolation.length+" foreign-view checks");

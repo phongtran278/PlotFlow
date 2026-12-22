@@ -147,3 +147,27 @@ export function highlightPresetPoints(kind,start,end) {
   const x0=Math.min(...xs),y0=Math.min(...ys),dx=Math.max(...xs)-x0,dy=Math.max(...ys)-y0;
   return raw.map(p=>({x:minX+w*(p.x-x0)/dx,y:minY+h*(p.y-y0)/dy}));
 }
+
+// Compare canonical page geometry rather than transient stage projection.
+function historyShapeKey(shape) {
+  if(!shape)return null;
+  const {points,...rest}=shape;
+  return JSON.stringify(shape.pagePoints?rest:{...rest,points});
+}
+export function highlightHistoryChange(before,after) {
+  const a=new Map(before.map((s,i)=>[String(s.id),{shape:s,index:i}]));
+  const b=new Map(after.map((s,i)=>[String(s.id),{shape:s,index:i}]));
+  return [...new Set([...a.keys(),...b.keys()])].flatMap(id=>{
+    const x=a.get(id),y=b.get(id);
+    return historyShapeKey(x?.shape)===historyShapeKey(y?.shape)?[]:[{id,before:x||null,after:y||null}];
+  });
+}
+export function applyHighlightHistory(shapes,change,direction) {
+  const from=direction==="undo"?"after":"before",to=direction==="undo"?"before":"after";
+  const current=new Map(shapes.map(s=>[String(s.id),s]));
+  if(!change.length||change.some(c=>historyShapeKey(current.get(c.id))!==historyShapeKey(c[from]?.shape)))return null;
+  const ids=new Set(change.map(c=>c.id));
+  const result=shapes.filter(s=>!ids.has(String(s.id)));
+  for(const entry of change.map(c=>c[to]).filter(Boolean).sort((a,b)=>a.index-b.index))result.splice(Math.min(entry.index,result.length),0,entry.shape);
+  return result;
+}

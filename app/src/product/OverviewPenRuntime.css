@@ -19,3 +19,8 @@
   body.pf-product-overview .pf-overview-header-commandbar > .pf-editor-tools { max-width: 100%; box-sizing: border-box; }
   .pf-pen-preset-select { width: 108px; max-width: 100%; flex: 0 1 auto; }
 }
+
+.pf-auto-reset-tool { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; font-size:10px; }
+.pf-auto-reset-tool[hidden] { display:none; }
+.pf-auto-reset-tool:disabled { opacity:.45; cursor:default; }
+@media (max-width:760px) { .pf-auto-reset-tool b { display:none; } }
