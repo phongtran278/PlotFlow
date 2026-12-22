@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { headerSpec, MASTERPLAN_NATIVE } from "./overviewMasterplanHeader.js";
 import { renderOverviewExportBase } from "./renderOverviewExportBase.js";
 import { toCanvas } from "html-to-image";
+import { isRetiredOverviewLine } from "./overviewLegacyMarkup.js";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.mjs?url";
 
@@ -102,6 +103,7 @@ async function renderSourcePdf(source, targetWidth) {
 function isBackgroundNode(node) {
   const element = node instanceof Element ? node : null;
   if (!element) return false;
+  if (isRetiredOverviewLine(element)) return true;
   return Boolean(element.closest(
     ".pf-overview-masterplan-header,.pf-overview-masterplan-frame,.pf-overview-windows-fixed-bitmap-canvas,.pf-overview-pdf-canvas,.pf-masterplan-pdf,.pf-overview-raster-viewport,.pf-overview-raster-tile-layer,.pf-overview-pdf-trim-frame,.pf-overview-guide-line,.pf-pen-screen-anchor-layer,.pf-live-callout-lines,.pf-overview-artboard-paper,.pf-callouts-leaving"
   ));
@@ -274,7 +276,7 @@ function readVectorSnapshot(stage) {
     const alpha = /rgba\([^)]*,\s*([\d.]+)\)$/.exec(color);
     return alpha ? Number(alpha[1]) : 1;
   };
-  const shapes = [...stage.querySelectorAll(".pf-pen-shape, .pf-overview-markup-layer > line, .pf-overview-markup-layer > rect, .pf-numbered-lot > line, .pf-numbered-lot > circle")].flatMap(node => {
+  const shapes = [...stage.querySelectorAll(".pf-pen-shape, .pf-overview-markup-layer > rect, .pf-numbered-lot > line, .pf-numbered-lot > circle")].flatMap(node => {
     const style = getComputedStyle(node);
     const matrix = node.getScreenCTM();
     if (!matrix || !isVisible(node, style)) return [];
