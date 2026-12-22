@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useProjectContext } from "../project/ProjectContext.jsx";
 import "./OverviewPenRuntime.css";
 import { detectOverviewShape } from "./overviewAutoShape.js";
-import { pageToStage, stageToPage, addAutoShape, highlightSource, editedHighlight, replaceAutomaticHighlight, highlightPresetPoints } from "./overviewAutoShapeGeometry.js";
+import { pageToStage, stageToPage, addAutoShape, highlightSource, editedHighlight, replaceAutomaticHighlight, highlightPresetPoints, highlightHistoryChange, applyHighlightHistory } from "./overviewAutoShapeGeometry.js";
 import { normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
 
 const SHAPES_DOMAIN = "overview-highlight-shapes";
@@ -102,6 +102,9 @@ export default function OverviewPenRuntime() {
     let anchorLayer = null;
     let button = null;
     let autoButton = null;
+    let resetButton = null;
+    const histories=new Map();
+    let draftFuture=[];
     let presetSelect = null;
     let drawTool = "pen";
     let presetDrag = null;
@@ -136,7 +139,7 @@ export default function OverviewPenRuntime() {
     }
 
     const escapeAttr = (value) => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-    const pointsAttr = (points) => points.map((point) => `${point.x.toFixed(4)},${point.y.toFixed(4)}`).join(" ");
+    const pointsAttr = (points) => points.map((point) => `${point.x.toFixed(8)},${point.y.toFixed(8)}`).join(" ");
     const pointDistance = (a, b) => (!a || !b) ? Number.POSITIVE_INFINITY : Math.hypot(a.x - b.x, a.y - b.y);
 
     function emitHighlightsChanged(automatic = false) {
@@ -259,6 +262,7 @@ export default function OverviewPenRuntime() {
         start,
         bounds,
         points: shape.points.map((point) => ({ ...point })),
+        before:shapes,
       };
       stage?.classList.add("pf-highlight-transforming");
       window.addEventListener("pointermove", onTransformPointerMove, true);
@@ -303,7 +307,9 @@ export default function OverviewPenRuntime() {
     function onTransformPointerUp(event) {
       if (!transformDrag || event.pointerId !== transformDrag.pointerId) return;
       event.preventDefault();
+      const before=transformDrag.before;
       transformDrag = null;
+      recordHistory(before);
       stage?.classList.remove("pf-highlight-transforming");
       window.removeEventListener("pointermove", onTransformPointerMove, true);
       window.removeEventListener("pointerup", onTransformPointerUp, true);
@@ -321,6 +327,7 @@ export default function OverviewPenRuntime() {
           const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
           svg.classList.add("pf-pen-preset-preview");
           svg.setAttribute("viewBox", `0 0 ${stage.clientWidth} ${stage.clientHeight}`);
+          svg.style.width=`${stage.clientWidth}px`; svg.style.height=`${stage.clientHeight}px`;
           const polygon = document.createElementNS(svg.namespaceURI, "polygon");
           polygon.setAttribute("points", draft.map(p=>{const q=screenPoint(p);return `${q.x},${q.y}`;}).join(" "));
           polygon.setAttribute("fill", currentStyle.fill);
@@ -398,9 +405,9 @@ export default function OverviewPenRuntime() {
           event.preventDefault();
           event.stopPropagation();
           event.stopImmediatePropagation?.();
-          vertexDrag = { index, pointerId: event.pointerId, node };
+          vertexDrag = { index, pointerId: event.pointerId, node, before:shapes };
           node.classList.add("is-dragging");
-          node.setPointerCapture?.(event.pointerId);
+          stage.setPointerCapture?.(event.pointerId);
         });
         anchorLayer.appendChild(node);
       });
@@ -466,7 +473,9 @@ export default function OverviewPenRuntime() {
           if (shapes.some(s=>normalizeUnitCode(s.unitCode || highlightOwners()[s.id])===code)) return;
           next=addAutoShape(shapes,shape);
         }
+        const before=shapes;
         shapes=next.shapes;
+        if (!automatic) recordHistory(before);
         if (!manualSave || getDesignDraftStatus().writable) saveShapes(storage, shapes);
         if (automatic) { render(); emitHighlightsChanged(true); }
         else selectShape(next.id);
@@ -526,6 +535,10 @@ export default function OverviewPenRuntime() {
 
     function render() {
       if (!layer) return;
+      // Use the same integer client frame as raster fit, not fractional CSS percentages.
+      layer.style.width=`${stage.clientWidth}px`;
+      layer.style.height=`${stage.clientHeight}px`;
+      syncResetButton();
       const activeCards = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
       const codes = new Set(Array.from(activeCards?.querySelectorAll(".pf-live-sales-callout") || [],
         card => normalizeUnitCode(card.dataset.unitCode)));
@@ -551,6 +564,7 @@ export default function OverviewPenRuntime() {
     function finish({replacePreset=false,unitCode=null}={}) {
       const points = cleanedDraft();
       if (points.length >= 3) {
+        const before=shapes;
         const selectedCode = normalizeUnitCode(unitCode ?? stage?.dataset.pfActiveAnchor);
         const hasSelectedUnit = Array.from(stage?.querySelectorAll(".pf-live-overview-callouts:not(.pf-callouts-leaving) .pf-live-sales-callout") || [])
           .some(card => normalizeUnitCode(card.dataset.unitCode) === selectedCode);
@@ -575,10 +589,11 @@ export default function OverviewPenRuntime() {
           } else shapes=[...shapes,shape];
         } else shapes = [...shapes, shape];
         selectedId = shape.id;
+        recordHistory(before);
         saveShapes(storage, shapes);
         emitHighlightsChanged();
       }
-      draft = [];
+      draft = []; draftFuture=[];
       render();
       syncStyleControls();
     }
@@ -586,7 +601,7 @@ export default function OverviewPenRuntime() {
     function cancelDraft() {
       const drag=presetDrag; presetDrag=null;
       if (drag && stage?.hasPointerCapture?.(drag.pointerId)) stage.releasePointerCapture(drag.pointerId);
-      draft = [];
+      draft = []; draftFuture=[];
       render();
     }
 
@@ -638,9 +653,10 @@ export default function OverviewPenRuntime() {
 
     function deleteShape(id) {
       if (!id) return;
-      const before = shapes.length;
+      const before = shapes;
       shapes = shapes.filter((shape) => String(shape.id) !== String(id));
-      if (shapes.length === before) return;
+      if (shapes.length === before.length) return;
+      recordHistory(before);
       if (String(selectedId) === String(id)) selectedId = null;
       saveShapes(storage, shapes);
       render();
@@ -653,7 +669,9 @@ export default function OverviewPenRuntime() {
       const next = normalizeStyle({ ...(selectedShape()?.style || currentStyle), ...patch });
       const index = shapes.findIndex((shape) => String(shape.id) === String(selectedId));
       if (index >= 0) {
+        const before=shapes;
         shapes = shapes.map((shape, shapeIndex) => shapeIndex === index ? { ...shape, style: next } : shape);
+        recordHistory(before);
         saveShapes(storage, shapes);
       } else {
         currentStyle = next;
@@ -668,7 +686,9 @@ export default function OverviewPenRuntime() {
       const next = normalizeStyle(selectedShape()?.style || currentStyle);
       currentStyle = next;
       saveStyle(storage, currentStyle);
+      const before=shapes;
       shapes = shapes.map((shape) => ({ ...shape, style: { ...next } }));
+      recordHistory(before);
       saveShapes(storage, shapes);
       render();
       syncStyleControls();
@@ -706,7 +726,7 @@ export default function OverviewPenRuntime() {
       event.stopImmediatePropagation?.();
       const point = worldPoint(event);
       if (!point) return;
-      draft.push(point);
+      draft.push(point); draftFuture=[];
       renderAnchors();
       syncDoneButton();
     }
@@ -748,11 +768,75 @@ export default function OverviewPenRuntime() {
       }
       if (!vertexDrag || event.pointerId !== vertexDrag.pointerId) return;
       vertexDrag.node?.classList.remove("is-dragging");
-      vertexDrag.node?.releasePointerCapture?.(event.pointerId);
+      if(stage.hasPointerCapture?.(event.pointerId)) stage.releasePointerCapture(event.pointerId);
+      const before=vertexDrag.before;
       vertexDrag = null;
+      recordHistory(before);
       saveShapes(storage, shapes);
       emitHighlightsChanged();
     }
+
+    function historyState() {
+      const key=JSON.stringify([stage?.dataset.overviewProjectId,stage?.dataset.overviewInventory,stage?.dataset.overviewGroup]);
+      if(!histories.has(key))histories.set(key,{past:[],future:[]});
+      return histories.get(key);
+    }
+    function recordHistory(before) {
+      if(!before)return;
+      const change=highlightHistoryChange(before,shapes);
+      if(!change.length)return;
+      const h=historyState();h.past.push(change);if(h.past.length>60)h.past.shift();h.future=[];
+      if(stage)stage.dataset.pfHistoryOwner="highlight";
+    }
+    function onHighlightHistory(event) {
+      if(!stage?.isConnected||hasBlockingDialog())return;
+      const direction=event.detail?.direction;
+      if(direction!=="undo"&&direction!=="redo")return;
+      if(!active&&stage.dataset.pfHistoryOwner==="card"&&stage.querySelector(".pf-card-selected"))return;
+      const contextual=active||Boolean(selectedShape());
+      if(!contextual&&stage.dataset.pfHistoryOwner!=="highlight")return;
+      if(presetDrag||vertexDrag||transformDrag||autoBusy){event.preventDefault();return;}
+      if(active&&(draft.length||draftFuture.length)){
+        if(direction==="undo"&&draft.length)draftFuture.push(draft.pop());
+        if(direction==="redo"&&draftFuture.length)draft.push(draftFuture.pop());
+        renderAnchors();syncDoneButton();event.preventDefault();return;
+      }
+      const h=historyState(),from=direction==="undo"?h.past:h.future,to=direction==="undo"?h.future:h.past;
+      const change=from.at(-1);
+      if(!change){if(contextual)event.preventDefault();return;}
+      const result=applyHighlightHistory(shapes,change,direction);
+      event.preventDefault();if(!result)return;
+      from.pop();to.push(change);
+      const retained=new Set(result.map(s=>String(s.id)));
+      const owners=highlightOwners();
+      for(const s of shapes){if(!retained.has(String(s.id))){const code=normalizeUnitCode(s.unitCode||owners[s.id]);if(code)attemptedAutoShapes.add(lotKey(code));}}
+      shapes=result;
+      const b=overviewBounds();if(b)shapes=shapes.map(s=>s.pagePoints?{...s,points:s.pagePoints.map(q=>pageToStage(q,b))}:s);
+      if(!selectedShape())selectedId=null;
+      stage.dataset.pfHistoryOwner="highlight";
+      saveShapes(storage,shapes);render();syncStyleControls();emitHighlightsChanged();
+    }
+    function resetTarget() {
+      if(!stage)return null;
+      const owners=highlightOwners();
+      const selected=selectedShape();
+      const code=normalizeUnitCode(selected?.unitCode||owners[selectedId]||stage.dataset.pfActiveAnchor);
+      if(!code)return null;
+      const own=shapes.filter(s=>normalizeUnitCode(s.unitCode||owners[s.id])===code);
+      return own.length===1?{code,source:highlightSource(own[0])}:null;
+    }
+    function syncResetButton() {
+      if(!resetButton)return;
+      resetButton.hidden=stage?.dataset.overviewAutoShape!=="true";
+      resetButton.disabled=autoBusy||!resetTarget()||Boolean(presetDrag||draft.length||vertexDrag||transformDrag);
+    }
+    function syncResetAfterSelection(event){requestAnimationFrame(()=>{
+      if(!stage?.isConnected)return;
+      const code=normalizeUnitCode(event.detail?.code||event.detail?.key||stage.dataset.pfActiveAnchor);
+      const selected=selectedShape();
+      if(code&&selected&&!active&&!vertexDrag&&!transformDrag&&normalizeUnitCode(selected.unitCode||highlightOwners()[selected.id])!==code)selectShape(null);
+      syncResetButton();
+    });}
 
     function onKeyDown(event) {
       if (!stage?.isConnected || isProtectedKeyboardTarget(event.target) || hasBlockingDialog()) return;
@@ -805,7 +889,9 @@ export default function OverviewPenRuntime() {
     function onClearHighlights() {
       if(presetDrag) cancelDraft();
       autoSequence += 1;
+      const before=shapes;
       shapes = [];
+      recordHistory(before);
       draft = [];
       selectedId = null;
       saveShapes(storage, shapes);
@@ -946,7 +1032,21 @@ export default function OverviewPenRuntime() {
         autoStatus.setAttribute("aria-live", "polite");
         autoStatus.style.cssText = "font-size:9px;max-width:170px;overflow-wrap:anywhere;color:var(--pf-muted)";
       }
-      if (autoStatus.previousElementSibling !== autoButton) autoButton.after(autoStatus);
+      if (!resetButton?.isConnected) {
+        resetButton=document.createElement("button");resetButton.type="button";resetButton.className="pf-auto-reset-tool";
+        resetButton.dataset.uiTitle="Reset to Auto Shape";resetButton.dataset.uiLabel="Reset to Auto Shape";
+        resetButton.innerHTML='<span aria-hidden="true">↺</span><b data-ui-text="Reset to Auto Shape"></b>';
+        resetButton.addEventListener("click",event=>{
+          event.preventDefault();event.stopPropagation();
+          const target=resetTarget();if(!target||autoBusy||presetDrag||draft.length||vertexDrag||transformDrag)return;
+          if(target.source==="manual"&&!window.confirm(uiText("Replace manual highlight with Auto Shape if detection succeeds?")))return;
+          const status=message=>{if(autoStatus)autoStatus.dataset.uiText=message;localizeRuntime(tools);};
+          window.dispatchEvent(new CustomEvent("pf-overview-auto-shape-request",{detail:{code:target.code,retryExisting:target.source==="auto",resetManualToAuto:target.source==="manual",status}}));
+        });
+      }
+      if(resetButton.previousElementSibling!==autoButton)autoButton.after(resetButton);
+      if(autoStatus.previousElementSibling!==resetButton)resetButton.after(autoStatus);
+      syncResetButton();localizeRuntime(tools);
       autoButton.hidden = stage?.dataset?.overviewAutoShape !== "true";
       if (!doneButton?.isConnected) {
         doneButton = document.createElement("button");
@@ -1030,7 +1130,7 @@ export default function OverviewPenRuntime() {
     function onSelectionCleared() { if (selectedId && !active && !vertexDrag && !transformDrag) selectShape(null); }
     function onAutoBatch() { if (layer?.isConnected) render(); scheduleDefaultAutoShapes(); }
     domObserver = new MutationObserver(() => {
-      if (!button?.isConnected || !presetSelect?.isConnected || !autoButton?.isConnected || !autoStatus?.isConnected || !styleMenu?.isConnected || !layer?.isConnected) syncWithRetry();
+      if (!button?.isConnected || !presetSelect?.isConnected || !resetButton?.isConnected || !autoButton?.isConnected || !autoStatus?.isConnected || !styleMenu?.isConnected || !layer?.isConnected) syncWithRetry();
     });
     domObserver.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("pf-overview-live-units-ready", syncWithRetry);
@@ -1046,6 +1146,10 @@ export default function OverviewPenRuntime() {
     window.addEventListener("pf-overview-selection-cleared", onSelectionCleared);
     window.addEventListener("pf-overview-delete-highlight", onDeleteHighlight);
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("pf-overview-highlight-history",onHighlightHistory);
+    window.addEventListener("pf-overview-select-unit-request",syncResetAfterSelection);
+    window.addEventListener("pf-overview-card-selection-changed",syncResetAfterSelection);
+    window.addEventListener("pf-overview-selection-cleared",syncResetAfterSelection);
 
     return () => {
       disposed = true;
@@ -1065,6 +1169,10 @@ export default function OverviewPenRuntime() {
       window.removeEventListener("pf-overview-selection-cleared", onSelectionCleared);
       window.removeEventListener("pf-overview-delete-highlight", onDeleteHighlight);
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("pf-overview-highlight-history",onHighlightHistory);
+      window.removeEventListener("pf-overview-select-unit-request",syncResetAfterSelection);
+      window.removeEventListener("pf-overview-card-selection-changed",syncResetAfterSelection);
+      window.removeEventListener("pf-overview-selection-cleared",syncResetAfterSelection);
       window.removeEventListener("pointermove", onTransformPointerMove, true);
       window.removeEventListener("pointerup", onTransformPointerUp, true);
       window.removeEventListener("pointercancel", onTransformPointerUp, true);
@@ -1077,6 +1185,7 @@ export default function OverviewPenRuntime() {
       button?.remove();
       presetSelect?.remove();
       autoButton?.remove();
+      resetButton?.remove();
       autoStatus?.remove();
       doneButton?.remove();
       styleMenu?.remove();

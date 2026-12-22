@@ -123,3 +123,26 @@ test("drag presets contain exact vertex counts and fit bounding box in every dir
  assert.deepEqual(highlightPresetPoints("rectangle",a,a),[]);
  assert.deepEqual(highlightPresetPoints("pen",a,b),[]);
 });
+
+import {highlightHistoryChange,applyHighlightHistory} from "../src/product/overviewAutoShapeGeometry.js";
+test("highlight undo/redo preserves unrelated automatic records and ignores reprojection",()=>{
+ const a={id:"a",shapeSource:"auto",points:pts,pagePoints:pts,style:{fill:"red"}};
+ const b={...a,shapeSource:"manual",pagePoints:pts.slice(0,4),points:pts.slice(0,4)};
+ const other={id:"b",shapeSource:"auto",points:pts};
+ const change=highlightHistoryChange([a],[b]);
+ assert.equal(change.length,1);
+ const reprojected={...b,points:b.points.map(p=>({...p,x:p.x+.1}))};
+ const undone=applyHighlightHistory([reprojected,other],change,"undo");
+ assert.deepEqual(undone,[a,other]);
+ assert.deepEqual(applyHighlightHistory(undone,change,"redo"),[b,other]);
+ assert.equal(applyHighlightHistory([{...b,style:{fill:"blue"}},other],change,"undo"),null);
+ assert.deepEqual(highlightHistoryChange([b],[reprojected]),[]);
+});
+test("highlight undo and redo for creation and deletion",()=>{
+ const a={id:"a",points:pts,shapeSource:"manual"};
+ const change=highlightHistoryChange([],[a]);
+ assert.deepEqual(applyHighlightHistory([a],change,"undo"),[]);
+ assert.deepEqual(applyHighlightHistory([],change,"redo"),[a]);
+ const removed=highlightHistoryChange([a],[]);
+ assert.deepEqual(applyHighlightHistory([],removed,"undo"),[a]);
+});

@@ -125,6 +125,7 @@ export default function WindowsOverviewViewportRuntime() {
       cardHistory.push(snapshot);
       if (cardHistory.length > CARD_HISTORY_LIMIT) cardHistory.shift();
       cardFuture = [];
+      if(stage)stage.dataset.pfHistoryOwner="card";
     }
 
     function restoreCardSnapshot(snapshot) {
@@ -656,7 +657,7 @@ export default function WindowsOverviewViewportRuntime() {
       const button = event.target?.closest?.('.pf-editor-tools [data-action="undo"],.pf-editor-tools [data-action="redo"]');
       if (!button) return;
       const action = button.dataset.action;
-      const handled = action === "undo" ? undoCardLayout() : redoCardLayout();
+      const handled = !window.dispatchEvent(new CustomEvent("pf-overview-highlight-history",{cancelable:true,detail:{direction:action}})) || (action === "undo" ? undoCardLayout() : redoCardLayout());
       if (!handled) return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -664,7 +665,7 @@ export default function WindowsOverviewViewportRuntime() {
 
     function onHistoryKey(event) {
       const target = event.target;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target?.closest?.('[contenteditable="true"],[contenteditable=""],[role="textbox"],[role="dialog"]')) return;
       if (event.key === "Escape") {
         clearCardSelection();
         return;
@@ -672,8 +673,10 @@ export default function WindowsOverviewViewportRuntime() {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       const key = String(event.key || "").toLowerCase();
       let handled = false;
-      if (key === "z") handled = event.shiftKey ? redoCardLayout() : undoCardLayout();
-      else if (key === "y") handled = redoCardLayout();
+      if (key === "z" || key === "y") {
+        const direction=key==="y"||event.shiftKey?"redo":"undo";
+        handled=!window.dispatchEvent(new CustomEvent("pf-overview-highlight-history",{cancelable:true,detail:{direction}})) || (direction==="undo"?undoCardLayout():redoCardLayout());
+      }
       if (!handled) return;
       event.preventDefault();
       event.stopImmediatePropagation();
