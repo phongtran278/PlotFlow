@@ -80,3 +80,12 @@ export function nativePolygonConflicts(points,match,page,index,code) {
   }
   return conflicts;
 }
+
+// Existing auto records keep their origin; edits to actual geometry become manual.
+export function highlightSource(shape) {
+  return shape.shapeSource === "manual" ? "manual" : shape.shapeSource === "auto" || shape.autoSource === "native-masterplan" ? "auto" : "manual";
+}
+export function editedHighlight(shape, points, pagePoints) {
+  const changed = points.length !== shape.points.length || points.some((p, i) => Math.abs(p.x - shape.points[i].x) > 1e-7 || Math.abs(p.y - shape.points[i].y) > 1e-7);
+  return changed ? {...shape, points, shapeSource: "manual", ...(pagePoints ? {pagePoints} : {})} : shape;
+}

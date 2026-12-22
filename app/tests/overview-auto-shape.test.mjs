@@ -63,3 +63,15 @@ test("native polygon accepts its own label but rejects neighboring code",()=>{
  assert.deepEqual(nativePolygonConflicts(poly(.3),one,p,index,"AS-1"),["AS-2"]);
  assert.deepEqual(nativePolygonConflicts(poly(.12),one,p,index,"AS-1"),["missing-own-anchor"]);
 });
+
+import { highlightSource, editedHighlight } from "../src/product/overviewAutoShapeGeometry.js";
+test("lot source survives legacy data, manual edits and unchanged pointer moves",()=>{
+ const auto={id:"a",autoSource:"native-masterplan",points:pts};
+ assert.equal(highlightSource(auto),"auto");
+ assert.equal(highlightSource({points:pts}),"manual");
+ assert.equal(editedHighlight(auto,pts.map(p=>({...p})),null),auto);
+ const changed=editedHighlight(auto,pts.map(p=>({...p,x:p.x+.01})),pts);
+ assert.equal(highlightSource(changed),"manual");
+ assert.equal(highlightSource(JSON.parse(JSON.stringify(changed))),"manual");
+ assert.deepEqual(changed.pagePoints,pts);
+});

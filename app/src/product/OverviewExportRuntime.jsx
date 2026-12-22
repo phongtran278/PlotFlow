@@ -105,7 +105,7 @@ function isBackgroundNode(node) {
   if (!element) return false;
   if (isRetiredOverviewLine(element)) return true;
   return Boolean(element.closest(
-    ".pf-overview-masterplan-header,.pf-overview-masterplan-frame,.pf-overview-windows-fixed-bitmap-canvas,.pf-overview-pdf-canvas,.pf-masterplan-pdf,.pf-overview-raster-viewport,.pf-overview-raster-tile-layer,.pf-overview-pdf-trim-frame,.pf-overview-guide-line,.pf-pen-screen-anchor-layer,.pf-live-callout-lines,.pf-overview-artboard-paper,.pf-callouts-leaving"
+    ".pf-overview-masterplan-header,.pf-overview-masterplan-frame,.pf-overview-windows-fixed-bitmap-canvas,.pf-overview-pdf-canvas,.pf-masterplan-pdf,.pf-overview-raster-viewport,.pf-overview-raster-tile-layer,.pf-overview-pdf-trim-frame,.pf-overview-guide-line,.pf-pen-screen-anchor-layer,.pf-live-callout-lines,.pf-overview-artboard-paper,.pf-callouts-leaving,.pf-lot-shape-source"
   ));
 }
 
