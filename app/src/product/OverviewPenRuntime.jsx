@@ -406,27 +406,30 @@ export default function OverviewPenRuntime() {
       if (stage.dataset.overviewAutoShape!=="true" || stage.dataset.overviewRenderMode!=="raster") {status?.("Native Masterplan required");return;}
       if (draft.length||vertexDrag||transformDrag) {status?.("Finish current highlight edit first");return;}
       if (autoBusy) {status?.("Auto Shape already running");return;}
-      const existing=shapes.find(s=>s.unitCode===code && s.autoSource==="native-masterplan");
+      const owners=highlightOwners();
+      const existing=shapes.find(s=>normalizeUnitCode(s.unitCode || owners[s.id])===code);
       if (existing) {
         if (!automatic) {
-          if (manualSave) saveShapes(storage, shapes);
           selectShape(existing.id);
         }
         status?.("Existing highlight selected");
         return;
       }
       const group=stage.dataset.overviewGroup;
+      const sourceKey=()=>JSON.stringify([stage.dataset.overviewProjectId,stage.dataset.overviewInventory,stage.dataset.overviewManifestUrl,stage.dataset.overviewTileBase,stage.dataset.overviewTileVersion,stage.dataset.overviewRasterSource]);
+      const source=sourceKey();
       const ticket=++autoSequence;
-      const current=()=>!disposed && ticket===autoSequence && stage===requestedStage && stage.isConnected && stage.dataset.overviewGroup===group && (automatic || normalizeUnitCode(stage.dataset.pfActiveAnchor)===code);
+      const current=()=>!disposed && ticket===autoSequence && stage===requestedStage && stage.isConnected && stage.dataset.overviewGroup===group && sourceKey()===source && (automatic || normalizeUnitCode(stage.dataset.pfActiveAnchor)===code);
       autoBusy=true;
       if (autoButton) autoButton.disabled = true;
       status?.("Detecting shape…");
       try {
-        const pagePoints=await detectOverviewShape(code,current,stage.dataset.overviewInventory);
+        const pagePoints=await detectOverviewShape(code,current,stage.dataset.overviewInventory,requestedStage);
         if(!pagePoints||!current()) return;
         const b=overviewBounds();
         if(!b || draft.length || vertexDrag || transformDrag) throw Error("Overview changed; retry Auto Shape");
         const shape={id:`auto-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,unitCode:code,autoSource:"native-masterplan",pagePoints,points:pagePoints.map(q=>pageToStage(q,b)),style:{...currentStyle}};
+        if (shapes.some(s=>normalizeUnitCode(s.unitCode || highlightOwners()[s.id])===code)) return;
         const next=addAutoShape(shapes,shape);
         shapes=next.shapes;
         if (!automatic || !manualSave) saveShapes(storage, shapes);
@@ -967,3 +970,4 @@ export default function OverviewPenRuntime() {
 
   return null;
 }
+

@@ -1,5 +1,12 @@
 // Coordinates are normalized to the source page, independent of camera and viewport.
 const finite = (...values) => values.every(Number.isFinite);
+export function matchPageCenter(match,page) {
+  const width=Number(page?.width), height=Number(page?.height);
+  const x=match?.bbox ? (Number(match.bbox.x0)+Number(match.bbox.x1))/2 : Number(match?.x)+Number(match?.width)/2;
+  const y=match?.bbox ? (Number(match.bbox.y0)+Number(match.bbox.y1))/2 : height-Number(match?.y)-Number(match?.height)/2;
+  if(!finite(width,height,x,y)||width<=0||height<=0||x<=0||y<=0||x>=width||y>=height) throw Error("Invalid lot anchor");
+  return {x,y};
+}
 export function cropToPagePoints(points, crop, page) {
   if (!Array.isArray(points) || points.length < 3 || !finite(crop.x,crop.y,crop.w,crop.h,page.width,page.height) || crop.w<=0 || crop.h<=0 || page.width<=0 || page.height<=0) throw Error("Invalid crop geometry");
   const result = points.map(p => ({x:(crop.x+p.x*crop.w)/page.width,y:(crop.y+p.y*crop.h)/page.height}));
@@ -42,4 +49,34 @@ export function interiorHighlightPoint(points) {
     }
   }
   return best;
+}
+
+
+
+// Canonical page frame: prevent accepting a contour from the neighboring lot.
+export function containsPagePoint(point, points) {
+  let inside=false;
+  for(let i=0,j=points.length-1;i<points.length;j=i++){
+    const a=points[i],b=points[j];
+    if((a.y>point.y)!==(b.y>point.y)&&point.x<(b.x-a.x)*(point.y-a.y)/(b.y-a.y)+a.x) inside=!inside;
+  }
+  return inside;
+}
+export function nativePolygonConflicts(points,match,page,index,code) {
+  const own=matchPageCenter(match,page);
+  const normalized=p=>({x:p.x/page.width,y:p.y/page.height});
+  if(!containsPagePoint(normalized(own),points))return ["missing-own-anchor"];
+  const key=value=>String(value).toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x));
+  const minY=Math.min(...points.map(p=>p.y)),maxY=Math.max(...points.map(p=>p.y));
+  const conflicts=[];
+  for(const [other,matches] of Object.entries(index||{})){
+    if(key(other)===key(code)||!Array.isArray(matches))continue;
+    if(matches.some(m=>{
+      if(Number(m.pageNumber||1)!==Number(match.pageNumber||1))return false;
+      let q;try{q=normalized(matchPageCenter(m,page));}catch{return false;}
+      return q.x>minX&&q.x<maxX&&q.y>minY&&q.y<maxY&&containsPagePoint(q,points);
+    }))conflicts.push(other);
+  }
+  return conflicts;
 }

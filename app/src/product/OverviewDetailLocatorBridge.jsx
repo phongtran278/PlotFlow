@@ -1,5 +1,6 @@
 import { readInventoryPosterMap } from "../project/InventoryPoster.js";
 import { useEffect } from "react";
+import { matchPageCenter } from "./overviewAutoShapeGeometry.js";
 import { normalizeUnitCode, resolveUnitsAgainstIndex } from "../floorplan/unitCodeCompat.js";
 
 const MANIFEST_URL = "/masterplan/generated/manifest.json?v=native-10427-v1";
@@ -116,8 +117,12 @@ export default function OverviewDetailLocatorBridge() {
             continue;
           }
 
-          const centerX = Number(match.x || 0) + Number(match.width || 0) / 2;
-          const centerYFromBottom = Number(match.y || 0) + Number(match.height || 0) / 2;
+          let center;
+          try { center = matchPageCenter(match,page); } catch {
+            markUnresolved(anchor,line,rawCode);
+            unresolved += 1;
+            continue;
+          }
           const parent = anchor.offsetParent || anchor.parentElement;
           const css = getComputedStyle(parent);
           const overlayW = parseFloat(css.width) || stage.clientWidth;
@@ -128,8 +133,8 @@ export default function OverviewDetailLocatorBridge() {
           const pdfW = Number(stage.dataset.pfPdfWidth);
           const pdfH = Number(stage.dataset.pfPdfHeight);
 
-          const u = centerX / pageWidth;
-          const v = (pageHeight - centerYFromBottom) / pageHeight;
+          const u = center.x / pageWidth;
+          const v = center.y / pageHeight;
 
           const valid = [pdfX, pdfY, pdfW, pdfH].every(Number.isFinite)
             && pdfW > 0 && pdfH > 0;
@@ -230,3 +235,4 @@ export default function OverviewDetailLocatorBridge() {
 
   return null;
 }
+

@@ -112,6 +112,7 @@ jobs:
         run: |
           if node -e 'process.exit(require("./dist/masterplan/generated/manifest.json").nativeCoordinateSource ? 0 : 1)'; then
             node tools/native-masterplan-qa.mjs
+            node tools/test-overview-auto-shape-24.mjs
           else
             node tools/audit-masterplan-build.mjs
             node tools/test-auto-lot-shape-masterplan.mjs
