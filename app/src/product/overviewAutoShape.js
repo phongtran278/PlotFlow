@@ -2,9 +2,22 @@ import { posterUnitCode, readPosterValue } from "../project/InventoryPoster.js";
 import { detectOverviewCrop } from "./overviewAutoShapeCrop.js";
 import { resolveUnitsAgainstIndex, normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
 import { mergeTlHyphenIndex } from "../floorplan/mergeTlHyphenIndex.js";
-import { cropToPagePoints, matchPageCenter, nativePolygonConflicts } from "./overviewAutoShapeGeometry.js";
+import { cropToPagePoints, matchPageCenter, buildNativeLotVectorIndex, resolveNativeLotVector } from "./overviewAutoShapeGeometry.js";
 
 let defaultManifestPromise;
+let nativeVectorsPromise;
+function loadNativeLotVectors(expectedHash) {
+  if (!expectedHash) throw Error("Native Masterplan required");
+  if (!nativeVectorsPromise || nativeVectorsPromise.hash !== expectedHash) {
+    const entry = { hash: expectedHash, promise: null };
+    entry.promise = fetch("/masterplan/generated/native-lot-vectors.json?v=" + encodeURIComponent(expectedHash), {cache:"force-cache"})
+      .then(r => { if (!r.ok) throw Error("Native lot vectors unavailable"); return r.json(); })
+      .then(data => buildNativeLotVectorIndex(data, expectedHash))
+      .catch(error => { if (nativeVectorsPromise === entry) nativeVectorsPromise = null; throw error; });
+    nativeVectorsPromise = entry;
+  }
+  return nativeVectorsPromise.promise;
+}
 const customManifestCache = new Map();
 
 function loadDefaultManifest() {
@@ -124,15 +137,20 @@ export async function detectOverviewShape(rawCode, isCurrent, inventoryId, sourc
       (!customManifestUrl && stage.dataset.overviewBaseHeight && Number(!customManifestUrl && stage.dataset.overviewBaseHeight) !== Number(page.tiles.sourceHeight || page.tiles.levels?.at(-1)?.height))) {
     throw Error("Overview tile source does not match index");
   }
-  // Both native and custom Overview crop directly from the same tiles the
-  // Overview displays, never the mutable global Detail prepared manifest.
+  // Saigon Park uses the exact source PDF vector path; no raster guess if
+  // the source cannot be matched uniquely. Other projects keep their raster path.
+  if (!customManifestUrl) {
+    const cells = await loadNativeLotVectors(manifest.nativeCoordinateSource.pdfSha256);
+    if (!isCurrent()) return null;
+    const points = resolveNativeLotVector(cells, match, page, manifest.index, code);
+    if (!points) throw Error("No reliable vector boundary; use manual Highlight");
+    return points;
+  }
+  // Custom Overview crops from the same tiles it displays.
   const detection = await detectShapeFromRasterTiles(page, match, x, y, tileVersion, isCurrent, Boolean(customManifestUrl));
   if (!detection) return null;
   if (!detection.result?.accepted) throw Error("No reliable closed boundary; use manual Highlight");
   const points = cropToPagePoints(detection.result.shape.points, detection.crop, { width, height });
-  if (!customManifestUrl && nativePolygonConflicts(points,match,page,manifest.index,code).length) {
-    throw Error("Ambiguous lot boundary; use manual Highlight");
-  }
   return points;
 }
 

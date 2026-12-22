@@ -11,10 +11,3 @@
 
 /* Completed highlights behave like objects: drag the shape or transform box to move it. */
 .pf-overview-pen-layer .pf-pen-shape{pointer-events:all;cursor:grab;touch-action:none}.pf-overview-pen-layer .pf-pen-shape:active{cursor:grabbing}.pf-masterplan-stage.pf-pen-active .pf-overview-pen-layer .pf-pen-shape{cursor:grab}
-
-/* Editor-only lot provenance, independent of the poster's card layout. */
-.pf-lot-shape-source{position:absolute;right:0;top:0;transform:translateY(-100%);z-index:30;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;border:1px solid #bcdccc;border-radius:4px 4px 0 0;padding:2px 4px;background:#e5f8ec;color:#165b37;font:650 10px/1.15 var(--pf-font-ui);cursor:pointer;pointer-events:auto}
-.pf-lot-shape-source::before{content:"✦"}.pf-lot-shape-source[data-source="manual"]{background:#edf2ff;color:#244b91;border-color:#b8c9ed}.pf-lot-shape-source[data-source="manual"]::before{content:"✎"}.pf-lot-shape-source[data-source="missing"]{background:#fff2d8;color:#815100;border-color:#e8cd92}.pf-lot-shape-source[data-source="missing"]::before{content:"!"}.pf-lot-shape-source:disabled{background:#f2f4f6;color:#59616c;border-color:#d0d5dd;cursor:default}.pf-lot-shape-source:disabled::before{content:"…"}.is-exporting-overview .pf-lot-shape-source{display:none}
-
-.pf-masterplan-stage:not(.is-exporting-overview) article.pf-live-sales-callout:has(> .pf-lot-shape-source){--pf-card-editor-overflow:visible}
-.pf-masterplan-stage:not(.is-exporting-overview) article.pf-live-sales-callout.pf-sell-reference-card:has(> .pf-lot-shape-source)::before{clip-path:inset(55% 37% 0 0)}

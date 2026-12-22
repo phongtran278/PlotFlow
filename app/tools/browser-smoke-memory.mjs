@@ -898,37 +898,26 @@ try {
     throw Error("Overview must keep a Sheet unit code literal in audit text and attributes");
   }
   const overviewArtwork = detail.locator(".pf-live-overview-callouts:not(.pf-callouts-leaving) .pf-live-sales-callout").filter({ hasText: "TQ1-03" });
-  // The source badge belongs to the editor, not to the exported artwork.
-  // Preserve the full legacy artwork-language assertion for every other child.
-  const artworkText = () => overviewArtwork.evaluate(card =>
-    [...card.children].filter(node => !node.matches(".pf-lot-shape-source"))
-      .map(node => node.innerText).join("\n"));
-  const sourceBadge = overviewArtwork.locator(":scope > .pf-lot-shape-source");
+  // The lot source is strictly an editor-side audit control, not a card child.
+  const sourceBadge = auditUnit.locator(".pf-lot-source-badge");
   await sourceBadge.waitFor({ state: "visible" });
   const validSource = /^(auto|manual|missing|waiting|pending)$/;
   if (!validSource.test(await sourceBadge.getAttribute("data-source") || "") ||
       !(await sourceBadge.getAttribute("aria-label"))) {
     throw Error("Overview lot source badge must expose a readable, valid editor status");
   }
-  const vietnameseOverviewArtwork = await artworkText();
+  if (await overviewArtwork.locator(".pf-lot-shape-source,.pf-lot-source-badge").count() !== 0 ||
+      await detail.locator(".pf-masterplan-stage .pf-lot-source-badge").count() !== 0) {
+    throw Error("Lot source status must not occupy artwork or export space");
+  }
+  const vietnameseOverviewArtwork = await overviewArtwork.innerText();
   await detail.getByRole("button", { name: "English", exact: true }).click();
   if (!vietnameseOverviewArtwork.includes("5.123 tỷ") ||
       !vietnameseOverviewArtwork.includes("DIỆN TÍCH ĐẤT") ||
-      await artworkText() !== vietnameseOverviewArtwork) {
+      await overviewArtwork.innerText() !== vietnameseOverviewArtwork) {
     throw Error("Overview artwork must keep Vietnamese labels and tỷ in both languages");
   }
-  const hiddenDuringExport = await sourceBadge.evaluate(badge => {
-    const stage = badge.closest(".pf-masterplan-stage");
-    const alreadyExporting = stage.classList.contains("is-exporting-overview");
-    try {
-      stage.classList.add("is-exporting-overview");
-      return getComputedStyle(badge).display === "none";
-    } finally {
-      if (!alreadyExporting) stage.classList.remove("is-exporting-overview");
-    }
-  });
-  if (!hiddenDuringExport) throw Error("Editor-only lot source badge must be hidden during export");
-  results.lotSourceBadge = { visible: true, hiddenDuringExport, artworkLanguageUnchanged: true };
+  results.lotSourceBadge = { visible: true, outsideArtwork: true, artworkLanguageUnchanged: true };
   await detail.close();
   console.log("Masterplan header QA passed: "+results.headerOverlay.length+" live DOM alignment checks");
   console.log("Project isolation QA passed: "+results.projectIsolation.length+" foreign-view checks");

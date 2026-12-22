@@ -3,10 +3,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import {detectOverviewCrop} from "../src/product/overviewAutoShapeCrop.js";
-import {cropToPagePoints,matchPageCenter,pageToStage,stageToPage,nativePolygonConflicts} from "../src/product/overviewAutoShapeGeometry.js";
+import {cropToPagePoints,matchPageCenter,pageToStage,stageToPage,nativePolygonConflicts,buildNativeLotVectorIndex,resolveNativeLotVector} from "../src/product/overviewAutoShapeGeometry.js";
 const root=process.cwd(), dist=path.join(root,"dist"), generated=path.join(dist,"masterplan","generated");
 const manifest=JSON.parse(await fs.readFile(path.join(generated,"manifest.json"),"utf8"));
 assert.ok(manifest.nativeCoordinateSource,"Native masterplan required");
+const vectorData=JSON.parse(await fs.readFile(path.join(generated,"native-lot-vectors.json"),"utf8"));
+const vectorCells=buildNativeLotVectorIndex(vectorData,manifest.nativeCoordinateSource.pdfSha256);
 const page=manifest.pages["1"], level=page.tiles.levels.at(-1), t=Number(level.tileSize||page.tiles.tileSize);
 assert.equal(level.width,42000);
 const base=path.resolve(dist,"."+page.tiles.base);
@@ -43,22 +45,28 @@ for(const code of codes){
   const W=720,H=Math.round(W*crop.h/crop.w);
   const data=await sharp(png).resize(W,H,{fit:"fill"}).ensureAlpha().raw().toBuffer();
   const result=await detectOverviewCrop({width:W,height:H,data:new Uint8ClampedArray(data)},match,page,crop);
-  const points=result?.accepted?cropToPagePoints(result.shape.points,crop,page):[];
+  const rasterPoints=result?.accepted?cropToPagePoints(result.shape.points,crop,page):[];
+  assert.ok(rasterPoints.length>=3,"Existing raster QA must remain valid");
+  const points=resolveNativeLotVector(vectorCells,match,page,manifest.index,code)||[];
   const containsOwn=points.length>=3&&contains({x:x/page.width,y:y/page.height},points);
   const otherCodes=points.length>=3?nativePolygonConflicts(points,match,page,manifest.index,code):[];
   const invariant=points.length>=3&&[{x:200,y:0,width:872,height:616,stageWidth:1272,stageHeight:616},{x:0,y:30,width:600,height:420,stageWidth:600,stageHeight:480}].every(b=>points.every(p=>{
    const q=stageToPage(pageToStage(p,b),b);return Math.abs(q.x-p.x)<1e-10&&Math.abs(q.y-p.y)<1e-10;
   }));
-  const passed=Boolean(result?.accepted&&containsOwn&&!otherCodes.length&&invariant);
-  const poly=result?.accepted?'<polygon points="'+result.shape.points.map(p=>p.x*W+","+p.y*H).join(" ")+'" fill="#00aaff" fill-opacity=".20" stroke="#00aaff" stroke-width="2"/>':"";
+  const passed=Boolean(points.length>=3&&result?.accepted&&containsOwn&&!otherCodes.length&&invariant);
+  const poly=points.length>=3?'<polygon points="'+points.map(p=>((p.x*page.width-crop.x)/crop.w*W)+","+((p.y*page.height-crop.y)/crop.h*H)).join(" ")+'" fill="#00aaff" fill-opacity=".20" stroke="#00aaff" stroke-width="2"/>':"";
   const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'">'+poly+'</svg>');
   const raw={width:W,height:H,channels:4};
   await sharp(data,{raw}).png().toFile(path.join(out,code+"-raw.png"));
   await sharp(data,{raw}).composite([{input:svg}]).png().toFile(path.join(out,code+"-shape.png"));
-  report.push({code,passed,accepted:result?.accepted,confidence:result?.confidence,reason:result?.reason,containsOwn,otherCodes,invariant,points});
+  report.push({code,passed,accepted:result?.accepted,confidence:result?.confidence,reason:"native-pdf-vector",rasterReason:result?.reason,containsOwn,otherCodes,invariant,points});
  }catch(error){report.push({code,passed:false,error:error.message});}
  console.log("[OVERVIEW-AUTO-SHAPE-24]",JSON.stringify(report.at(-1)));
 }
 await fs.writeFile(path.join(out,"report.json"),JSON.stringify(report,null,2)+"\n");
 const pass=report.filter(x=>x.passed).length;
 assert.equal(pass,codes.length,"Expected all 24 real Overview shapes to pass geometry checks; got "+pass+"/24");
+
+const coverage={unique:0,unmatched:0,ambiguousOrMissing:0};
+for(const [code,matches] of Object.entries(manifest.index)){if(matches.length!==1||Number(matches[0]?.pageNumber||1)!==1){coverage.unmatched++;continue;}try{if(resolveNativeLotVector(vectorCells,matches[0],page,{},code))coverage.unique++;else coverage.ambiguousOrMissing++;}catch{coverage.ambiguousOrMissing++;}}
+console.log("[NATIVE VECTOR COVERAGE]",JSON.stringify(coverage));

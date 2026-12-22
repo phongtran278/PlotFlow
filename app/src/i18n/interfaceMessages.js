@@ -424,5 +424,9 @@ export const interfaceMessages = {
   "Auto could not find a reliable boundary · click to draw manually": {"en":"Auto could not find a reliable boundary · click to draw manually","vi":"Auto chưa nhận diện được · bấm để vẽ thủ công"},
   "Automatically detecting the lot boundary": {"en":"Automatically detecting the lot boundary","vi":"Đang tự nhận diện vùng lô"},
   "Waiting for automatic lot detection": {"en":"Waiting for automatic lot detection","vi":"Đang chờ nhận diện tự động"},
+  "Retry Auto Shape": {"en":"Retry Auto Shape","vi":"Chạy lại Auto"},
+  "No reliable vector boundary; use manual Highlight": {"en":"No reliable vector boundary; draw manually","vi":"Không tìm được ranh giới vector đáng tin cậy; hãy vẽ thủ công"},
+  "Native lot vectors unavailable": {"en":"Native lot vectors unavailable","vi":"Chưa tải được dữ liệu vector lô"},
+  "Native lot vector source mismatch": {"en":"Native lot vector source mismatch","vi":"Dữ liệu vector không khớp mặt bằng gốc"},
 };
 

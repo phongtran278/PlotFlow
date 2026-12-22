@@ -544,7 +544,7 @@ export default function OverviewAnchorRuntime() {
       focusCode(code);
       setActive(code);
       window.dispatchEvent(new CustomEvent("pf-overview-auto-shape", {
-        detail: { code, stage, status: message => { if (activeCode === code) status?.(message); } },
+        detail: { code, stage, retryExisting: event.detail?.retryExisting === true, status: message => { if (activeCode === code) status?.(message); } },
       }));
     }
     function onDrawHighlightRequest(event) {
