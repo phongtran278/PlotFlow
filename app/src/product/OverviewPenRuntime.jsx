@@ -913,7 +913,7 @@ export default function OverviewPenRuntime() {
           if(stage){if(!stage.hasAttribute("tabindex"))stage.tabIndex=-1;stage.focus({preventScroll:true});}
         });
       }
-      if(presetSelect.previousElementSibling!==button) button.after(presetSelect);
+      if(presetSelect.nextElementSibling!==button) button.before(presetSelect);
       if (!autoButton?.isConnected) {
         autoButton = document.createElement("button");
         autoButton.type = "button";
@@ -937,7 +937,7 @@ export default function OverviewPenRuntime() {
           window.dispatchEvent(new CustomEvent("pf-overview-auto-shape-request", { detail: { status } }));
         });
       }
-      if (autoButton.previousElementSibling !== presetSelect) presetSelect.after(autoButton);
+      if (autoButton.previousElementSibling !== button) button.after(autoButton);
       localizeRuntime(tools);
       if (!autoStatus?.isConnected) {
         autoStatus = document.createElement("span");
