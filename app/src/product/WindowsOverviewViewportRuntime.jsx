@@ -561,6 +561,9 @@ export default function WindowsOverviewViewportRuntime() {
 
     function onCardPointerDown(event) {
       if (event.button !== 0 || !syncStage()) return;
+      // Drawing owns map pointer events, including the empty space around a lot.
+      // Do not clear the active lot before the drawing runtime receives pointerdown.
+      if (stage.classList.contains("pf-pen-active") && stage.contains(event.target)) return;
       const card = event.target?.closest?.(".pf-live-sales-callout,.pf-sales-callout");
       if (!card || !stage.contains(card)) {
         if (!event.target.closest?.(".pf-overview-control-rail,.pf-overview-header-actions,.pf-arrange-preview-overlay,[role='dialog'],.pf-overview-guide-line,.pf-live-map-anchor,.pf-pen-screen-anchor-layer,.pf-pen-shape,.pf-connector-editor,.pf-connector-editor-overlay")) clearCardSelection();

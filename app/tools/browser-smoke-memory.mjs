@@ -923,6 +923,37 @@ try {
     throw Error("Overview artwork must keep Vietnamese labels and tỷ in both languages");
   }
   results.lotSourceBadge = { visible: true, outsideArtwork: true, artworkLanguageUnchanged: true };
+  // Exercise a real pointer drag on the canvas, not an injected geometry event.
+  await detail.getByRole("button",{name:"Tiếng Việt",exact:true}).click();
+  await handoverTabs.getByRole("button",{name:/^Giãn xây/}).click();
+  const drawAudit = detail.locator('.pf-overview-layer-panel .pf-layer-unit[data-unit-code="AS83-32"]');
+  await drawAudit.locator("[data-layer-toggle]").click();
+  const before = await detail.locator('.pf-pen-shape[data-unit-code="AS83-32"]').evaluateAll(ps=>ps.map(p=>p.dataset.penShapeId));
+  await detail.locator(".pf-pen-preset-select").selectOption("pentagon");
+  const drawPoint = await detail.evaluate(()=>{
+    const stage=document.querySelector(".pf-masterplan-stage");
+    if(stage?.dataset.pfActiveAnchor!=="AS83-32") throw Error("Selected lot lost before drawing");
+    const r=stage.getBoundingClientRect();
+    for(const fx of [.48,.55,.38,.62])for(const fy of [.42,.35,.56,.65]){
+      const x=Math.round(r.left+r.width*fx),y=Math.round(r.top+r.height*fy);
+      if(x<0||y<0||x+46>=innerWidth||y+36>=innerHeight)continue;
+      const hit=document.elementFromPoint(x,y);
+      if(hit && stage.contains(hit) && !hit.closest(".pf-live-sales-callout,.pf-live-map-anchor,.pf-pen-screen-anchor-layer,.pf-pen-shape,.pf-overview-guide-line,.pf-overview-control-rail"))return {x,y};
+    }
+    throw Error("No reachable map point for manual shape QA");
+  });
+  detail.once("dialog",dialog=>dialog.accept());
+  await detail.mouse.move(drawPoint.x,drawPoint.y);
+  await detail.mouse.down();
+  await detail.mouse.move(drawPoint.x+46,drawPoint.y+36,{steps:6});
+  await detail.mouse.up();
+  await detail.waitForFunction(()=>{
+    const shapes=[...document.querySelectorAll('.pf-pen-shape[data-unit-code="AS83-32"]')];
+    return shapes.some(p=>p.dataset.highlightSource==="manual"&&p.getAttribute("points")?.trim().split(/\s+/).length===5);
+  },null,{timeout:10000});
+  if(before.length===1 && await detail.locator('.pf-pen-shape[data-unit-code="AS83-32"]').count()!==1) throw Error("Preset must replace existing selected lot rather than duplicate it");
+  if(before.length===1 && await detail.locator('.pf-pen-shape[data-unit-code="AS83-32"]').getAttribute("data-pen-shape-id")!==before[0]) throw Error("Preset replacement must preserve highlight identity");
+  results.highlightPresetDrag={lot:"AS83-32",vertices:5,source:"manual",linkedToSelectedLot:true};
   await detail.close();
   console.log("Masterplan header QA passed: "+results.headerOverlay.length+" live DOM alignment checks");
   console.log("Project isolation QA passed: "+results.projectIsolation.length+" foreign-view checks");

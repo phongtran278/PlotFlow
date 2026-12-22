@@ -548,10 +548,10 @@ export default function OverviewPenRuntime() {
       renderAnchors();
     }
 
-    function finish({replacePreset=false}={}) {
+    function finish({replacePreset=false,unitCode=null}={}) {
       const points = cleanedDraft();
       if (points.length >= 3) {
-        const selectedCode = normalizeUnitCode(stage?.dataset.pfActiveAnchor);
+        const selectedCode = normalizeUnitCode(unitCode ?? stage?.dataset.pfActiveAnchor);
         const hasSelectedUnit = Array.from(stage?.querySelectorAll(".pf-live-overview-callouts:not(.pf-callouts-leaving) .pf-live-sales-callout") || [])
           .some(card => normalizeUnitCode(card.dataset.unitCode) === selectedCode);
         const bounds = overviewBounds();
@@ -683,7 +683,7 @@ export default function OverviewPenRuntime() {
         if (presetDrag || vertexDrag || transformDrag) return;
         const start=worldPoint(event); if (!start) return;
         event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
-        presetDrag={pointerId:event.pointerId,start,clientX:event.clientX,clientY:event.clientY,kind:drawTool,unitCode:normalizeUnitCode(stage.dataset.pfActiveAnchor)};
+        presetDrag={pointerId:event.pointerId,start,clientX:event.clientX,clientY:event.clientY,kind:drawTool,unitCode:normalizeUnitCode(stage.dataset.pfActiveAnchor),group:stage.dataset.overviewGroup};
         stage.setPointerCapture?.(event.pointerId); draft=[]; renderAnchors(); return;
       }
 
@@ -742,8 +742,8 @@ export default function OverviewPenRuntime() {
         event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
         const drag=presetDrag; presetDrag=null;
         if(stage.hasPointerCapture?.(event.pointerId)) stage.releasePointerCapture(event.pointerId);
-        draft=event.type==="pointercancel" || drag.unitCode!==normalizeUnitCode(stage.dataset.pfActiveAnchor) || Math.abs(event.clientX-drag.clientX)<4 || Math.abs(event.clientY-drag.clientY)<4 ? [] : highlightPresetPoints(drag.kind,drag.start,worldPoint(event));
-        if(draft.length>=3) {finish({replacePreset:true});setActive(false);} else {draft=[];renderAnchors();}
+        draft=event.type==="pointercancel" || drag.group!==stage.dataset.overviewGroup || drag.unitCode!==normalizeUnitCode(stage.dataset.pfActiveAnchor) || Math.abs(event.clientX-drag.clientX)<4 || Math.abs(event.clientY-drag.clientY)<4 ? [] : highlightPresetPoints(drag.kind,drag.start,worldPoint(event));
+        if(draft.length>=3) {finish({replacePreset:true,unitCode:drag.unitCode});setActive(false);} else {draft=[];renderAnchors();}
         return;
       }
       if (!vertexDrag || event.pointerId !== vertexDrag.pointerId) return;
