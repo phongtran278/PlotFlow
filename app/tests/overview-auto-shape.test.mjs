@@ -31,3 +31,35 @@ test("a connector to a concave highlight stays inside the polygon", () => {
   assert.ok(y < 1 || x < 1 || x > 4);
   assert.equal(interiorHighlightPoint(points.map(({ x }) => ({ x, y: 0 }))), null);
 });
+
+
+import {matchPageCenter} from "../src/product/overviewAutoShapeGeometry.js";
+import {cropDetectionInputs} from "../src/product/overviewAutoShapeCrop.js";
+test("PDF bottom-left and top-left bbox produce the same seed",()=>{
+ const p={width:2000,height:1400};
+ const a={x:500,y:1090,width:6,height:2};
+ const b={bbox:{x0:500,y0:308,x1:506,y1:310}};
+ assert.deepEqual(matchPageCenter(a,p),matchPageCenter(b,p));
+ assert.deepEqual(matchPageCenter(b,p),{x:503,y:309});
+ assert.throws(()=>matchPageCenter({x:NaN},p));
+});
+test("tile crop edges and sample-center coordinate systems align",()=>{
+ const p={width:2000,height:1400};
+ const a={bbox:{x0:500,y0:308,x1:506,y1:310}};
+ const c={x:491,y:300,w:24,h:18};
+ const {anchor}=cropDetectionInputs(a,p,c,720,540);
+ assert.deepEqual(anchor,{x:.5,y:.5});
+ const {anchor:off}=cropDetectionInputs(a,p,{...c,x:488},720,540);
+ assert.ok(Math.abs((off.x*719+.5)/720-.625)<1e-12);
+});
+import {nativePolygonConflicts} from "../src/product/overviewAutoShapeGeometry.js";
+test("native polygon accepts its own label but rejects neighboring code",()=>{
+ const p={width:100,height:100};
+ const one={bbox:{x0:12,y0:12,x1:14,y1:14}};
+ const two={bbox:{x0:22,y0:12,x1:24,y1:14}};
+ const index={"AS-1":[one],"AS1":[one],"AS-2":[two]};
+ const poly=(right)=>[{x:.1,y:.1},{x:right,y:.1},{x:right,y:.2},{x:.1,y:.2}];
+ assert.deepEqual(nativePolygonConflicts(poly(.2),one,p,index,"AS-1"),[]);
+ assert.deepEqual(nativePolygonConflicts(poly(.3),one,p,index,"AS-1"),["AS-2"]);
+ assert.deepEqual(nativePolygonConflicts(poly(.12),one,p,index,"AS-1"),["missing-own-anchor"]);
+});
