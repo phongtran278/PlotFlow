@@ -416,5 +416,13 @@ export const interfaceMessages = {
   "Detecting shape…": {"en": "Detecting shape…", "vi": "Đang tìm ranh giới lô…"},
   "One mutually exclusive choice when conserving space matters.": {"en": "One mutually exclusive choice when conserving space matters.", "vi": "Dùng để chọn một mục khi cần tiết kiệm chỗ."},
   "PROOF {{1}}": {"en": "PROOF {{1}}", "vi": "MINH CHỨNG {{1}}"},
+  "Manual highlight source": {"en":"Manual","vi":"Thủ công"},
+  "Needs highlight": {"en":"Needs highlight","vi":"Cần tô lô"},
+  "Awaiting Auto Shape": {"en":"Awaiting Auto","vi":"Chờ Auto"},
+  "Automatically detected lot boundary · click to edit": {"en":"Automatically detected lot boundary · click to edit","vi":"Vùng tô tự động · bấm để chỉnh sửa"},
+  "Manual lot boundary · Auto will not overwrite it": {"en":"Manual lot boundary · Auto will not overwrite it","vi":"Vùng tô thủ công · Auto không ghi đè"},
+  "Auto could not find a reliable boundary · click to draw manually": {"en":"Auto could not find a reliable boundary · click to draw manually","vi":"Auto chưa nhận diện được · bấm để vẽ thủ công"},
+  "Automatically detecting the lot boundary": {"en":"Automatically detecting the lot boundary","vi":"Đang tự nhận diện vùng lô"},
+  "Waiting for automatic lot detection": {"en":"Waiting for automatic lot detection","vi":"Đang chờ nhận diện tự động"},
 };
 
