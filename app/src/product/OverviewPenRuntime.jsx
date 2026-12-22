@@ -486,7 +486,7 @@ export default function OverviewPenRuntime() {
         const matching = shapes.filter(shape => normalizeUnitCode(shape.unitCode || owners[shape.id]) === code);
         const key = lotKey(code);
         const source = matching.length ? (matching.some(shape => highlightSource(shape) === "manual") ? "manual" : "auto")
-          : detectingKey === key ? "pending" : autoFailures.has(key) || stage.dataset.overviewAutoShape !== "true" ? "missing" : "waiting";
+          : detectingKey === key ? "pending" : autoFailures.has(key) || attemptedAutoShapes.has(key) || stage.dataset.overviewAutoShape !== "true" || stage.dataset.overviewRenderMode !== "raster" ? "missing" : "waiting";
         const labels = { auto: ["Auto", "Automatically detected lot boundary · click to edit"], manual: ["Manual highlight source", "Manual lot boundary · Auto will not overwrite it"], missing: ["Needs highlight", "Auto could not find a reliable boundary · click to draw manually"], pending: ["Detecting shape…", "Automatically detecting the lot boundary"], waiting: ["Awaiting Auto Shape", "Waiting for automatic lot detection"] };
         let badge = card.querySelector(":scope > .pf-lot-shape-source");
         if (!badge) {
