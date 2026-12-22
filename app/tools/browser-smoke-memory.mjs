@@ -130,6 +130,11 @@ try {
   if (await autoShapeTool.count() !== 1) throw Error("Duplicate Auto Shape toolbar controls");
   if (!(await autoShapeTool.evaluate(el => el.previousElementSibling?.classList.contains("pf-pen-tool-button") && !el.closest(".pf-unit-navigator")))) throw Error("Auto Shape must be beside manual Highlight");
   if (await page.locator('.pf-unit-navigator [data-nav="auto-shape"]').count()) throw Error("Obsolete Focus Auto Shape control");
+  const presetControl = page.locator(".pf-pen-preset-select");
+  await presetControl.waitFor({state:"visible"});
+  if (await presetControl.count() !== 1) throw Error("Duplicate highlight preset tool");
+  const presetValues = await presetControl.locator("option").evaluateAll(options=>options.map(option=>option.value));
+  if (presetValues.join(",") !== "pen,rectangle,triangle,pentagon,hexagon,octagon") throw Error("Missing highlight shape presets");
   results.autoShapeToolbar = "visible beside manual Highlight";
   for (const width of [320, 390, 768]) {
     await page.setViewportSize({ width, height: 844 });
