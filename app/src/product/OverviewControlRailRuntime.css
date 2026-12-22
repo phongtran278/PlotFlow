@@ -108,7 +108,8 @@ body.pf-product-overview .pf-overview-control-rail summary:focus-visible{outline
   body.pf-product-overview .pf-object-audit-counts{grid-template-columns:1fr}
 }
 
-@media (max-width: 760px) {
+/* Wrapped command bars can put Guides near the left edge on tablets too. */
+@media (max-width: 1180px) {
   body.pf-product-overview .pf-overview-header-guides > div {
     position: fixed !important;
     top: var(--pf-guide-menu-top, 180px) !important;
