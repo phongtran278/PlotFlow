@@ -127,8 +127,23 @@ export function resolveNativeLotVector(cells,match,page,manifestIndex,code) {
   if(nativePolygonConflicts(points,match,page,manifestIndex,code).length) return null;
   return points.map(p=>({...p}));
 }
-// An explicit retry only replaces the still-unmodified automatic record.
-export function replaceAutomaticHighlight(shapes,original,candidate) {
-  if(!original || highlightSource(original)!=="auto" || !shapes.includes(original)) return null;
+// Only an explicit reset may replace a still-unmodified manual record.
+export function replaceAutomaticHighlight(shapes,original,candidate,{allowManualReset=false}={}) {
+  if(!original || !candidate || highlightSource(candidate)!=="auto" || (highlightSource(original)!=="auto" && !allowManualReset) || !shapes.includes(original)) return null;
   return shapes.map(s=>s===original?{...s,...candidate,id:s.id,style:s.style}:s);
+}
+
+// Fit a convex preset into the drag bounds, independent of drag direction.
+export function highlightPresetPoints(kind,start,end) {
+  if (!start || !end || ![start.x,start.y,end.x,end.y].every(Number.isFinite)) return [];
+  const minX=Math.min(start.x,end.x), minY=Math.min(start.y,end.y);
+  const w=Math.abs(end.x-start.x), h=Math.abs(end.y-start.y);
+  if (w<=0 || h<=0) return [];
+  if (kind==="rectangle") return [{x:minX,y:minY},{x:minX+w,y:minY},{x:minX+w,y:minY+h},{x:minX,y:minY+h}];
+  const n={triangle:3,pentagon:5,hexagon:6,octagon:8}[kind];
+  if (!n) return [];
+  const raw=Array.from({length:n},(_,i)=>({x:Math.cos(-Math.PI/2+i*2*Math.PI/n),y:Math.sin(-Math.PI/2+i*2*Math.PI/n)}));
+  const xs=raw.map(p=>p.x),ys=raw.map(p=>p.y);
+  const x0=Math.min(...xs),y0=Math.min(...ys),dx=Math.max(...xs)-x0,dy=Math.max(...ys)-y0;
+  return raw.map(p=>({x:minX+w*(p.x-x0)/dx,y:minY+h*(p.y-y0)/dy}));
 }

@@ -250,12 +250,12 @@ export default function OverviewInteractionRuntime() {
         sourceBadge.title=(needsPlacement?uiText("Needs placement")+" · ":"")+uiText(sourceTitles[source] || sourceTitles.waiting);
         sourceBadge.setAttribute("aria-label",sourceBadge.title);
         const body = group.querySelector(".pf-layer-unit-body");
-        if (source==="auto" || source==="missing") {
+        if (source==="auto" || source==="missing" || source==="manual") {
           const actions=document.createElement("div");
           actions.className="pf-lot-source-actions";
           const retry=document.createElement("button");
-          retry.type="button"; retry.dataset.lotSourceAction="retry";
-          retry.textContent=uiText("Retry Auto Shape");
+          retry.type="button"; retry.dataset.lotSourceAction=source==="manual"?"reset":"retry";
+          retry.textContent=uiText(source==="manual"?"Reset to Auto Shape":"Retry Auto Shape");
           actions.appendChild(retry);
           if (source==="missing") {
             const draw=document.createElement("button");
@@ -359,13 +359,15 @@ export default function OverviewInteractionRuntime() {
       if (lotAction && code) {
         event.preventDefault();
         const retry=lotAction.dataset.lotSourceAction==="retry";
+        const reset=lotAction.dataset.lotSourceAction==="reset";
+        if(reset && !window.confirm(uiText("Replace manual highlight with Auto Shape if detection succeeds?"))) return;
         const status=message=>{
           sourceFeedback.set(code,message);
           const row=[...panel.querySelectorAll(".pf-layer-unit")].find(el=>el.dataset.unitCode===code);
           const feedback=row?.querySelector(".pf-lot-source-feedback");
           if(feedback){feedback.textContent=uiText(message);feedback.hidden=false;}
         };
-        window.dispatchEvent(new CustomEvent(retry?"pf-overview-auto-shape-request":"pf-overview-draw-highlight-request",{detail:{code,retryExisting:retry,status}}));
+        window.dispatchEvent(new CustomEvent(retry||reset?"pf-overview-auto-shape-request":"pf-overview-draw-highlight-request",{detail:{code,retryExisting:retry,resetManualToAuto:reset,status}}));
         return;
       }
       if (toggle && group && code) {
@@ -457,7 +459,7 @@ export default function OverviewInteractionRuntime() {
 
     const unsubscribeLanguage = subscribeLanguage(() => {
       panel?.querySelectorAll(".pf-lot-source-badge").forEach(badge=>{const unresolved=badge.closest(".pf-layer-unit")?.classList.contains("is-unresolved");badge.textContent=(unresolved?"⚠ ":"")+uiText(sourceLabels[badge.dataset.source] || sourceLabels.waiting);badge.title=(unresolved?uiText("Needs placement")+" · ":"")+uiText(sourceTitles[badge.dataset.source] || sourceTitles.waiting);badge.setAttribute("aria-label",badge.title);});
-      panel?.querySelectorAll("[data-lot-source-action]").forEach(button=>{button.textContent=uiText(button.dataset.lotSourceAction==="retry"?"Retry Auto Shape":"Draw manually");});
+      panel?.querySelectorAll("[data-lot-source-action]").forEach(button=>{button.textContent=uiText(button.dataset.lotSourceAction==="reset"?"Reset to Auto Shape":button.dataset.lotSourceAction==="retry"?"Retry Auto Shape":"Draw manually");});
       panel?.querySelectorAll("[data-unit-badge]").forEach((input) => {
         input.placeholder = uiText("VOS / Về ở sớm");
       });
