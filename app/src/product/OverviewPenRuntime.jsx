@@ -131,6 +131,7 @@ export default function OverviewPenRuntime() {
     let retryRaf = 0;
     let retryCount = 0;
     let domObserver = null;
+    let activeAnchorObserver = null;
 
     const manualSave = usesManualDesignSave();
     if (!manualSave) {
@@ -265,6 +266,7 @@ export default function OverviewPenRuntime() {
         before:shapes,
       };
       stage?.classList.add("pf-highlight-transforming");
+      syncResetButton();
       window.addEventListener("pointermove", onTransformPointerMove, true);
       window.addEventListener("pointerup", onTransformPointerUp, true);
       window.addEventListener("pointercancel", onTransformPointerUp, true);
@@ -320,6 +322,7 @@ export default function OverviewPenRuntime() {
     }
 
     function renderAnchors() {
+      syncResetButton();
       if (!anchorLayer) return;
       anchorLayer.innerHTML = "";
       if (presetDrag) {
@@ -327,6 +330,7 @@ export default function OverviewPenRuntime() {
           const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
           svg.classList.add("pf-pen-preset-preview");
           svg.setAttribute("viewBox", `0 0 ${stage.clientWidth} ${stage.clientHeight}`);
+          svg.setAttribute("preserveAspectRatio", "none");
           svg.style.width=`${stage.clientWidth}px`; svg.style.height=`${stage.clientHeight}px`;
           const polygon = document.createElementNS(svg.namespaceURI, "polygon");
           polygon.setAttribute("points", draft.map(p=>{const q=screenPoint(p);return `${q.x},${q.y}`;}).join(" "));
@@ -406,6 +410,7 @@ export default function OverviewPenRuntime() {
           event.stopPropagation();
           event.stopImmediatePropagation?.();
           vertexDrag = { index, pointerId: event.pointerId, node, before:shapes };
+          syncResetButton();
           node.classList.add("is-dragging");
           stage.setPointerCapture?.(event.pointerId);
         });
@@ -773,6 +778,7 @@ export default function OverviewPenRuntime() {
       vertexDrag = null;
       recordHistory(before);
       saveShapes(storage, shapes);
+      render();
       emitHighlightsChanged();
     }
 
@@ -916,6 +922,8 @@ export default function OverviewPenRuntime() {
     }
 
     function detachStage() {
+      activeAnchorObserver?.disconnect();
+      activeAnchorObserver = null;
       if(presetDrag){const drag=presetDrag; presetDrag=null;draft=[];if(stage?.hasPointerCapture?.(drag.pointerId))stage.releasePointerCapture(drag.pointerId);}
       stage?.removeEventListener("pointerdown", onPointerDown, true);
       stage?.removeEventListener("dblclick", onDoubleClick, true);
@@ -928,6 +936,16 @@ export default function OverviewPenRuntime() {
       if (!nextStage || nextStage === stage) return;
       detachStage();
       stage = nextStage;
+      // Navigator focus updates this attribute even when no selection event is emitted.
+      activeAnchorObserver = new MutationObserver(records => {
+        const code = normalizeUnitCode(stage?.dataset.pfActiveAnchor);
+        if (!records.some(record => normalizeUnitCode(record.oldValue) !== code)) return;
+        const selected = selectedShape();
+        if (selected && !draft.length && !presetDrag && !vertexDrag && !transformDrag &&
+            normalizeUnitCode(selected.unitCode || highlightOwners()[selected.id]) !== code) selectShape(null);
+        syncResetButton();
+      });
+      activeAnchorObserver.observe(stage, {attributes:true,attributeFilter:["data-pf-active-anchor"],attributeOldValue:true});
       autoSequence += 1;
       layer?.remove();
       anchorLayer?.remove();
