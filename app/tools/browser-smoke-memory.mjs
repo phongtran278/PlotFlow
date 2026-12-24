@@ -963,12 +963,52 @@ try {
     return Math.abs(parseFloat(css.width)-stage.clientWidth)<0.01&&Math.abs(parseFloat(css.height)-stage.clientHeight)<0.01;
   });
   if(!aligned) throw Error("Highlight canvas must use the raster client frame");
+  // A real vertex drag must disable Reset only while the pointer is down, and re-enable it immediately on release.
+  const vertex = await detail.evaluate(() => {
+    for (const handle of document.querySelectorAll('.pf-pen-edit-anchor')) {
+      const r = handle.getBoundingClientRect(), x = r.x+r.width/2, y = r.y+r.height/2;
+      if (x > 25 && y > 25 && x < innerWidth-25 && y < innerHeight-25 && document.elementFromPoint(x,y) === handle) return {x,y};
+    }
+    return null;
+  });
+  if (!vertex) throw Error('No visible editable vertex for Reset-state regression');
+  await detail.mouse.move(vertex.x,vertex.y);
+  await detail.mouse.down();
+  if (await detail.locator('.pf-auto-reset-tool').isEnabled()) throw Error('Reset must be disabled during vertex drag');
+  await detail.mouse.move(vertex.x+12,vertex.y-12,{steps:4});
+  await detail.mouse.up();
+  if (!await detail.locator('.pf-auto-reset-tool').isEnabled()) throw Error('Reset must re-enable immediately after vertex drag');
+  if (await drawnShape.getAttribute('points') === drawnPoints) throw Error('Vertex drag did not change polygon');
+  await detail.locator('.pf-masterplan-stage').evaluate(stage=>stage.focus({preventScroll:true}));
+  await detail.keyboard.press('Control+z');
+  await detail.waitForFunction(points=>document.querySelector('.pf-pen-shape[data-unit-code="AS83-32"]')?.getAttribute('points')===points,drawnPoints,{timeout:10000});
   await detail.locator(".pf-masterplan-stage").evaluate(stage=>stage.focus({preventScroll:true}));
   await detail.keyboard.press("Control+z");
   await detail.waitForFunction(points=>!Array.from(document.querySelectorAll('.pf-pen-shape[data-unit-code="AS83-32"]')).some(p=>p.getAttribute("points")===points),drawnPoints,{timeout:10000});
   await detail.keyboard.press("Control+Shift+z");
   await detail.waitForFunction(({id,points})=>Array.from(document.querySelectorAll('.pf-pen-shape[data-unit-code="AS83-32"]')).some(p=>p.dataset.penShapeId===id&&p.getAttribute("points")===points),{id:drawnId,points:drawnPoints},{timeout:10000});
-  results.highlightHistory={undo:true,redo:true,resetInToolbar:true,alignedRasterFrame:true};
+  // Force Linux/Chromium to reproduce the fractional viewport found on live staging.
+  await detail.locator(".pf-masterplan-stage").evaluate(stage => {
+    const width = stage.clientWidth - .25, height = stage.clientHeight - .25;
+    for (const prop of ['width','min-width','max-width']) stage.style.setProperty(prop,`${width}px`,'important');
+    for (const prop of ['height','min-height','max-height']) stage.style.setProperty(prop,`${height}px`,'important');
+  });
+  await detail.waitForFunction(() => {
+    const stage = document.querySelector('.pf-masterplan-stage'), layer=stage.querySelector('.pf-overview-pen-layer');
+    const rect=stage.getBoundingClientRect(), css=getComputedStyle(layer);
+    return Math.abs(rect.width-stage.clientWidth)>.2 && Math.abs(rect.height-stage.clientHeight)>.2 &&
+      css.maxWidth==='none' && css.maxHeight==='none' &&
+      Math.abs(parseFloat(css.width)-stage.clientWidth)<.01 && Math.abs(parseFloat(css.height)-stage.clientHeight)<.01;
+  },null,{timeout:10000});
+  const deepZoomFrame=await detail.evaluate(() => {
+    const stage=document.querySelector('.pf-masterplan-stage'), layer=stage.querySelector('.pf-overview-pen-layer');
+    const matrix=layer.getScreenCTM(), camera=new DOMMatrixReadOnly(getComputedStyle(layer).transform);
+    const errorX=Math.abs(matrix.a/camera.a-stage.clientWidth/100)*100*54;
+    const errorY=Math.abs(matrix.d/camera.d-stage.clientHeight/100)*100*54;
+    return {errorX,errorY,stageWidth:stage.clientWidth,actualWidth:stage.getBoundingClientRect().width};
+  });
+  if (deepZoomFrame.errorX>.1 || deepZoomFrame.errorY>.1) throw Error('Highlight SVG diverges from raster coordinate frame at 5400%: '+JSON.stringify(deepZoomFrame));
+  results.highlightHistory={undo:true,redo:true,resetInToolbar:true,vertexResetState:true,alignedRasterFrame:true,deepZoomFrame};
 results.highlightPresetDrag={lot:"AS83-32",vertices:5,source:"manual",linkedToSelectedLot:true};
   await detail.close();
   console.log("Masterplan header QA passed: "+results.headerOverlay.length+" live DOM alignment checks");
