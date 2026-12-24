@@ -146,3 +146,29 @@ test("highlight undo and redo for creation and deletion",()=>{
  const removed=highlightHistoryChange([a],[]);
  assert.deepEqual(applyHighlightHistory([],removed,"undo"),[a]);
 });
+
+import {NATIVE_AUTO_GEOMETRY_VERSION,needsNativeAutoUpgrade} from "../src/product/overviewAutoShapeGeometry.js";
+test("native version migration updates only 16 legacy Auto records among 24 lots",()=>{
+ const rows=Array.from({length:24},(_,i)=>({id:"lot-"+i,unitCode:"LOT-"+i,shapeSource:i<16?"auto":"manual",autoSource:"native-masterplan",points:pts,pagePoints:pts,style:{fill:"red"}}));
+ let result=rows;
+ for(const row of rows){
+   const matching=result.filter(s=>s.unitCode===row.unitCode);
+   if(!needsNativeAutoUpgrade(matching))continue;
+   const candidate={...row,id:"replacement",shapeSource:"auto",autoGeometryVersion:NATIVE_AUTO_GEOMETRY_VERSION,points:pts.slice(0,4),pagePoints:pts.slice(0,4),style:{fill:"blue"}};
+   result=replaceAutomaticHighlight(result,row,candidate);
+ }
+ assert.equal(result.length,24);
+ assert.equal(result.filter(s=>s.autoGeometryVersion===NATIVE_AUTO_GEOMETRY_VERSION).length,16);
+ for(let i=0;i<24;i++){assert.equal(result[i].id,rows[i].id);assert.equal(result[i].style,rows[i].style);if(i>=16)assert.equal(result[i],rows[i]);assert.equal(needsNativeAutoUpgrade([result[i]]),false);}
+});
+test("migration skips Manual, duplicates, current and future versions; rejects concurrent edits",()=>{
+ const old={id:"a",shapeSource:"auto",points:pts};
+ assert.equal(needsNativeAutoUpgrade([old]),true);
+ assert.equal(needsNativeAutoUpgrade([{...old,shapeSource:"manual",autoSource:"native-masterplan"}]),false);
+ assert.equal(needsNativeAutoUpgrade([old,{...old,id:"b"}]),false);
+ assert.equal(needsNativeAutoUpgrade([{...old,autoGeometryVersion:NATIVE_AUTO_GEOMETRY_VERSION}]),false);
+ assert.equal(needsNativeAutoUpgrade([{...old,autoGeometryVersion:NATIVE_AUTO_GEOMETRY_VERSION+1}]),false);
+ assert.equal(needsNativeAutoUpgrade([]),false);
+ assert.equal(replaceAutomaticHighlight([{...old,shapeSource:"manual"}],old,{...old,autoGeometryVersion:2}),null);
+ assert.equal(replaceAutomaticHighlight([old],old,null),null);
+});

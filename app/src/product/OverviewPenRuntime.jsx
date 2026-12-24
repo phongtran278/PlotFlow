@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useProjectContext } from "../project/ProjectContext.jsx";
 import "./OverviewPenRuntime.css";
 import { detectOverviewShape } from "./overviewAutoShape.js";
-import { pageToStage, stageToPage, addAutoShape, highlightSource, editedHighlight, replaceAutomaticHighlight, highlightPresetPoints, highlightHistoryChange, applyHighlightHistory } from "./overviewAutoShapeGeometry.js";
+import { pageToStage, stageToPage, addAutoShape, highlightSource, editedHighlight, replaceAutomaticHighlight, highlightPresetPoints, highlightHistoryChange, applyHighlightHistory, NATIVE_AUTO_GEOMETRY_VERSION, needsNativeAutoUpgrade } from "./overviewAutoShapeGeometry.js";
 import { normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
 
 const SHAPES_DOMAIN = "overview-highlight-shapes";
@@ -64,6 +64,7 @@ function readShapes(storage) {
       ...(shape.autoSource === "native-masterplan" ? { autoSource: shape.autoSource } : {}),
       ...(shape.shapeSource === "manual" || shape.shapeSource === "auto" ? { shapeSource: shape.shapeSource } : {}),
       ...(Array.isArray(shape.pagePoints) ? { pagePoints: shape.pagePoints } : {}),
+      ...(Number.isInteger(shape.autoGeometryVersion) ? { autoGeometryVersion: shape.autoGeometryVersion } : {}),
     }));
 }
 
@@ -126,6 +127,10 @@ export default function OverviewPenRuntime() {
     let autoBatchTimer = 0;
     const attemptedAutoShapes = new Set();
     const autoFailures = new Set();
+    const migrationFailures = new Set();
+    const migrationStarted = new Set();
+    const nativeUpgradeEnabled = () => stage?.dataset.overviewProjectId === "vinhomes-saigon-park" && !stage.dataset.overviewManifestUrl;
+    const upgradeScope = () => JSON.stringify([stage?.dataset.overviewProjectId,stage?.dataset.overviewInventory,stage?.dataset.overviewGroup]);
     let detectingKey = null;
     const lotKey = code => JSON.stringify([stage?.dataset.overviewProjectId, stage?.dataset.overviewInventory, stage?.dataset.overviewManifestUrl, stage?.dataset.overviewTileBase, stage?.dataset.overviewTileVersion, stage?.dataset.overviewGroup, code]);
     let retryRaf = 0;
@@ -434,7 +439,7 @@ export default function OverviewPenRuntime() {
       return editedHighlight(shape, points, shape.pagePoints && b ? points.map(q=>stageToPage(q,b)) : null);
     }
     async function onAutoShape(event) {
-      const {code:rawCode,stage:requestedStage,status,automatic=false,retryExisting=false,resetManualToAuto=false}=event.detail||{};
+      const {code:rawCode,stage:requestedStage,status,automatic=false,retryExisting=false,resetManualToAuto=false,upgradeLegacy=false}=event.detail||{};
       const code=normalizeUnitCode(rawCode);
       if (!code||!stage||stage!==requestedStage||!stage.isConnected) return;
       if (presetDrag||draft.length||vertexDrag||transformDrag) {status?.("Finish current highlight edit first");return;}
@@ -443,8 +448,10 @@ export default function OverviewPenRuntime() {
       const existing=owned[0];
       const canRetry=retryExisting && !automatic && owned.length===1 && highlightSource(existing)==="auto";
       const canReset=resetManualToAuto && !automatic && owned.length===1 && highlightSource(existing)==="manual";
+      const canUpgrade=automatic && upgradeLegacy && nativeUpgradeEnabled() && needsNativeAutoUpgrade(owned);
+      if (upgradeLegacy && (!canUpgrade || (manualSave && !getDesignDraftStatus().writable))) return;
       if (resetManualToAuto && !canReset) {status?.("Reset requires exactly one manual highlight for this lot");return;}
-      if (existing && !canRetry && !canReset) {
+      if (existing && !canRetry && !canReset && !canUpgrade) {
         if (!automatic) selectShape(existing.id);
         status?.("Existing highlight selected");
         return;
@@ -460,19 +467,23 @@ export default function OverviewPenRuntime() {
       const key = lotKey(code);
       detectingKey = key;
       autoFailures.delete(key);
+      if (canUpgrade) migrationFailures.delete(key);
       render();
       if (autoButton) autoButton.disabled = true;
       status?.("Detecting shape…");
       try {
         const pagePoints=await detectOverviewShape(code,current,stage.dataset.overviewInventory,requestedStage);
         if(!pagePoints||!current()) { attemptedAutoShapes.delete(key); if(canReset && current()) status?.("Reset failed; manual highlight kept"); return; }
+        if (canUpgrade && manualSave && !getDesignDraftStatus().writable) { attemptedAutoShapes.delete(key); return; }
         const b=overviewBounds();
         if(!b || (automatic && active) || presetDrag || draft.length || vertexDrag || transformDrag) { attemptedAutoShapes.delete(key); status?.("Overview changed; retry Auto Shape"); return; }
-        const shape={id:`auto-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,unitCode:code,autoSource:"native-masterplan",shapeSource:"auto",pagePoints,points:pagePoints.map(q=>pageToStage(q,b)),style:{...currentStyle}};
+        const shape={id:`auto-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,unitCode:code,autoSource:"native-masterplan",shapeSource:"auto",pagePoints,points:pagePoints.map(q=>pageToStage(q,b)),style:{...currentStyle},...(nativeUpgradeEnabled()?{autoGeometryVersion:NATIVE_AUTO_GEOMETRY_VERSION}:{})};
         let next;
-        if (canRetry || canReset) {
+        if (canRetry || canReset || canUpgrade) {
+          // A user edit or duplicate while detection was running must always win.
+          if (canUpgrade && !needsNativeAutoUpgrade(shapes.filter(s=>normalizeUnitCode(s.unitCode || highlightOwners()[s.id])===code))) return;
           const replaced=replaceAutomaticHighlight(shapes,existing,shape,{allowManualReset:canReset});
-          if (!replaced) {status?.("Overview changed; retry Auto Shape");return;}
+          if (!replaced) {if(canUpgrade)attemptedAutoShapes.delete(key);status?.("Overview changed; retry Auto Shape");return;}
           next={shapes:replaced,id:existing.id};
         } else {
           if (shapes.some(s=>normalizeUnitCode(s.unitCode || highlightOwners()[s.id])===code)) return;
@@ -486,7 +497,7 @@ export default function OverviewPenRuntime() {
         else selectShape(next.id);
         status?.("Auto Shape ready · drag corners to refine");
       } catch(error) {
-        if(current()) { autoFailures.add(key); status?.(canReset?"Reset failed; manual highlight kept":error.message||"Auto Shape failed"); }
+        if(current()) { autoFailures.add(key); if(canUpgrade)migrationFailures.add(key); status?.(canReset?"Reset failed; manual highlight kept":error.message||"Auto Shape failed"); }
       }
       finally {
         autoBusy=false; detectingKey=null;
@@ -508,18 +519,43 @@ export default function OverviewPenRuntime() {
         const activeLayer = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
         if (!activeLayer || activeLayer.dataset.overviewGroup !== group) return;
         const owners = highlightOwners();
-        const next = Array.from(activeLayer.querySelectorAll(".pf-live-sales-callout"), card => normalizeUnitCode(card.dataset.unitCode))
-          .find(code => code && !attemptedAutoShapes.has(lotKey(code)) &&
-            !shapes.some(shape => normalizeUnitCode(shape.unitCode || owners[shape.id]) === code));
-        if (!next) return;
+        const candidates=Array.from(activeLayer.querySelectorAll(".pf-live-sales-callout"), card => normalizeUnitCode(card.dataset.unitCode));
+        const matching=code=>shapes.filter(shape=>normalizeUnitCode(shape.unitCode || owners[shape.id])===code);
+        const eligible=code=>code && !attemptedAutoShapes.has(lotKey(code));
+        // Prioritize versioned upgrades of existing native Auto records. Manual and duplicates never enter this queue.
+        const legacy=nativeUpgradeEnabled()?candidates.find(code=>eligible(code)&&needsNativeAutoUpgrade(matching(code))):null;
+        if (legacy && manualSave && !getDesignDraftStatus().writable) {scheduleDefaultAutoShapes(1000);return;}
+        const next=legacy || candidates.find(code=>eligible(code)&&!matching(code).length);
+        if (!next) {renderMigrationProgress();return;}
         const key = lotKey(next);
+        if (legacy) migrationStarted.add(upgradeScope());
         attemptedAutoShapes.add(key);
-        await onAutoShape({ detail: { code: next, stage, automatic: true } });
+        await onAutoShape({ detail: { code: next, stage, automatic: true, upgradeLegacy:Boolean(legacy) } });
+        renderMigrationProgress();
         if (!stage?.isConnected || lotKey(next) !== key) attemptedAutoShapes.delete(key);
         if (!disposed) scheduleDefaultAutoShapes(40);
       }, delay);
     }
 
+    function autoMigrationCounts(activeCards, owners) {
+      const counts={current:0,legacy:0,manual:0,failed:0,other:0};
+      if (!nativeUpgradeEnabled()) return counts;
+      for (const card of activeCards?.querySelectorAll(".pf-live-sales-callout") || []) {
+        const code=normalizeUnitCode(card.dataset.unitCode);
+        const matching=shapes.filter(s=>normalizeUnitCode(s.unitCode||owners[s.id])===code);
+        if(matching.some(s=>highlightSource(s)==="manual"))counts.manual++;
+        else if(needsNativeAutoUpgrade(matching)){counts.legacy++;if(migrationFailures.has(lotKey(code)))counts.failed++;}
+        else if(matching.length===1 && highlightSource(matching[0])==="auto")counts.current++;
+        else counts.other++;
+      }
+      return counts;
+    }
+    function renderMigrationProgress() {
+      if (!stage?.isConnected || !nativeUpgradeEnabled() || !migrationStarted.has(upgradeScope()) || !autoStatus) return;
+      const counts=autoMigrationCounts(stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)"),highlightOwners());
+      delete autoStatus.dataset.uiText;
+      autoStatus.textContent=`${uiText("Auto geometry updated")} ${counts.current}/${counts.current+counts.legacy} · ${uiText("Manual unchanged")} ${counts.manual}${counts.failed ? ` · ${uiText("Kept old Auto")} ${counts.failed}` : ""}`;
+    }
     function renderLotSources(activeCards, owners) {
       const statuses = {};
       for (const card of activeCards?.querySelectorAll(".pf-live-sales-callout") || []) {
@@ -531,6 +567,8 @@ export default function OverviewPenRuntime() {
           : matching.length ? (matching.some(shape => highlightSource(shape) === "manual") ? "manual" : "auto")
           : autoFailures.has(key) || attemptedAutoShapes.has(key) || stage.dataset.overviewAutoShape !== "true" || stage.dataset.overviewRenderMode !== "raster" ? "missing" : "waiting";
       }
+      if(nativeUpgradeEnabled()) stage.dataset.pfAutoUpgrade=JSON.stringify(autoMigrationCounts(activeCards,owners));
+      else delete stage.dataset.pfAutoUpgrade;
       const encoded = JSON.stringify(statuses);
       if (stage.dataset.pfLotSources !== encoded) {
         stage.dataset.pfLotSources = encoded;
@@ -553,7 +591,7 @@ export default function OverviewPenRuntime() {
         if (code && !codes.has(code)) return "";
         const style = normalizeStyle(shape.style);
         const selected = String(shape.id) === String(selectedId) ? " is-selected" : "";
-        return `<polygon class="pf-pen-shape${selected}" data-pen-shape-id="${escapeAttr(shape.id)}" data-unit-code="${escapeAttr(code)}" data-highlight-source="${highlightSource(shape)}" points="${pointsAttr(shape.points)}" fill="${style.fill}" fill-opacity="${style.fillOpacity}" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-opacity="${style.outline ? style.strokeOpacity : 0}" vector-effect="non-scaling-stroke" />`;
+        return `<polygon class="pf-pen-shape${selected}" data-pen-shape-id="${escapeAttr(shape.id)}" data-unit-code="${escapeAttr(code)}" data-highlight-source="${highlightSource(shape)}" data-auto-geometry-version="${Number.isInteger(shape.autoGeometryVersion)?shape.autoGeometryVersion:""}" points="${pointsAttr(shape.points)}" fill="${style.fill}" fill-opacity="${style.fillOpacity}" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-opacity="${style.outline ? style.strokeOpacity : 0}" vector-effect="non-scaling-stroke" />`;
       }).join("");
       renderLotSources(activeCards, owners);
       renderAnchors();
