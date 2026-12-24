@@ -81,6 +81,14 @@ export function nativePolygonConflicts(points,match,page,index,code) {
   return conflicts;
 }
 
+// Version native-vector geometry, not the viewport projection. Never migrate Manual or ambiguous lots.
+export const NATIVE_AUTO_GEOMETRY_VERSION = 2;
+export function needsNativeAutoUpgrade(matching) {
+  const shape=matching.length===1?matching[0]:null;
+  return Boolean(shape && highlightSource(shape)==="auto" &&
+    (!Number.isInteger(shape.autoGeometryVersion) || shape.autoGeometryVersion < NATIVE_AUTO_GEOMETRY_VERSION));
+}
+
 // Existing auto records keep their origin; edits to actual geometry become manual.
 export function highlightSource(shape) {
   return shape.shapeSource === "manual" ? "manual" : shape.shapeSource === "auto" || shape.autoSource === "native-masterplan" ? "auto" : "manual";

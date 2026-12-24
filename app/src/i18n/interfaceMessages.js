@@ -1,4 +1,7 @@
 export const interfaceMessages = {
+  "Auto geometry updated": {"en":"Auto updated","vi":"Auto đã cập nhật"},
+  "Manual unchanged": {"en":"Manual kept","vi":"Giữ Manual"},
+  "Kept old Auto": {"en":"Old Auto kept","vi":"Giữ Auto cũ"},
   "Replace existing highlight with this manual shape?": {"en":"Replace existing highlight with this manual shape?","vi":"Thay vùng tô hiện tại bằng hình thủ công mới?"},
   "Reset to Auto Shape": {"en":"Reset to Auto Shape","vi":"Reset về Auto"},
   "Replace manual highlight with Auto Shape if detection succeeds?": {"en":"Replace manual highlight with Auto Shape if detection succeeds?","vi":"Thay vùng tô thủ công bằng Auto Shape nếu nhận diện thành công?"},
