@@ -16,3 +16,13 @@ test('editor cannot publish; publisher cannot edit; owner can publish',async()=>
 test('bootstrap is explicit, one-time, owner allowlist only',async()=>{const {api,calls}=fixture({permissions:[],owner:false});const me=await api.fetch(req('/v1/cms/admin/me'),env);assert.equal((await me.json()).bootstrapEligible,true);assert.equal((await api.fetch(req('/v1/cms/admin/bootstrap',{method:'POST'}),{...env,CMS_BOOTSTRAP_OWNER_EMAIL:'other@example.invalid'})).status,403);assert.equal((await api.fetch(req('/v1/cms/admin/bootstrap',{method:'POST'}),env)).status,201);assert.deepEqual(calls,['bootstrap']);});
 test('reject unsupported blocks and oversized payload; text remains data',async()=>{assert.throws(()=>validateDraft({...valid,body:[{type:'html',text:'<script>'}]}),{code:'invalid_block'});const text='<script>alert(1)</script>';assert.equal(validateDraft({...valid,body:[{type:'paragraph',text}]}).body[0].text,text);const {api}=fixture();const big={...valid,body:Array.from({length:10},()=>({type:'paragraph',text:'a'.repeat(8000)}))};assert.equal((await api.fetch(req(entries,{method:'POST',body:big}),env)).status,413);});
 test('unavailable repository fails closed and does not leak details',async()=>{const api=createCms({authenticate:async()=>({id:'fixture',email:'owner@example.invalid'}),repositoryFactory:async()=>{throw Error('private driver connection detail')}});const response=await api.fetch(req(entries),env);assert.equal(response.status,503);assert.deepEqual(await response.json(),{error:'cms_unavailable'});});
+
+test('blog admin paging is bounded, authorized and returns totals beyond the visible page',async()=>{
+ const calls=[];
+ const repo={permissions:async()=>['owner'],hasOwner:async()=>true,list:async()=>[],entryPage:async page=>{calls.push(page);return {entries:[{id}],total:105,published:63,page,pageSize:50};}};
+ const api=createCms({authenticate:async r=>r.headers.has('Cf-Access-Jwt-Assertion')?{id:'owner',email:'fixture@invalid.example'}:null,repositoryFactory:async()=>repo});
+ let r=await api.fetch(req(entries+'?page=3'),env);assert.equal(r.status,200);assert.deepEqual(await r.json(),{entries:[{id}],total:105,published:63,page:3,pageSize:50});
+ for(const query of ['?page=0','?page=-1','?page=1.5','?page=01','?page=1&page=2','?page=1000001','?page=','?page=abc']){r=await api.fetch(req(entries+query),env);assert.equal(r.status,422);assert.deepEqual(await r.json(),{error:'invalid_page'});}
+ assert.equal((await api.fetch(req(entries+'?page=1',{auth:false}),env)).status,401);
+ r=await api.fetch(req(entries),env);assert.deepEqual(await r.json(),{entries:[]});assert.deepEqual(calls,[3]);
+});

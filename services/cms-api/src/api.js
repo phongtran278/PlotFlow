@@ -122,7 +122,12 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
       const draftInput=async()=>{const draft=validateDraft(await readJson(request));if(mediaIds(draft.body).length&&!mediaEnabled(env))fail(422,'media_disabled');return draft;};
       if(path===ROOT+'/entries'){
         allowedMethod(request,['GET','POST']);
-        if(request.method==='GET')return reply({entries:await repo.list()});
+        if(request.method==='GET'){
+          if(!url.searchParams.has('page'))return reply({entries:await repo.list()});
+          const raw=url.searchParams.getAll('page');
+          if(raw.length!==1||!/^[1-9][0-9]{0,6}$/.test(raw[0])||Number(raw[0])>1000000)fail(422,'invalid_page');
+          return reply(await repo.entryPage(Number(raw[0])));
+        }
         if(!canEdit)fail(403,'editor_required');
         const entry=await repo.create(actor,await draftInput());return reply(entry,201,etag(entry));
       }
