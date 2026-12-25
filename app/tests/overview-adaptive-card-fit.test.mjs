@@ -1,46 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { connectorsConflict, countConnectorObstacleHits, routeOverviewConnectors } from "../src/product/overviewConnectorGeometry.js";
-import { overviewProtectedMapAreas, overviewConnectorObstacles, overviewRightLabelBoxes, overlapsOverviewArea } from "../src/product/overviewProtectedMapAreas.js";
+import { connectorsConflict, countConnectorObstacleHits } from "../src/product/overviewConnectorGeometry.js";
+import { overviewConnectorObstacles, overviewProtectedMapAreas, overlapsOverviewArea } from "../src/product/overviewProtectedMapAreas.js";
 import { artworkContentBounds } from "../src/product/overviewMasterplanHeader.js";
-import { ALL_OVERVIEW_GROUP, overviewDiagonalLimit } from "../src/product/overviewHandoverGroups.js";
-
-// Run the DOM-independent solver directly with captured normalized lot positions.
-// No browser, fabricated route output, or duplicated layout algorithm is used.
-const source = readFileSync(new URL("../src/product/OverviewArrangeLogicRuntimeV3.jsx", import.meta.url), "utf8");
-const constants = source.slice(source.indexOf("const EDGE_PAD_PX"), source.indexOf("function readJson"));
-const functions = source.slice(source.indexOf("    function arrangedScale"), source.indexOf("    function supportsCorners"));
-const score = source.slice(source.indexOf("    function layoutScore"), source.indexOf("    function findSolution"));
-const makeSolver = new Function("items", "bounds", "stage", "ui", "currentGroup", "pdfBounds", "safeArea",
-  "overviewDiagonalLimit", "ALL_OVERVIEW_GROUP", "overviewProtectedMapAreas", "overviewConnectorObstacles",
-  "overviewRightLabelBoxes", "overlapsOverviewArea", "routeOverviewConnectors", "countConnectorObstacleHits", "t",
-  constants + functions + score + "; return {solve, scaleRatios, arrangedScale, layoutBoxes, connectorRoutes};");
+import { LOT_NUMBER_LAYOUT } from "../src/product/overviewLotNumbers.js";
+import { MIXED_PERIMETER_LAYOUT } from "../src/product/overviewPerimeterLayout.js";
+import { createOverviewArrangeSolver } from "../src/product/overviewArrangeSolver.js";
 
 const positions = [[.3444944,.675204],[.3470754,.675493],[.3481563,.67743],[.4147508,.630245],
   [.4399448,.571122],[.4881911,.52471],[.4506357,.562574],[.5277908,.496313],
   [.5240416,.507994],[.4281115,.612556],[.3732787,.669287],[.363388,.681604],
   [.3446576,.70357],[.4436167,.577844],[.3997066,.630869],[.5067942,.504506]];
-function setup(points, baseScale, height = 616) {
+function setup(points, baseScale, height = 616, combined = false) {
   const width = height * 42000 / 29709;
   const bounds = { x: (1360-width)/2, y: 0, width, height };
-  const stage = { dataset: { overviewProjectId: "vinhomes-saigon-park", overviewGroup: "Giãn xây",
+  const stage = { dataset: { overviewProjectId: "vinhomes-saigon-park", overviewGroup: combined ? "Tất cả" : "Giãn xây",
     overviewDiagonalLimit: "2", pfPdfX: bounds.x, pfPdfY: 0, pfPdfWidth: width, pfPdfHeight: height }};
   const items = points.map(([x,y],i)=>({code: String(i).padStart(2,"0"), rawWidth: 176, rawHeight: 202,
     baseScale, anchor:{x,y,resolved:true}}));
-  const safeArea = b => {
-    const topPx = artworkContentBounds(stage).y - b.y;
-    return {topPx,bottomPx:0,heightPx:b.height-topPx};
-  };
-  const solver = makeSolver(items,bounds,stage,{gap:14},()=>stage.dataset.overviewGroup,()=>bounds,safeArea,
-    overviewDiagonalLimit,ALL_OVERVIEW_GROUP,overviewProtectedMapAreas,overviewConnectorObstacles,overviewRightLabelBoxes,
-    overlapsOverviewArea,routeOverviewConnectors,countConnectorObstacleHits,x=>x);
+  const solver = createOverviewArrangeSolver({items, bounds, projectId: stage.dataset.overviewProjectId,
+    topPx: artworkContentBounds(stage).y - bounds.y, gapPreference: 14, diagonalLimit: 2, combined, saved: {}});
   return {solver,items,bounds,stage};
 }
 
 test("16 irregular lots on a narrower PDF find a complete non-crossing layout from 100% cards", () => {
   const {solver,items,bounds,stage} = setup(positions,1);
-  const result = solver.solve("smart");
+  const result = solver.resolve("smart").solution;
   assert.ok(result.feasible);
   assert.ok(result.ratio >= .22, "avoid the minimum-size fallback for this fixture");
   const boxes = solver.layoutBoxes(result.layout,result.ratio,bounds);
@@ -67,8 +52,39 @@ test("previous minimum-size cards can grow back and never fall below the configu
     assert.ok(sizes.every((s,i)=>i===0 || sizes[i-1]>=s));
   }
   const {solver,items,bounds} = setup([[.48,.5]],.2);
-  const result = solver.solve("smart");
+  const result = solver.resolve("smart").solution;
   assert.ok(result.feasible);
   assert.ok(solver.arrangedScale(items[0],result.ratio) >= .8);
   assert.equal(solver.connectorRoutes(result.layout,result.ratio,bounds)?.length,1);
+});
+
+
+// Two synthetic clusters stress the compact PDF with very close lot endpoints.
+const upperCluster = [[.438,.390],[.479,.389],[.481,.394],[.476,.419],[.475,.404],[.456,.437],[.452,.441],[.434,.490]];
+const lowerCluster = [[.340,.692],[.345,.675],[.346,.676],[.349,.679],[.416,.628],[.442,.572],[.489,.523],[.452,.562],[.530,.495]];
+
+for (const points of [upperCluster, lowerCluster]) {
+  test(`default layout finds protected-area-safe wires for a tight ${points.length}-card group`, () => {
+    const { solver, items, bounds, stage } = setup(points, 1, 402);
+    const { mode, solution } = solver.resolve("automatic");
+    assert.equal(mode, MIXED_PERIMETER_LAYOUT);
+    assert.equal(solution.routes.length, points.length);
+    assert.ok(solver.arrangedScale(items[0], solution.ratio) >= .34);
+    const avoid = overviewConnectorObstacles(stage.dataset.overviewProjectId, { ...bounds, x: 0, y: 0 });
+    assert.equal(countConnectorObstacleHits(solution.routes, avoid), 0);
+  });
+}
+
+test("a dense combined group can grow beyond 24% with every numbered lot and clear map labels", () => {
+  const points = [...upperCluster, ...lowerCluster, [.326, .501]];
+  const { solver, items, bounds, stage } = setup(points, .24, 402, true);
+  const { mode, solution } = solver.resolve("automatic");
+  assert.equal(mode, LOT_NUMBER_LAYOUT);
+  assert.equal(solution.markers.length, 18);
+  assert.equal(new Set(solution.markers.map(marker => marker.label)).size, 18);
+  assert.ok(solver.arrangedScale(items[0], solution.ratio) >= .32);
+  const boxes = solver.layoutBoxes(solution.layout, solution.ratio, bounds);
+  assert.equal(boxes.length, 18);
+  const areas = overviewProtectedMapAreas(stage.dataset.overviewProjectId, bounds);
+  assert.ok(boxes.every((box, index) => ![...areas, ...boxes.slice(0, index)].some(area => overlapsOverviewArea(box, area))));
 });
