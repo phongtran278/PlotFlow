@@ -1,4 +1,5 @@
 // CMS editorial CRUD and published-only staging blog.
+import {configurationRoute,handleConfiguration} from './configuration.js';
 import {isBlogRoute,blogResponse,previewResponse} from './blog.js';
 import {mediaRoute,publicMediaRoute,mediaEnabled,handleMedia} from './media.js';
 import {PAGE_ROOT,PAGE_ITEM,PAGE_PREVIEW,isLandingRoute,landingResponse,landingPreview,validateLanding,landingMediaIds} from './landing.js';
@@ -53,7 +54,8 @@ export function createCms({authenticate,repositoryFactory}){
       const isEntry=ENTRY.exec(path),isShell=path==='/admin'||path==='/admin/',isAsset=safeAsset(path);
       const projectItem=PROJECT_ITEM.exec(path),isProject=path===PROJECT_ROOT||!!projectItem;
       const pageItem=PAGE_ITEM.exec(path),pagePreview=PAGE_PREVIEW.exec(path),isPage=path===PAGE_ROOT||!!pageItem||!!pagePreview;
-      const known = isPage||isProject||isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry||preview||mediaRoute(path);
+      const configMatch=configurationRoute(path);
+      const known = configMatch||isPage||isProject||isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry||preview||mediaRoute(path);
       if(!known)return reply({error:'not_found'},404);
       if(!['GET','HEAD'].includes(request.method))assertOrigin(request);
       const identity=await authenticate(request,env);
@@ -66,8 +68,11 @@ export function createCms({authenticate,repositoryFactory}){
       const repo=await repositoryFactory(env);
       const rights=await repo.permissions(actor);
       const bootstrapEligible=String(env.CMS_BOOTSTRAP_OWNER_EMAIL||'').trim().toLowerCase()===identity.email.trim().toLowerCase() && identity.email.length>0 && !(await repo.hasOwner());
-      if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible)fail(403,'cms_forbidden');return asset(request,env,'/index.html');}
-      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible)fail(403,'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(mediaEnabled(env)?{mediaEnabled:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
+      const configReady=env.CMS_CONFIG_ENABLED==='1'&&(configMatch||isShell||path===ROOT+'/me')&&repo.configurationReady&&await repo.configurationReady();
+      const configAccess=configReady&&await repo.configurationAccess(actor);
+      if(configMatch){if(!configReady)fail(404,'not_found');if(!configAccess)fail(403,'configuration_forbidden');return await handleConfiguration({request,match:configMatch,repo,actor,reply,readJson,revision,etag,allowedMethod});}
+      if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible&&!configAccess)fail(403,'cms_forbidden');return asset(request,env,'/index.html');}
+      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible&&!configAccess)fail(403,'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(rights.length&&mediaEnabled(env)?{mediaEnabled:true}:{}),...(configAccess?{configurationEnabled:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
       if(path===ROOT+'/bootstrap'){
         allowedMethod(request,['POST']);if(!bootstrapEligible)fail(403,'bootstrap_forbidden');
         await repo.bootstrap(actor);return reply({ok:true},201);

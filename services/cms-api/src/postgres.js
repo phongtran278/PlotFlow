@@ -1,4 +1,5 @@
 import {Client} from 'pg';
+import {configMethods} from './configuration-repository.js';
 import {CmsError} from './api.js';
 import {nextLifecycle} from './projects.js';
 import {landingMediaIds,landingPayload} from './landing.js';
@@ -121,3 +122,5 @@ export class PostgresRepository {
   await c.query('INSERT INTO cms.publication_outbox(entry_id,revision_id,action) VALUES($1,$2,$3)',[id,revision,action]);return requireEntry(c,id);
  },true);}
 }
+
+Object.assign(PostgresRepository.prototype,configMethods);

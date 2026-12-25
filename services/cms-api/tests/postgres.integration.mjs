@@ -80,3 +80,61 @@ test('landing pages: separate projects, protected seeds, snapshots, media, revis
  assert.equal((await repo.landingRevisions(x.id)).length,5);assert.equal((await repo.landingGet(x.id)).draft.title,'Original landing');
  await inspect(async c=>{await assert.rejects(c.query('DELETE FROM cms.landing_pages WHERE id=$1',[x.id]),{code:'42501'});await assert.rejects(c.query("UPDATE cms.landing_events SET action='edit'"),{code:'42501'});});
 });
+
+test('tenant configuration: row policies, scope, versioned drafts, independent project types and revocation',async()=>{
+ assert.equal(await repo.configurationReady(),true);
+ const a=await repo.configurationCreateTeam(owner,{name:'Fixture Team A'}),b=await repo.configurationCreateTeam(owner,{name:'Fixture Team B'});
+ const p=await repo.configurationCreateProject(owner,a.id,{name:'Low rise',code:'QA',kind:'low-rise'});
+ const q=await repo.configurationCreateProject(owner,b.id,{name:'High rise',code:'QA',kind:'high-rise'});
+ assert.notEqual(p.id,q.id);assert.notEqual(p.draft.topology.kind,q.draft.topology.kind);
+ const other=await repo.configurationCreateProject(owner,a.id,{name:'Other project',code:'OTHER',kind:'low-rise'});
+ const teamAdmin={...owner,subject:'team-a-admin'},editor={...owner,subject:'team-a-editor'},viewer={...owner,subject:'team-a-viewer'},outsider={...owner,subject:'team-b-admin'};
+ const adminUrl=new URL(url);adminUrl.username='postgres';adminUrl.password=process.env.CMS_CI_POSTGRES_PASSWORD||'';
+ const admin=new Client({connectionString:adminUrl.href});await admin.connect();
+ try{
+  const ids={};
+  for(const [actor,t,role] of [[teamAdmin,a,'team_admin'],[editor,a,'member'],[viewer,a,'member'],[outsider,b,'team_admin']]){
+   const identity=(await admin.query('INSERT INTO cms.identities(issuer,subject) VALUES($1,$2) RETURNING id',[actor.issuer,actor.subject])).rows[0].id;ids[actor.subject]=identity;
+   await admin.query('INSERT INTO cms.team_memberships(team_id,identity_id,role,granted_by) SELECT $1,$2,$3,i.id FROM cms.identities i WHERE i.issuer=$4 AND i.subject=$5',[t.id,identity,role,owner.issuer,owner.subject]);
+  }
+  for(const [actor,role] of [[editor,'project_admin'],[viewer,'viewer']])await admin.query('INSERT INTO cms.team_project_grants(team_id,project_id,identity_id,role,granted_by) SELECT $1,$2,$3,$4,i.id FROM cms.identities i WHERE i.issuer=$5 AND i.subject=$6',[a.id,p.id,ids[actor.subject],role,owner.issuer,owner.subject]);
+  assert.deepEqual(await repo.permissions(teamAdmin),[]);assert.equal(await repo.configurationAccess(teamAdmin),true);
+  assert.deepEqual((await repo.configurationTeams(teamAdmin)).teams.map(t=>t.id),[a.id]);
+  assert.deepEqual((await repo.configurationProjects(editor,a.id)).map(x=>x.id),[p.id]);
+  assert.equal((await repo.configurationGet(viewer,a.id,p.id)).can_edit,false);
+  await assert.rejects(repo.configurationGet(editor,a.id,other.id),{code:'configuration_not_found'});
+  await assert.rejects(repo.configurationGet(outsider,a.id,p.id),{code:'configuration_not_found'});
+  await assert.rejects(repo.configurationGet(teamAdmin,a.id,q.id),{code:'configuration_not_found'});
+  await assert.rejects(repo.configurationProjects(teamAdmin,b.id),{code:'configuration_not_found'});
+  await assert.rejects(repo.configurationCreateProject(editor,a.id,{name:'No',code:'NO',kind:'low-rise'}),{code:'team_admin_required'});
+  await assert.rejects(repo.configurationCreateTeam(teamAdmin,{name:'No'}),{code:'owner_required'});
+  await assert.rejects(repo.configurationSave(viewer,a.id,p.id,1,p.draft),{code:'project_admin_required'});
+  await assert.rejects(repo.configurationSave(editor,b.id,q.id,1,q.draft),{code:'configuration_not_found'});
+  await assert.rejects(repo.configurationSave(editor,a.id,p.id,1,q.draft),{code:'immutable_project_kind'});
+  const d=structuredClone(p.draft);d.views[0].groupBy=['row'];
+  const concurrent=await Promise.allSettled([repo.configurationSave(editor,a.id,p.id,1,d),repo.configurationSave(teamAdmin,a.id,p.id,1,d)]);
+  assert.equal(concurrent.filter(x=>x.status==='fulfilled').length,1);
+  assert.equal(concurrent.filter(x=>x.status==='rejected'&&x.reason.code==='revision_conflict').length,1);
+  assert.deepEqual((await new PostgresRepository(url).configurationGet(editor,a.id,p.id)).draft.views[0].groupBy,['row']);
+  const restored=await repo.configurationSave(editor,a.id,p.id,2,null,1);
+  assert.equal(restored.lock_version,3);assert.deepEqual(restored.draft,p.draft);
+  assert.equal((await repo.configurationRevisions(editor,a.id,p.id)).length,3);
+  await assert.rejects(repo.configurationRevisions(editor,b.id,q.id),{code:'configuration_not_found'});
+  await inspect(async c=>{
+   assert.equal((await c.query('SELECT id FROM cms.team_projects')).rowCount,0);
+   await c.query('BEGIN');
+   await c.query("SELECT set_config('cms.config_actor_id',$1,true),set_config('cms.config_team_id',$2,true)",[ids[editor.subject],a.id]);
+   assert.deepEqual((await c.query('SELECT id FROM cms.team_projects')).rows.map(r=>r.id),[p.id]);
+   assert.equal((await c.query('SELECT project_id FROM cms.team_config_revisions WHERE team_id=$1',[b.id])).rowCount,0);
+   assert.equal((await c.query('UPDATE cms.team_projects SET updated_at=now() WHERE id=$1',[q.id])).rowCount,0);
+   await c.query('ROLLBACK');
+   assert.equal((await c.query('SELECT id FROM cms.team_projects')).rowCount,0);
+   await assert.rejects(c.query('DELETE FROM cms.team_config_revisions'),{code:'42501'});
+   await assert.rejects(c.query('SELECT * FROM cms.team_memberships'),{code:'42501'});
+  });
+  await admin.query('UPDATE cms.team_memberships SET revoked_at=now() WHERE team_id=$1 AND identity_id=$2',[a.id,ids[editor.subject]]);
+  assert.equal(await repo.configurationAccess(editor),false);
+  await assert.rejects(repo.configurationGet(editor,a.id,p.id),{code:'configuration_not_found'});
+  assert.equal((await repo.configurationGet(outsider,b.id,q.id)).lock_version,1);
+ }finally{await admin.end();}
+});
