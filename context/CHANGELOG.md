@@ -11,3 +11,7 @@ This records public-safe context changes, not application releases.
 - Added board, isolated task records and template; seeded CMS Phase 06B from GitHub source/CI evidence without asserting live acceptance.
 - Added one-command reviewed task checkpoint commit/push and read-only PR check, plus fixture tests.
 - Updated agent and handoff protocols. No application, deployment or database changes; review PR and CI are authoritative.
+
+## 2026-12-26 — Single-owner build and release review
+- Registered PF-CI-001 and [CI ownership runbook](../docs/operations/CI_BUILD_OWNERSHIP.md), citing verified GitHub Actions release jobs and maintaining distinct environment ownership.
+- Documented legacy production API exception, preview behavior, safe cutover gates and Azure/education eligibility review. Docs-only review; no application code, workflow or data changes.
