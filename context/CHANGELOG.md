@@ -6,3 +6,8 @@ This records public-safe context changes, not application releases.
 - Recorded actual audited refs and GitHub Actions results; distinguished CI deployment success from independent live QA.
 - Added first immutable [checkpoint](checkpoints/2026-12-19-context-foundation.md).
 - No source/config/data changes; no deployment. Pending review. GitHub metadata is authoritative for PR/merge state.
+
+## 2026-12-25 — Task-level handoff
+- Added board, isolated task records and template; seeded CMS Phase 06B from GitHub source/CI evidence without asserting live acceptance.
+- Added one-command reviewed task checkpoint commit/push and read-only PR check, plus fixture tests.
+- Updated agent and handoff protocols. No application, deployment or database changes; review PR and CI are authoritative.

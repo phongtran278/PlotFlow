@@ -3,6 +3,10 @@
 ## Mục đích / Purpose
 Duy trì ngữ cảnh hữu ích giữa các tài khoản ChatGPT, phiên Work và coding agents. GitHub không tự cập nhật file; AI đang làm việc chịu trách nhiệm đồng bộ. / Keep context useful across ChatGPT accounts, Work sessions, and coding agents. GitHub does not auto-update these files; the active agent owns synchronization.
 
+## Task-level handoff / Bàn giao theo task
+
+Use [TASK_BOARD.md](../../context/TASK_BOARD.md) and one `context/tasks/<ID>.md` per workstream. Publish progress at task start, milestones, and before switching agents/limits from an approved task branch using the [checkpoint uploader](../../tools/handoff/README.md) or equivalent connector. Check the actual remote SHA. If an older staging branch lacks the new board/tooling, read reviewed main and copy only the necessary handoff files into a focused task branch. The older session checkpoint is historical context; the latest task/PR record owns detailed active work. Never merge or push deployment refs just to sync context.
+
 ## Khi nào cập nhật / When to update
 - Đầu task lớn: xác nhận checkpoint còn đúng. / At the start of substantial work, confirm checkpoint accuracy.
 - Sau milestone hoặc PR merge. / After meaningful milestones or merged PRs.
