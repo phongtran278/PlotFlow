@@ -5,7 +5,7 @@ import {createServer} from 'node:http';import fs from 'node:fs/promises';import 
 const m=process.env.PLOTFLOW_PLAYWRIGHT_MODULE;if(!m)throw Error('Playwright module required');const {chromium}=await import(pathToFileURL(m).href);
 const dist=path.resolve(import.meta.dirname,'../dist');let record=null,media=null,imageBytes=null,project=null,landing=null;const mediaId='00000000-0000-0000-0000-000000000031';const testImage=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAUCAYAAADskT9PAAAAPElEQVR4nGP8f8KogoEIILusoJ0YdaQCJloYOuqAUQeMOmDUAaQARpm8Rf8H0gEDHgKjDhh1wKgDRh0AAGn7Bn0v8/LXAAAAAElFTkSuQmCC','base64');
 const cfgRoot='/v1/cms/admin/configuration/teams',cfgTeam='00000000-0000-0000-0000-000000000050',cfgProject='00000000-0000-0000-0000-000000000051';
-let teamDraft=null,configDraft=null,tenantOnly=false,configHistory=[],failHistory=false,releaseSave=null;
+let teamDraft=null,configDraft=null,tenantOnly=false,configHistory=[],failHistory=false,releaseSave=null,failLatest=false;
 const server=createServer(async(req,res)=>{const p=new URL(req.url,'http://localhost').pathname;
  if(p.startsWith(cfgRoot)){
   res.setHeader('Content-Type','application/json');let data;
@@ -13,7 +13,7 @@ const server=createServer(async(req,res)=>{const p=new URL(req.url,'http://local
   if(p===cfgRoot){if(req.method==='POST'){teamDraft={id:cfgTeam,...await body(),can_create_project:true};data=teamDraft;}else data={teams:teamDraft?[teamDraft]:[],can_create_team:!tenantOnly};}
   else if(p===cfgRoot+'/'+cfgTeam+'/projects'){if(req.method==='POST'){const d=await body();configDraft={...d,id:cfgProject,team_id:cfgTeam,can_edit:true,lock_version:1,draft:starter(d.kind)};configHistory=[{version:1,action:'create'}];data=configDraft;}else data={projects:configDraft?[configDraft]:[]};}
   else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+cfgProject+'/revisions'){if(failHistory){failHistory=false;res.statusCode=503;data={error:'cms_unavailable'};}else data={revisions:configHistory};}
-  else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+cfgProject){if(req.method==='PATCH'){assert.equal(req.headers['if-match'],'"'+configDraft.lock_version+'"');const draft=await body();if(failHistory)await new Promise(resolve=>{const timer=setTimeout(resolve,5000);releaseSave=()=>{clearTimeout(timer);resolve();};});configDraft={...configDraft,draft,lock_version:configDraft.lock_version+1};configHistory.unshift({version:configDraft.lock_version,action:'edit'});}data=configDraft;}
+  else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+cfgProject){if(req.method==='GET'&&failLatest){failLatest=false;res.statusCode=503;res.end(JSON.stringify({error:'cms_unavailable'}));return;}if(req.method==='PATCH'){const draft=await body();if(req.headers['if-match']!=='"'+configDraft.lock_version+'"'){res.statusCode=412;res.end(JSON.stringify({error:'revision_conflict'}));return;}if(failHistory)await new Promise(resolve=>{const timer=setTimeout(resolve,5000);releaseSave=()=>{clearTimeout(timer);resolve();};});configDraft={...configDraft,draft,lock_version:configDraft.lock_version+1};configHistory.unshift({version:configDraft.lock_version,action:'edit'});}data=configDraft;}
   else{res.statusCode=404;data={error:'not_found'};}res.end(JSON.stringify(data));return;
  }
  if(p==='/v1/cms/admin/media/'+mediaId&&imageBytes){res.setHeader('Content-Type','image/webp');res.end(imageBytes);return;}
@@ -42,6 +42,51 @@ await page.getByRole('button',{name:'Retry history'}).click();
 await page.getByText('v2 · edit').waitFor();
 assert.equal(await page.getByText('Revision history could not load. Your saved draft is not affected.').count(),0);
 
+// Two independent edits; latest GET temporarily fails, then the local draft is recovered.
+await page.getByRole('button',{name:'Fields',exact:true}).click();
+await page.getByLabel('Field label',{exact:true}).first().fill('My unit code');
+configDraft={...configDraft,draft:structuredClone(configDraft.draft),lock_version:3};
+configDraft.draft.views[0].label='Remote overview';
+configHistory.unshift({version:3,action:'edit'});
+failLatest=true;
+await page.getByRole('button',{name:'Save configuration'}).click();
+await page.getByRole('heading',{name:'A newer version was saved'}).waitFor();
+await page.getByRole('button',{name:'Retry loading latest version'}).click();
+await page.getByText('Your change will be kept',{exact:true}).waitFor();
+await page.getByText('Latest change will be kept',{exact:true}).waitFor();
+await page.getByRole('button',{name:'Prepare reviewed draft'}).click();
+await page.getByText('New version loaded. Review your draft before saving.').waitFor();
+assert.equal(configDraft.lock_version,3,'preparing must not write');
+assert.equal(await page.getByLabel('Field label',{exact:true}).first().inputValue(),'My unit code');
+await page.getByRole('button',{name:'Save configuration'}).click();
+await page.getByText('Configuration saved.').waitFor();
+assert.equal(configDraft.lock_version,4);
+assert.equal(configDraft.draft.fields[0].label,'My unit code');assert.equal(configDraft.draft.views[0].label,'Remote overview');
+// Both people edit the same section; no default resolution and no automatic overwrite.
+await page.getByLabel('Field label',{exact:true}).first().fill('Second local choice');
+configDraft={...configDraft,draft:structuredClone(configDraft.draft),lock_version:5};
+configDraft.draft.fields[0].label='Second remote choice';configHistory.unshift({version:5,action:'edit'});
+await page.getByRole('button',{name:'Save configuration'}).click();
+await page.getByLabel('Fields — Choose version').waitFor();
+assert.equal(await page.getByRole('button',{name:'Prepare reviewed draft'}).isDisabled(),true);
+await page.getByLabel('Fields — Choose version').selectOption('mine');
+await page.getByRole('button',{name:'Prepare reviewed draft'}).click();
+await page.getByText('New version loaded. Review your draft before saving.').waitFor();
+assert.equal(configDraft.lock_version,5);
+await page.getByRole('button',{name:'Save configuration'}).click();
+await page.getByText('Configuration saved.').waitFor();
+assert.equal(configDraft.lock_version,6);assert.equal(configDraft.draft.fields[0].label,'Second local choice');
+// Required field and raster locator form guards.
+await page.getByRole('button',{name:'Views',exact:true}).click();
+assert.equal(await page.getByRole('checkbox',{name:'Second local choice',exact:true}).isDisabled(),true);
+await page.getByRole('button',{name:'Plans',exact:true}).click();
+await page.getByRole('button',{name:'+ Add plan definition'}).click();
+await page.getByLabel('Source format').selectOption('raster-image');
+assert.equal(await page.getByLabel('Locator strategy').inputValue(),'manual');
+assert.equal(await page.getByLabel('Locator strategy').locator('option[value="native-vector"]').count(),0);
+await page.getByRole('button',{name:'Save configuration'}).click();
+await page.getByText('Configuration saved.').waitFor();
+assert.equal(configDraft.lock_version,7);
 tenantOnly=true;await page.reload();await page.getByRole('heading',{name:'Project configuration'}).waitFor();
 assert.equal(await page.getByRole('navigation').getByRole('button',{name:'Content records'}).count(),0);
 await page.getByLabel('Team',{exact:true}).selectOption(cfgTeam);await page.getByRole('button',{name:/Config fixture/}).click();await page.getByRole('button',{name:'Views',exact:true}).click();assert.equal(await page.getByRole('checkbox',{name:'Dãy',exact:true}).first().isChecked(),true);
