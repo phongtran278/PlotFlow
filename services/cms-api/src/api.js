@@ -42,7 +42,7 @@ function etag(entry){return {'etag':`"${entry.lock_version}"`};}
 function assertOrigin(request){ if(request.headers.get('origin')!==STAGING_ORIGIN || request.headers.get('sec-fetch-site')==='cross-site')fail(403,'origin_not_allowed'); }
 function allowedMethod(request,methods){if(!methods.includes(request.method))fail(405,'method_not_allowed');}
 function safeAsset(path){return /^\/admin\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path);}
-export function createCms({authenticate,repositoryFactory}){
+export function createCms({authenticate,repositoryFactory,decodeMedia}){
   return {async fetch(request,env){
     try {
       const url=new URL(request.url),path=url.pathname;
@@ -82,7 +82,7 @@ export function createCms({authenticate,repositoryFactory}){
       if(preview){allowedMethod(request,['GET','HEAD']);if(!uuid(preview[1]))fail(404,'not_found');return previewResponse(await repo.get(preview[1]),request.method);}
       const canEdit=rights.includes('owner')||rights.includes('editor');
       const canPublish=rights.includes('owner')||rights.includes('publisher');
-      if(mediaRoute(path))return await handleMedia(request,env,repo,actor,canEdit);
+      if(mediaRoute(path))return await handleMedia(request,env,repo,actor,canEdit,false,decodeMedia);
       if(isPage){
         if(!repo.landingsReady||!await repo.landingsReady())fail(503,'landing_builder_unavailable');
         const draft=async()=>{const d=validateLanding(await readJson(request));if(landingMediaIds(d).length&&!mediaEnabled(env))fail(422,'media_disabled');return d;};

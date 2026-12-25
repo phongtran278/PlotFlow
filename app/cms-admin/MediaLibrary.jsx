@@ -1,6 +1,19 @@
 import React,{useEffect,useState} from 'react';
 import {canonicalCanvasWebP} from './canvas-webp.mjs';
 const ROOT='/v1/cms/admin/media';
+const uploadError=(code,vi)=>{
+ const messages={
+  invalid_webp:['Ảnh bị lỗi hoặc không đọc được. Vui lòng chọn ảnh khác.','The image is corrupt or unreadable. Please choose another image.'],
+  media_too_large:['Ảnh vượt quá 3 MB sau khi tối ưu.','Optimized image exceeds 3 MB.'],
+  invalid_media_metadata:['Kiểm tra lại tên ảnh, mô tả và bộ sưu tập.','Check image name, alt text and collection.'],
+  media_quota_reached:['Kho ảnh đã đầy.','Media storage quota reached.'],
+  'JPEG, PNG or WebP · max 20 MB':['Chỉ nhận JPEG, PNG hoặc WebP, tối đa 20 MB.','JPEG, PNG or WebP · max 20 MB'],
+  'Image dimensions too large':['Kích thước ảnh quá lớn.','Image dimensions too large.'],
+  'WebP optimization failed or image exceeds 3 MB':['Không tối ưu được ảnh hoặc ảnh vượt quá 3 MB.','WebP optimization failed or image exceeds 3 MB.'],
+  media_decoder_unavailable:['Chưa thể kiểm tra ảnh lúc này. Vui lòng thử lại sau.','Image validation is temporarily unavailable. Please try again later.'],
+ };
+ return messages[code]?.[vi?0:1]||(vi?'Chưa tải được ảnh. Vui lòng kiểm tra file và thử lại.':'Upload failed. Please check the file and try again.');
+};
 export async function fetchMedia(){const r=await fetch(ROOT,{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'Media unavailable');return d.assets;}
 async function optimize(file){
  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>20*1024*1024)throw Error('JPEG, PNG or WebP · max 20 MB');
@@ -17,7 +30,7 @@ export default function MediaLibrary({lang,canEdit}){
  const vi=lang==='vi',[assets,setAssets]=useState([]),[file,setFile]=useState(null),[fileKey,setFileKey]=useState(0),[name,setName]=useState(''),[alt,setAlt]=useState(''),[collection,setCollection]=useState('Journal'),[filter,setFilter]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const refresh=()=>fetchMedia().then(setAssets).catch(e=>setError(e.message));useEffect(()=>{void refresh()},[]);
  const upload=async e=>{e.preventDefault();if(busy||!file)return;setBusy(true);setError('');setNotice('');
-  try{const blob=await optimize(file),r=await fetch(ROOT,{method:'POST',credentials:'same-origin',headers:{'content-type':'image/webp','x-cms-media':encodeURIComponent(JSON.stringify({name,alt,collection}))},body:blob});const d=await r.json();if(!r.ok)throw Error(d.error||'Upload failed');setAssets(a=>[d,...a]);setFile(null);setFileKey(x=>x+1);setName('');setAlt('');setNotice(vi?'Ảnh đã lưu trong kho CMS.':'Image saved to CMS storage.');}catch(e){setError(e.message);}finally{setBusy(false);}
+  try{const blob=await optimize(file),r=await fetch(ROOT,{method:'POST',credentials:'same-origin',headers:{'content-type':'image/webp','x-cms-media':encodeURIComponent(JSON.stringify({name,alt,collection}))},body:blob});const d=await r.json();if(!r.ok)throw Error(d.error||'Upload failed');setAssets(a=>[d,...a]);setFile(null);setFileKey(x=>x+1);setName('');setAlt('');setNotice(vi?'Ảnh đã lưu trong kho CMS.':'Image saved to CMS storage.');}catch(e){setError(uploadError(e.message,vi));}finally{setBusy(false);}
  };
  const shown=assets.filter(a=>(a.name+' '+a.alt+' '+a.collection).toLowerCase().includes(filter.toLowerCase()));
  return <section className="panel media-library"><div className="section-head"><h2>{vi?'Thư viện hình ảnh':'Media library'}</h2><button type="button" onClick={refresh}>{vi?'Làm mới':'Refresh'}</button></div>

@@ -1,3 +1,7 @@
+import {readFile} from 'node:fs/promises';
+import {createWebPDecoder} from '../src/webp-decode.js';
+const wasm=await WebAssembly.compile(await readFile(new URL('../node_modules/@jsquash/webp/codec/dec/webp_dec.wasm',import.meta.url)));
+const decodeMedia=createWebPDecoder(wasm);
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {createCms,CmsError,STAGING_ORIGIN as base,validateDraft} from '../src/api.js';import {inspectWebP,MAX_MEDIA} from '../src/media.js';
 import {previewResponse,blogResponse} from '../src/blog.js';
@@ -12,11 +16,29 @@ test('static WebP framing, dimensions, metadata rejection, and size bound',()=>{
  const badsize=bytes.slice();badsize[4]=0;assert.throws(()=>inspectWebP(badsize),{code:'invalid_webp'});
  assert.throws(()=>inspectWebP(new Uint8Array(MAX_MEDIA+1)),{code:'invalid_webp'});
 });
+test('real decoder accepts lossy, lossless and alpha pixels, rejects header-only files',async()=>{
+ for(const [sample,dimensions] of [[bytes,{width:16,height:8}],[
+  Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvBIABEAdQo8pUq4KBiOh/AAA=','base64'),{width:5,height:7}],[
+  Buffer.from('UklGRlQAAABXRUJQVlA4WAoAAAAQAAAABAAABgAAQUxQSAoAAAABB1DBiAhERP8DVlA4ICQAAABQAQCdASoFAAcAAUAmJQBOgCgAAP72E18jsIbsOXXFzZDeAAA=','base64'),{width:5,height:7}]]){
+  assert.deepEqual(inspectWebP(sample),dimensions);assert.deepEqual(await decodeMedia(sample),dimensions);
+ }
+ const fake=headerOnly();assert.deepEqual(inspectWebP(fake),{width:16,height:8});assert.equal(await decodeMedia(fake),null);
+});
+function headerOnly(){const b=bytes.slice(0,30),v=new DataView(b.buffer,b.byteOffset,b.byteLength);v.setUint32(4,22,true);v.setUint32(16,10,true);return b;}
+test('corrupt image and decoder failure never write objects or rows',async()=>{
+ let writes=0;
+ const repo={permissions:async()=>['owner'],hasOwner:async()=>true,mediaCheckQuota:async()=>{},mediaCreate:async()=>{writes++;}};
+ const bucket={put:async()=>{writes++;}};
+ const upload=(decoder,body)=>createCms({decodeMedia:decoder,authenticate:async()=>({id:'owner',email:'fixture@invalid.example'}),repositoryFactory:async()=>repo}).fetch(new Request(base+'/v1/cms/admin/media',{method:'POST',headers:{origin:base,'content-type':'image/webp','x-cms-media':META},body}),{...env,CMS_MEDIA_TEST_STORE:bucket});
+ for(const [decoder,body,status,error] of [[decodeMedia,headerOnly(),422,'invalid_webp'],[async()=>({width:1,height:1}),bytes,422,'invalid_webp'],[undefined,bytes,503,'media_decoder_unavailable'],[async()=>{throw Error('private decoder detail');},bytes,503,'media_decoder_unavailable']]){
+  const r=await upload(decoder,body);assert.equal(r.status,status);assert.deepEqual(await r.json(),{error});assert.equal(writes,0);
+ }
+});
 test('role checks, disabled flag, bounded upload, private and published-only image retrieval, checksum',async()=>{
  const rows=new Map(),objects=new Map();let published=false,failInsert=false;
  const repo={permissions:async a=>a.subject==='owner'?['owner']:a.subject==='publisher'?['publisher']:[],hasOwner:async()=>true,mediaList:async()=>[...rows.values()],mediaCheckQuota:async()=>{},mediaCreate:async(_,a)=>{if(failInsert)throw new CmsError(409,'media_quota_reached');rows.set(a.id,a);return a;},mediaGet:async(i,pub)=>pub&&!published?null:rows.get(i)};
  const bucket={put:async(k,v,o)=>{objects.set(k,{body:v,size:v.length,checksums:{sha256:Uint8Array.from(Buffer.from(o.sha256,'hex')).buffer}});return {};},get:async k=>objects.get(k),delete:async k=>objects.delete(k)};
- const cms=createCms({authenticate:async r=>r.headers.has('x-fixture')?{id:r.headers.get('x-fixture'),email:'test@invalid.example'}:null,repositoryFactory:async()=>repo});
+ const cms=createCms({decodeMedia,authenticate:async r=>r.headers.has('x-fixture')?{id:r.headers.get('x-fixture'),email:'test@invalid.example'}:null,repositoryFactory:async()=>repo});
  const request=(path,role,method='GET',body,extra={},e=env)=>cms.fetch(new Request(base+path,{method,headers:{...(role?{'x-fixture':role}:{}),origin:base,...extra},...(body?{body}:{})}),{...e,CMS_MEDIA_TEST_STORE:bucket});
  const root='/v1/cms/admin/media',headers={'content-type':'image/webp','x-cms-media':META};
  assert.equal((await request(root,null)).status,401);assert.equal((await request(root,'other')).status,403);assert.equal((await request(root,'publisher','POST',bytes,headers)).status,403);
@@ -59,7 +81,7 @@ test('canvas transport removes known metadata and normalizes padding without wea
 test('upload exposes only bounded error categories to authenticated owner',async()=>{
  const repo={permissions:async()=>['owner'],hasOwner:async()=>true,mediaCheckQuota:async()=>{},mediaCreate:async()=>{throw Error('private driver detail')}};
  const bucket={put:async()=>{throw Error('private upstream detail')}};
- const cms=createCms({authenticate:async()=>({id:'owner',email:'fixture@invalid.example'}),repositoryFactory:async()=>repo});
+ const cms=createCms({decodeMedia,authenticate:async()=>({id:'owner',email:'fixture@invalid.example'}),repositoryFactory:async()=>repo});
  const upload=()=>cms.fetch(new Request(base+'/v1/cms/admin/media',{method:'POST',headers:{origin:base,'content-type':'image/webp','x-cms-media':META},body:bytes}),{...env,CMS_MEDIA_TEST_STORE:bucket});
  let r=await upload();assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'media_storage_write_unavailable'});
  bucket.put=async()=>({});r=await upload();assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'media_database_unavailable'});
