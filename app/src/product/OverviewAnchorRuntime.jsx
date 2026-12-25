@@ -4,6 +4,7 @@ import { isCardInOverviewGroup } from "./overviewHandoverGroups.js";
 import { subscribeLanguage, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import "./OverviewAnchorRuntime.css";
+import { createOverviewUnitCodeSearch } from "./overviewUnitCodeSearch.js";
 import { useProjectContext } from "../project/ProjectContext.jsx";
 import { interiorHighlightPoint } from "./overviewAutoShapeGeometry.js";
 import { normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
@@ -44,8 +45,10 @@ export default function OverviewAnchorRuntime() {
     let drag = null;
     let pendingDraft = null;
     let navigator = null;
-    let navSelect = null;
     let navStatus = null;
+    let navSearch = null;
+    let navCodes = [];
+    let navigatorFrame = 0;
 
     const cards = () => {
       if (!stage) return [];
@@ -209,7 +212,7 @@ export default function OverviewAnchorRuntime() {
       window.dispatchEvent(new CustomEvent("pf-overview-anchor-changed", { detail: { code, x: originX, y: originY, cancelled: true } }));
     }
 
-    function resetAnchor(code = pendingDraft?.code || navSelect?.value || activeCode) {
+    function resetAnchor(code = pendingDraft?.code || activeCode || navCodes[0]) {
       if (!code) return;
       const anchor = anchorForCode(code);
       if (!anchor) {
@@ -300,11 +303,11 @@ export default function OverviewAnchorRuntime() {
       refreshAnchorVisuals();
       stage?.classList.toggle("pf-has-active-anchor", Boolean(activeCode));
       if (stage) stage.dataset.pfActiveAnchor = activeCode;
-      if (navSelect && code && Array.from(navSelect.options).some((option) => option.value === code)) navSelect.value = code;
+      navSearch?.select(code);
       cards().forEach((item) => item.classList.toggle("pf-focus-card-active", codeForCard(item) === code));
     }
 
-    function focusCode(code) {
+    function focusCode(code, { scale = FOCUS_SCALE, verifiedOnly = false } = {}) {
       if (!code || !stage) return;
       const anchor = anchorForCode(code);
       const point = currentEndpointPoint(code);
@@ -312,7 +315,8 @@ export default function OverviewAnchorRuntime() {
       setActive(code);
       const verified = anchor.dataset?.located === "1" || Boolean(anchorSetting(code));
       setStatus(point.source === "draft" ? uiText("Đang xem điểm nối chưa lưu") : verified ? "" : code + " · needs placement");
-      window.dispatchEvent(new CustomEvent("pf-overview-focus-request", { detail: { code, x: point.x, y: point.y, scale: FOCUS_SCALE, located: verified, source: point.source } }));
+      if (verifiedOnly && !verified && point.source !== "draft") return;
+      window.dispatchEvent(new CustomEvent("pf-overview-focus-request", { detail: { code, x: point.x, y: point.y, scale, located: verified, source: point.source } }));
     }
     function editConnector(code) {
       if (!code || !stage) return;
@@ -329,12 +333,15 @@ export default function OverviewAnchorRuntime() {
       if (pendingDraft) cancelDraft();
       const list = codes();
       if (!list.length) return;
-      const current = navSelect?.value || activeCode || list[0];
+      const current = activeCode || list[0];
       const index = Math.max(0, list.indexOf(current));
       const next = list[(index + delta + list.length) % list.length];
-      if (navSelect) navSelect.value = next;
+      selectNavigatorCode(next);
+    }
+
+    function selectNavigatorCode(code) {
       setStatus("");
-      setActive(next);
+      window.dispatchEvent(new CustomEvent("pf-overview-select-unit-request", { detail: { code, source: "unit-navigator" } }));
     }
 
     function localizeNavigator() {
@@ -345,8 +352,8 @@ export default function OverviewAnchorRuntime() {
       navigator.querySelector("[data-nav='prev']").title = uiText("Previous unit");
       navigator.querySelector("[data-nav='next']").title = uiText("Next unit");
       navigator.querySelector("[data-nav='adjust']").title = uiText("Move the connector endpoint on the lot");
-      navSelect.setAttribute("aria-label", uiText("Select unit code"));
-      navigator.querySelector("small").textContent = uiText("{{1}} căn", navSelect.options.length);
+      navSearch.localize();
+      navigator.querySelector(":scope > small").textContent = uiText("{{1}} căn", navCodes.length);
     }
 
     const unsubscribeLanguage = subscribeLanguage(localizeNavigator);
@@ -355,16 +362,30 @@ export default function OverviewAnchorRuntime() {
       if (!stage) return;
       const scope = overviewCameraScope(stage);
       const list = codes();
-      if (scope !== activeScope && list.length) {
+      const scopeChanged = scope !== activeScope;
+      if (scopeChanged && list.length) {
         activeScope = scope;
         const rememberedCode = readOverviewCamera(scope)?.focusedCode;
         setActive(list.includes(rememberedCode) ? rememberedCode : "");
       }
+      if (!list.length) {
+        navCodes = [];
+        navigator?.remove();
+        navSearch = null;
+        navStatus = null;
+        if (scopeChanged) setActive("");
+        return;
+      }
+      if (!scopeChanged && navigator?.isConnected) {
+        if (list.length !== navCodes.length || list.some((code, index) => code !== navCodes[index])) {
+          navCodes = list;
+          navSearch.sync(list, list.includes(activeCode) ? activeCode : list[0]);
+          localizeNavigator();
+        }
+        return;
+      }
       navigator?.remove();
-      navigator = null;
-      navSelect = null;
-      navStatus = null;
-      if (!list.length) return;
+      navCodes = list;
       navigator = document.createElement("div");
       navigator.className = "pf-unit-navigator";
       navigator.innerHTML = `
@@ -379,34 +400,25 @@ export default function OverviewAnchorRuntime() {
         <button type="button" class="pf-unit-cancel-anchor" data-nav="cancel-anchor" hidden data-copy="Cancel"></button>
         <small></small>
         <em class="pf-unit-focus-status" hidden></em>`;
-      navSelect = navigator.querySelector("select");
+      const navSelect = navigator.querySelector("select");
       navStatus = navigator.querySelector(".pf-unit-focus-status");
-      list.forEach((code) => {
-        const option = document.createElement("option");
-        option.value = code;
-        option.textContent = code;
-        navSelect.appendChild(option);
-      });
+      navSearch = createOverviewUnitCodeSearch({ select: navSelect, onSelect: selectNavigatorCode });
+      navigator.prepend(navSearch.container);
+      navSearch.sync(list, list.includes(activeCode) ? activeCode : list[0]);
       localizeNavigator();
-      if (activeCode && list.includes(activeCode)) navSelect.value = activeCode;
       navigator.addEventListener("click", (event) => {
         const button = event.target.closest("button[data-nav]");
         if (!button) return;
         event.preventDefault();
         event.stopPropagation();
-        const code = navSelect?.value || list[0];
+        const code = activeCode || navCodes[0];
         if (button.dataset.nav === "prev") stepNavigator(-1);
         if (button.dataset.nav === "next") stepNavigator(1);
-        if (button.dataset.nav === "focus") focusCode(code);
+        if (button.dataset.nav === "focus") focusCode(code, { scale: Math.max(2, Math.min(8, camera.scale)), verifiedOnly: true });
         if (button.dataset.nav === "adjust") editConnector(code);
         if (button.dataset.nav === "save-anchor") saveDraft();
         if (button.dataset.nav === "reset-anchor") resetAnchor(code);
         if (button.dataset.nav === "cancel-anchor") cancelDraft();
-      });
-      navSelect.addEventListener("change", () => {
-        if (pendingDraft) cancelDraft();
-        setStatus("");
-        setActive(navSelect.value);
       });
       document.querySelector(".pf-overview-control-rail")?.appendChild(navigator);
       setDraftUi(Boolean(pendingDraft));
@@ -511,8 +523,7 @@ export default function OverviewAnchorRuntime() {
       const card = event.target.closest?.(".pf-live-sales-callout,.pf-sales-callout");
       if (!card || !stage?.contains(card)) return;
       const code = codeForCard(card);
-      if (code && navSelect) navSelect.value = code;
-      if (code) setActive(code);
+      if (code) selectNavigatorCode(code);
     }
 
     function onSelectionCleared() {
@@ -522,24 +533,22 @@ export default function OverviewAnchorRuntime() {
 
     function onSelectionRequest(event) {
       const code = String(event.detail?.code || "");
-      if (!code || !codes().includes(code)) return;
+      if (!code || code === activeCode || !codes().includes(code)) return;
       setActive(code);
-      if (navSelect) navSelect.value = code;
     }
 
     function onCardSelectionChanged(event) {
       const selected = Array.isArray(event.detail?.codes) ? event.detail.codes.filter(Boolean) : [];
       const code = String(event.detail?.key || (selected.length === 1 ? selected[0] : ""));
-      if (!code || !codes().includes(code)) return;
+      if (!code || code === activeCode || !codes().includes(code)) return;
       setActive(code);
-      if (navSelect) navSelect.value = code;
     }
     function onAutoShapeRequest(event) {
       const status = event.detail?.status;
       if (!stage?.isConnected) return;
       if (pendingDraft) { status?.("Save or cancel the connector edit first"); return; }
       const list = codes();
-      const code = event.detail?.code || navSelect?.value || activeCode;
+      const code = event.detail?.code || activeCode || navCodes[0];
       if (!code || !list.includes(code)) { status?.("Select a unit first"); return; }
       focusCode(code);
       setActive(code);
@@ -559,18 +568,20 @@ export default function OverviewAnchorRuntime() {
 
     function onEditEndpointRequest(event) {
       const requested = String(event.detail?.code || "");
-      const code = requested || navSelect?.value || activeCode || codes()[0] || "";
+      const code = requested || activeCode || codes()[0] || "";
       if (!code) {
         setStatus("Select a unit first");
         return;
       }
-      if (navSelect && Array.from(navSelect.options).some((option) => option.value === code)) navSelect.value = code;
       editConnector(code);
       if (anchorForCode(code)) event.detail?.status?.("Drag the lot point, then save its position");
     }
 
     function onLiveUnitsReady() {
-      requestAnimationFrame(() => {
+      if (navigatorFrame) return;
+      navigatorFrame = requestAnimationFrame(() => {
+        navigatorFrame = 0;
+        if (!stage?.isConnected) return;
         refreshAnchorVisuals();
         buildNavigator();
         window.dispatchEvent(new Event("pf-overview-connector-geometry-request"));
@@ -606,8 +617,8 @@ export default function OverviewAnchorRuntime() {
       stage?.removeEventListener("pointercancel", finishAnchorDrag, true);
       navigator?.remove();
       navigator = null;
-      navSelect = null;
       navStatus = null;
+      navSearch = null;
     }
 
     function attach(nextStage) {
@@ -662,6 +673,7 @@ export default function OverviewAnchorRuntime() {
       window.removeEventListener("pf-overview-highlights-changed", onHighlightGeometryChanged);
       window.removeEventListener("pf-overview-pdf-bounds", onHighlightGeometryChanged);
       cancelAnimationFrame(highlightFrame);
+      cancelAnimationFrame(navigatorFrame);
       detachStage();
     };
   }, [storage, projectId]);

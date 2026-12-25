@@ -1,3 +1,5 @@
+import { createOverviewUnitCodeSearch } from "./overviewUnitCodeSearch.js";
+import { subscribeLanguage } from "../i18n/language.js";
 import { connectorPathSegments, connectorsConflict, countConnectorObstacleHits } from "./overviewConnectorGeometry.js";
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
@@ -71,11 +73,27 @@ function svg(tag, attrs) {
 // Editor-only DOM: all hit targets/handles are outside the export's routed-polyline class.
 export function createConnectorEditor({ onUpdate, onFocus }) {
   let state = null, open = false, selected = "", activePoint = -1, history = [], future = [], key = "";
-  let overlay = null, pointer = null, preview = null, zoomWidth = 0;
+  let overlay = null, pointer = null, preview = null;
   const panel = document.createElement("div");
   panel.className = "pf-connector-editor";
   panel.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:1200;display:none;max-width:280px;color:#1f2937;font:12px system-ui,sans-serif;background:#fff;border:1px solid #d8dce2;border-radius:12px;box-shadow:0 6px 24px #0002;padding:8px;";
   document.body.append(panel);
+  const toggle = document.createElement("div");
+  const selection = document.createElement("div");
+  const actions = document.createElement("div");
+  const select = document.createElement("select");
+  select.style.cssText = "display:block;width:100%;padding:5px;margin:5px 0;border:1px solid #ddd;border-radius:6px;";
+  const search = createOverviewUnitCodeSearch({
+    select,
+    onSelect: code => choose(code),
+    labelForCode: code => code
+      + (state?.preferences[code]?.locked ? " 🔒" : "")
+      + (state?.issues.get(code)?.length ? " ⚠" : ""),
+  });
+  selection.append(search.container, select);
+  panel.append(toggle, selection, actions);
+  search.localize();
+  const unsubscribeLanguage = subscribeLanguage(search.localize);
   const button = (label, fn, disabled = false) => {
     const el = document.createElement("button");
     el.type = "button"; el.textContent = label; el.disabled = disabled;
@@ -99,8 +117,17 @@ export function createConnectorEditor({ onUpdate, onFocus }) {
     if (!points || !box()) return null;
     return { mode: "manual", locked, port: { x: clamp((points[0].x - box().x) / Math.max(box().width, 1)), y: clamp((points[0].y - box().y) / Math.max(box().height, 1)) }, points: points.slice(1, -1).map(p => normalizeWaypoint(p, state.frame)) };
   }
+  function followSelection(code) {
+    if (code === selected || pointer) return false;
+    selected = code; activePoint = -1;
+    search.select(code);
+    return true;
+  }
   function choose(code) {
-    selected = code; activePoint = -1; onFocus(code); render();
+    if (pointer) return;
+    followSelection(code);
+    onFocus(code);
+    render();
   }
   function undo(redo = false) {
     const from = redo ? future : history, to = redo ? history : future;
@@ -165,41 +192,37 @@ export function createConnectorEditor({ onUpdate, onFocus }) {
     activePoint = nearest + 1; change(manual(points));
   }
   function render() {
-    overlay?.remove(); overlay = null; panel.replaceChildren();
+    overlay?.remove(); overlay = null;
+    toggle.replaceChildren();
+    actions.replaceChildren();
     if (!state?.svg?.isConnected) { panel.style.display = "none"; return; }
     panel.style.display = "";
     const count = [...state.issues.values()].filter(items => items.length).length;
-    panel.append(button(open ? "Đóng chỉnh dây" : "Chỉnh dây · " + state.routes.length + "/" + state.boxes.length + (count ? " · " + count + " lỗi" : ""), () => { open = !open; render(); }));
+    toggle.append(button(open ? "Đóng chỉnh dây" : "Chỉnh dây · " + state.routes.length + "/" + state.boxes.length + (count ? " · " + count + " lỗi" : ""), () => { open = !open; render(); }));
+    selection.hidden = actions.hidden = !open;
     if (!open) return;
-    const select = document.createElement("select");
-    select.style.cssText = "display:block;width:100%;padding:5px;margin:5px 0;border:1px solid #ddd;border-radius:6px;";
-    select.append(new Option("Chọn dây…", ""));
-    for (const r of state.routes) select.append(new Option(r.code + (state.preferences[r.code]?.locked ? " 🔒" : "") + (state.issues.get(r.code)?.length ? " ⚠" : ""), r.code));
-    select.value = selected; select.onchange = () => choose(select.value); panel.append(select);
+    search.sync(state.boxes.map(box => box.code), selected);
     const r = route(), locked = Boolean(pref()?.locked);
     if (r && box()) {
-      panel.append(button("Auto", () => change(null), locked),
+      actions.append(button("Auto", () => change(null), locked),
         button("Thẳng", () => change(manual([r.points[0], r.points.at(-1)])), locked),
         button("Vuông", () => { const a = r.points[0], b = r.points.at(-1); const elbow = r.points.length === 3 && r.points[1].x === b.x ? { x: a.x, y: b.y } : { x: b.x, y: a.y }; change(manual([a, elbow, b])); }, locked),
         button(locked ? "Mở khóa" : "Khóa", () => change(locked ? { ...pref(), locked: false } : manual(r.points, true))),
         button("Xóa điểm", deletePoint, locked || activePoint <= 0 || activePoint >= r.points.length - 1));
     }
-    panel.append(button("Undo", () => undo(), !history.length), button("Redo", () => undo(true), !future.length));
-    const hint = document.createElement("div"); hint.textContent = "Chọn dây, nhấp đúp để thêm điểm · Kéo điểm · Shift: 45° · Delete: xóa"; hint.style.cssText = "color:#526070;line-height:1.5;margin:6px 2px;"; panel.append(hint);
+    actions.append(button("Undo", () => undo(), !history.length), button("Redo", () => undo(true), !future.length));
+    const hint = document.createElement("div"); hint.textContent = "Chọn dây, nhấp đúp để thêm điểm · Kéo điểm · Shift: 45° · Delete: xóa"; hint.style.cssText = "color:#526070;line-height:1.5;margin:6px 2px;"; actions.append(hint);
     const list = document.createElement("div"); list.style.cssText = "max-height:130px;overflow:auto;border-top:1px solid #e4e7eb;padding-top:5px;";
     for (const [code, issues] of state.issues) if (issues.length) {
       const item = button(code + " · " + issues.join("; "), () => choose(code)); item.style.cssText += "display:block;text-align:left;color:#a13c0a;width:96%;"; list.append(item);
     }
     for (const b of state.boxes) if (!state.routes.some(r => r.code === b.code)) {
-      const item = button(b.code + " · Chưa có tọa độ lô", () => onFocus(b.code));
+      const item = button(b.code + " · Chưa có tọa độ lô", () => choose(b.code));
       item.style.cssText += "display:block;text-align:left;color:#a13c0a;width:96%;"; list.append(item);
     }
     if (!count && state.boxes.length === state.routes.length) list.textContent = "Không có xung đột dây";
-    panel.append(list);
+    actions.append(list);
     overlay = svg("g", { class: "pf-connector-editor-overlay", "aria-hidden": "true" });
-    const rect = state.svg.getBoundingClientRect();
-    zoomWidth = rect.width;
-    const rx = 4 / Math.max(rect.width, 1) * 100, ry = 4 / Math.max(rect.height, 1) * 100;
     for (const item of state.routes) {
       const d = item.points.map((p, i) => (i ? "L" : "M") + (p.x/state.w*100) + " " + (p.y/state.h*100)).join(" ");
       const hit = svg("path", { d, fill:"none", stroke:"transparent", "stroke-width":12, "vector-effect":"non-scaling-stroke" });
@@ -215,7 +238,7 @@ export function createConnectorEditor({ onUpdate, onFocus }) {
       r.points.forEach((point, i) => {
         const end = i === r.points.length - 1;
         const handle = svg("ellipse", { "data-index":i, cx:point.x/state.w*100, cy:point.y/state.h*100,
-          rx, ry, fill: i === activePoint ? "#1689e6" : "#fff", stroke:"#1689e6", "stroke-width":1.5, "vector-effect":"non-scaling-stroke" });
+          fill: i === activePoint ? "#1689e6" : "#fff", stroke:"#1689e6", "stroke-width":1.5, "vector-effect":"non-scaling-stroke" });
         handle.style.pointerEvents = !end && !locked ? "all" : "none";
         handle.style.cursor = "grab";
         if (!end && !locked) handle.addEventListener("pointerdown", e => begin(e, i));
@@ -223,6 +246,17 @@ export function createConnectorEditor({ onUpdate, onFocus }) {
       });
     }
     state.svg.append(overlay);
+    resizeHandles();
+  }
+  function resizeHandles() {
+    const handles = overlay?.querySelectorAll("ellipse[data-index]");
+    if (!handles?.length) return;
+    const { width, height } = state.svg.getBoundingClientRect();
+    if (!width || !height) return;
+    for (const handle of handles) {
+      handle.setAttribute("rx", 400 / width);
+      handle.setAttribute("ry", 400 / height);
+    }
   }
   function keydown(e) {
     if (!open || !state?.svg?.isConnected || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)) return;
@@ -241,16 +275,19 @@ export function createConnectorEditor({ onUpdate, onFocus }) {
   });
   observer.observe(document.body, { childList:true, subtree:true });
   return {
+    followCard(code) {
+      if (followSelection(code) && open && state) render();
+    },
     sync(next) {
       if (next.key !== key) { key = next.key; selected = ""; activePoint = -1; history = []; future = []; }
       state = next;
-      if (!route()) selected = "";
+      if (!next.boxes.some(box => box.code === selected)) selected = next.activeCode || "";
       if (!pointer) render();
     },
-    refresh() { if (open && !pointer && state?.svg?.isConnected && Math.abs(state.svg.getBoundingClientRect().width - zoomWidth) > 1) render(); },
+    refresh() { if (open && !pointer && state?.svg?.isConnected) resizeHandles(); },
     hide() { state = null; pointer = null; overlay?.remove(); overlay = null; panel.style.display = "none"; },
     destroy() {
-      observer.disconnect(); overlay?.remove(); panel.remove();
+      unsubscribeLanguage(); observer.disconnect(); overlay?.remove(); panel.remove();
       window.removeEventListener("keydown", keydown, true); window.removeEventListener("pointermove", move, true);
       window.removeEventListener("pointerup", end, true); window.removeEventListener("pointercancel", end, true);
     }
