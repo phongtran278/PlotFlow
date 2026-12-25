@@ -1,29 +1,28 @@
 # Current checkpoint — PlotFlow
-Record date: 2026-12-19 (Asia/Saigon). Scope: public-safe Context Foundation; no application changes or deployment requested in this docs task.
+Record date: 2026-12-25 (Asia/Saigon). Scope: CMS Phase 06A draft-only configuration contract; no deployment or live data changes. Previous checkpoint: [2026-12-19 Context Foundation](checkpoints/2026-12-19-context-foundation.md).
 
-## Verified GitHub baseline
+## Verified GitHub source refs
 | Ref | SHA | Observed state |
 | --- | --- | --- |
-| main | dd423f497b9146025e4b8bf34ab6ee9a7a3dcf3e | Default review branch |
-| qa/direct-staging-deploy | 0f3243a6a0ab9676523c87f03a807e0a1d83efaf | Latest audited staging source; Detail pan fix |
-| release/direct-production-deploy | 9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9 | Latest audited production source; isolated Detail/Overview drafts and save notifications |
+| main | b5bd5e1dcecdc641b8c4c38317e98688cd6eb99e | Context Foundation merged |
+| qa/direct-staging-deploy | 6f3f1556d06fa5ed5fc6d8bcbf934e59cdc9be3d | PR #343 merged; Overview search and connector selection |
+| release/direct-production-deploy | 9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9 | Unchanged production source from previous checkpoint |
+| feat/cms-phase-06a-config-contract | 5e1a52fdce4922b6b7c49e646bdf39f4582aa0cc | [Draft PR #344](https://github.com/phongtran278/PlotFlow/pull/344), isolated code review |
 
-Comparison at audit: staging 234 unique commits ahead of production, 1 behind; common ancestor 6a237ec3882b940faa11ab866eab906e3c0b347d. This is a dated Git ancestry comparison, not a count of production-ready features. Do not bulk merge.
+Source refs do not establish live deployment. Do not bulk-promote staging to production.
 
-## CI and live state
-- [Staging run 50435333307](https://github.com/phongtran278/PlotFlow/actions/runs/50435333307): completed failure; deploy-staging job failed at "Verify deployed staging homepage and executable entry bundle". Do not infer actual deployed revision from this failure. Diagnosis and live recheck pending.
-- [Production run 50436604083](https://github.com/phongtran278/PlotFlow/actions/runs/50436604083): completed success; deploy-production job succeeded. No independent live browser/endpoint verification performed in this documentation-only audit.
-- No fresh build, browser tests, state/API/database checks or runtime verification executed here. Prior PR descriptions report historical tests but are not a new test pass.
+## Completed and verified
+- Phase 04 and 05 are on staging integration. Their PR discussions report live staging acceptance on 2026-12-21 and 2026-12-22, respectively (PR #328/#329); this checkpoint does not independently repeat those tests.
+- Phase 06A adds only three files: `services/cms-api/src/project-config.js`, its synthetic tests and `docs/architecture/PLOTFLOW_CMS_PHASE_06A_CONFIG_CONTRACT.md`. Diff compared against 6f3f1556d06fa5ed5fc6d8bcbf934e59cdc9be3d: one commit, three added files, no runtime imports or API/DB changes.
+- Local syntax check and eight targeted Node test groups passed. Different low-rise view groupings and high-rise draft shape validated; every draft remains non-activatable without a trusted Engine adapter. No real data used.
+- [CMS CI run 51804936273](https://github.com/phongtran278/PlotFlow/actions/runs/51804936273) was in progress at observation. [Staging run 51804284618](https://github.com/phongtran278/PlotFlow/actions/runs/51804284618) was waiting. Recheck live GitHub status rather than treating either as passed.
+- No browser, database, full workspace acceptance or live deployment verification in this increment. No staging/production promotions, migrations or configuration changes were performed for Phase 06A.
 
-## Workstreams
-- Production recent save-scope change: documented behavior in docs/operations/DESIGN_MANUAL_SAVE_STAGING.md on production; actual runtime acceptance must be separately verified. PR #316–319 describe concurrent save changes/backports.
-- Staging road-width pilot PR #321, CMS media fix PR #320 and prior CMS work are not production approval. Check precise scope, dataset coverage, and current CI/live behavior before further work.
-- Existing staging runbook: docs/handoff/ENVIRONMENT_PARITY.md on staging, with dated baseline and desired release gates. Inspect latest workflow before any release.
+## Next actions (review gates, not automatic authorization)
+1. Review the Phase 06A contract and complete CI on PR #344. The draft is not ready for activation.
+2. Phase 06B: versioned CMS-only drafts and configuration editor with ownership/revision guards; read-only existing project profiles.
+3. Phase 06C–D: private engineering asset ingestion, bounded async tile/index jobs, candidate review and independent inventory mappings. Do not advertise OCR or high-rise activation before verified support.
+4. Phase 06E–F: Engine-owned, idempotent and scoped provisioning, synthetic replication pilots, then hardening; preserve VSP/VGP existing data and permissions. Separate production review.
+5. Continue to verify exact staging/production release markers and independent acceptance before promotion; prior save/export and data isolation protections remain required.
 
-## Next actions (proposed, not automatically authorized)
-1. Review this docs-only PR on main; after approval, read context from main even when working on deployment refs.
-2. Recheck branch heads and CI, investigate staging verification failure using sanitized evidence, then verify actual release marker and UI in authorized staging.
-3. Reconcile production lineage into staging deliberately, preserving CMS isolation and approved production behavior. Evaluate CI and feature-specific acceptance before any release.
-4. Re-read relevant docs and record a new checkpoint for the next approved task.
-
-Context files are public and intentionally exclude private inventories, client details, secrets and chat history. Git is the source of engineering handoff; deployment facts require live verification.
+Public-safe context only; no private inventory, source connections, credentials, client data or chat history.
