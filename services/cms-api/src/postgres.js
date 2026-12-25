@@ -91,6 +91,18 @@ export class PostgresRepository {
   await c.query("INSERT INTO cms.grants(identity_id,permission) VALUES($1,'owner')",[id]);await log(c,id,'bootstrap');
  },true);}
  list(){return this.withClient(async c=>(await c.query(`SELECT e.id,e.slug,e.locale,e.lock_version,e.published_revision_id,e.updated_at,r.title AS title FROM cms.entries e JOIN cms.revisions r ON r.id=e.draft_revision_id AND r.entry_id=e.id ORDER BY e.updated_at DESC,e.id LIMIT 100`)).rows);}
+ // Count every visible draft record and page it in one database snapshot.
+ entryPage(page){return this.withClient(async c=>{
+  const pageSize=50;
+  const {rows:[row]}=await c.query(`WITH records AS (
+    SELECT e.id,e.slug,e.locale,e.lock_version,e.published_revision_id,e.updated_at,r.title
+    FROM cms.entries e JOIN cms.revisions r ON r.id=e.draft_revision_id AND r.entry_id=e.id
+   ), page_rows AS (SELECT * FROM records ORDER BY updated_at DESC,id LIMIT $1 OFFSET $2)
+   SELECT (SELECT count(*)::int FROM records) AS total,
+          (SELECT count(*)::int FROM records WHERE published_revision_id IS NOT NULL) AS published,
+          COALESCE((SELECT json_agg(page_rows ORDER BY updated_at DESC,id) FROM page_rows),'[]'::json) AS entries`,[pageSize,(page-1)*pageSize]);
+  return {...row,page,pageSize};
+ });}
  get(id){return this.withClient(c=>requireEntry(c,id));}
  revisions(id){return this.withClient(async c=>{await requireEntry(c,id);return (await c.query('SELECT id,revision_no,title,created_at FROM cms.revisions WHERE entry_id=$1 ORDER BY revision_no DESC LIMIT 100',[id])).rows;});}
  create(actor,draft){return this.withClient(async c=>{

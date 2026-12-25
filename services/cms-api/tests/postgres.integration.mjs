@@ -138,3 +138,13 @@ test('tenant configuration: row policies, scope, versioned drafts, independent p
   assert.equal((await repo.configurationGet(outsider,b.id,q.id)).lock_version,1);
  }finally{await admin.end();}
 });
+
+test('blog admin pages reach beyond 100 and totals describe all records, including empty pages',async()=>{
+ for(let start=0;start<105;start+=10)await Promise.all(Array.from({length:Math.min(10,105-start)},(_,i)=>repo.create(owner,{...draft,slug:'page-fixture-'+(start+i)})));
+ const publishedFixture=await repo.create(owner,{...draft,slug:'page-published-fixture'});
+ await repo.publish(owner,publishedFixture.id,publishedFixture.lock_version,true);
+ const all=await inspect(async c=>(await c.query('SELECT count(*)::int AS total,count(published_revision_id)::int AS published FROM cms.entries WHERE draft_revision_id IS NOT NULL')).rows[0]);
+ assert.ok(all.total>100);
+ const ids=new Set();for(let page=1;page<=Math.ceil(all.total/50);page++){const r=await repo.entryPage(page);assert.equal(r.total,all.total);assert.equal(r.published,all.published);assert.equal(r.page,page);assert.equal(r.pageSize,50);assert.ok(r.entries.length<=50);for(const e of r.entries){assert.ok(!ids.has(e.id));ids.add(e.id);}}
+ assert.equal(ids.size,all.total);const empty=await repo.entryPage(Math.ceil(all.total/50)+1);assert.deepEqual(empty.entries,[]);assert.equal(empty.total,all.total);
+});
