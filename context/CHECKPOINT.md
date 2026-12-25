@@ -1,29 +1,29 @@
 # Current checkpoint — PlotFlow
-Record date: 2026-12-19 (Asia/Saigon). Scope: public-safe Context Foundation; no application changes or deployment requested in this docs task.
+Record date: 2026-12-25 (Asia/Saigon). Scope: merge Phase 06A into staging source, implement Phase 06B configuration drafts with tenant-scoped ownership. Previous [Phase 06A checkpoint](checkpoints/2026-12-25-cms-phase-06a.md).
 
-## Verified GitHub baseline
+## Verified GitHub source refs
 | Ref | SHA | Observed state |
 | --- | --- | --- |
-| main | dd423f497b9146025e4b8bf34ab6ee9a7a3dcf3e | Default review branch |
-| qa/direct-staging-deploy | 0f3243a6a0ab9676523c87f03a807e0a1d83efaf | Latest audited staging source; Detail pan fix |
-| release/direct-production-deploy | 9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9 | Latest audited production source; isolated Detail/Overview drafts and save notifications |
+| main | b5bd5e1dcecdc641b8c4c38317e98688cd6eb99e | Context Foundation merged |
+| qa/direct-staging-deploy | bfbfa07e6f1e3c4331c93172d3e63ae8a7cdb450 | [PR #344 merged](https://github.com/phongtran278/PlotFlow/pull/344) after CMS CI success |
+| release/direct-production-deploy | 9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9 | Unchanged; no production promotion |
+| feat/cms-phase-06b-tenant-configuration | 5a10059fb70fb1b6e9fba05f9209ad81846c0ea0 | [Draft PR #346](https://github.com/phongtran278/PlotFlow/pull/346) |
 
-Comparison at audit: staging 234 unique commits ahead of production, 1 behind; common ancestor 6a237ec3882b940faa11ab866eab906e3c0b347d. This is a dated Git ancestry comparison, not a count of production-ready features. Do not bulk merge.
+Source refs do not establish live deployment. Do not bulk-promote staging.
 
-## CI and live state
-- [Staging run 50435333307](https://github.com/phongtran278/PlotFlow/actions/runs/50435333307): completed failure; deploy-staging job failed at "Verify deployed staging homepage and executable entry bundle". Do not infer actual deployed revision from this failure. Diagnosis and live recheck pending.
-- [Production run 50436604083](https://github.com/phongtran278/PlotFlow/actions/runs/50436604083): completed success; deploy-production job succeeded. No independent live browser/endpoint verification performed in this documentation-only audit.
-- No fresh build, browser tests, state/API/database checks or runtime verification executed here. Prior PR descriptions report historical tests but are not a new test pass.
+## Completed and verified
+- Phase 06A contract merged to staging integration after CMS CI run [51804936273](https://github.com/phongtran278/PlotFlow/actions/runs/51804936273) succeeded. No independent live verification this session.
+- Phase 06B is one scoped commit on its own review branch, 13 changed files. New configuration tables and composite team/project ownership, verified identity/membership and project roles, PostgreSQL RLS, immutable revision snapshots, optimistic locking and restore. API only available when schema and explicit staging feature flag are enabled. Legacy editorial rights do not grant tenant membership; tenant-only accounts do not receive legacy CMS rights.
+- Studio structured forms for independent project hierarchy, fields, view grouping, inventories, plan declarations, templates & modules, revision history and validation. Low-rise/high-rise defaults; no Engine activation.
+- Local: 39/39 API tests, Vite Admin build, Chromium fixture saved a team/project grouping change and reopened as configuration-only user; mobile and prior editorial flows passed.
+- [CMS CI run 51809268880](https://github.com/phongtran278/PlotFlow/actions/runs/51809268880) passed both jobs (real disposable PostgreSQL migration, cross-team RLS, project grants, revocation, concurrent writes, existing API/gateway regression, Admin build and Chromium fixture). [Masterplan/browser regression 51809268838](https://github.com/phongtran278/PlotFlow/actions/runs/51809268838) in progress at observation; recheck exact head before merge.
+- No actual membership enrollment, live database migration, asset processing, Engine provisioning, production deploy or live acceptance. Existing project catalog and Engine data preserved; no migration/association of existing project profiles yet. See [architecture](https://github.com/phongtran278/PlotFlow/blob/5a10059fb70fb1b6e9fba05f9209ad81846c0ea0/docs/architecture/PLOTFLOW_CMS_PHASE_06B_TENANT_CONFIGURATION.md).
 
-## Workstreams
-- Production recent save-scope change: documented behavior in docs/operations/DESIGN_MANUAL_SAVE_STAGING.md on production; actual runtime acceptance must be separately verified. PR #316–319 describe concurrent save changes/backports.
-- Staging road-width pilot PR #321, CMS media fix PR #320 and prior CMS work are not production approval. Check precise scope, dataset coverage, and current CI/live behavior before further work.
-- Existing staging runbook: docs/handoff/ENVIRONMENT_PARITY.md on staging, with dated baseline and desired release gates. Inspect latest workflow before any release.
+## Next actions (review gates, not automatic authorization)
+1. Complete general CI and review PR #346. Separately authorize staging migration 005, flag and disposable tenant acceptance. Existing CMS/Engine is not globally tenant-isolated.
+2. Implement verified invitation/membership enrollment and revocation workflow, audit management, quotas/pagination and tenant-scoped asset storage before real team access.
+3. Phase 06C–D: scoped private engineering asset ingestion, bounded async tile/index jobs, candidate review, verified inventory connections and independent import mappings. No OCR or high-rise activation claims until verified.
+4. Phase 06E–F: Engine-owned idempotent scoped provisioning, existing project association plan, synthetic replication pilots, operational hardening, separately approved production review. Preserve existing project data/permissions.
+5. Verify exact staging/production release markers, revision/conflict, save/export and isolation acceptance before any promotion.
 
-## Next actions (proposed, not automatically authorized)
-1. Review this docs-only PR on main; after approval, read context from main even when working on deployment refs.
-2. Recheck branch heads and CI, investigate staging verification failure using sanitized evidence, then verify actual release marker and UI in authorized staging.
-3. Reconcile production lineage into staging deliberately, preserving CMS isolation and approved production behavior. Evaluate CI and feature-specific acceptance before any release.
-4. Re-read relevant docs and record a new checkpoint for the next approved task.
-
-Context files are public and intentionally exclude private inventories, client details, secrets and chat history. Git is the source of engineering handoff; deployment facts require live verification.
+Public-safe technical context only. No private inventory, source connections, credentials or chat history.
