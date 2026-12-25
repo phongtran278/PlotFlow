@@ -1,0 +1,31 @@
+name: PlotFlow task handoff
+
+on:
+  pull_request:
+    branches:
+      - main
+      - qa/direct-staging-deploy
+
+permissions:
+  contents: read
+
+jobs:
+  handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: node --test tools/handoff/task-checkpoint.test.mjs
+      - name: Validate changed task records and source checkpoint
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: node tools/handoff/task-checkpoint.mjs check-pr "$BASE_SHA" "$HEAD_SHA" "$HEAD_BRANCH"

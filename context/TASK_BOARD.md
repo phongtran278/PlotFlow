@@ -1,0 +1,39 @@
+# PlotFlow — AI Task Board / Bảng bàn giao công việc
+
+This is the entry point for task-level handoffs across ChatGPT, Claude, Gemini and other agents. / Đây là điểm vào để AI mới nhận từng công việc mà không cần đọc lịch sử chat.
+
+## Current workstreams (dated index, not a live status feed)
+
+| ID | Workstream | Latest known source / record |
+| --- | --- | --- |
+| [PF-CMS-06B](tasks/PF-CMS-06B.md) | CMS tenant-scoped configuration | Staging PR [#346](https://github.com/phongtran278/PlotFlow/pull/346); staging migration/activation/live acceptance must be verified separately |
+| [PF-HANDOFF-001](tasks/PF-HANDOFF-001.md) | Portable task handoff | This review branch; see the task record and PR |
+
+**Find the latest record, not just this list:** read the default-branch board, [open PRs](https://github.com/phongtran278/PlotFlow/pulls) (search by task ID), and the PR's actual head branch. Read `context/tasks/<ID>.md` on that branch. Check commit SHA and updated time. A branch-only record may be newer than main; if the branch has been deleted, read the merged PR/history. Never assume older documentation means work is undone. If there are conflicting records, compare their commits/PRs and coordinate with the owner before editing.
+
+## Task lifecycle
+
+1. Confirm the user's authorized work and target ref. Assign a unique ID such as `PF-CMS-06B`; for a new task use an ID not already in the board, branch records, or open PRs.
+2. Create an approved, scoped task branch from the correct base (e.g. `task/PF-CMS-06B-FIX-01`). Copy [TASK_TEMPLATE.md](TASK_TEMPLATE.md) to `context/tasks/<ID>.md` in that branch. If context/tools are missing on a deployment-derived branch, copy **only** the reviewed handoff files needed, not unrelated main code.
+3. Fill the fields using public-safe facts. Publish the first checkpoint and open a draft PR with `[<ID>]` in the title as soon as practical. Multiple unrelated tasks use separate records/branches; do not compete on a global checkpoint.
+4. Save after each meaningful milestone, before switching models/accounts, and before context/usage limits. Save even if only findings/blockers changed. Do not defer all writing until the final turn.
+5. Review changes and publish only to the approved task branch. Update the board/index on a review branch when registering or archiving a task. PR metadata and per-task records own fast-changing progress; the board is an index.
+6. On continuation, read the record, inspect real HEAD/PR/checks and pending changes, confirm the latest user request, then do the next action. Re-run checks where needed. Close or mark DONE only with evidence; merged, deployed, verified live are distinct.
+
+## Status vocabulary
+
+- `TODO`: not started; `IN_PROGRESS`: underway.
+- `BLOCKED`: cannot proceed without a dependency or approval; `VERIFY`: implementation may exist, acceptance not yet established.
+- `DONE`: agreed scope complete with evidence; `CANCELLED`: owner ended the task.
+
+## One-command checkpoint upload
+
+See [handoff upload guide](../tools/handoff/README.md). After reviewing and committing authorized source changes, edit the task record and run from the repo:
+
+```sh
+node tools/handoff/task-checkpoint.mjs save PF-CMS-06B --push
+```
+
+The tool fills the UTC timestamp, current feature branch and pre-checkpoint source SHA, validates required fields, commits **only that Markdown file**, pushes the approved task branch (including any already committed, reviewed work), and confirms the remote SHA. It refuses deployment/main/detached branches, unexpected origin, staged changes and unrelated dirty files. No force push, merge, deploy or database action. `--local` makes a local checkpoint only. A GitHub connector can instead update the same file on the approved branch and verify the resulting remote commit.
+
+**What cannot be automated:** a file cannot read another AI's private chat, remaining tokens or uncommitted local changes. The active AI must write a sanitized summary while it still has access and before it runs out of context. Never publish credentials, customer data, private URLs, raw logs, chat transcripts or private business information in this public repo.
