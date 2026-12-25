@@ -1,10 +1,10 @@
 # PF-CI-001 — Single-owner CI and deployment
 
 - Status: VERIFY
-- Updated: 2026-12-25T17:27:15.552Z
+- Updated: 2026-12-25T17:27:46.730Z
 - Branch: task/PF-CI-001
-- Source commit: 25f5ba8b324fd920f7a70ffd94a0cee4751e8d36
-- PR: Review branch; PR metadata is authoritative.
+- Source commit: 4a6a12a77f05cb507547cf0400bab1b581890aac
+- PR: [#352](https://github.com/phongtran278/PlotFlow/pull/352), draft review into main.
 - Goal: Use GitHub Actions for build/test and verified releases, Cloudflare for UI/API runtime, preserve all current environments and data; plan eligible supplemental benefits and suitable Azure storage/database.
 - Completed: Audited public workflow sources at staging/production refs, confirmed successful UI and isolated State API deployment jobs, and documented ownership, native build configuration policy and safe cutover gates.
 - Remaining: Verify external build settings and running deployments via authorized dashboard; prepare separately reviewed and tested production State API replacement; assess separate Pages targets and further duplicate-test optimization; validate Azure and benefit eligibility without provisioning.
