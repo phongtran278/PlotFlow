@@ -47,3 +47,7 @@
 - Save acknowledgements are separated from history/list refresh, JSON size is checked in the editors and API, editor navigation waits for in-flight operations, and configuration readiness failures no longer block legacy CMS access for independently authorized users.
 - Local checks: 41 CMS unit tests passed; isolated Vite Admin build passed; Chromium fixture passed including delayed save, failed revision fetch, retry, F5 and tenant-only view. Full PostgreSQL/CI/live authenticated staging verification remains pending. No staging or production deployment, migration or permission change.
 - Next: review PR and exact CI results; verify authenticated staging separately; then tackle conflict resolution, media decoding, pagination, specific constraint error mapping and form validation UX.
+
+## 2026-12-26 — Phase 06B conflict recovery (review only)
+- See [task record](../../context/tasks/PF-CMS-06B-FIX-02.md) and [PR #350](https://github.com/phongtran278/PlotFlow/pull/350), stacked on [PR #349](https://github.com/phongtran278/PlotFlow/pull/349). Code commit `0d790ed5af5b65a0132df980b604dba5bc97af18`. Parent has green CMS and masterplan CI; it remains unmerged.
+- Local: 45 CMS tests, isolated build and synthetic Chromium conflict/retry/form checks passed. Staging and production untouched. Retarget and run full CI after parent merge approval; authenticated acceptance remains pending.
