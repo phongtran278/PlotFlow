@@ -80,9 +80,9 @@ export default function WindowsOverviewViewportRuntime() {
 
     function activeOverlayRoot() {
       if (!stage) return null;
-      return stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)")
-        || stage.querySelector(".pf-live-overview-callouts")
-        || stage;
+      const layer = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
+      if (layer) return layer.dataset.overviewGroup === stage.dataset.overviewGroup ? layer : null;
+      return stage.querySelector(".pf-callouts-leaving") ? null : stage;
     }
 
     function overviewCards() {
@@ -184,6 +184,7 @@ export default function WindowsOverviewViewportRuntime() {
     function emitSelectionChanged() {
       const selected = selectedCards();
       const key = selected.find((card) => card.classList.contains("pf-card-key")) || null;
+      connectorEditor.followCard(codeForCard(key || (selected.length === 1 ? selected[0] : null)));
       window.dispatchEvent(new CustomEvent("pf-overview-card-selection-changed", {
         detail: {
           codes: selected.map(codeForCard).filter(Boolean),
@@ -471,7 +472,7 @@ export default function WindowsOverviewViewportRuntime() {
       const svg = lines[0]?.parentElement;
       if (svg && svg instanceof SVGElement && connectorEditorAvailable(featureFlags, preferences)) {
         connectorEditor.sync({ key: overviewCardLayoutKey(stage) + ":" + stage.dataset.overviewGroup,
-          svg, frame, boxes, routes: complete, issues, preferences, w, h });
+          svg, frame, boxes, routes: complete, issues, preferences, activeCode, w, h });
       } else connectorEditor.hide();
       const missing = [...issues].filter(([, list]) => list.length).map(([code]) => code).join(", ");
       if (stage.dataset.pfManualConnectorConflicts !== missing) stage.dataset.pfManualConnectorConflicts = missing;
