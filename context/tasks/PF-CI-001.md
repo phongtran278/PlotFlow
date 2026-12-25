@@ -1,12 +1,12 @@
 # PF-CI-001 — Single-owner CI and deployment
 
 - Status: VERIFY
-- Updated: 2026-12-25T17:27:46.730Z
+- Updated: 2026-12-25T17:29:04.762Z
 - Branch: task/PF-CI-001
-- Source commit: 4a6a12a77f05cb507547cf0400bab1b581890aac
+- Source commit: a44170bac394a3bd19136002be690a28cdd1a735
 - PR: [#352](https://github.com/phongtran278/PlotFlow/pull/352), draft review into main.
 - Goal: Use GitHub Actions for build/test and verified releases, Cloudflare for UI/API runtime, preserve all current environments and data; plan eligible supplemental benefits and suitable Azure storage/database.
-- Completed: Audited public workflow sources at staging/production refs, confirmed successful UI and isolated State API deployment jobs, and documented ownership, native build configuration policy and safe cutover gates.
+- Completed: Audited public workflow sources at staging/production refs, confirmed successful UI and isolated State API deployment jobs, and documented ownership, native build configuration policy (including retiring unnecessary native PR previews without disabling the legacy production route) and safe cutover gates.
 - Remaining: Verify external build settings and running deployments via authorized dashboard; prepare separately reviewed and tested production State API replacement; assess separate Pages targets and further duplicate-test optimization; validate Azure and benefit eligibility without provisioning.
 - Changed files: docs/operations/CI_BUILD_OWNERSHIP.md; context/TASK_BOARD.md, context/tasks/PF-CI-001.md, context/CHECKPOINT.md, context/checkpoints/2026-12-26-ci-build-ownership.md, context/CHANGELOG.md, context/DECISIONS.md.
 - Tests: Existing GitHub runs 51813293370 (staging UI/CMS), 49748583136 (isolated State API), 50436604083 (production UI), 51813293395 (CMS foundation) succeeded. Handoff PR CI pending.
