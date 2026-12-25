@@ -11,3 +11,8 @@ This records public-safe context changes, not application releases.
 - Recorded latest audited source refs and draft PR #344; verified eight local synthetic test groups and a three-file additive diff.
 - Recorded pending CI and Phase 06B–F next gates; no new runtime endpoint or data mutation, no deployment.
 - Added immutable [checkpoint](checkpoints/2026-12-25-cms-phase-06a.md).
+
+## 2026-12-25 — CMS Phase 06B tenant configuration
+- Recorded PR #344 merge, draft PR #346, independent team configuration architecture and verified local/CMS CI results; overall regression pending at observation.
+- Recorded remaining rollout gates, no live migrations or grants, and no production changes.
+- Added immutable [checkpoint](checkpoints/2026-12-25-cms-phase-06b.md).
