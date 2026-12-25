@@ -1,5 +1,6 @@
 // CMS editorial CRUD and published-only staging blog.
 import {configurationRoute,handleConfiguration} from './configuration.js';
+import {MAX_JSON_BODY_BYTES,jsonBodyTooLarge} from './json-body.js';
 import {isBlogRoute,blogResponse,previewResponse} from './blog.js';
 import {mediaRoute,publicMediaRoute,mediaEnabled,handleMedia} from './media.js';
 import {PAGE_ROOT,PAGE_ITEM,PAGE_PREVIEW,isLandingRoute,landingResponse,landingPreview,validateLanding,landingMediaIds} from './landing.js';
@@ -8,7 +9,7 @@ import {parseMeta,parseLink,parseImage,mediaIds} from './blog-content.js';
 export const STAGING_ORIGIN = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
 const ROOT = '/v1/cms/admin';
 const ENTRY = /^\/v1\/cms\/admin\/entries\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(publish|unpublish|revisions|restore))?$/;
-const MAX_BODY = 32 * 1024;
+const MAX_BODY = MAX_JSON_BODY_BYTES;
 const headers = { 'cache-control':'private, no-store', 'x-content-type-options':'nosniff', 'referrer-policy':'no-referrer', 'x-robots-tag':'noindex, nofollow', 'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" };
 const reply = (body,status=200,extra={}) => Response.json(body,{status,headers:{...headers,...extra}});
 export class CmsError extends Error { constructor(status,code){super(code);this.status=status;this.code=code;} }
@@ -25,7 +26,7 @@ export function validateDraft(input){
     if(['image','cover'].includes(block.type)&&!parseImage(block.text))fail(422,'invalid_image_reference');
     if(block.type==='cover'&&(i>1||(i===1&&input.body[0].type!=='meta')))fail(422,'cover_position');
   }
-  if(new TextEncoder().encode(JSON.stringify(input)).byteLength>MAX_BODY) fail(413,'body_too_large');
+  if(jsonBodyTooLarge(input)) fail(413,'body_too_large');
   return {slug:input.slug,locale:input.locale,title:input.title.trim(),body:input.body.map(b=>({type:b.type,text:b.text}))};
 }
 async function readJson(request){
@@ -68,11 +69,17 @@ export function createCms({authenticate,repositoryFactory}){
       const repo=await repositoryFactory(env);
       const rights=await repo.permissions(actor);
       const bootstrapEligible=String(env.CMS_BOOTSTRAP_OWNER_EMAIL||'').trim().toLowerCase()===identity.email.trim().toLowerCase() && identity.email.length>0 && !(await repo.hasOwner());
-      const configReady=env.CMS_CONFIG_ENABLED==='1'&&(configMatch||isShell||path===ROOT+'/me')&&repo.configurationReady&&await repo.configurationReady();
-      const configAccess=configReady&&await repo.configurationAccess(actor);
-      if(configMatch){if(!configReady)fail(404,'not_found');if(!configAccess)fail(403,'configuration_forbidden');return await handleConfiguration({request,match:configMatch,repo,actor,reply,readJson,revision,etag,allowedMethod});}
-      if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible&&!configAccess)fail(403,'cms_forbidden');return asset(request,env,'/index.html');}
-      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible&&!configAccess)fail(403,'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(rights.length&&mediaEnabled(env)?{mediaEnabled:true}:{}),...(configAccess?{configurationEnabled:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
+      let configReady=false,configAccess=false,configUnavailable=false;
+      if(env.CMS_CONFIG_ENABLED==='1'&&(configMatch||isShell||path===ROOT+'/me')){
+        try{
+          configReady=!!repo.configurationReady&&await repo.configurationReady();
+          if(configReady)configAccess=await repo.configurationAccess(actor);
+        }catch{configUnavailable=true;}
+      }
+      // Never infer tenant access from an unavailable authorization check.
+      if(configMatch){if(configUnavailable)fail(503,'configuration_unavailable');if(!configReady)fail(404,'not_found');if(!configAccess)fail(403,'configuration_forbidden');return await handleConfiguration({request,match:configMatch,repo,actor,reply,readJson,revision,etag,allowedMethod});}
+      if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible&&!configAccess)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return asset(request,env,'/index.html');}
+      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible&&!configAccess)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(rights.length&&mediaEnabled(env)?{mediaEnabled:true}:{}),...(configAccess?{configurationEnabled:true}:{}),...(configUnavailable?{configurationUnavailable:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
       if(path===ROOT+'/bootstrap'){
         allowedMethod(request,['POST']);if(!bootstrapEligible)fail(403,'bootstrap_forbidden');
         await repo.bootstrap(actor);return reply({ok:true},201);

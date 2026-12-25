@@ -5,15 +5,15 @@ import {createServer} from 'node:http';import fs from 'node:fs/promises';import 
 const m=process.env.PLOTFLOW_PLAYWRIGHT_MODULE;if(!m)throw Error('Playwright module required');const {chromium}=await import(pathToFileURL(m).href);
 const dist=path.resolve(import.meta.dirname,'../dist');let record=null,media=null,imageBytes=null,project=null,landing=null;const mediaId='00000000-0000-0000-0000-000000000031';const testImage=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAUCAYAAADskT9PAAAAPElEQVR4nGP8f8KogoEIILusoJ0YdaQCJloYOuqAUQeMOmDUAaQARpm8Rf8H0gEDHgKjDhh1wKgDRh0AAGn7Bn0v8/LXAAAAAElFTkSuQmCC','base64');
 const cfgRoot='/v1/cms/admin/configuration/teams',cfgTeam='00000000-0000-0000-0000-000000000050',cfgProject='00000000-0000-0000-0000-000000000051';
-let teamDraft=null,configDraft=null,tenantOnly=false,configHistory=[];
+let teamDraft=null,configDraft=null,tenantOnly=false,configHistory=[],failHistory=false,releaseSave=null;
 const server=createServer(async(req,res)=>{const p=new URL(req.url,'http://localhost').pathname;
  if(p.startsWith(cfgRoot)){
   res.setHeader('Content-Type','application/json');let data;
   const body=async()=>{let raw='';for await(const c of req)raw+=c;return JSON.parse(raw);};
   if(p===cfgRoot){if(req.method==='POST'){teamDraft={id:cfgTeam,...await body(),can_create_project:true};data=teamDraft;}else data={teams:teamDraft?[teamDraft]:[],can_create_team:!tenantOnly};}
   else if(p===cfgRoot+'/'+cfgTeam+'/projects'){if(req.method==='POST'){const d=await body();configDraft={...d,id:cfgProject,team_id:cfgTeam,can_edit:true,lock_version:1,draft:starter(d.kind)};configHistory=[{version:1,action:'create'}];data=configDraft;}else data={projects:configDraft?[configDraft]:[]};}
-  else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+cfgProject+'/revisions')data={revisions:configHistory};
-  else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+cfgProject){if(req.method==='PATCH'){assert.equal(req.headers['if-match'],'"'+configDraft.lock_version+'"');configDraft={...configDraft,draft:await body(),lock_version:configDraft.lock_version+1};configHistory.unshift({version:configDraft.lock_version,action:'edit'});}data=configDraft;}
+  else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+cfgProject+'/revisions'){if(failHistory){failHistory=false;res.statusCode=503;data={error:'cms_unavailable'};}else data={revisions:configHistory};}
+  else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+cfgProject){if(req.method==='PATCH'){assert.equal(req.headers['if-match'],'"'+configDraft.lock_version+'"');const draft=await body();if(failHistory)await new Promise(resolve=>{const timer=setTimeout(resolve,5000);releaseSave=()=>{clearTimeout(timer);resolve();};});configDraft={...configDraft,draft,lock_version:configDraft.lock_version+1};configHistory.unshift({version:configDraft.lock_version,action:'edit'});}data=configDraft;}
   else{res.statusCode=404;data={error:'not_found'};}res.end(JSON.stringify(data));return;
  }
  if(p==='/v1/cms/admin/media/'+mediaId&&imageBytes){res.setHeader('Content-Type','image/webp');res.end(imageBytes);return;}
@@ -26,7 +26,22 @@ await page.getByLabel('New team name').fill('Team fixture');await page.getByRole
 await page.getByLabel('Project name',{exact:true}).fill('Config fixture');await page.getByLabel('Project code',{exact:true}).fill('CFG');await page.getByRole('button',{name:'Create project draft'}).click();
 await page.getByRole('heading',{name:'Config fixture'}).waitFor();await page.getByRole('button',{name:'Views',exact:true}).click();
 await page.getByRole('checkbox',{name:'Dãy',exact:true}).first().check();await page.getByRole('checkbox',{name:'Phân khu',exact:true}).first().uncheck();
-await page.getByRole('button',{name:'Save configuration'}).click();await page.getByText('Configuration saved.').waitFor();assert.deepEqual(configDraft.draft.views[0].groupBy,['row']);
+failHistory=true;
+await page.getByRole('button',{name:'Save configuration'}).click();
+const pagesNav=page.getByRole('navigation').getByRole('button',{name:'Pages',exact:true});
+assert.equal(await pagesNav.isDisabled(),true);
+for(let i=0;i<200&&!releaseSave;i++)await new Promise(resolve=>setTimeout(resolve,10));
+assert.ok(releaseSave,'save request must reach fixture');
+releaseSave();
+await page.getByText('Configuration saved.').waitFor();
+await page.getByText('Revision history could not load. Your saved draft is not affected.').waitFor();
+assert.deepEqual(configDraft.draft.views[0].groupBy,['row']);
+assert.equal(configDraft.lock_version,2);
+assert.equal(await page.getByRole('button',{name:'Save configuration'}).isDisabled(),true);
+await page.getByRole('button',{name:'Retry history'}).click();
+await page.getByText('v2 · edit').waitFor();
+assert.equal(await page.getByText('Revision history could not load. Your saved draft is not affected.').count(),0);
+
 tenantOnly=true;await page.reload();await page.getByRole('heading',{name:'Project configuration'}).waitFor();
 assert.equal(await page.getByRole('navigation').getByRole('button',{name:'Content records'}).count(),0);
 await page.getByLabel('Team',{exact:true}).selectOption(cfgTeam);await page.getByRole('button',{name:/Config fixture/}).click();await page.getByRole('button',{name:'Views',exact:true}).click();assert.equal(await page.getByRole('checkbox',{name:'Dãy',exact:true}).first().isChecked(),true);

@@ -41,3 +41,9 @@
 
 ## 2026-12-21 — CMS Phase 05 / Landing Builder
 - Staging-only implementation; see [Phase 05 staging runbook](../architecture/PLOTFLOW_CMS_PHASE_05_STAGING.md). Pending CI, migration and real UAT; no existing project landing cutover or Engine changes.
+
+## 2026-12-26 — CMS reliability / Phase 06B (review only)
+- Candidate: `fix/cms-save-reliability-20261226` from staging `2d1d4bfb96bb46fb2bbcabeea7b1d29aec1fcefa`; see [dated checkpoint](CMS_RELIABILITY_20261226.md).
+- Save acknowledgements are separated from history/list refresh, JSON size is checked in the editors and API, editor navigation waits for in-flight operations, and configuration readiness failures no longer block legacy CMS access for independently authorized users.
+- Local checks: 41 CMS unit tests passed; isolated Vite Admin build passed; Chromium fixture passed including delayed save, failed revision fetch, retry, F5 and tenant-only view. Full PostgreSQL/CI/live authenticated staging verification remains pending. No staging or production deployment, migration or permission change.
+- Next: review PR and exact CI results; verify authenticated staging separately; then tackle conflict resolution, media decoding, pagination, specific constraint error mapping and form validation UX.
