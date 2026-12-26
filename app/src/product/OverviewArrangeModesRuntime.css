@@ -34,3 +34,40 @@
 .pf-arrange-preview-chip.pf-numbered-preview-chip{min-height:0;font-size:clamp(5px,1vw,8px)}
 
 .pf-arrange-gap-control[hidden]{display:none}
+
+.pf-arrange-alternatives > summary {
+  cursor: pointer;
+  color: var(--pf-ink);
+  font-size: 12px;
+  padding: 8px 4px;
+}
+.pf-arrange-alternatives[open] {
+  display: grid;
+  gap: 5px;
+}
+.pf-arrange-preview-modes [data-arrange-mode] {
+  display: grid;
+  gap: 4px;
+}
+.pf-arrange-preview-modes [data-arrange-mode] strong {
+  font-size: 11px;
+}
+.pf-arrange-preview-modes [data-arrange-mode] small[data-arrange-mode-status]:not([hidden]) {
+  display: block;
+  color: var(--pf-muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+.pf-arrange-preview-modes .is-unavailable small[data-arrange-mode-status]:not([hidden]) {
+  color: var(--pf-ink);
+}
+.pf-arrange-feedback {
+  min-height: 1.5em;
+  margin: 5px 0 0;
+  color: var(--pf-ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.pf-arrange-feedback:empty {
+  display: none;
+}
