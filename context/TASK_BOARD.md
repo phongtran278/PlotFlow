@@ -12,6 +12,7 @@ This is the entry point for task-level handoffs across ChatGPT, Claude, Gemini a
 | [PF-CI-001](tasks/PF-CI-001.md) | Single-owner build and deploy | PR [#352](https://github.com/phongtran278/PlotFlow/pull/352) merged into main; API cutover still gated |
 | [PF-CI-002](https://github.com/phongtran278/PlotFlow/blob/task/PF-CI-002/context/tasks/PF-CI-002.md) | Production State API CI validation | Review PR [#355](https://github.com/phongtran278/PlotFlow/pull/355); credentialless compile succeeded, no production deploy |
 | [PF-CI-003](tasks/PF-CI-003.md) | Protected production State API release | Review-only workflow, deliberately unarmed; see task record |
+| [PF-CI-006](tasks/PF-CI-006.md) | Production State API Wrangler 4.177.0 upgrade | Branch `task/PF-CI-006`; credentialless candidate review only, no production dispatch |
 
 | [PF-CI-004](https://github.com/phongtran278/PlotFlow/pull/369) | Offline exact artifact rehearsal | Draft review; prior validation and synthetic runtime evidence |
 | [PF-CI-005](tasks/PF-CI-005.md) | Isolated Cloudflare artifact rehearsal | Draft PR [#370](https://github.com/phongtran278/PlotFlow/pull/370); Wrangler 4.177.0 + sanitized classifier verified ([run 51946794930](https://github.com/phongtran278/PlotFlow/actions/runs/51946794930): no-rebuild verify + 5/5 live smoke PASS); owner env cleanup pending |
