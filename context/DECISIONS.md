@@ -13,4 +13,6 @@ Record date: 2026-12-19. These decisions summarize already-public repo sources; 
 | PF-007 | Staging work only | CMS media normalization and earlier CMS phases are separate from production backports. | PR #304/#305/#307/#320 |
 | PF-008 | Proposed for review | Add GitHub-first handoff; public-safe docs, current checkpoint plus immutable history; review-only branch. | This documentation PR |
 
+| PF-009 | Source-documented / proposed configuration policy | GitHub Actions owns build/test and verified UI deployments; Cloudflare runs the UI/API. Avoid duplicate native builds for targets with a verified GitHub alternative. Retain production State API legacy route until separately validated and approved. Azure and student benefits remain subject to eligibility, security and cost review. | 2026-12-26; docs/operations/CI_BUILD_OWNERSHIP.md |
+
 Append new records with source, date, rationale, status and superseding ID when applicable. Do not erase prior decisions. Private approvals/data cannot be published here merely to make context complete.
