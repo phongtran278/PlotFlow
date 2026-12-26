@@ -1,13 +1,13 @@
 # Current checkpoint — PlotFlow
 
-Recorded: 2026-12-26T12:38:47Z (UTC). Scope: CMS Phase 06C staging merge & deploy handoff; docs-only update on review branch.
+Recorded: 2026-12-26T13:27:47Z (UTC). Scope: CMS Phase 06D tenant-scoped media staging merge & deploy handoff; docs-only update on review branch.
 
 ## Observed GitHub refs before this review PR
 
 | Ref | SHA | Observed state |
 | --- | --- | --- |
-| main | 2ea5a0584bb5220a767ce686788eb5129458bd50 | PF-CI-003 PR #359 merged |
-| qa/direct-staging-deploy | 821e69d794bfd119184f51982dd7888684ddd0b5 | CMS Phase 06C PR #368 merged; CMS CI & staging deploy succeeded (feature remains double-gated OFF pending migration 009 + flag) |
+| main | 7670e48f18ef9b7e2f8e3b17cb19c6c4ef1a3b7f | PF-CI-005 (#370), PF-CI-006 (#371), and Phase 06C handoff (#372) merged |
+| qa/direct-staging-deploy | d29bc17002b8aadd27ae6ccb406a61ba74e17b70 | CMS Phase 06D PR #374 merged; CMS CI & staging deploy succeeded (06C & 06D both double-gated OFF pending Azure migrations 009+010 and flags) |
 | release/direct-production-deploy | 9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9 | Unchanged; no production deploy |
 
 Public CI results and ownership: [CI ownership runbook](../docs/operations/CI_BUILD_OWNERSHIP.md). GitHub builds/tests and deploys verified UI and staging CMS bundles. Legacy-named State API is bound to production UI, not isolated staging; retain its established route until tested replacement and approval. External settings and live acceptance require authorized verification; no database migration, flag change, or real user grant was executed in this handoff.
@@ -15,7 +15,8 @@ Public CI results and ownership: [CI ownership runbook](../docs/operations/CI_BU
 ## Task continuation
 
 Start at [TASK_BOARD.md](TASK_BOARD.md); read latest record on actual task branch/PR:
-- [PF-CMS-06C-ACCESS-01](tasks/PF-CMS-06C-ACCESS-01.md): PR [#368](https://github.com/phongtran278/PlotFlow/pull/368) merged into `qa/direct-staging-deploy` (`821e69d`); post-merge [CMS CI 51948245644](https://github.com/phongtran278/PlotFlow/actions/runs/51948245644) and [regression + deploy-staging 51948245619](https://github.com/phongtran278/PlotFlow/actions/runs/51948245619) succeeded. **Remaining:** authorized staging DB backup, apply `009_team_access.sql`, enable `CMS_TEAM_ACCESS_ENABLED=1` on staging CMS Worker, run live synthetic non-owner QA.
+- [PF-CMS-06D-MEDIA-01](tasks/PF-CMS-06D-MEDIA-01.md): PR [#374](https://github.com/phongtran278/PlotFlow/pull/374) merged into `qa/direct-staging-deploy` (`d29bc17`); post-merge [CMS CI 51953834553](https://github.com/phongtran278/PlotFlow/actions/runs/51953834553) and [regression + deploy-staging 51953834652](https://github.com/phongtran278/PlotFlow/actions/runs/51953834652) succeeded (`deploy-production` skipped). **Remaining:** authorized staging DB backup, apply `009_team_access.sql` then `010_team_media.sql`, enable `CMS_TEAM_ACCESS_ENABLED=1` and `CMS_TEAM_MEDIA_ENABLED=1` on staging CMS Worker, run live synthetic QA.
+- [PF-CMS-06C-ACCESS-01](tasks/PF-CMS-06C-ACCESS-01.md): PR [#368](https://github.com/phongtran278/PlotFlow/pull/368) merged into `qa/direct-staging-deploy` (`821e69d`); post-merge [CMS CI 51948245644](https://github.com/phongtran278/PlotFlow/actions/runs/51948245644) and [regression + deploy-staging 51948245619](https://github.com/phongtran278/PlotFlow/actions/runs/51948245619) succeeded.
 - [PF-CMS-06B](tasks/PF-CMS-06B.md): PR [#361](https://github.com/phongtran278/PlotFlow/pull/361) merged (`50c99f8`); rollout handoff PR [#363](https://github.com/phongtran278/PlotFlow/pull/363) open (draft).
 - [PF-CI-001](tasks/PF-CI-001.md): build ownership and outstanding production API cutover gates; PR #352 merged.
 - [PF-CI-002](https://github.com/phongtran278/PlotFlow/pull/355): credentialless State API validation on legacy source, [run 51822560781](https://github.com/phongtran278/PlotFlow/actions/runs/51822560781) succeeded; do not merge or deploy before production-impact approval.
@@ -23,7 +24,7 @@ Start at [TASK_BOARD.md](TASK_BOARD.md); read latest record on actual task branc
 - [PF-CI-005](tasks/PF-CI-005.md) & [PF-CI-006](tasks/PF-CI-006.md): **DONE** — PR #370 (`07f57194`) and PR #371 (`1cc853a9`) merged into `main`; `plotflow-state-api-rehearsal-deploy` deleted (`HTTP 404`); no production dispatch.
 - [PF-HANDOFF-001](tasks/PF-HANDOFF-001.md): checkpoint tooling; PR #348 merged into main.
 
-Dated record: [CI board sync & PR hygiene](checkpoints/2026-12-26-ci-board-sync-and-pr-hygiene.md) and [CMS Phase 06C staging deploy handoff](checkpoints/2026-12-26-cms-06c-staging-deploy.md). Previous records: [CI build ownership](checkpoints/2026-12-26-ci-build-ownership.md), [State API validation](checkpoints/2026-12-26-state-api-validation.md), [protected release](checkpoints/2026-12-26-protected-api-release.md), [Production API Wrangler upgrade](checkpoints/2026-12-26-production-api-wrangler-upgrade.md), [task handoff](checkpoints/2026-12-25-task-handoff.md). Next: run authorized staging-only backup, migration `009_team_access.sql`, enable `CMS_TEAM_ACCESS_ENABLED=1`, and execute synthetic QA. Do not alter production, Engine, or real Access grants.
+Dated record: [CMS Phase 06D staging deploy handoff](checkpoints/2026-12-26-cms-06d-staging-deploy.md), [CI board sync & PR hygiene](checkpoints/2026-12-26-ci-board-sync-and-pr-hygiene.md), and [CMS Phase 06C staging deploy handoff](checkpoints/2026-12-26-cms-06c-staging-deploy.md). Previous records: [CI build ownership](checkpoints/2026-12-26-ci-build-ownership.md), [State API validation](checkpoints/2026-12-26-state-api-validation.md), [protected release](checkpoints/2026-12-26-protected-api-release.md), [Production API Wrangler upgrade](checkpoints/2026-12-26-production-api-wrangler-upgrade.md), [task handoff](checkpoints/2026-12-25-task-handoff.md). Next: run authorized staging-only backup, apply `009_team_access.sql` and `010_team_media.sql`, enable `CMS_TEAM_ACCESS_ENABLED=1` and `CMS_TEAM_MEDIA_ENABLED=1` on staging CMS Worker, and execute synthetic QA. Do not alter production, Engine, or real Access grants.
 
 ## 2026-12-26 follow-up — isolated artifact rehearsal
 

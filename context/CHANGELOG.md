@@ -36,3 +36,10 @@ This records public-safe context changes, not application releases.
 ## 2026-12-26 — Production State API Wrangler 4.177.0 upgrade (PF-CI-006)
 - Added PF-CI-006 production State API workflow upgrade (`wrangler@4.177.0`, Node `>= 22.19.0` check, sanitized failure classification) and [checkpoint](checkpoints/2026-12-26-production-api-wrangler-upgrade.md). Verified via PR #371 credentialless `candidate` and `handoff` CI; no production dispatch.
 - Merged PR #370 (`07f57194`) and PR #371 (`1cc853a9`) into `main`; verified `plotflow-state-api-rehearsal-deploy` deleted (`HTTP 404`); marked `PF-CI-005` and `PF-CI-006` `DONE`; closed 7 superseded non-CMS PRs (`#369, #355, #182, #111, #116, #115, #78`, branches preserved). Recorded in [hygiene checkpoint](checkpoints/2026-12-26-ci-board-sync-and-pr-hygiene.md).
+
+## 2026-12-26 — CMS Phase 06D tenant-scoped media staging merge & handoff
+- Merged PR [#374](https://github.com/phongtran278/PlotFlow/pull/374) (`PF-CMS-06D-MEDIA-01`) into `qa/direct-staging-deploy` at `d29bc17002b8aadd27ae6ccb406a61ba74e17b70`.
+- Verified post-merge [CMS CI 51953834553](https://github.com/phongtran278/PlotFlow/actions/runs/51953834553) and [regression + deploy-staging 51953834652](https://github.com/phongtran278/PlotFlow/actions/runs/51953834652) succeeded (`deploy-production` skipped).
+- Feature is double-gated OFF (`CMS_TEAM_MEDIA_ENABLED=1` and schema migration `010` check). No database migration, flag change, real grant, Engine, or production change executed.
+- Registered `PF-CMS-06D-MEDIA-01` on `TASK_BOARD.md`, updated `CHECKPOINT.md`, added [task record](tasks/PF-CMS-06D-MEDIA-01.md) and immutable [checkpoint](checkpoints/2026-12-26-cms-06d-staging-deploy.md).
+
