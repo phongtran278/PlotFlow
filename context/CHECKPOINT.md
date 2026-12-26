@@ -1,6 +1,6 @@
 # Current checkpoint — PlotFlow
 
-Recorded: 2026-12-25T17:27:15.552Z (UTC). Scope: CI ownership review; not a product release.
+Recorded: 2026-12-26T01:48:06.348Z (UTC). Scope: CI ownership review; not a product release.
 
 ## Observed GitHub refs before this review PR
 
@@ -15,8 +15,9 @@ Public CI results and ownership: [CI ownership runbook](../docs/operations/CI_BU
 ## Task continuation
 
 Start at [TASK_BOARD.md](TASK_BOARD.md); read latest record on actual task branch/PR:
-- [PF-CI-001](tasks/PF-CI-001.md): build ownership and outstanding production API cutover gates.
+- [PF-CI-001](tasks/PF-CI-001.md): build ownership and outstanding production API cutover gates; review PR #352.
+- [PF-CI-002](https://github.com/phongtran278/PlotFlow/pull/355): credentialless State API validation on legacy source, [run 51822560781](https://github.com/phongtran278/PlotFlow/actions/runs/51822560781) succeeded; do not merge or deploy before production-impact approval.
 - [PF-CMS-06B](tasks/PF-CMS-06B.md): independently verify current branch, migration, activation and live acceptance.
 - [PF-HANDOFF-001](tasks/PF-HANDOFF-001.md): checkpoint tooling; PR #348 merged into main.
 
-Dated record: [CI build ownership](checkpoints/2026-12-26-ci-build-ownership.md). Previous [handoff history](checkpoints/2026-12-25-task-handoff.md) remains unchanged. Next: review docs PR and CI, then separately scope production API cutover and Azure read-only audit. Do not infer production approval or data migration.
+Dated record: [CI build ownership](checkpoints/2026-12-26-ci-build-ownership.md). Previous [handoff history](checkpoints/2026-12-25-task-handoff.md) remains unchanged. Follow-up: [State API validation checkpoint](checkpoints/2026-12-26-state-api-validation.md). Next: review latest CI and independently verify live bindings, protected release route, isolated staging and rollback. Azure private operational/billing evidence belongs outside the public repository. Do not infer production approval or data migration.

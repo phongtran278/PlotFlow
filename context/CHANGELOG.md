@@ -15,3 +15,5 @@ This records public-safe context changes, not application releases.
 ## 2026-12-26 — Single-owner build and release review
 - Registered PF-CI-001 and [CI ownership runbook](../docs/operations/CI_BUILD_OWNERSHIP.md), citing verified GitHub Actions release jobs and maintaining distinct environment ownership.
 - Documented legacy production API exception, preview behavior, safe cutover gates and Azure/education eligibility review. Docs-only review; no application code, workflow or data changes.
+
+- Follow-up: registered PF-CI-002 review PR #355, cited successful credentialless production API compile and artifact; appended [validation checkpoint](checkpoints/2026-12-26-state-api-validation.md). No new production release authorized.
