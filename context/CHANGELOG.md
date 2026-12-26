@@ -25,3 +25,5 @@ This records public-safe context changes, not application releases.
 - PF-CI-005 milestone: GitHub artifact reuse/no-bundle dry-run succeeded (run 51938733199); deployment intentionally skipped. Isolated branch-only environment created without secrets/variables; task handoff CI succeeded. Live test remains gated.
 
 - PF-CI-005 live milestone: verified candidate uploaded to isolated Worker; Wrangler CLI nonzero but separate 5/5 HTTP smoke checks passed (run 51944732400). Dedicated token revoked, deploy workflow disarmed, no real data or production changes. Cleanup and post-upload diagnostics remain before official cutover.
+
+- PF-CI-005 Wrangler fix: documented Cloudflare Sep 2026 `/workers/subdomain` HTTP 403/10000 behavior for single-Worker tokens on older Wrangler; upgraded rehearsal workflow to `wrangler@4.177.0` with Node >= 22.19.0 guard and sanitized dry-run classifier (`6d1f73be`). Run 51946794930 passed both `verify` (artifact reuse, no rebuild) and `smoke-only` (5/5). Repo-level secrets clean; environment secret cleanup requires owner UI reauthentication (API 403). No production or staging changes.
