@@ -10,7 +10,8 @@ This is the entry point for task-level handoffs across ChatGPT, Claude, Gemini a
 | [PF-HANDOFF-001](tasks/PF-HANDOFF-001.md) | Portable task handoff | PR [#348](https://github.com/phongtran278/PlotFlow/pull/348) merged into main; historical record |
 | [PF-CI-001](tasks/PF-CI-001.md) | Single-owner build and deploy | PR [#352](https://github.com/phongtran278/PlotFlow/pull/352) merged into main; API cutover still gated |
 | [PF-CI-002](https://github.com/phongtran278/PlotFlow/blob/task/PF-CI-002/context/tasks/PF-CI-002.md) | Production State API CI validation | Review PR [#355](https://github.com/phongtran278/PlotFlow/pull/355); credentialless compile succeeded, no production deploy |
-| [PF-CI-003](tasks/PF-CI-003.md) | Protected production State API release | Review-only workflow, deliberately unarmed; see task record |
+| [PF-CI-003](tasks/PF-CI-003.md) | Protected production State API release | [PR #359](https://github.com/phongtran278/PlotFlow/pull/359) merged to main, deliberately unarmed; follow PF-CI-004 |
+| [PF-CI-004](tasks/PF-CI-004.md) | Manual validation and exact artifact rehearsal | [Run 51937288123](https://github.com/phongtran278/PlotFlow/actions/runs/51937288123); no production deploy; independent live acceptance pending |
 
 **Find the latest record, not just this list:** read the default-branch board, [open PRs](https://github.com/phongtran278/PlotFlow/pulls) (search by task ID), and the PR's actual head branch. Read `context/tasks/<ID>.md` on that branch. Check commit SHA and updated time. A branch-only record may be newer than main; if the branch has been deleted, read the merged PR/history. Never assume older documentation means work is undone. If there are conflicting records, compare their commits/PRs and coordinate with the owner before editing.
 
@@ -40,3 +41,4 @@ node tools/handoff/task-checkpoint.mjs save PF-CMS-06B --push
 The tool fills the UTC timestamp, current feature branch and pre-checkpoint source SHA, validates required fields, commits **only that Markdown file**, pushes the approved task branch (including any already committed, reviewed work), and confirms the remote SHA. It refuses deployment/main/detached branches, unexpected origin, staged changes and unrelated dirty files. No force push, merge, deploy or database action. `--local` makes a local checkpoint only. A GitHub connector can instead update the same file on the approved branch and verify the resulting remote commit.
 
 **What cannot be automated:** a file cannot read another AI's private chat, remaining tokens or uncommitted local changes. The active AI must write a sanitized summary while it still has access and before it runs out of context. Never publish credentials, customer data, private URLs, raw logs, chat transcripts or private business information in this public repo.
+
