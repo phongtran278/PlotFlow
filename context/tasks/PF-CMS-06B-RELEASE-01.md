@@ -1,12 +1,12 @@
 # PF-CMS-06B-RELEASE-01 — Cumulative CMS staging acceptance
 
 - Status: BLOCKED
-- Updated: 2026-12-26 (Asia/Saigon)
+- Updated: 2026-12-26T03:03:35Z
 - Branch: task/PF-CMS-06B-RELEASE-01
-- Source commit: 9940263a2e0bb6def7180078406c03ec961d64f5
-- PR: [Cumulative candidate #361](https://github.com/phongtran278/PlotFlow/pull/361); release handoff docs-only.
+- Source commit: 41e40667397939d23e2eb7d77c590784ad1c20c1
+- PR: [Cumulative candidate #361](https://github.com/phongtran278/PlotFlow/pull/361); [release handoff #363](https://github.com/phongtran278/PlotFlow/pull/363), docs-only.
 - Goal: Reconcile the cumulative CMS candidate and complete gated staging-only activation; no Engine or production change.
-- Completed: Verified #346 merge and successful staging Worker/UI deploy run 51813293370, #361 exact head, ancestry (30 commits ahead, zero behind current staging), 56 scoped CMS/docs files, final CMS CI and general regression successful. Authenticated staging Admin loaded legacy editorial modules; Project Configuration not visible, activation not established.
+- Completed: Verified #346 merge and successful staging Worker/UI deploy run 51813293370, #361 exact head, ancestry (30 commits ahead, zero behind current staging), 57 scoped CMS/docs files (candidate head 9940263a2e0bb6def7180078406c03ec961d64f5), final CMS CI and general regression successful. Authenticated staging Admin loaded legacy editorial modules; Project Configuration not visible, activation not established.
 - Remaining: Approved backup and recoverability check, read-only migration state, apply only missing 005–008 in order, candidate #361 merge and staging pipeline, enable flag, synthetic acceptance and rollback checks.
 - Changed files: Release handoff record only; application changes remain on candidate #361.
 - Tests: [CMS foundation 51886808081](https://github.com/phongtran278/PlotFlow/actions/runs/51886808081) both jobs success, [masterplan/browser 51886808064](https://github.com/phongtran278/PlotFlow/actions/runs/51886808064) media/browser passed, deploy jobs skipped on PR; prior staging run 51813293370 successfully deployed Worker/UI. Read-only authenticated Admin UI check; no live writes.
