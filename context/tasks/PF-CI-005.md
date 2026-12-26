@@ -1,9 +1,9 @@
 # PF-CI-005 — Isolated State API artifact rehearsal
 
 - Status: VERIFY
-- Updated: 2026-12-26T12:23:34.340Z
+- Updated: 2026-12-26T12:58:44.218Z
 - Branch: task/PF-CI-005
-- Source commit: 21ad71af4d8ca477d0d040a3453c9aa90fac959a
+- Source commit: e1351901d7e87c584728c98c495231212676c348
 - PR: #370 (draft)
 - Goal: Rehearse the GitHub-built State API artifact on a separate Cloudflare Worker without production, shared staging, or real data changes.
 - Completed: Owner-approved Worker-only token uploaded exact GitHub-built artifact (run 51944227093, original artifact SHA verified). Cloudflare dashboard showed fba084db, Ready, 100% traffic, Wrangler/API token; Wrangler CLI returned nonzero so original smoke skipped. Token revoked and absent from list. Removed deploy job and upload-token references from branch. Identified documented Cloudflare Sep 2026 cause (older Wrangler calls account-level /workers/subdomain post-deploy with HTTP 403/10000 on single-Worker Editor tokens; fixed in latest Wrangler per Cloudflare Sep 22, 2026 update). Upgraded rehearsal workflow to Wrangler 4.177.0 with Node >= 22.19.0 guard and sanitized dry-run error classifier (commit 6d1f73be). Re-verified via run 51946794930: verify (artifact reuse, no rebuild) and smoke-only (5/5 live checks) both succeeded. Verified no rehearsal secrets at repo level.
