@@ -524,7 +524,7 @@ export function createOverviewArrangeSolver({ items, bounds, topPx, projectId, c
   }
 
   function solveMixedPerimeter() {
-    if (!bounds || items.some(item => !item.anchor.resolved)) return { feasible: false };
+    if (!bounds || items.some(item => !item.anchor.resolved)) return { feasible: false, reason: "All lots need a map position" };
     const protectedAreas = overviewProtectedMapAreas(projectId, bounds);
     const avoid = overviewConnectorObstacles(projectId, { ...bounds, x: 0, y: 0 });
     const preferredGap = Math.max(6, gapPreference);
@@ -543,12 +543,12 @@ export function createOverviewArrangeSolver({ items, bounds, topPx, projectId, c
         const key = JSON.stringify([ratio, items.map(item => layout[item.code])]);
         if (seen.has(key)) continue;
         seen.add(key);
-        if (++attempts > 36) return { feasible: false, reason: "No safe layout found" };
+        if (++attempts > 36) return { feasible: false, reason: "No readable connector layout fits this group" };
         const routes = connectorRoutes(layout, ratio, bounds, undefined, MIXED_PERIMETER_LAYOUT);
         if (routes?.length === items.length) return { feasible: true, layout, ratio, gap, lanes: 4, routes };
       }
     }
-    return { feasible: false, reason: "No safe layout found" };
+    return { feasible: false, reason: "No readable connector layout fits this group" };
   }
 
   function supportsPerimeter() {
@@ -694,35 +694,45 @@ export function createOverviewArrangeSolver({ items, bounds, topPx, projectId, c
       + (1 - (ratio ?? 1)) * 0.9 + Math.max(0, gapPreference - gap) / 180 - Math.min(22, Math.max(0, gap - gapPreference)) / 260 + lanes * 0.12 + imbalance * 0.018;
   }
 
+  function validateSolution(mode, solution) {
+    if (!solution?.feasible) return solution;
+    if (mode === LOT_NUMBER_LAYOUT) {
+      const markers = solution.markers ?? numberedMarkers(solution.layout, solution.ratio, bounds);
+      return markers?.length === items.length ? { ...solution, markers }
+        : { feasible: false, reason: "No safe layout found" };
+    }
+
+    const routes = solution.routes ?? connectorRoutes(solution.layout, solution.ratio, bounds, undefined,
+      mode === MIXED_PERIMETER_LAYOUT ? mode : mode === PERIMETER_LAYOUT);
+    return routes?.length === items.length ? { ...solution, routes }
+      : { feasible: false, reason: "Connectors touch or cross" };
+  }
+
   function findSolution() {
-    if (items.some(item => !item.anchor.resolved)) return undefined;
-    if (supportsMixedPerimeter() && solutionFor(MIXED_PERIMETER_LAYOUT).feasible) return MIXED_PERIMETER_LAYOUT;
-    // A numbered layout keeps labels readable when strict connectors would require miniature cards.
-    if (items.length >= 5 && solutionFor(LOT_NUMBER_LAYOUT).feasible) return LOT_NUMBER_LAYOUT;
-    const first = MODES.slice(0, 3).find(mode => {
-      solutions.set(mode, solve(mode, 64));
-      return solutions.get(mode).feasible;
-    });
-    if (first) return first;
-    return supportsCorners() && solutionFor("corners").feasible ? "corners" : undefined;
+    if (items.some(item => !item.anchor.resolved)) {
+      return { solution: { feasible: false, reason: "All lots need a map position" } };
+    }
+    // Prefer full wires at a readable size. On a tight map, try numbers before shrinking further.
+    const modes = [
+      ...(supportsMixedPerimeter() ? [MIXED_PERIMETER_LAYOUT] : []),
+      ...(items.length >= 5 ? [LOT_NUMBER_LAYOUT] : []),
+      ...MODES.slice(0, 3),
+      ...(supportsCorners() ? ["corners"] : []),
+    ];
+    for (const mode of modes) {
+      const candidate = MODES.includes(mode) ? solve(mode, 64) : solutionFor(mode);
+      const solution = validateSolution(mode, candidate);
+      if (solution?.feasible) return { mode, solution };
+    }
+    return { solution: { feasible: false, reason: "No safe layout found" } };
   }
 
   function resolve(mode) {
-    if (mode === "initial-wires") {
-      mode = supportsMixedPerimeter() ? MIXED_PERIMETER_LAYOUT : "smart";
-    } else if (mode === "automatic") {
-      mode = findSolution();
-      if (!mode) return { solution: { feasible: false, reason: items.some(item => !item.anchor.resolved)
-        ? "All lots need a map position" : "No safe layout found" } };
-    }
-    const solution = mode === "affected" ? solveAffected() : solutionFor(mode);
-    if (!solution?.feasible) return { mode, solution };
-    if (mode === LOT_NUMBER_LAYOUT) {
-      return { mode, solution: { ...solution, markers: solution.markers ?? numberedMarkers(solution.layout, solution.ratio, bounds) } };
-    }
-    const routes = solution.routes ?? connectorRoutes(solution.layout, solution.ratio, bounds, undefined,
-      mode === MIXED_PERIMETER_LAYOUT ? mode : mode === PERIMETER_LAYOUT);
-    return { mode: mode === "affected" ? "smart" : mode, solution: { ...solution, routes } };
+    if (mode === "automatic") return findSolution();
+    if (mode === "initial-wires") mode = supportsMixedPerimeter() ? MIXED_PERIMETER_LAYOUT : "smart";
+    const candidate = mode === "affected" ? solveAffected() : solutionFor(mode);
+    const solution = validateSolution(mode, candidate);
+    return { mode: mode === "affected" ? "smart" : mode, solution };
   }
 
   function solveAffected() {
