@@ -22,3 +22,7 @@ Start at [TASK_BOARD.md](TASK_BOARD.md); read latest record on actual task branc
 - [PF-HANDOFF-001](tasks/PF-HANDOFF-001.md): checkpoint tooling; PR #348 merged into main.
 
 Dated record: [CI build ownership](checkpoints/2026-12-26-ci-build-ownership.md). Previous [handoff history](checkpoints/2026-12-25-task-handoff.md) remains unchanged. Follow-up: [State API validation checkpoint](checkpoints/2026-12-26-state-api-validation.md). [Protected release checkpoint](checkpoints/2026-12-26-protected-api-release.md). Next: validate review workflow, private environment protection, live bindings, isolated staging and rollback. Azure private operational/billing evidence belongs outside the public repository. Do not infer production approval or data migration.
+
+## CMS cumulative review — 2026-12-26
+
+[PF-CMS-06B-RELEASE-01](tasks/PF-CMS-06B-RELEASE-01.md): [#361](https://github.com/phongtran278/PlotFlow/pull/361) final candidate checks passed, unmerged. Prior #346 staging deployment confirmed by GitHub; authenticated Admin lacked Configuration navigation. Backup, staged migration/flag and live synthetic acceptance remain gated. See [dated evidence](checkpoints/2026-12-26-cms-release-readiness.md). This does not change the separately gated production API work above.
