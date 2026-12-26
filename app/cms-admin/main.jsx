@@ -10,8 +10,8 @@ import ConfigurationStudio from './ConfigurationStudio.jsx';
 import ProjectRegistry from './ProjectRegistry.jsx';
 import {splitBody,packBody} from '../../services/cms-api/src/blog-content.js';
 const ROOT='/v1/cms/admin';
-async function api(path,{method='GET',body,version}={}){
- const headers={};if(body!==undefined)headers['content-type']='application/json';if(version)headers['if-match']=`"${version}"`;
+async function api(path,{method='GET',body,version,requestKey}={}){
+ const headers={};if(body!==undefined)headers['content-type']='application/json';if(requestKey)headers['idempotency-key']=requestKey;if(version)headers['if-match']=`"${version}"`;
  const result=await fetch(ROOT+path,{method,headers,credentials:'same-origin',cache:'no-store',...(body!==undefined&&{body:JSON.stringify(body)})});
  let data;try{data=await result.json();}catch{throw Error('CMS unavailable. Please sign in again or retry.');}
  if(!result.ok)throw Error(data.error||'Request failed');return data;
