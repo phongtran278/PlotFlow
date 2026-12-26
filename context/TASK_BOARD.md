@@ -7,6 +7,7 @@ This is the entry point for task-level handoffs across ChatGPT, Claude, Gemini a
 | ID | Workstream | Latest known source / record |
 | --- | --- | --- |
 | [PF-CMS-06B](tasks/PF-CMS-06B.md) | CMS tenant-scoped configuration | Staging PR [#346](https://github.com/phongtran278/PlotFlow/pull/346); staging migration/activation/live acceptance must be verified separately |
+| [PF-CMS-06B-RELEASE-01](tasks/PF-CMS-06B-RELEASE-01.md) | Cumulative CMS staging rollout | Candidate [#361](https://github.com/phongtran278/PlotFlow/pull/361), final CI successful; operator migration and live QA gated |
 | [PF-HANDOFF-001](tasks/PF-HANDOFF-001.md) | Portable task handoff | PR [#348](https://github.com/phongtran278/PlotFlow/pull/348) merged into main; historical record |
 | [PF-CI-001](tasks/PF-CI-001.md) | Single-owner build and deploy | PR [#352](https://github.com/phongtran278/PlotFlow/pull/352) merged into main; API cutover still gated |
 | [PF-CI-002](https://github.com/phongtran278/PlotFlow/blob/task/PF-CI-002/context/tasks/PF-CI-002.md) | Production State API CI validation | Review PR [#355](https://github.com/phongtran278/PlotFlow/pull/355); credentialless compile succeeded, no production deploy |
