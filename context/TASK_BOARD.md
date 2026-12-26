@@ -11,6 +11,7 @@ This is the entry point for task-level handoffs across ChatGPT, Claude, Gemini a
 | [PF-CI-001](tasks/PF-CI-001.md) | Single-owner build and deploy | PR [#352](https://github.com/phongtran278/PlotFlow/pull/352) merged into main; API cutover still gated |
 | [PF-CI-002](https://github.com/phongtran278/PlotFlow/blob/task/PF-CI-002/context/tasks/PF-CI-002.md) | Production State API CI validation | Review PR [#355](https://github.com/phongtran278/PlotFlow/pull/355); credentialless compile succeeded, no production deploy |
 | [PF-CI-003](tasks/PF-CI-003.md) | Protected production State API release | Review-only workflow, deliberately unarmed; see task record |
+| [PF-CI-006](tasks/PF-CI-006.md) | Production State API Wrangler 4.177.0 upgrade | Branch `task/PF-CI-006`; credentialless candidate review only, no production dispatch |
 
 **Find the latest record, not just this list:** read the default-branch board, [open PRs](https://github.com/phongtran278/PlotFlow/pulls) (search by task ID), and the PR's actual head branch. Read `context/tasks/<ID>.md` on that branch. Check commit SHA and updated time. A branch-only record may be newer than main; if the branch has been deleted, read the merged PR/history. Never assume older documentation means work is undone. If there are conflicting records, compare their commits/PRs and coordinate with the owner before editing.
 
