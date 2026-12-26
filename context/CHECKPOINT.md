@@ -22,3 +22,10 @@ Start at [TASK_BOARD.md](TASK_BOARD.md); read latest record on actual task branc
 - [PF-HANDOFF-001](tasks/PF-HANDOFF-001.md): checkpoint tooling; PR #348 merged into main.
 
 Dated record: [CI build ownership](checkpoints/2026-12-26-ci-build-ownership.md). Previous [handoff history](checkpoints/2026-12-25-task-handoff.md) remains unchanged. Follow-up: [State API validation checkpoint](checkpoints/2026-12-26-state-api-validation.md). [Protected release checkpoint](checkpoints/2026-12-26-protected-api-release.md). Next: validate review workflow, private environment protection, live bindings, isolated staging and rollback. Azure private operational/billing evidence belongs outside the public repository. Do not infer production approval or data migration.
+
+
+## 2026-12-26 follow-up — isolated artifact rehearsal
+
+PR #359 merged: main 2ea5a0584bb5220a767ce686788eb5129458bd50. Credentialless run [51937288123](https://github.com/phongtran278/PlotFlow/actions/runs/51937288123) passed; deployment skipped. See prior offline review [#369](https://github.com/phongtran278/PlotFlow/pull/369). [PF-CI-005](tasks/PF-CI-005.md) is a branch-only rehearsal using the existing candidate without another build; a separate Worker has no real storage/auth. Live upload remains gated, not completed. No production change was authorized.
+
+Dated: [Isolated artifact rehearsal](checkpoints/2026-12-26-isolated-artifact-rehearsal.md).

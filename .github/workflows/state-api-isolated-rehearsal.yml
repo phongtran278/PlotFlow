@@ -1,0 +1,167 @@
+name: Isolated State API artifact rehearsal
+
+on:
+  push:
+    branches: [task/PF-CI-005]
+    paths:
+      - '.github/workflows/state-api-isolated-rehearsal.yml'
+      - 'context/tasks/PF-CI-005.md'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: plotflow-state-api-isolated-rehearsal
+  cancel-in-progress: false
+
+env:
+  CANDIDATE_RUN: '51937288123'
+  CANDIDATE_NAME: plotflow-production-state-api-candidate-51937288123-1
+  SOURCE_SHA: 2aef5c2111cf8c76f48b207d86566fe0443d4b28
+  WORKFLOW_SHA: 2ea5a0584bb5220a767ce686788eb5129458bd50
+  BUNDLE_SHA: d36e7b0558cb7640cdabe43547bcc46dd411c5dff7b9f12c6e20f96d9b8dd58f
+
+jobs:
+  verify:
+    if: github.repository == 'phongtran278/PlotFlow' && github.ref == 'refs/heads/task/PF-CI-005'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 2ea5a0584bb5220a767ce686788eb5129458bd50
+          persist-credentials: false
+          lfs: false
+          sparse-checkout: tools/production-state-api
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: phongtran278/PlotFlow
+          run-id: 51937288123
+          name: plotflow-production-state-api-candidate-51937288123-1
+          path: ${{ runner.temp }}/candidate
+      - name: Verify existing artifact without cloud credentials
+        run: |
+          set -euo pipefail
+          test -z "${CLOUDFLARE_API_TOKEN:-}"
+          candidate="$RUNNER_TEMP/candidate"
+          (cd "$candidate" && sha256sum --check --strict --status SHA256SUMS)
+          node tools/production-state-api/verify-release.mjs verify "$candidate" "$SOURCE_SHA" "$WORKFLOW_SHA"
+          printf '%s  %s\n' "$BUNDLE_SHA" "$candidate/bundle/index.js" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/rehearsal"
+          cp "$candidate/bundle/index.js" "$RUNNER_TEMP/rehearsal/index.js"
+          printf '{"type":"module","private":true}\n' > "$RUNNER_TEMP/rehearsal/package.json"
+          # Construct a fresh standalone config; never use the production config to deploy.
+          cat > "$RUNNER_TEMP/rehearsal/wrangler.json" <<'JSON'
+          {
+            "name": "plotflow-state-api-rehearsal",
+            "main": "index.js",
+            "compatibility_date": "2026-10-01",
+            "compatibility_flags": ["nodejs_compat"],
+            "workers_dev": true,
+            "preview_urls": false,
+            "routes": [],
+            "keep_vars": false,
+            "vars": {"PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS": "1"}
+          }
+          JSON
+          npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund wrangler@4.102.0
+          (cd "$RUNNER_TEMP/rehearsal" && WRANGLER_SEND_METRICS=false "$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" deploy --config wrangler.json --no-bundle --dry-run --outdir "$RUNNER_TEMP/dry-run")
+          cmp "$RUNNER_TEMP/rehearsal/index.js" "$RUNNER_TEMP/dry-run/index.js"
+          echo "Existing candidate verified and no-bundle dry-run passed. No cloud access." >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-rehearsal:
+    needs: verify
+    # Never run from main, pull requests, or a routine docs checkpoint.
+    if: github.repository == 'phongtran278/PlotFlow' && github.ref == 'refs/heads/task/PF-CI-005' && contains(github.event.head_commit.message, '[run-isolated-rehearsal]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: plotflow-state-api-rehearsal-deploy
+    steps:
+      - name: Check separate rehearsal environment gate
+        env:
+          ENABLED: ${{ vars.PLOTFLOW_REHEARSAL_ENABLED }}
+        run: test "$ENABLED" = '1'
+      - uses: actions/checkout@v5
+        with:
+          ref: 2ea5a0584bb5220a767ce686788eb5129458bd50
+          persist-credentials: false
+          lfs: false
+          sparse-checkout: tools/production-state-api
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: phongtran278/PlotFlow
+          run-id: 51937288123
+          name: plotflow-production-state-api-candidate-51937288123-1
+          path: ${{ runner.temp }}/candidate
+      - name: Recheck original artifact and create empty isolated config
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/candidate"
+          (cd "$candidate" && sha256sum --check --strict --status SHA256SUMS)
+          node tools/production-state-api/verify-release.mjs verify "$candidate" "$SOURCE_SHA" "$WORKFLOW_SHA"
+          printf '%s  %s\n' "$BUNDLE_SHA" "$candidate/bundle/index.js" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/rehearsal"
+          cp "$candidate/bundle/index.js" "$RUNNER_TEMP/rehearsal/index.js"
+          printf '{"type":"module","private":true}\n' > "$RUNNER_TEMP/rehearsal/package.json"
+          cat > "$RUNNER_TEMP/rehearsal/wrangler.json" <<'JSON'
+          {
+            "name": "plotflow-state-api-rehearsal",
+            "main": "index.js",
+            "compatibility_date": "2026-10-01",
+            "compatibility_flags": ["nodejs_compat"],
+            "workers_dev": true,
+            "preview_urls": false,
+            "routes": [],
+            "keep_vars": false,
+            "vars": {"PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS": "1"}
+          }
+          JSON
+          npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund wrangler@4.102.0
+          (cd "$RUNNER_TEMP/rehearsal" && WRANGLER_SEND_METRICS=false "$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" deploy --config wrangler.json --no-bundle --dry-run --outdir "$RUNNER_TEMP/dry-run")
+          cmp "$RUNNER_TEMP/rehearsal/index.js" "$RUNNER_TEMP/dry-run/index.js"
+      - name: Deploy exact bytes to the rehearsal Worker only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PLOTFLOW_REHEARSAL_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PLOTFLOW_REHEARSAL_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Isolated Worker token required}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Account ID required}"
+          cd "$RUNNER_TEMP/rehearsal"
+          "$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" deploy --config wrangler.json --no-bundle --message "Isolated artifact rehearsal $SOURCE_SHA" > "$RUNNER_TEMP/rehearsal-deploy.log" 2>&1 || { echo "::error::Isolated upload failed; inspect privately. No production deployment was attempted."; exit 1; }
+          echo "Prebuilt bundle uploaded to isolated Worker." >> "$GITHUB_STEP_SUMMARY"
+      - name: Live read-only smoke tests, no real data
+        env:
+          REHEARSAL_URL: ${{ secrets.PLOTFLOW_REHEARSAL_URL }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const base = new URL(process.env.REHEARSAL_URL);
+          assert.equal(base.protocol, 'https:');
+          assert.match(base.hostname, /^plotflow-state-api-rehearsal\.[a-z0-9-]+\.workers\.dev$/);
+          assert.equal(base.pathname, '/');
+          assert.equal(base.port + base.username + base.password + base.search + base.hash, '');
+          async function check(path, options, status, output) {
+            const result = await fetch(new URL(path, base), {...options, redirect: 'error'});
+            assert.equal(result.status, status);
+            assert.deepEqual(await result.json(), output);
+          }
+          await check('/health', {}, 200, {ok:true, service:'plotflow-state-api'});
+          await check('/diagnostics', {}, 200, {accessTeamConfigured:false, accessAudienceConfigured:false, projectPermissionsConfigured:false, stagingStorageConfigured:false});
+          await check('/v1/projects/synthetic-rehearsal/state', {}, 503, {error:'preview_state_disabled'});
+          await check('/v1/projects/synthetic-rehearsal/state', {method:'PUT', headers:{'content-type':'application/json'}, body:'{}'}, 503, {error:'preview_state_disabled'});
+          await check('/not-a-route', {}, 404, {error:'not_found'});
+          console.log('5 isolated live smoke checks passed.');
+          JS
+          echo "5 isolated live smoke checks passed; no real storage/auth configured." >> "$GITHUB_STEP_SUMMARY"
