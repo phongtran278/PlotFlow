@@ -400,6 +400,8 @@ export const interfaceMessages = {
   "The map changed. The layout is being recalculated.": {"en": "The map changed. The layout is being recalculated.", "vi": "Mặt bằng vừa thay đổi. Đang tính lại bố cục."},
   "Unlock the connectors before applying Auto Arrange.": {"en": "Unlock the connectors before applying Auto Arrange.", "vi": "Mở khóa dây nối trước khi áp dụng bố cục."},
   "No readable connector layout fits this group": {"en": "No readable connector layout fits this group", "vi": "Chưa có bố cục nối đủ dây với cỡ thẻ dễ đọc cho nhóm này"},
+  "Recalculate {{1}} manually edited connectors": {"en": "Recalculate {{1}} manually edited connectors", "vi": "Tính lại {{1}} dây đã chỉnh tay"},
+  "Manually edited wires cross in this layout. To apply it, recalculate those wires.": {"en": "Manually edited wires conflict in this layout. Recalculate them to apply the layout.", "vi": "Dây chỉnh tay bị xung đột trong bố cục này. Chọn tính lại các dây đó để áp dụng."},
   "Choose a layout solution": {"en": "Choose a layout solution", "vi": "Chọn phương án bố cục"},
   "Layout preview": {"en": "Layout preview", "vi": "Xem trước bố cục"},
   "Smart L/R": {"en": "Smart L/R", "vi": "Phân hai bên tự động"},

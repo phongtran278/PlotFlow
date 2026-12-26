@@ -1,13 +1,17 @@
 import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewDiagonalLimit, overviewGroupStyleKey } from "./overviewHandoverGroups.js";
 import { applyOverviewCardCorners } from "./overviewCardCorners.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
-import { PERIMETER_LAYOUT, MIXED_PERIMETER_LAYOUT } from "./overviewPerimeterLayout.js";
+import { PERIMETER_LAYOUT, MIXED_PERIMETER_LAYOUT, DENSE_GRID_LAYOUT } from "./overviewPerimeterLayout.js";
 import { LOT_NUMBER_LAYOUT, renderOverviewLotMarkers } from "./overviewLotNumbers.js";
 import { useEffect } from "react";
 import { localizeRuntime, t } from "../i18n/language.js";
 import { readArtworkCoverage } from "./overviewArtworkCoverage.js";
 import "./OverviewArrangeModesRuntime.css";
 import { CENTER_PAD_PX, MODES, clamp, createOverviewArrangeSolver } from "./overviewArrangeSolver.js";
+
+import { completeConnectorRoutes, connectorIssues } from "./overviewConnectorEditor.js";
+import { DENSE_GRID_CLEARANCE } from "./overviewConnectorGeometry.js";
+import { overviewConnectorObstacles } from "./overviewProtectedMapAreas.js";
 
 const ARRANGE_UI_KEY = "plotflow-overview-arrange-preview-v1";
 function readJson(key, fallback = {}) {
@@ -50,6 +54,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
     let requestedMode = null;
     let pendingMode = null;
     let showingRecommendation = false;
+    let rerouteManual = false;
     const attemptedAutoLayouts = new WeakSet();
     const ui = { gap: clamp(readJson(ARRANGE_UI_KEY, {}).gap ?? 14, 0, 120) };
 
@@ -232,13 +237,33 @@ export default function OverviewArrangeLogicRuntimeV3() {
       canvas.querySelector("[data-arrange-reason]").textContent = t(reason, items.length);
     }
 
+    function previewManualWires(routes, bounds, boxes) {
+      const control = overlay.querySelector("[data-arrange-manual-control]");
+      const prefs = readJson(`${overviewCardLayoutKey(stage)}:connector-routes`, {});
+      const count = items.filter(item => prefs[item.code]?.mode === "manual").length;
+      control.hidden = selectedSolution.routing !== DENSE_GRID_LAYOUT || !count;
+      if (control.hidden) return { routes, conflicts: false };
+      control.querySelector("input").checked = rerouteManual;
+      control.querySelector("span").textContent = t("Recalculate {{1}} manually edited connectors", count);
+      if (rerouteManual || !routes || !boxes) return { routes, conflicts: false };
+
+      const safe = safeArea(bounds);
+      const frame = { x: 0, y: safe.topPx, width: bounds.width, height: safe.heightPx };
+      const actual = completeConnectorRoutes(routes.map(({ code, points }) => ({
+        code, a: points[0], b: points.at(-1),
+      })), routes, prefs, frame, boxes);
+      const avoid = overviewConnectorObstacles(geometry.projectId, { width: bounds.width, height: bounds.height });
+      return { routes: actual, conflicts: [...connectorIssues(actual, boxes, avoid, DENSE_GRID_CLEARANCE).values()]
+        .some(issues => issues.length > 0) };
+    }
+
     function renderSelected() {
       if (!canvas || !selectedSolution?.feasible) return;
       canvas.removeAttribute("aria-busy");
       const bounds = pdfBounds();
       if (!bounds) return;
       const safe = safeArea(bounds);
-      const { sized, sideContractSatisfied, numberedMarkers, connectorRoutes } = createOverviewArrangeSolver(geometry);
+      const { sized, sideContractSatisfied, numberedMarkers, connectorRoutes, layoutBoxes } = createOverviewArrangeSolver(geometry);
       canvas.innerHTML = "";
       const reserved = document.createElement("div");
       reserved.className = "pf-arrange-preview-safe-top";
@@ -259,7 +284,9 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const labels = new Map(markers?.map(marker => [marker.code, marker.label]));
       const routes = numbered ? null
         : selectedSolution.routes ?? connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds, undefined, selectedSolution.routing ?? (selectedMode === MIXED_PERIMETER_LAYOUT ? MIXED_PERIMETER_LAYOUT : selectedMode === PERIMETER_LAYOUT));
-      const routeByCode = new Map((routes || []).map(route => [route.code, route.points]));
+      const manual = previewManualWires(routes, bounds, selectedSolution.routing === DENSE_GRID_LAYOUT
+        ? layoutBoxes(selectedSolution.layout, selectedSolution.ratio, bounds) : null);
+      const routeByCode = new Map((manual.routes || []).map(route => [route.code, route.points]));
       items.forEach((item) => {
         const point = selectedSolution.layout[item.code];
         if (!point) return;
@@ -306,7 +333,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const conflicts = numbered ? markers?.length !== items.length : routes?.length !== items.length;
       const sideOk = sideContractSatisfied(selectedMode, selectedSolution.layout, selectedSolution.ratio, bounds);
       const hint = overlay.querySelector("[data-arrange-hint]");
-      hint.textContent = t(numbered ? "Match the number on each card to its lot. Drag a card to adjust the layout."
+      hint.textContent = t(manual.conflicts ? "Manually edited wires cross in this layout. To apply it, recalculate those wires." : numbered ? "Match the number on each card to its lot. Drag a card to adjust the layout."
         : "Auto Arrange keeps cards below the header and checks each connector from card to lot. Preferred gap is reduced automatically when needed. All left/right stay strict.");
       const gapControl = overlay.querySelector(".pf-arrange-gap-control");
       gapControl.hidden = numbered;
@@ -323,8 +350,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
       }
       const apply = overlay.querySelector("[data-arrange-apply]");
       if (apply) {
-        apply.disabled = conflicts || !sideOk;
-        apply.textContent = t(!sideOk ? "Keep cards on selected side" : conflicts ? (numbered ? "No safe layout found" : "Resolve connector conflict") : "Apply layout");
+        apply.disabled = conflicts || manual.conflicts || !sideOk;
+        apply.textContent = t(manual.conflicts ? "Resolve connector conflict" : !sideOk ? "Keep cards on selected side" : conflicts ? (numbered ? "No safe layout found" : "Resolve connector conflict") : "Apply layout");
       }
     }
 
@@ -342,7 +369,11 @@ export default function OverviewArrangeLogicRuntimeV3() {
         selectedMode = result.mode;
         selectedSolution = structuredClone(result.solution);
         renderSelected();
-        announceLayout(t("{{1}} is ready. {{2}}", nameForMode(request), cardScaleLabel(selectedSolution)));
+        if (!overlay.querySelector("[data-arrange-apply]").disabled) {
+          announceLayout(t("{{1}} is ready. {{2}}", nameForMode(request), cardScaleLabel(selectedSolution)));
+        } else {
+          announceLayout(cardScaleLabel(selectedSolution));
+        }
         return;
       }
 
@@ -461,7 +492,11 @@ export default function OverviewArrangeLogicRuntimeV3() {
       localStorage.setItem(overviewCardLayoutKey(stage), JSON.stringify(layout));
       if (!numbered && !selectedSolution.affected) {
         const key = `${overviewCardLayoutKey(stage)}:connector-routes`;
-        items.forEach(item => { if (preferences[item.code]?.mode !== "manual") delete preferences[item.code]; });
+        items.forEach(item => {
+          if (preferences[item.code]?.mode !== "manual" || (selectedSolution.routing === DENSE_GRID_LAYOUT && rerouteManual)) {
+            delete preferences[item.code];
+          }
+        });
         localStorage.setItem(key, JSON.stringify(preferences));
       }
       window.dispatchEvent(new CustomEvent("pf-overview-auto-arranged", {
@@ -511,6 +546,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
 
     function showFailure(solution) {
       selectedSolution = solution ?? null;
+      overlay.querySelector("[data-arrange-manual-control]").hidden = true;
       renderEmptyState();
       overlay.querySelector(".pf-arrange-gap-control").hidden = false;
       overlay.querySelector("footer>span").textContent = "";
@@ -545,6 +581,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       if (!geometry) return;
       const { supportsCorners, supportsMixedPerimeter, supportsPerimeter } = createOverviewArrangeSolver(geometry);
       scope = "all";
+      rerouteManual = false;
       previewLayer = activeLayer();
       overlay = document.createElement("div");
       overlay.className = "pf-arrange-preview-overlay";
@@ -557,6 +594,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
               <div class="pf-arrange-preview-map"></div>
               <small data-arrange-hint></small>
               <p class="pf-arrange-feedback" role="status" data-arrange-feedback></p>
+              <label class="pf-arrange-manual-control" data-arrange-manual-control hidden><input type="checkbox"><span></span></label>
             </div>
             <aside class="pf-arrange-preview-modes">
               <div class="pf-arrange-scope" role="group" aria-label="${t("Arrange scope")}">
@@ -626,6 +664,11 @@ export default function OverviewArrangeLogicRuntimeV3() {
       });
 
       overlay.addEventListener("input", (event) => {
+        if (event.target.matches("[data-arrange-manual-control] input")) {
+          rerouteManual = event.target.checked;
+          renderSelected();
+          return;
+        }
         if (!event.target.matches("[data-arrange-gap]")) return;
         ui.gap = clamp(event.target.value, denseRouting() ? 6 : 0, 120);
         localStorage.setItem(ARRANGE_UI_KEY, JSON.stringify(ui));
