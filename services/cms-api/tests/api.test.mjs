@@ -26,3 +26,14 @@ test('blog admin paging is bounded, authorized and returns totals beyond the vis
  assert.equal((await api.fetch(req(entries+'?page=1',{auth:false}),env)).status,401);
  r=await api.fetch(req(entries),env);assert.deepEqual(await r.json(),{entries:[]});assert.deepEqual(calls,[3]);
 });
+
+test('reject PostgreSQL-incompatible escaped text and out-of-range versions before writes',async()=>{
+ const {api,calls}=fixture();
+ for(const title of ['bad\u0000text','bad\ud800text','bad\udc00text']){
+  const r=await api.fetch(req(entries,{method:'POST',body:{...valid,title}}),env);
+  assert.equal(r.status,422);assert.deepEqual(await r.json(),{error:'invalid_text'});
+ }
+ const r=await api.fetch(req(entry,{method:'PATCH',version:'"2147483648"',body:valid}),env);
+ assert.equal(r.status,400);assert.deepEqual(await r.json(),{error:'invalid_version'});assert.deepEqual(calls,[]);
+ assert.equal((await api.fetch(req(entries,{method:'POST',body:{...valid,title:'Tiếng Việt 😀'}}),env)).status,201);
+});

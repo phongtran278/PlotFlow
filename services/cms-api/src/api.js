@@ -37,9 +37,17 @@ async function readJson(request){
   const reader=request.body.getReader(); const pieces=[]; let bytes=0;
   try { for(;;){ const {done,value}=await reader.read(); if(done)break; bytes+=value.byteLength; if(bytes>MAX_BODY){await reader.cancel();fail(413,'body_too_large');} pieces.push(value); } } finally { reader.releaseLock(); }
   const data=new Uint8Array(bytes); let pos=0; for(const p of pieces){data.set(p,pos);pos+=p.byteLength;}
-  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));}catch{fail(400,'invalid_json');}
+  let parsed;try{parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));}catch{fail(400,'invalid_json');}
+  // Escaped NUL and lone surrogates are legal to JSON.parse, but cannot be
+  // stored in PostgreSQL UTF-8 text/JSONB. Reject before any mutation.
+  const pending=[parsed];while(pending.length){
+    const value=pending.pop();
+    if(typeof value==='string'){if(/[\u0000\ud800-\udfff]/u.test(value))fail(422,'invalid_text');}
+    else if(value&&typeof value==='object'){for(const [k,v] of Object.entries(value))pending.push(k,v);}
+  }
+  return parsed;
 }
-function revision(request){const h=request.headers.get('if-match'); if(!h)fail(428,'version_required'); const m=/^"([1-9][0-9]{0,9})"$/.exec(h); if(!m||!Number.isSafeInteger(Number(m[1])))fail(400,'invalid_version');return Number(m[1]);}
+function revision(request){const h=request.headers.get('if-match'); if(!h)fail(428,'version_required'); const m=/^"([1-9][0-9]{0,9})"$/.exec(h); if(!m||!Number.isSafeInteger(Number(m[1]))||Number(m[1])>2147483647)fail(400,'invalid_version');return Number(m[1]);}
 function etag(entry){return {'etag':`"${entry.lock_version}"`};}
 function assertOrigin(request){ if(request.headers.get('origin')!==STAGING_ORIGIN || request.headers.get('sec-fetch-site')==='cross-site')fail(403,'origin_not_allowed'); }
 function allowedMethod(request,methods){if(!methods.includes(request.method))fail(405,'method_not_allowed');}
@@ -101,7 +109,7 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
         if(action==='revisions'){allowedMethod(request,['GET']);return reply({revisions:await repo.landingRevisions(id)});}
         if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const row=await repo.landingEdit(actor,id,revision(request),await draft(),createRequestKey(request));return reply(row,200,etag(row));}
         allowedMethod(request,['POST']);
-        if(action==='restore'){if(!canEdit)fail(403,'editor_required');const body=await readJson(request);if(!exact(body,['version'])||!Number.isSafeInteger(body.version)||body.version<1)fail(422,'invalid_revision');const row=await repo.landingRestore(actor,id,revision(request),body.version,createRequestKey(request));return reply(row,200,etag(row));}
+        if(action==='restore'){if(!canEdit)fail(403,'editor_required');const body=await readJson(request);if(!exact(body,['version'])||!Number.isSafeInteger(body.version)||body.version<1||body.version>2147483647)fail(422,'invalid_revision');const row=await repo.landingRestore(actor,id,revision(request),body.version,createRequestKey(request));return reply(row,200,etag(row));}
         if(!canPublish)fail(403,'publisher_required');
         if(action==='publish'&&!mediaEnabled(env)&&landingMediaIds((await repo.landingGet(id)).draft).length)fail(422,'media_disabled');
         const row=await repo.landingPublish(actor,id,revision(request),action==='publish',createRequestKey(request));return reply(row,200,etag(row));

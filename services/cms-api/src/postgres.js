@@ -23,8 +23,12 @@ async function rights(client,actor,permissions){
 }
 async function newRevision(client,id,actor,title,body){
  await verifyMedia(client,body);
+ const encoded=JSON.stringify(body);
+ // PostgreSQL JSONB adds separators to its text representation. The wire
+ // request can fit 32 KiB while the stored body exceeds its existing limit.
+ if((await client.query('SELECT octet_length($1::jsonb::text) AS bytes',[encoded])).rows[0].bytes>32768)fail(413,'body_too_large');
  const {rows}=await client.query(`INSERT INTO cms.revisions(entry_id,revision_no,title,body,author_id)
- SELECT $1,COALESCE(MAX(revision_no),0)+1,$2,$3::jsonb,$4 FROM cms.revisions WHERE entry_id=$1 RETURNING id`,[id,title,JSON.stringify(body),actor]);
+ SELECT $1,COALESCE(MAX(revision_no),0)+1,$2,$3::jsonb,$4 FROM cms.revisions WHERE entry_id=$1 RETURNING id`,[id,title,encoded,actor]);
  return rows[0].id;
 }
 async function lockEntry(client,id,expected){const {rows}=await client.query('SELECT * FROM cms.entries WHERE id=$1 FOR UPDATE',[id]);if(!rows[0])fail(404,'entry_not_found');if(rows[0].lock_version!==expected)fail(412,'revision_conflict');return rows[0];}
@@ -72,7 +76,16 @@ export class PostgresRepository {
  projectGet(id){return this.withClient(c=>projectRow(c,id));}
  projectCreate(actor,p,requestKey){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner','editor']))[0].id;return withCreateReceipt(c,actorId,'project',requestKey,p,async()=>{await c.query('SELECT pg_advisory_xact_lock(47218303)');if((await c.query('SELECT count(*)::int AS n FROM cms.projects')).rows[0].n>=100)fail(409,'project_quota_reached');const row=(await c.query('INSERT INTO cms.projects(slug,code,name,developer,location,description,brand_color,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING '+PROJECT_FIELDS,[p.slug,p.code,p.name,p.developer,p.location,p.description,p.brand_color,actorId])).rows[0];await projectLog(c,actorId,'create',row);return row;},id=>projectRow(c,id));},true);}
  projectEdit(actor,id,version,p,requestKey){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner','editor']))[0].id;return withMutationReceipt(c,actorId,'project.edit',requestKey,id,version,p,async()=>{const old=await projectLock(c,id,version);if(old.slug!==p.slug||old.code!==p.code)fail(409,'immutable_project_identity');if(old.lifecycle==='archived')fail(409,'archived_project');const row=(await c.query('UPDATE cms.projects SET name=$2,developer=$3,location=$4,description=$5,brand_color=$6,lock_version=lock_version+1,updated_at=now() WHERE id=$1 RETURNING '+PROJECT_FIELDS,[id,p.name,p.developer,p.location,p.description,p.brand_color])).rows[0];await projectLog(c,actorId,'edit',row);return row;},()=>projectRow(c,id));},true);}
- projectTransition(actor,id,version,action,requestKey){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner']))[0].id;return withMutationReceipt(c,actorId,'project.transition',requestKey,id,version,action,async()=>{const old=await projectLock(c,id,version);const next=nextLifecycle(old.lifecycle,action);if(next==='archived'&&await landingReady(c))await c.query('DELETE FROM cms.public_landings WHERE page_id IN (SELECT id FROM cms.landing_pages WHERE project_id=$1)',[id]);const row=(await c.query('UPDATE cms.projects SET lifecycle=$2,lock_version=lock_version+1,updated_at=now() WHERE id=$1 RETURNING '+PROJECT_FIELDS,[id,next])).rows[0];await projectLog(c,actorId,action,row);return row;},()=>projectRow(c,id));},true);}
+ projectTransition(actor,id,version,action,requestKey){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner']))[0].id;return withMutationReceipt(c,actorId,'project.transition',requestKey,id,version,action,async()=>{const old=await projectLock(c,id,version);const next=nextLifecycle(old.lifecycle,action);if(next==='archived'&&await landingReady(c)){
+ // Archiving is also an implicit unpublish. Invalidate each published page's
+ // optimistic version and record the same event as a manual unpublish before
+ // changing project lifecycle (the existing RLS then prevents page updates).
+ const removed=await c.query('DELETE FROM cms.public_landings WHERE page_id IN (SELECT id FROM cms.landing_pages WHERE project_id=$1) RETURNING page_id',[id]);
+ for(const {page_id} of removed.rows){
+  const l=await landingRow(c,page_id),v=await touchLanding(c,page_id,l.draft);
+  await landingLog(c,actorId,'unpublish',page_id,v,l.draft);
+ }
+}const row=(await c.query('UPDATE cms.projects SET lifecycle=$2,lock_version=lock_version+1,updated_at=now() WHERE id=$1 RETURNING '+PROJECT_FIELDS,[id,next])).rows[0];await projectLog(c,actorId,action,row);return row;},()=>projectRow(c,id));},true);}
 
  mediaList(){return this.withClient(async c=>(await c.query('SELECT '+MEDIA_FIELDS+' FROM cms.media_assets ORDER BY created_at DESC,id LIMIT 100')).rows);}
  mediaCheckQuota(bytes){return this.withClient(c=>mediaQuota(c,bytes));}

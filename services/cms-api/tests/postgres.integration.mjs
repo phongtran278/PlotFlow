@@ -67,7 +67,7 @@ test('landing pages: separate projects, protected seeds, snapshots, media, revis
  await assert.rejects(repo.landingPublish(owner,x.id,1,true),{code:'project_not_ready'});
  await repo.projectTransition(owner,a.id,1,'activate');await repo.projectTransition(owner,b.id,1,'activate');
  const pub=await repo.landingPublish(owner,x.id,1,true);
- await repo.landingPublish(owner,y.id,1,true);
+ const publishKey=crypto.randomUUID();const pubY=await repo.landingPublish(owner,y.id,1,true,publishKey);
  assert.equal((await repo.landingPublic(a.slug,'vi')).title,'Original landing');assert.equal((await repo.landingPublic(b.slug,'vi')).title,'Second');
  assert.equal((await repo.mediaGet(base.sections[0].images[0],true)).id,base.sections[0].images[0]);
  const ed=await repo.landingEdit(owner,x.id,pub.lock_version,{...d,title:'Draft only'});
@@ -76,7 +76,15 @@ test('landing pages: separate projects, protected seeds, snapshots, media, revis
  const restored=await repo.landingRestore(owner,x.id,ed.lock_version,1);assert.equal(restored.draft.title,'Original landing');
  await repo.landingPublish(owner,x.id,restored.lock_version,false);assert.equal(await repo.landingPublic(a.slug,'vi'),null);
  await repo.projectTransition(owner,b.id,2,'archive');assert.equal(await repo.landingPublic(b.slug,'vi'),null);assert.equal(await repo.mediaGet(base.sections[0].images[0],true),null);
+ const archivedPage=await repo.landingGet(y.id);assert.equal(archivedPage.lock_version,pubY.lock_version+1);assert.equal(archivedPage.published_version,null);
+ assert.equal((await repo.landingRevisions(y.id))[0].action,'unpublish');
+ await assert.rejects(repo.landingPublish(owner,y.id,1,true,publishKey),{code:'revision_conflict'});
  await repo.projectTransition(owner,b.id,3,'restore');await repo.projectTransition(owner,b.id,4,'activate');assert.equal(await repo.landingPublic(b.slug,'vi'),null);
+ await assert.rejects(repo.landingPublish(owner,y.id,1,true,publishKey),{code:'revision_conflict'});
+ await assert.rejects(repo.landingEdit(owner,y.id,pubY.lock_version,{...base,projectId:b.id}),{code:'revision_conflict'});
+ await twicePublish();
+ async function twicePublish(){const key=crypto.randomUUID();const a=await repo.landingPublish(owner,y.id,archivedPage.lock_version,true,key);const b=await repo.landingPublish(owner,y.id,archivedPage.lock_version,true,key);assert.equal(a.lock_version,b.lock_version);}
+
  assert.equal((await repo.landingRevisions(x.id)).length,5);assert.equal((await repo.landingGet(x.id)).draft.title,'Original landing');
  await inspect(async c=>{await assert.rejects(c.query('DELETE FROM cms.landing_pages WHERE id=$1',[x.id]),{code:'42501'});await assert.rejects(c.query("UPDATE cms.landing_events SET action='edit'"),{code:'42501'});});
 });
@@ -241,4 +249,14 @@ test('mutation receipts: concurrent retries, all editors, later version, mismatc
  await twice(()=>repo.configurationSave(owner,t.id,cp.id,2,null,1,restoreKey));
  await assert.rejects(repo.edit({...owner,subject:'unknown'},e.id,1,edit,key),{code:'cms_forbidden'});
  await inspect(async c=>{assert.equal((await c.query('SELECT count(*)::int AS n FROM cms.mutation_receipts')).rows[0].n,0);await assert.rejects(c.query('DELETE FROM cms.mutation_receipts'),{code:'42501'});});
+});
+
+test('wire-sized blog body exceeding existing JSONB storage budget rolls back with 413',async()=>{
+ const body=Array.from({length:100},()=>({type:'paragraph',text:'x'.repeat(290)}));
+ const entry={...draft,slug:'jsonb-budget',body};
+ // Grow one block only, keeping each below its normal length cap.
+ while(Buffer.byteLength(JSON.stringify(entry))<32760)body[0].text+='x';
+ assert.ok(Buffer.byteLength(JSON.stringify(entry))<=32768);
+ await assert.rejects(repo.create(owner,entry),{code:'body_too_large'});
+ assert.equal((await inspect(c=>c.query('SELECT count(*)::int AS n FROM cms.entries WHERE slug=$1',[entry.slug]))).rows[0].n,0);
 });
