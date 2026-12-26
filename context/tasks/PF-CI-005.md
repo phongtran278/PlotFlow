@@ -1,20 +1,20 @@
 # PF-CI-005 — Isolated State API artifact rehearsal
 
-- Status: VERIFY
-- Updated: 2026-12-26T12:58:44.218Z
-- Branch: task/PF-CI-005
+- Status: DONE
+- Updated: 2026-12-26T13:13:00Z
+- Branch: task/PF-CI-005 (merged into main at 07f57194)
 - Source commit: e1351901d7e87c584728c98c495231212676c348
-- PR: #370 (draft)
+- PR: https://github.com/phongtran278/PlotFlow/pull/370 (merged into `main` at `07f57194`)
 - Goal: Rehearse the GitHub-built State API artifact on a separate Cloudflare Worker without production, shared staging, or real data changes.
-- Completed: Owner-approved Worker-only token uploaded exact GitHub-built artifact (run 51944227093, original artifact SHA verified). Cloudflare dashboard showed fba084db, Ready, 100% traffic, Wrangler/API token; Wrangler CLI returned nonzero so original smoke skipped. Token revoked and absent from list. Removed deploy job and upload-token references from branch. Identified documented Cloudflare Sep 2026 cause (older Wrangler calls account-level /workers/subdomain post-deploy with HTTP 403/10000 on single-Worker Editor tokens; fixed in latest Wrangler per Cloudflare Sep 22, 2026 update). Upgraded rehearsal workflow to Wrangler 4.177.0 with Node >= 22.19.0 guard and sanitized dry-run error classifier (commit 6d1f73be). Re-verified via run 51946794930: verify (artifact reuse, no rebuild) and smoke-only (5/5 live checks) both succeeded. Verified no rehearsal secrets at repo level.
-- Remaining: Owner must remove stale entries inside GitHub environment plotflow-state-api-rehearsal-deploy via UI after reauthentication (API returned HTTP 403 for this integration). Optional before production cutover: explicitly approve one fresh single-Worker upload test using Wrangler 4.177.0 to confirm exit code 0 end-to-end. No further deployment or merge authorized.
+- Completed: Owner-approved Worker-only token uploaded exact GitHub-built artifact (run 51944227093, original artifact SHA verified). Cloudflare dashboard showed fba084db, Ready, 100% traffic, Wrangler/API token; Wrangler CLI returned nonzero so original smoke skipped. Token revoked and absent from list. Removed deploy job and upload-token references from branch. Identified documented Cloudflare Sep 2026 cause (older Wrangler calls account-level /workers/subdomain post-deploy with HTTP 403/10000 on single-Worker Editor tokens; fixed in latest Wrangler per Cloudflare Sep 22, 2026 update). Upgraded rehearsal workflow to Wrangler 4.177.0 with Node >= 22.19.0 guard and sanitized dry-run error classifier (commit 6d1f73be). Re-verified via run 51946794930: verify (artifact reuse, no rebuild) and smoke-only (5/5 live checks) both succeeded. Merged PR #370 into `main` (`07f57194`). Owner deleted GitHub environment `plotflow-state-api-rehearsal-deploy` (verified HTTP 404) and repo-level secrets verified free of rehearsal keys.
+- Remaining: None for PF-CI-005. Production State API cutover remains a separate gated decision per `docs/operations/CI_BUILD_OWNERSHIP.md`.
 - Changed files: .github/workflows/state-api-isolated-rehearsal.yml; context/tasks/PF-CI-005.md; context/checkpoints/2026-12-26-isolated-artifact-rehearsal-wrangler-fix.md; context/CHECKPOINT.md; context/TASK_BOARD.md; context/CHANGELOG.md.
-- Tests: Run 51946794930 verify (22s, Wrangler 4.177.0 --no-bundle --dry-run on reused artifact 17907604525, zero rebuild, byte-identical cmp) and smoke-only (5s, 5/5 live checks: /health 200, /diagnostics 200 all flags false, synthetic state GET/PUT 503 preview_state_disabled, unknown route 404) both succeeded. Handoff CI 51946801220 succeeded. Local bash -n, classifier regex test, git diff --check, and check-secrets.mjs passed. Historical runs 51944227093 (deploy nonzero after upload) and 51944732400 (5/5 smoke) retained.
-- Staging: Shared staging untouched. Separate Cloudflare Worker now running verified candidate, with no real storage/auth; five smoke checks passed twice. No production routes or real data tested.
-- Production: Final refs unchanged: main 2ea5a0584bb5220a767ce686788eb5129458bd50, actual legacy API source 2aef5c2111cf8c76f48b207d86566fe0443d4b28, production UI 9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9, shared staging 4d26e10992f9e3c2c9ef780bc2d6a8a0b2db4b43. No production deploy, cutover, native build setting change or migration performed.
-- Blockers: Integration token lacks environments/secrets permission (HTTP 403) and GitHub UI requires owner reauthentication to remove stale entries in plotflow-state-api-rehearsal-deploy. Historical run 51944227093 withheld raw Wrangler logs, so the documented /workers/subdomain 403/10000 root cause is not yet live-reproduced on our account with a fresh token.
-- Dependencies: Candidate run 51937288123, artifact 17907604525 (expires 2027-01-02T10:52:40Z); reviewed source 2aef5c2111cf8c76f48b207d86566fe0443d4b28; workflow 2ea5a0584bb5220a767ce686788eb5129458bd50; prior draft PR #369.
-- Next action: Owner deletes unused entries in plotflow-state-api-rehearsal-deploy (PLOTFLOW_REHEARSAL_DEPLOY_TOKEN, PLOTFLOW_REHEARSAL_ACCOUNT_ID, PLOTFLOW_REHEARSAL_ENABLED; keep PLOTFLOW_REHEARSAL_URL only until final smoke checks finish). Keep PR #370 draft; do not deploy production or merge without explicit approval.
+- Tests: Run 51946794930 verify (22s, Wrangler 4.177.0 --no-bundle --dry-run on reused artifact 17907604525, zero rebuild, byte-identical cmp) and smoke-only (5s, 5/5 live checks) both succeeded. Handoff CI 51951077690 succeeded before merge.
+- Staging: Shared staging untouched. Separate Cloudflare Worker tested with no real storage/auth; five smoke checks passed twice. No production routes or real data tested.
+- Production: Untouched (`release/direct-production-deploy` unchanged at `9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9`; legacy API source unchanged at `2aef5c2111cf8c76f48b207d86566fe0443d4b28`). No production deploy, cutover, native build setting change or migration performed.
+- Blockers: None.
+- Dependencies: Follow-up `PF-CI-006` (PR #371) also merged into `main` (`1cc853a9`).
+- Next action: Task closed; proceed only when owner initiates isolated State API staging/cutover planning.
 
 ## Guardrails
 
