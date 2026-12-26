@@ -41,7 +41,7 @@ export function completeConnectorRoutes(segments, autoRoutes, preferences, frame
   });
 }
 
-export function connectorIssues(routes, boxes, avoid = []) {
+export function connectorIssues(routes, boxes, avoid = [], padding) {
   const issues = new Map(routes.map(r => [r.code, []]));
   for (const [i, route] of routes.entries()) {
     if (route.fallback) issues.get(route.code).push("Auto chưa tìm được đường");
@@ -52,9 +52,9 @@ export function connectorIssues(routes, boxes, avoid = []) {
       }
     }
     for (const box of boxes) {
-      if (box.code !== route.code && countConnectorObstacleHits([route], [box])) issues.get(route.code).push("Chạm card " + box.code);
+      if (box.code !== route.code && countConnectorObstacleHits([route], [box], padding)) issues.get(route.code).push("Chạm card " + box.code);
     }
-    if (countConnectorObstacleHits([route], avoid)) issues.get(route.code).push("Chạm vùng bảo vệ");
+    if (countConnectorObstacleHits([route], avoid, padding)) issues.get(route.code).push("Chạm vùng bảo vệ");
     if (route.segments.some((a, j) => route.segments.slice(0, Math.max(0, j - 1)).some(b => connectorsConflict(a, b)))) {
       issues.get(route.code).push("Dây tự giao");
     }
