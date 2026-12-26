@@ -20,6 +20,9 @@ env:
   SOURCE_SHA: 2aef5c2111cf8c76f48b207d86566fe0443d4b28
   WORKFLOW_SHA: 2ea5a0584bb5220a767ce686788eb5129458bd50
   BUNDLE_SHA: d36e7b0558cb7640cdabe43547bcc46dd411c5dff7b9f12c6e20f96d9b8dd58f
+  # 4.177.0 includes Cloudflare's Sep 2026 replacement flow for single-Worker tokens
+  # (avoids post-deploy /workers/subdomain HTTP 403 error 10000 in older Wrangler).
+  WRANGLER_VERSION: '4.177.0'
 
 jobs:
   verify:
@@ -47,6 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           test -z "${CLOUDFLARE_API_TOKEN:-}"
+          node -e "const [maj,min]=process.versions.node.split('.').map(Number); if(maj<22||(maj===22&&min<19)){console.error('Node >= 22.19.0 required for Wrangler 4.177.0'); process.exit(1);}"
           candidate="$RUNNER_TEMP/candidate"
           (cd "$candidate" && sha256sum --check --strict --status SHA256SUMS)
           node tools/production-state-api/verify-release.mjs verify "$candidate" "$SOURCE_SHA" "$WORKFLOW_SHA"
@@ -68,10 +72,26 @@ jobs:
             "vars": {"PLOTFLOW_PREVIEW_DISABLE_STATE_ACCESS": "1"}
           }
           JSON
-          npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund wrangler@4.102.0
-          (cd "$RUNNER_TEMP/rehearsal" && WRANGLER_SEND_METRICS=false "$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" deploy --config wrangler.json --no-bundle --dry-run --outdir "$RUNNER_TEMP/dry-run")
+          npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund "wrangler@${WRANGLER_VERSION}"
+          if ! (cd "$RUNNER_TEMP/rehearsal" && WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true "$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" deploy --config wrangler.json --no-bundle --dry-run --outdir "$RUNNER_TEMP/dry-run") > "$RUNNER_TEMP/dry-run.log" 2>&1; then
+            rc=$?
+            node -e "
+              const fs = require('node:fs');
+              const log = fs.existsSync(process.argv[1]) ? fs.readFileSync(process.argv[1], 'utf8') : '';
+              const codes = [...new Set([...log.matchAll(/\[code:\s*(\d+)\]/g)].map(m => m[1]))].slice(0, 5);
+              const statuses = [...new Set([...log.matchAll(/\bHTTP\s+([45]\d\d)\b/gi)].map(m => m[1]))].slice(0, 5);
+              const category = /\/workers\/subdomain/i.test(log) ? 'post_deploy_subdomain'
+                : /Authentication error|code:\s*10000/i.test(log) ? 'auth_error'
+                : /ECONN|ETIMEDOUT|fetch failed/i.test(log) ? 'network_error'
+                : 'unknown_dry_run_error';
+              console.error('::error::Wrangler dry-run failed (exit=' + process.argv[2] + ', category=' + category + ', http=[' + statuses.join(',') + '], cf_codes=[' + codes.join(',') + ']). Raw log withheld.');
+            " "$RUNNER_TEMP/dry-run.log" "$rc"
+            rm -f "$RUNNER_TEMP/dry-run.log"
+            exit "$rc"
+          fi
+          rm -f "$RUNNER_TEMP/dry-run.log"
           cmp "$RUNNER_TEMP/rehearsal/index.js" "$RUNNER_TEMP/dry-run/index.js"
-          echo "Existing candidate verified and no-bundle dry-run passed. No cloud access." >> "$GITHUB_STEP_SUMMARY"
+          echo "Existing candidate verified with Wrangler ${WRANGLER_VERSION} and no-bundle dry-run passed (byte-identical). No rebuild, no cloud access." >> "$GITHUB_STEP_SUMMARY"
 
 
   # One-time upload completed at Cloudflare during run 51944227093, although
