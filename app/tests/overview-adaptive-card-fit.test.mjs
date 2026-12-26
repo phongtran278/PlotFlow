@@ -11,12 +11,12 @@ const positions = [[.3444944,.675204],[.3470754,.675493],[.3481563,.67743],[.414
   [.4399448,.571122],[.4881911,.52471],[.4506357,.562574],[.5277908,.496313],
   [.5240416,.507994],[.4281115,.612556],[.3732787,.669287],[.363388,.681604],
   [.3446576,.70357],[.4436167,.577844],[.3997066,.630869],[.5067942,.504506]];
-function setup(points, baseScale, height = 616, combined = false) {
+function setup(points, baseScale, height = 616, combined = false, shortCards = []) {
   const width = height * 42000 / 29709;
   const bounds = { x: (1360-width)/2, y: 0, width, height };
   const stage = { dataset: { overviewProjectId: "vinhomes-saigon-park", overviewGroup: combined ? "Tất cả" : "Giãn xây",
     overviewDiagonalLimit: "2", pfPdfX: bounds.x, pfPdfY: 0, pfPdfWidth: width, pfPdfHeight: height }};
-  const items = points.map(([x,y],i)=>({code: String(i).padStart(2,"0"), rawWidth: 176, rawHeight: 202,
+  const items = points.map(([x,y],i)=>({code: String(i).padStart(2,"0"), rawWidth: 176, rawHeight: shortCards.includes(i) ? 197 : 202,
     baseScale, anchor:{x,y,resolved:true}}));
   const solver = createOverviewArrangeSolver({items, bounds, projectId: stage.dataset.overviewProjectId,
     topPx: artworkContentBounds(stage).y - bounds.y, gapPreference: 14, diagonalLimit: 2, combined, saved: {}});
@@ -112,4 +112,21 @@ test("18 dense cards can use both wired modes at a readable size with no crossin
       assert.deepEqual(route.points.at(-1), { x: anchor.x * bounds.width, y: anchor.y * bounds.height });
     }
   }
+});
+
+
+test("24 cards on a shorter frame still try smaller readable wired sizes", () => {
+  const points = [
+    [0.414, 0.4216], [0.3854, 0.6171], [0.441, 0.573], [0.502, 0.5194],
+    [0.5106, 0.5211], [0.3461, 0.6735], [0.4458, 0.5678], [0.3202, 0.4774],
+    [0.3623, 0.6589], [0.5116, 0.5088], [0.5101, 0.5201], [0.4148, 0.4429],
+    [0.3519, 0.6702], [0.3661, 0.6516], [0.4052, 0.5946], [0.5163, 0.4895],
+    [0.5078, 0.516], [0.4133, 0.4042], [0.4134, 0.4054], [0.4143, 0.4316],
+    [0.4145, 0.4369], [0.4146, 0.4389], [0.4147, 0.4417], [0.5207, 0.4974],
+  ];
+  const {solver, items} = setup(points, .44, 616, true, [3, 15, 23]);
+  const {solution} = solver.resolve("smart");
+  assert.equal(solution.routing, DENSE_GRID_LAYOUT);
+  assert.equal(solution.routes?.length, 24);
+  assert.ok(solver.arrangedScale(items[0], solution.ratio) >= .40);
 });

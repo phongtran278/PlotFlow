@@ -637,10 +637,11 @@ export function createOverviewArrangeSolver({ items, bounds, topPx, projectId, c
     if (!denseRouting() || items.some(item => !item.anchor.resolved)) return null;
     const sizes = scaleRatios().filter(ratio => items.every(item => arrangedScale(item, ratio) >= .34 - 1e-6));
     const variants = [[4, 3], [6, 3], [3, 1], [4, 1], [3, 3], [6, 1]];
-    const shifts = [[.75, 1], [.5, .5], [0, 0], [1, 1], [.25, 1],
+    const shifts = [[.75, 1], [.75, 0], [.5, .5], [0, 0], [1, 1], [.25, 1],
       ...[0, .25, .5, .75, 1].flatMap(x => [0, .5, 1].map(y => [x, y]))];
     let attempts = 0;
     const seen = new Set();
+    const attemptsBySize = new Map();
     for (const { ratio, w, h, slots, gap, columns } of gridLayouts(4, variants, shifts, sizes)) {
       const layout = assignOverviewSlots(items, slots.map(slot => ({
         x: slot.x + w / 2, y: slot.y + h / 2,
@@ -648,10 +649,15 @@ export function createOverviewArrangeSolver({ items, bounds, topPx, projectId, c
       if (!layout) continue;
       const left = Object.values(layout).filter(point => point.x < .5).length;
       if (mode === "smart" && Math.min(left, items.length - left) < items.length / 3) continue;
-      const key = JSON.stringify([ratio, layout]);
+      const sizeKey = items.map(item => arrangedScale(item, ratio).toFixed(5)).join(",");
+      const sizeAttempts = attemptsBySize.get(sizeKey) ?? 0;
+      // Reserve attempts for lower scales instead of spending the entire budget on one size.
+      if (sizeAttempts >= 4) continue;
+      const key = JSON.stringify([sizeKey, layout]);
       if (seen.has(key)) continue;
       seen.add(key);
-      if (++attempts > 12) break;
+      if (++attempts > 28) break;
+      attemptsBySize.set(sizeKey, sizeAttempts + 1);
       const routes = connectorRoutes(layout, ratio, bounds, undefined, DENSE_GRID_LAYOUT);
       if (routes?.length === items.length) return { feasible: true, layout, ratio, routes, gap, lanes: columns, routing: DENSE_GRID_LAYOUT };
     }
