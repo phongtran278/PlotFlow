@@ -6,12 +6,16 @@ This is the entry point for task-level handoffs across ChatGPT, Claude, Gemini a
 
 | ID | Workstream | Latest known source / record |
 | --- | --- | --- |
-| [PF-CMS-06B](tasks/PF-CMS-06B.md) | CMS tenant-scoped configuration | Staging PR [#346](https://github.com/phongtran278/PlotFlow/pull/346); staging migration/activation/live acceptance must be verified separately |
+| [PF-CMS-06B](tasks/PF-CMS-06B.md) | CMS tenant-scoped configuration | PR [#361](https://github.com/phongtran278/PlotFlow/pull/361) merged into staging (`50c99f8`); migrations 005–008 & `CMS_CONFIG_ENABLED=1` recorded in [handoff #363](https://github.com/phongtran278/PlotFlow/pull/363) |
+| [PF-CMS-06C-ACCESS-01](tasks/PF-CMS-06C-ACCESS-01.md) | Tenant onboarding, scoped access & audit | PR [#368](https://github.com/phongtran278/PlotFlow/pull/368) merged into staging (`821e69d`) & deployed double-gated OFF; migration `009`, `CMS_TEAM_ACCESS_ENABLED=1` & synthetic QA pending |
 | [PF-HANDOFF-001](tasks/PF-HANDOFF-001.md) | Portable task handoff | PR [#348](https://github.com/phongtran278/PlotFlow/pull/348) merged into main; historical record |
 | [PF-CI-001](tasks/PF-CI-001.md) | Single-owner build and deploy | PR [#352](https://github.com/phongtran278/PlotFlow/pull/352) merged into main; API cutover still gated |
 | [PF-CI-002](https://github.com/phongtran278/PlotFlow/blob/task/PF-CI-002/context/tasks/PF-CI-002.md) | Production State API CI validation | Review PR [#355](https://github.com/phongtran278/PlotFlow/pull/355); credentialless compile succeeded, no production deploy |
 | [PF-CI-003](tasks/PF-CI-003.md) | Protected production State API release | Review-only workflow, deliberately unarmed; see task record |
 | [PF-CI-006](tasks/PF-CI-006.md) | Production State API Wrangler 4.177.0 upgrade | Branch `task/PF-CI-006`; credentialless candidate review only, no production dispatch |
+
+| [PF-CI-004](https://github.com/phongtran278/PlotFlow/pull/369) | Offline exact artifact rehearsal | Draft review; prior validation and synthetic runtime evidence |
+| [PF-CI-005](tasks/PF-CI-005.md) | Isolated Cloudflare artifact rehearsal | Draft PR [#370](https://github.com/phongtran278/PlotFlow/pull/370); Wrangler 4.177.0 + sanitized classifier verified ([run 51946794930](https://github.com/phongtran278/PlotFlow/actions/runs/51946794930): no-rebuild verify + 5/5 live smoke PASS); owner env cleanup pending |
 
 **Find the latest record, not just this list:** read the default-branch board, [open PRs](https://github.com/phongtran278/PlotFlow/pulls) (search by task ID), and the PR's actual head branch. Read `context/tasks/<ID>.md` on that branch. Check commit SHA and updated time. A branch-only record may be newer than main; if the branch has been deleted, read the merged PR/history. Never assume older documentation means work is undone. If there are conflicting records, compare their commits/PRs and coordinate with the owner before editing.
 
