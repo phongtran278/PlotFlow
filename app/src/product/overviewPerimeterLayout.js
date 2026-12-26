@@ -55,6 +55,7 @@ export function overviewPerimeterObstacles({ x = 0, y = 0, width, height }) {
 // Four-edge search for arbitrary inventory sizes. Slots are derived from card
 // dimensions, the usable frame, and protected areas, never from unit codes.
 export const MIXED_PERIMETER_LAYOUT = "adaptive-perimeter";
+export const DENSE_GRID_LAYOUT = "dense-grid";
 
 function minimumAssignment(cost) {
   const n = cost.length, m = cost[0]?.length ?? 0;
@@ -83,6 +84,14 @@ function minimumAssignment(cost) {
     do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
   }
   return p.slice(1).flatMap((i,j) => i ? [[i-1,j]] : []);
+}
+
+export function assignOverviewSlots(items, slots, { width, height }) {
+  const costs = items.map(({ anchor }) => slots.map(slot =>
+    Math.hypot(slot.x - anchor.x * width, slot.y - anchor.y * height)));
+  const match = minimumAssignment(costs);
+  return match && Object.fromEntries(match.map(([i, j]) => [items[i].code,
+    { x: slots[j].x / width, y: slots[j].y / height }]));
 }
 
 export function adaptivePerimeterLayout(items, bounds, safeTop, protectedAreas, sized, gap, inset, routePenalty = 0, avoid = []) {

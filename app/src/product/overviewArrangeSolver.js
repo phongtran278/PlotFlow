@@ -1,6 +1,6 @@
 import { overviewConnectorObstacles, overviewProtectedMapAreas, overviewRightLabelBoxes, overlapsOverviewArea } from "./overviewProtectedMapAreas.js";
-import { countConnectorObstacleHits, routeOverviewConnectors, routeOverviewPerimeter } from "./overviewConnectorGeometry.js";
-import { PERIMETER_LAYOUT, MIXED_PERIMETER_LAYOUT, adaptivePerimeterLayout, overviewPerimeterLayout, overviewPerimeterObstacles } from "./overviewPerimeterLayout.js";
+import { countConnectorObstacleHits, routeDenseOverviewGrid, routeOverviewConnectors, routeOverviewPerimeter } from "./overviewConnectorGeometry.js";
+import { PERIMETER_LAYOUT, MIXED_PERIMETER_LAYOUT, DENSE_GRID_LAYOUT, assignOverviewSlots, adaptivePerimeterLayout, overviewPerimeterLayout, overviewPerimeterObstacles } from "./overviewPerimeterLayout.js";
 import { LOT_NUMBER_LAYOUT, numberOverviewLots, placeOverviewLotNumbers } from "./overviewLotNumbers.js";
 
 const EDGE_PAD_PX = 14;
@@ -311,7 +311,10 @@ export function createOverviewArrangeSolver({ items, bounds, topPx, projectId, c
     const safe = safeArea(bounds);
     const frame = { x: 0, y: safe.topPx, width: bounds.width, height: safe.heightPx };
     if (connectors.length !== items.length) return null;
-    if (perimeter && perimeter === MIXED_PERIMETER_LAYOUT) return routeOverviewPerimeter(connectors, {
+    if (perimeter === DENSE_GRID_LAYOUT) return routeDenseOverviewGrid(connectors, {
+      boxes, frame, avoid: overviewConnectorObstacles(projectId, { ...bounds, x: 0, y: 0 }),
+    });
+    if (perimeter === MIXED_PERIMETER_LAYOUT) return routeOverviewPerimeter(connectors, {
       boxes, frame, avoid: overviewConnectorObstacles(projectId, { ...bounds, x: 0, y: 0 }), maxObstacleHits: 0,
     });
     if (perimeter) return routeOverviewPerimeter(connectors, {
@@ -582,44 +585,75 @@ export function createOverviewArrangeSolver({ items, bounds, topPx, projectId, c
     return placeOverviewLotNumbers(lots, frame, [...boxes, ...overviewProtectedMapAreas(projectId, bounds)]);
   }
 
-  function solveNumberedGrid() {
+  function* gridLayouts(guard, variants, shifts, ratios = scaleRatios()) {
     const { width, height } = bounds;
     const protectedAreas = overviewProtectedMapAreas(projectId, bounds);
-    const guard = width * .024;
-    const clearOfLots = items.map(({ anchor }) => ({
+    const obstacles = [...protectedAreas, ...items.map(({ anchor }) => ({
       x: anchor.x * width - guard, y: anchor.y * height - guard,
       width: guard * 2, height: guard * 2,
-    }));
-    const ordered = numberOverviewLots(items.map(({ code, anchor }) => ({ code, b: anchor })), saved)
-      .sort((a, b) => a.number - b.number);
-    for (const ratio of scaleRatios()) {
+    }))];
+    for (const ratio of ratios) {
       const w = Math.max(...items.map(item => sized(item, ratio).width));
       const h = Math.max(...items.map(item => sized(item, ratio).height));
-      for (const [gap, inset] of [[8,6],[8,3],[8,1],[6,6],[6,3],[6,1],[4,6],[4,3],[4,1],[3,6],[3,3],[3,1]]) {
+      for (const [gap, inset] of variants) {
         const dx = w + gap, dy = h + gap;
         const columns = Math.floor((width - inset * 2 + gap) / dx);
         const rows = Math.floor((height - topPx - inset * 2 + gap) / dy);
         if (columns < 1 || rows < 1 || columns * rows < items.length) continue;
         const extraX = width - inset * 2 - (columns * dx - gap);
         const extraY = height - topPx - inset * 2 - (rows * dy - gap);
-        for (const fx of [0, .25, .5, .75, 1]) for (const fy of [0, .5, 1]) {
+        for (const [fx, fy] of shifts) {
           const slots = Array.from({ length: columns * rows }, (_, index) => ({
             x: inset + extraX * fx + index % columns * dx,
             y: topPx + inset + extraY * fy + Math.floor(index / columns) * dy,
             width: w, height: h,
-          })).filter(box => !protectedAreas.some(area => overlapsOverviewArea(box, area))
-            && !clearOfLots.some(area => overlapsOverviewArea(box, area)));
-          if (slots.length < items.length) continue;
-          const edgeDistance = box => Math.min(box.x, width - box.x - w, box.y - topPx, height - box.y - h);
-          const positions = slots.sort((a, b) => edgeDistance(a) - edgeDistance(b))
-            .slice(0, items.length).sort((a, b) => a.x - b.x || a.y - b.y);
-          const layout = Object.fromEntries(ordered.map(({ code }, index) => [code, {
-            x: (positions[index].x + w / 2) / width, y: (positions[index].y + h / 2) / height,
-          }]));
-          const markers = numberedMarkers(layout, ratio, bounds);
-          if (markers?.length === items.length) return { feasible: true, layout, ratio, markers };
+          })).filter(box => !obstacles.some(area => overlapsOverviewArea(box, area)));
+          if (slots.length >= items.length) yield { ratio, w, h, slots, gap, columns };
         }
       }
+    }
+  }
+
+  function solveNumberedGrid() {
+    const { width, height } = bounds;
+    const ordered = numberOverviewLots(items.map(({ code, anchor }) => ({ code, b: anchor })), saved)
+      .sort((a, b) => a.number - b.number);
+    const variants = [8, 6, 4, 3].flatMap(gap => [6, 3, 1].map(inset => [gap, inset]));
+    const shifts = [0, .25, .5, .75, 1].flatMap(x => [0, .5, 1].map(y => [x, y]));
+    for (const { ratio, w, h, slots } of gridLayouts(width * .024, variants, shifts)) {
+      const edgeDistance = box => Math.min(box.x, width - box.x - w, box.y - topPx, height - box.y - h);
+      const positions = slots.sort((a, b) => edgeDistance(a) - edgeDistance(b))
+        .slice(0, items.length).sort((a, b) => a.x - b.x || a.y - b.y);
+      const layout = Object.fromEntries(ordered.map(({ code }, index) => [code, {
+        x: (positions[index].x + w / 2) / width, y: (positions[index].y + h / 2) / height,
+      }]));
+      const markers = numberedMarkers(layout, ratio, bounds);
+      if (markers?.length === items.length) return { feasible: true, layout, ratio, markers };
+    }
+    return null;
+  }
+
+  function solveDenseWires(mode) {
+    if (!denseRouting() || items.some(item => !item.anchor.resolved)) return null;
+    const sizes = scaleRatios().filter(ratio => items.every(item => arrangedScale(item, ratio) >= .34 - 1e-6));
+    const variants = [[4, 3], [6, 3], [3, 1], [4, 1], [3, 3], [6, 1]];
+    const shifts = [[.75, 1], [.5, .5], [0, 0], [1, 1], [.25, 1],
+      ...[0, .25, .5, .75, 1].flatMap(x => [0, .5, 1].map(y => [x, y]))];
+    let attempts = 0;
+    const seen = new Set();
+    for (const { ratio, w, h, slots, gap, columns } of gridLayouts(4, variants, shifts, sizes)) {
+      const layout = assignOverviewSlots(items, slots.map(slot => ({
+        x: slot.x + w / 2, y: slot.y + h / 2,
+      })), bounds);
+      if (!layout) continue;
+      const left = Object.values(layout).filter(point => point.x < .5).length;
+      if (mode === "smart" && Math.min(left, items.length - left) < items.length / 3) continue;
+      const key = JSON.stringify([ratio, layout]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (++attempts > 12) break;
+      const routes = connectorRoutes(layout, ratio, bounds, undefined, DENSE_GRID_LAYOUT);
+      if (routes?.length === items.length) return { feasible: true, layout, ratio, routes, gap, lanes: columns, routing: DENSE_GRID_LAYOUT };
     }
     return null;
   }
@@ -675,10 +709,15 @@ export function createOverviewArrangeSolver({ items, bounds, topPx, projectId, c
     return { feasible: false, reason: "No safe layout found" };
   }
 
+  function solveReadableWires() {
+    const perimeter = solveMixedPerimeter();
+    return perimeter.feasible ? perimeter : solveDenseWires(MIXED_PERIMETER_LAYOUT) ?? perimeter;
+  }
+
   function solutionFor(mode) {
     if (!solutions.has(mode)) {
       const solution = mode === LOT_NUMBER_LAYOUT ? solveLotNumbers()
-        : mode === MIXED_PERIMETER_LAYOUT ? solveMixedPerimeter() : mode === PERIMETER_LAYOUT ? solvePerimeter() : mode === "corners" ? solveCorners() : solve(mode);
+        : mode === MIXED_PERIMETER_LAYOUT ? solveReadableWires() : mode === PERIMETER_LAYOUT ? solvePerimeter() : mode === "corners" ? solveCorners() : mode === "smart" ? solveDenseWires(mode) ?? solve(mode) : solve(mode);
       solutions.set(mode, solution);
     }
     return solutions.get(mode);
@@ -703,7 +742,7 @@ export function createOverviewArrangeSolver({ items, bounds, topPx, projectId, c
     }
 
     const routes = solution.routes ?? connectorRoutes(solution.layout, solution.ratio, bounds, undefined,
-      mode === MIXED_PERIMETER_LAYOUT ? mode : mode === PERIMETER_LAYOUT);
+      solution.routing ?? (mode === MIXED_PERIMETER_LAYOUT ? mode : mode === PERIMETER_LAYOUT));
     return routes?.length === items.length ? { ...solution, routes }
       : { feasible: false, reason: "Connectors touch or cross" };
   }

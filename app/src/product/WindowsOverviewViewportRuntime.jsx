@@ -3,8 +3,8 @@ import { completeConnectorRoutes, connectorIssues, createConnectorEditor } from 
 import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewDiagonalLimit } from "./overviewHandoverGroups.js";
 import { overviewConnectorObstacles, overviewProtectedMapAreas, overviewRightLabelBoxes } from "./overviewProtectedMapAreas.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
-import { alternateOverviewConnector, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors, routeOverviewPerimeter } from "./overviewConnectorGeometry.js";
-import { PERIMETER_LAYOUT, MIXED_PERIMETER_LAYOUT, overviewPerimeterObstacles } from "./overviewPerimeterLayout.js";
+import { DENSE_GRID_CLEARANCE, routeDenseOverviewGrid, alternateOverviewConnector, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors, routeOverviewPerimeter } from "./overviewConnectorGeometry.js";
+import { PERIMETER_LAYOUT, MIXED_PERIMETER_LAYOUT, DENSE_GRID_LAYOUT, overviewPerimeterObstacles } from "./overviewPerimeterLayout.js";
 import { LOT_NUMBER_LAYOUT, numberOverviewLots, overviewLotSvg, placeOverviewLotNumbers, renderOverviewLotMarkers } from "./overviewLotNumbers.js";
 import { useEffect } from "react";
 
@@ -372,8 +372,9 @@ export default function WindowsOverviewViewportRuntime() {
       const perimeter = savedLayout && cards.length > 0
         && cards.every(card => savedLayout[codeForCard(card)]?.connectorLayout === PERIMETER_LAYOUT);
       const mixedPerimeter = cards.length > 0 && cards.every(card => savedLayout[codeForCard(card)]?.connectorLayout === MIXED_PERIMETER_LAYOUT);
+      const denseGrid = cards.length > 0 && cards.every(card => savedLayout[codeForCard(card)]?.connectorLayout === DENSE_GRID_LAYOUT);
       const numbered = Boolean(savedLayout && cards.some(card => savedLayout[codeForCard(card)]?.connectorLayout === LOT_NUMBER_LAYOUT));
-      const signature = JSON.stringify([frame, segments, boxes, preferences, perimeter, mixedPerimeter, numbered, orthogonal,
+      const signature = JSON.stringify([frame, segments, boxes, preferences, perimeter, mixedPerimeter, denseGrid, numbered, orthogonal,
         numbered && cards.map(card => savedLayout[codeForCard(card)]?.lotNumber)]);
       if (routeRoot === root && routeSignature === signature) { connectorEditor.refresh(); return; }
       const diagonalLimit = overviewDiagonalLimit(stage);
@@ -394,7 +395,7 @@ export default function WindowsOverviewViewportRuntime() {
       root.querySelectorAll(".pf-numbered-overlay,.pf-card-lot-number").forEach(node => node.remove());
       const avoid = diagonalLimit ? overviewRightLabelBoxes(pdf) : [];
       const dense = segments.length === boxes.length && boxes.length >= 12;
-      const strictAvoid = dense || orthogonal || mixedPerimeter ? overviewConnectorObstacles(stage.dataset.overviewProjectId, pdf) : [];
+      const strictAvoid = dense || orthogonal || mixedPerimeter || denseGrid ? overviewConnectorObstacles(stage.dataset.overviewProjectId, pdf) : [];
       const routing = { frame, boxes, diagonalLimit: orthogonal ? 0 : mixedPerimeter ? segments.length : diagonalLimit, avoid: orthogonal || mixedPerimeter ? strictAvoid : avoid };
       const geometry = { ...routing, segments };
       const moving = movingCode && segments.find(segment => segment.code === movingCode);
@@ -406,9 +407,11 @@ export default function WindowsOverviewViewportRuntime() {
         : null;
       const mixedRoutes = mixedPerimeter && segments.length === boxes.length
         ? routeOverviewPerimeter(segments, { boxes, frame, avoid: strictAvoid, maxObstacleHits: 0 }) : null;
-      const spaced = !mixedPerimeter && (dense || orthogonal) && !moving && !segments.some(({ code }) => preferences[code] && preferences[code].mode !== "manual")
+      const gridRoutes = denseGrid && !moving && segments.length === boxes.length
+        ? routeDenseOverviewGrid(segments, { boxes, frame, avoid: strictAvoid }) : null;
+      const spaced = !mixedPerimeter && !denseGrid && (dense || orthogonal) && !moving && !segments.some(({ code }) => preferences[code] && preferences[code].mode !== "manual")
         ? routeOverviewConnectors(segments, { frame, boxes, strict: true, adaptive: true, clearance: 4, avoid: strictAvoid }) : null;
-      let solution = mixedRoutes ?? spaced ?? aroundMap ?? reuse ?? (mixedPerimeter
+      let solution = gridRoutes ?? mixedRoutes ?? spaced ?? aroundMap ?? reuse ?? (mixedPerimeter
         ? routeOverviewConnectors(segments, { frame, boxes, strict: true, adaptive: true, clearance: 4, avoid: strictAvoid })
         : routeOverviewConnectors(segments, { ...routing, partial: true }));
       if (!mixedPerimeter && !drag && (solution?.length ?? 0) < segments.length) {
@@ -428,7 +431,8 @@ export default function WindowsOverviewViewportRuntime() {
         }
       }
       const complete = completeConnectorRoutes(segments, solution, preferences, frame, boxes);
-      const issues = connectorIssues(complete, boxes, orthogonal || mixedPerimeter ? strictAvoid : avoid);
+      const issues = connectorIssues(complete, boxes, orthogonal || mixedPerimeter || denseGrid ? strictAvoid : avoid,
+        denseGrid ? DENSE_GRID_CLEARANCE : undefined);
       const routes = new Map(complete.map(route => [route.code, route.points]));
 
       routeRoot = root;

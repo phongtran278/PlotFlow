@@ -258,7 +258,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       if (markers) renderOverviewLotMarkers(svg, markers);
       const labels = new Map(markers?.map(marker => [marker.code, marker.label]));
       const routes = numbered ? null
-        : selectedSolution.routes ?? connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds, undefined, selectedMode === MIXED_PERIMETER_LAYOUT ? MIXED_PERIMETER_LAYOUT : selectedMode === PERIMETER_LAYOUT);
+        : selectedSolution.routes ?? connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds, undefined, selectedSolution.routing ?? (selectedMode === MIXED_PERIMETER_LAYOUT ? MIXED_PERIMETER_LAYOUT : selectedMode === PERIMETER_LAYOUT));
       const routeByCode = new Map((routes || []).map(route => [route.code, route.points]));
       items.forEach((item) => {
         const point = selectedSolution.layout[item.code];
@@ -424,7 +424,7 @@ export default function OverviewArrangeLogicRuntimeV3() {
       const numbered = selectedMode === LOT_NUMBER_LAYOUT;
       const markers = numbered ? selectedSolution.markers ?? numberedMarkers(selectedSolution.layout, selectedSolution.ratio, bounds) : null;
       const routes = numbered ? null
-        : selectedSolution.routes ?? connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds, undefined, selectedMode === MIXED_PERIMETER_LAYOUT ? MIXED_PERIMETER_LAYOUT : selectedMode === PERIMETER_LAYOUT);
+        : selectedSolution.routes ?? connectorRoutes(selectedSolution.layout, selectedSolution.ratio, bounds, undefined, selectedSolution.routing ?? (selectedMode === MIXED_PERIMETER_LAYOUT ? MIXED_PERIMETER_LAYOUT : selectedMode === PERIMETER_LAYOUT));
       if (numbered ? markers?.length !== items.length : routes?.length !== items.length) {
         if (overlay) announceLayout(t(numbered ? "No safe layout found" : "Resolve connector conflict"));
         return;
@@ -451,7 +451,8 @@ export default function OverviewArrangeLogicRuntimeV3() {
           layout[item.code].connectorLayout = LOT_NUMBER_LAYOUT;
           layout[item.code].lotNumber = numbers.get(item.code);
         } else if (!selectedSolution.affected) {
-          if (selectedMode === PERIMETER_LAYOUT || selectedMode === MIXED_PERIMETER_LAYOUT) layout[item.code].connectorLayout = selectedMode;
+          if (selectedSolution.routing) layout[item.code].connectorLayout = selectedSolution.routing;
+          else if (selectedMode === PERIMETER_LAYOUT || selectedMode === MIXED_PERIMETER_LAYOUT) layout[item.code].connectorLayout = selectedMode;
           else layout[item.code].connectorLayout = "orthogonal";
         }
         delete layout[item.code].width;

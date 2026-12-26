@@ -94,9 +94,9 @@ function touchesBox(segment, box, padding) {
   return Math.min(y1, y2) <= bottom && Math.max(y1, y2) >= top;
 }
 
-export function countConnectorObstacleHits(routes, obstacles) {
+export function countConnectorObstacleHits(routes, obstacles, padding = CARD_GAP) {
   return routes.reduce((count, route) => count
-    + obstacles.filter(box => route.segments.some(segment => touchesBox(segment, box, CARD_GAP))).length, 0);
+    + obstacles.filter(box => route.segments.some(segment => touchesBox(segment, box, padding))).length, 0);
 }
 
 function withoutTip(segments, distance) {
@@ -300,7 +300,7 @@ export function alternateOverviewConnector(connector, routes, { boxes, frame, di
 
 // A bounded orthogonal visibility-grid search. Every accepted path is validated
 // against the same collision predicate as the preview and the live renderer.
-function routeAdaptiveGrid(connectors, boxes, frame, clearance) {
+function routeAdaptiveGrid(connectors, boxes, frame, clearance, cardGap = CARD_GAP) {
   if (!frame || !connectors.length) return null;
   const pads = connectors.map(c => Math.min(clearance, ...connectors.filter(d => d !== c)
     .map(d => Math.hypot(c.b.x - d.b.x, c.b.y - d.b.y) * 0.65)));
@@ -319,7 +319,7 @@ function routeAdaptiveGrid(connectors, boxes, frame, clearance) {
   function pathFor(connector, previous) {
     const card = byCode.get(connector.code);
     const ports = cardPorts(connector.a, connector.b, card).filter(p => p && inside(p));
-    const obstacles = boxes.filter(box => box !== card).map(box => ({ ...box, pad: CARD_GAP }));
+    const obstacles = boxes.filter(box => box !== card).map(box => ({ ...box, pad: cardGap }));
     if (card) obstacles.push({ ...card, pad: -EPSILON });
     // Reserve every other lot endpoint, even before its wire has been routed.
     const spacing = other => pairGap(connector.code,other.code);
@@ -426,6 +426,12 @@ function routeAdaptiveGrid(connectors, boxes, frame, clearance) {
     if (routes.length === connectors.length) return routes;
   }
   return null;
+}
+
+export const DENSE_GRID_CLEARANCE = 0.6;
+
+export function routeDenseOverviewGrid(connectors, { boxes, frame, avoid }) {
+  return routeAdaptiveGrid(connectors, [...boxes, ...avoid], frame, 1.5, DENSE_GRID_CLEARANCE);
 }
 
 export function routeOverviewConnectors(connectors, options = {}) {
