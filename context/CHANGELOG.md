@@ -21,3 +21,5 @@ This records public-safe context changes, not application releases.
 - PR #352 merged into main; unchanged deployment refs verified. Added PF-CI-003 protected release proposal and [checkpoint](checkpoints/2026-12-26-protected-api-release.md). Review-only workflow; no production or database change.
 
 - Registered PF-CMS-06B-RELEASE-01 cumulative staging rollout readiness and [checkpoint](checkpoints/2026-12-26-cms-release-readiness.md). Final candidate CI and prior staging deployment verified; no migrations, live writes or production changes.
+
+- Follow-up: staging-only rollout approved; dedicated CMS database confirmed, read-only Cloud Shell connection timed out. [Connectivity checkpoint](checkpoints/2026-12-26-cms-staging-connectivity.md) records pending backup, schema, deployment and acceptance. No application, database, provider setting or production changes.
