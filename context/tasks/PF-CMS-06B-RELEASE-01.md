@@ -1,22 +1,21 @@
 # PF-CMS-06B-RELEASE-01 — Cumulative CMS staging acceptance
 
-- Status: BLOCKED
-- Updated: 2026-12-26 (staging connectivity attempt)
+- Status: STAGING DEPLOYED — LIVE QA PARTIAL; real tenant onboarding and production gated.
+- Updated: 2026-12-26 (migration, deploy and feature activation verified)
 - Branch: task/PF-CMS-06B-RELEASE-01
-- Source commit: 41e40667397939d23e2eb7d77c590784ad1c20c1
-- PR: [Cumulative candidate #361](https://github.com/phongtran278/PlotFlow/pull/361); [release handoff #363](https://github.com/phongtran278/PlotFlow/pull/363), docs-only.
-- Goal: Reconcile the cumulative CMS candidate and complete gated staging-only activation; no Engine or production change.
-- Completed: Verified #346 merge and successful staging Worker/UI deploy run 51813293370, #361 exact head, ancestry (30 commits ahead, zero behind current staging), 57 scoped CMS/docs files (candidate head 9940263a2e0bb6def7180078406c03ec961d64f5), final CMS CI and general regression successful. Authenticated staging Admin loaded legacy editorial modules; Project Configuration not visible, activation not established.
-- Remaining: Approved backup and recoverability check, read-only migration state, apply only missing 005–008 in order, candidate #361 merge and staging pipeline, enable flag, synthetic acceptance and rollback checks.
-- Changed files: Release handoff documentation only; application changes remain on candidate #361.
-- Tests: [CMS foundation 51886808081](https://github.com/phongtran278/PlotFlow/actions/runs/51886808081) both jobs success, [masterplan/browser 51886808064](https://github.com/phongtran278/PlotFlow/actions/runs/51886808064) media/browser passed, deploy jobs skipped on PR; prior staging run 51813293370 successfully deployed Worker/UI. Read-only authenticated Admin UI check; no live writes.
-- Staging: 2d1d4bfb96bb46fb2bbcabeea7b1d29aec1fcefa; #361 not merged. Configuration navigation absent; actual migration and flag states not independently verified. Read-only provider verification confirmed the separate CMS database, but standard Cloud Shell could not connect.
-- Production: 9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9 unchanged, no production action.
-- Blockers: Staging-only operator approval obtained. Dedicated CMS staging database existence and private connectivity requirements verified in Azure; the existing Cloud Shell session's read-only PostgreSQL query timed out. No SQL was executed, recoverable CMS-only backup and actual migration/role state remain unverified. No real grants, network/security changes, or new resources.
+- Source commit: 50c99f8bf6cfdc836a17a7caf9c4c9f6d56d4eef (#361 staging merge)
+- PR: [Cumulative #361](https://github.com/phongtran278/PlotFlow/pull/361) merged; [release handoff #363](https://github.com/phongtran278/PlotFlow/pull/363) docs-only, open.
+- Goal: Reconcile cumulative CMS and complete gated staging-only activation; no Engine or production change.
+- Completed: Dedicated CMS staging binding, scoped migration role and TLS verified. Verified recoverable CMS archive (80,466 bytes; archive decode and byte-identical readback; not a live restoration). Migrations 005–008 committed and verified; temporary private-network job removed. #365 reconciled parallel staging changes; #361 merged and staged Worker/UI deployment succeeded. Staging-only flag CMS_CONFIG_ENABLED=1, authenticated Project configuration visible. Two independent synthetic teams/projects created; high/low drafts customized, saved, reload/reselect confirmed, restore v1 as v3, concurrent stale-write conflict and section-resolution confirmed. Legacy Projects and Content records opened read-only.
+- Remaining: Distinct non-owner live isolation/denial/revocation, receipt replay under lost acknowledgement, slow upload/storage edge cases, rollback rehearsal and live backup restoration. Onboarding/activation is a separate increment (no invite/grant/revoke UI, tenant-owned media, engine adapter, asset slicing/OCR/locator, source import).
+- Changed files: See #361; #363 remains docs-only. Live changes only the authorized CMS staging database/flag and synthetic QA records; no real grant, production, Engine, network/security change.
+- Tests: Exact-head PR [CMS 51891341550](https://github.com/phongtran278/PlotFlow/actions/runs/51891341550), [general 51891341546](https://github.com/phongtran278/PlotFlow/actions/runs/51891341546) success. Post-merge [CMS 51919242528](https://github.com/phongtran278/PlotFlow/actions/runs/51919242528) and [general/deploy 51919242499](https://github.com/phongtran278/PlotFlow/actions/runs/51919242499) success; production and State API deploy steps skipped.
+- Staging: #361 merge 50c99f8bf6cfdc836a17a7caf9c4c9f6d56d4eef independently observed active before feature flag configuration deploy. Later staging lineage is two additional Auto Layout-only commits ahead (no CMS changes). Recheck active CMS deployment/flag when continuing.
+- Production: 9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9 still independently unchanged.
 - Dependencies: #361 includes #353/#354/#356/#357/#358/#360; do not merge those separately, nor unrelated CI production work.
-- Next action: Obtain an existing authorized private-network PostgreSQL session with scoped migration-role access and secure durable backup destination; verify binding/backup/role/schema and resume checklist. Do not merge or enable configuration until these gates pass.
+- Next action: Review [dated rollout evidence](../checkpoints/2026-12-26-cms-staging-rollout.md); never reapply 005–008. Remaining live QA requires appropriate synthetic identities/permissions; plan tenant onboarding, asset pipeline and adapter gates before any real team or production rollout.
 
-## Staging-only release checklist
+## Historical release checklist and discovery (superseded by above observed status)
 1. Reverify current staging and exact candidate head; if either moved, compare and re-run required CI. Confirm actual CMS Worker and binding target only dedicated CMS staging database, app role and staging-only host.
 2. Verify recoverable CMS-only backup with authorized migrator; record safe metadata only. With read-only checks verify database name, expected migrator role, absent Engine schema, markers and full definitions/permissions of any existing tables/indexes. Stop on partial or unexpected schema, wrong role, access block, or cost.
 3. Apply only the unapplied exact reviewed 005 (configuration tables/RLS), 006 (nullable retry IDs and unique indexes), 007 (create receipts), 008 (mutation receipts) scripts transactionally in order, with verification between each. Do not rerun an already applied migration or execute against production/Engine. Retain prior code compatibility and do not change external permissions/firewall.
