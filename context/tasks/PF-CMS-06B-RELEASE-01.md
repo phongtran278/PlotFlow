@@ -1,20 +1,20 @@
 # PF-CMS-06B-RELEASE-01 — Cumulative CMS staging acceptance
 
 - Status: BLOCKED
-- Updated: 2026-12-26T03:03:35Z
+- Updated: 2026-12-26 (staging connectivity attempt)
 - Branch: task/PF-CMS-06B-RELEASE-01
 - Source commit: 41e40667397939d23e2eb7d77c590784ad1c20c1
 - PR: [Cumulative candidate #361](https://github.com/phongtran278/PlotFlow/pull/361); [release handoff #363](https://github.com/phongtran278/PlotFlow/pull/363), docs-only.
 - Goal: Reconcile the cumulative CMS candidate and complete gated staging-only activation; no Engine or production change.
 - Completed: Verified #346 merge and successful staging Worker/UI deploy run 51813293370, #361 exact head, ancestry (30 commits ahead, zero behind current staging), 57 scoped CMS/docs files (candidate head 9940263a2e0bb6def7180078406c03ec961d64f5), final CMS CI and general regression successful. Authenticated staging Admin loaded legacy editorial modules; Project Configuration not visible, activation not established.
 - Remaining: Approved backup and recoverability check, read-only migration state, apply only missing 005–008 in order, candidate #361 merge and staging pipeline, enable flag, synthetic acceptance and rollback checks.
-- Changed files: Release handoff record only; application changes remain on candidate #361.
+- Changed files: Release handoff documentation only; application changes remain on candidate #361.
 - Tests: [CMS foundation 51886808081](https://github.com/phongtran278/PlotFlow/actions/runs/51886808081) both jobs success, [masterplan/browser 51886808064](https://github.com/phongtran278/PlotFlow/actions/runs/51886808064) media/browser passed, deploy jobs skipped on PR; prior staging run 51813293370 successfully deployed Worker/UI. Read-only authenticated Admin UI check; no live writes.
-- Staging: 2d1d4bfb96bb46fb2bbcabeea7b1d29aec1fcefa; #361 not merged. Configuration navigation absent; actual migration and flag states not independently verified.
+- Staging: 2d1d4bfb96bb46fb2bbcabeea7b1d29aec1fcefa; #361 not merged. Configuration navigation absent; actual migration and flag states not independently verified. Read-only provider verification confirmed the separate CMS database, but standard Cloud Shell could not connect.
 - Production: 9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9 unchanged, no production action.
-- Blockers: Explicit authorization for isolated CMS migrations and provider access; verify recoverable backup before write. No real grants. No costs or security-setting changes.
+- Blockers: Staging-only operator approval obtained. Dedicated CMS staging database existence and private connectivity requirements verified in Azure; the existing Cloud Shell session's read-only PostgreSQL query timed out. No SQL was executed, recoverable CMS-only backup and actual migration/role state remain unverified. No real grants, network/security changes, or new resources.
 - Dependencies: #361 includes #353/#354/#356/#357/#358/#360; do not merge those separately, nor unrelated CI production work.
-- Next action: Obtain operator/owner approval for exact CMS staging DB and Worker; then execute the guarded runbook below.
+- Next action: Obtain an existing authorized private-network PostgreSQL session with scoped migration-role access and secure durable backup destination; verify binding/backup/role/schema and resume checklist. Do not merge or enable configuration until these gates pass.
 
 ## Staging-only release checklist
 1. Reverify current staging and exact candidate head; if either moved, compare and re-run required CI. Confirm actual CMS Worker and binding target only dedicated CMS staging database, app role and staging-only host.
