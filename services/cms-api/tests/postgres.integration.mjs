@@ -148,3 +148,20 @@ test('blog admin pages reach beyond 100 and totals describe all records, includi
  const ids=new Set();for(let page=1;page<=Math.ceil(all.total/50);page++){const r=await repo.entryPage(page);assert.equal(r.total,all.total);assert.equal(r.published,all.published);assert.equal(r.page,page);assert.equal(r.pageSize,50);assert.ok(r.entries.length<=50);for(const e of r.entries){assert.ok(!ids.has(e.id));ids.add(e.id);}}
  assert.equal(ids.size,all.total);const empty=await repo.entryPage(Math.ceil(all.total/50)+1);assert.deepEqual(empty.entries,[]);assert.equal(empty.total,all.total);
 });
+
+test('configuration creation retry: concurrent same-key writes, mismatched input and tenant scope',async()=>{
+ const key=crypto.randomUUID(),data={name:'Retry team'};
+ const teams=await Promise.all(Array.from({length:6},()=>repo.configurationCreateTeam(owner,data,key)));
+ assert.equal(new Set(teams.map(t=>t.id)).size,1);const t=teams[0];
+ await assert.rejects(repo.configurationCreateTeam(owner,{name:'Different'},key),{code:'idempotency_key_conflict'});
+ assert.notEqual((await repo.configurationCreateTeam(owner,data,crypto.randomUUID())).id,t.id);
+ const pKey=crypto.randomUUID(),input={name:'Retry project',code:'RETRY',kind:'low-rise'};
+ const projects=await Promise.all(Array.from({length:6},()=>repo.configurationCreateProject(owner,t.id,input,pKey)));
+ assert.equal(new Set(projects.map(p=>p.id)).size,1);const p=projects[0];
+ assert.equal((await repo.configurationRevisions(owner,t.id,p.id)).length,1);
+ await assert.rejects(repo.configurationCreateProject(owner,t.id,{...input,name:'Changed'},pKey),{code:'idempotency_key_conflict'});
+ await assert.rejects(repo.configurationCreateProject(owner,t.id,input,crypto.randomUUID()),{code:'duplicate_slug'});
+ const team2=await repo.configurationCreateTeam(owner,{name:'Another team'},crypto.randomUUID());
+ assert.notEqual((await repo.configurationCreateProject(owner,team2.id,input,pKey)).id,p.id);
+ await assert.rejects(repo.configurationCreateProject({...owner,subject:'team-b-admin'},t.id,input,pKey),{code:'configuration_not_found'});
+});

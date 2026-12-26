@@ -84,3 +84,15 @@ test('configuration readiness or access failure does not lock legacy CMS out; te
   assert.equal((await req(root)).status,503);assert.equal(called,0);
  }
 });
+
+test('create routes validate and forward retry keys without exposing them in DTOs',async()=>{
+ const key='12345678-1234-4234-8234-123456789abc',calls=[];
+ const repo={permissions:async()=>['owner'],hasOwner:async()=>true,configurationReady:async()=>true,configurationAccess:async()=>true,configurationCreateTeam:async(_a,d,k)=>{calls.push([d,k]);return {id:A,name:d.name};},configurationCreateProject:async(_a,t,d,k)=>{calls.push([t,d,k]);return row;}};
+ const api=createCms({authenticate:async()=>({id:'verified',email:'fixture@example.invalid'}),repositoryFactory:async()=>repo});
+ const post=(p,body,k)=>api.fetch(new Request(STAGING_ORIGIN+p,{method:'POST',headers:{origin:STAGING_ORIGIN,'content-type':'application/json',...(k===undefined?{}:{'idempotency-key':k})},body:JSON.stringify(body)}),{CMS_ENV:'staging',CMS_ENABLED:'1',CMS_CONFIG_ENABLED:'1',ACCESS_TEAM_DOMAIN:'https://fixture.invalid'});
+ const team={name:'QA'},project={name:'QA',code:'QA',kind:'low-rise'};
+ for(const bad of ['','not-a-key','12345678-1234-1234-8234-123456789abc',key+','+key])assert.equal((await post(root,team,bad)).status,422);
+ let r=await post(root,team,key);assert.equal(r.status,201);assert.equal(Object.hasOwn(await r.json(),'create_request_id'),false);
+ r=await post(root+'/'+A+'/projects',project,key);assert.equal(r.status,201);assert.equal(r.headers.get('etag'),'"1"');
+ assert.deepEqual(calls,[[team,key],[A,project,key]]);
+});

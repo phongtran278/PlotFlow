@@ -22,18 +22,25 @@ export function starter(kind){
  const fields=[{id:'unit_code',label:'Mã căn',type:'text',required:true},...levels.map(l=>({id:l.id,label:l.label,type:'location',required:false,levelId:l.id}))];
  return {schemaVersion:1,topology:{kind,levels:[...levels,{id:'unit',label:'Căn',role:'unit'}]},fields,views:[{id:'overview',label:'Tổng quan',layout:'board',groupBy:[levels[0].id],fieldIds:fields.map(f=>f.id)}],defaultViewId:'overview',inventories:[{id:'common',label:'Giỏ hàng chung',source:{kind:'manual',mapping:[]}}],plans:[],templates:[],modules:['overview','detail','export']};
 }
+// Optional for existing API clients; Studio always sends a v4 retry key.
+function createRequestKey(request){
+ const key=request.headers.get('idempotency-key');
+ if(key===null)return undefined;
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key))fail(422,'invalid_idempotency_key');
+ return key;
+}
 export const configurationDto = row=>({...row,review:reviewProjectConfiguration(row.draft)});
 export async function handleConfiguration({request,match,repo,actor,reply,readJson,revision,etag,allowedMethod}){
  const [,team,project,action]=match;
  if(!team){
   allowedMethod(request,['GET','POST']);
   if(request.method==='GET')return reply(await repo.configurationTeams(actor));
-  return reply(await repo.configurationCreateTeam(actor,teamInput(await readJson(request))),201);
+  return reply(await repo.configurationCreateTeam(actor,teamInput(await readJson(request)),createRequestKey(request)),201);
  }
  if(!project){
   allowedMethod(request,['GET','POST']);
   if(request.method==='GET')return reply({projects:await repo.configurationProjects(actor,team)});
-  const row=configurationDto(await repo.configurationCreateProject(actor,team,projectInput(await readJson(request))));
+  const row=configurationDto(await repo.configurationCreateProject(actor,team,projectInput(await readJson(request)),createRequestKey(request)));
   return reply(row,201,etag(row));
  }
  if(action==='revisions'){allowedMethod(request,['GET']);return reply({revisions:await repo.configurationRevisions(actor,team,project)});}
