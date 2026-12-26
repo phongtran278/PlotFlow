@@ -19,3 +19,10 @@ This records public-safe context changes, not application releases.
 - Follow-up: registered PF-CI-002 review PR #355, cited successful credentialless production API compile and artifact; appended [validation checkpoint](checkpoints/2026-12-26-state-api-validation.md). No new production release authorized.
 
 - PR #352 merged into main; unchanged deployment refs verified. Added PF-CI-003 protected release proposal and [checkpoint](checkpoints/2026-12-26-protected-api-release.md). Review-only workflow; no production or database change.
+
+## 2026-12-26 — CMS Phase 06C staging merge & handoff
+- Merged PR [#368](https://github.com/phongtran278/PlotFlow/pull/368) (`PF-CMS-06C-ACCESS-01`) into `qa/direct-staging-deploy` at `821e69d794bfd119184f51982dd7888684ddd0b5`.
+- Verified post-merge [CMS CI 51948245644](https://github.com/phongtran278/PlotFlow/actions/runs/51948245644) and [regression + deploy-staging 51948245619](https://github.com/phongtran278/PlotFlow/actions/runs/51948245619) succeeded; `deploy-production` skipped.
+- Code is double-gated OFF (`CMS_TEAM_ACCESS_ENABLED=1` and schema migration `009` check). No database migration, flag change, real grant, Engine, or production change executed.
+- Registered `PF-CMS-06C-ACCESS-01` on `TASK_BOARD.md`, updated `CHECKPOINT.md`, added [task record](tasks/PF-CMS-06C-ACCESS-01.md) and immutable [checkpoint](checkpoints/2026-12-26-cms-06c-staging-deploy.md).
+
