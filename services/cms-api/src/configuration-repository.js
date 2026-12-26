@@ -1,3 +1,4 @@
+import {withMutationReceipt} from './mutation-receipt.js';
 import {CmsError} from './api.js';
 import {configurationInput,starter,teamInput,projectInput} from './configuration.js';
 const fail=(status,code)=>{throw new CmsError(status,code);};
@@ -58,12 +59,13 @@ export const configMethods={
   await append(c,t,p.id,d.kind,1,configurationInput(starter(d.kind),d.kind),a,'create');return row(c,t,p.id);});},
  configurationGet(actor,t,p){return withActor(this,actor,t,c=>row(c,t,p));},
  configurationRevisions(actor,t,p){return withActor(this,actor,t,async c=>{await row(c,t,p);return (await c.query('SELECT version,action,created_at FROM cms.team_config_revisions WHERE team_id=$1 AND project_id=$2 ORDER BY version DESC LIMIT 100',[t,p])).rows;});},
- configurationSave(actor,t,p,expected,draft,restoreVersion){return withActor(this,actor,t,async(c,a)=>{
+ configurationSave(actor,t,p,expected,draft,restoreVersion,requestKey){return withActor(this,actor,t,async(c,a)=>{
   const observed=await row(c,t,p);if(!observed.can_edit)fail(403,'project_admin_required');
+  return withMutationReceipt(c,a,'configuration.save',requestKey,p,expected,{team:t,draft,restoreVersion},async()=>{
   const locked=await first(c,'SELECT kind,lock_version FROM cms.team_projects WHERE team_id=$1 AND id=$2 FOR UPDATE',[t,p]);if(!locked)fail(404,'configuration_not_found');
   if(locked.lock_version!==expected)fail(412,'revision_conflict');
   if(restoreVersion!==undefined){const r=await first(c,'SELECT draft FROM cms.team_config_revisions WHERE team_id=$1 AND project_id=$2 AND version=$3',[t,p,restoreVersion]);if(!r)fail(404,'revision_not_found');draft=r.draft;}
   const d=configurationInput(draft,locked.kind);const v=locked.lock_version+1;
   await append(c,t,p,locked.kind,v,d,a,restoreVersion===undefined?'edit':'restore');
-  await c.query('UPDATE cms.team_projects SET lock_version=$3,updated_at=now() WHERE team_id=$1 AND id=$2',[t,p,v]);return row(c,t,p);});}
+  await c.query('UPDATE cms.team_projects SET lock_version=$3,updated_at=now() WHERE team_id=$1 AND id=$2',[t,p,v]);return row(c,t,p);},()=>row(c,t,p));});}
 };

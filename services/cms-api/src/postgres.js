@@ -1,4 +1,5 @@
 import {Client} from 'pg';
+import {withMutationReceipt} from './mutation-receipt.js';
 import {withCreateReceipt} from './create-receipt.js';
 import {configMethods} from './configuration-repository.js';
 import {CmsError} from './api.js';
@@ -61,21 +62,33 @@ export class PostgresRepository {
  landingList(){return this.withClient(async c=>(await c.query(LANDING_VIEW+' ORDER BY l.updated_at DESC,l.id LIMIT 200')).rows);}
  landingGet(id){return this.withClient(c=>landingRow(c,id));}
  landingCreate(actor,d,requestKey){return this.withClient(async c=>{const a=(await rights(c,actor,['owner','editor']))[0].id;return withCreateReceipt(c,a,'landing',requestKey,d,async()=>{await landingProject(c,d.projectId);await verifyLandingMedia(c,d);const r=(await c.query('INSERT INTO cms.landing_pages(project_id,locale,draft) VALUES($1,$2,$3::jsonb) RETURNING id',[d.projectId,d.locale,JSON.stringify(d)])).rows[0];await landingLog(c,a,'create',r.id,1,d);return landingRow(c,r.id);},id=>landingRow(c,id));},true);}
- landingEdit(actor,id,version,d){return this.withClient(async c=>{const a=(await rights(c,actor,['owner','editor']))[0].id;const {l}=await landingLocked(c,id,version);if(l.project_id!==d.projectId||l.locale!==d.locale)fail(409,'immutable_landing_identity');await verifyLandingMedia(c,d);const v=await touchLanding(c,id,d);await landingLog(c,a,'edit',id,v,d);return landingRow(c,id);},true);}
+ landingEdit(actor,id,version,d,requestKey){return this.withClient(async c=>{const a=(await rights(c,actor,['owner','editor']))[0].id;return withMutationReceipt(c,a,'landing.edit',requestKey,id,version,d,async()=>{const {l}=await landingLocked(c,id,version);if(l.project_id!==d.projectId||l.locale!==d.locale)fail(409,'immutable_landing_identity');await verifyLandingMedia(c,d);const v=await touchLanding(c,id,d);await landingLog(c,a,'edit',id,v,d);return landingRow(c,id);},()=>landingRow(c,id));},true);}
  landingRevisions(id){return this.withClient(async c=>{await landingRow(c,id);return (await c.query('SELECT version,action,created_at FROM cms.landing_events WHERE page_id=$1 ORDER BY version DESC LIMIT 100',[id])).rows;});}
- landingRestore(actor,id,version,restoreVersion){return this.withClient(async c=>{const a=(await rights(c,actor,['owner','editor']))[0].id;await landingLocked(c,id,version);const d=(await c.query('SELECT snapshot FROM cms.landing_events WHERE page_id=$1 AND version=$2',[id,restoreVersion])).rows[0]?.snapshot;if(!d)fail(404,'revision_not_found');await verifyLandingMedia(c,d);const v=await touchLanding(c,id,d);await landingLog(c,a,'restore',id,v,d);return landingRow(c,id);},true);}
- landingPublish(actor,id,version,publish){return this.withClient(async c=>{const a=(await rights(c,actor,['owner','publisher']))[0].id;const {l,p}=await landingLocked(c,id,version);if(publish&&p.lifecycle!=='active')fail(409,'project_not_ready');if(publish){await verifyLandingMedia(c,l.draft);const dto=landingPayload(l.draft,p);await c.query('INSERT INTO cms.public_landings(page_id,slug,locale,payload,published_version) VALUES($1,$2,$3,$4::jsonb,$5) ON CONFLICT(page_id) DO UPDATE SET payload=EXCLUDED.payload,published_version=EXCLUDED.published_version,published_at=now()',[id,p.slug,l.locale,JSON.stringify(dto),version]);}else{const r=await c.query('DELETE FROM cms.public_landings WHERE page_id=$1',[id]);if(r.rowCount!==1)fail(409,'not_published');}const v=await touchLanding(c,id,l.draft);await landingLog(c,a,publish?'publish':'unpublish',id,v,l.draft);return landingRow(c,id);},true);}
+ landingRestore(actor,id,version,restoreVersion,requestKey){return this.withClient(async c=>{const a=(await rights(c,actor,['owner','editor']))[0].id;return withMutationReceipt(c,a,'landing.restore',requestKey,id,version,restoreVersion,async()=>{await landingLocked(c,id,version);const d=(await c.query('SELECT snapshot FROM cms.landing_events WHERE page_id=$1 AND version=$2',[id,restoreVersion])).rows[0]?.snapshot;if(!d)fail(404,'revision_not_found');await verifyLandingMedia(c,d);const v=await touchLanding(c,id,d);await landingLog(c,a,'restore',id,v,d);return landingRow(c,id);},()=>landingRow(c,id));},true);}
+ landingPublish(actor,id,version,publish,requestKey){return this.withClient(async c=>{const a=(await rights(c,actor,['owner','publisher']))[0].id;return withMutationReceipt(c,a,'landing.publish',requestKey,id,version,publish,async()=>{const {l,p}=await landingLocked(c,id,version);if(publish&&p.lifecycle!=='active')fail(409,'project_not_ready');if(publish){await verifyLandingMedia(c,l.draft);const dto=landingPayload(l.draft,p);await c.query('INSERT INTO cms.public_landings(page_id,slug,locale,payload,published_version) VALUES($1,$2,$3,$4::jsonb,$5) ON CONFLICT(page_id) DO UPDATE SET payload=EXCLUDED.payload,published_version=EXCLUDED.published_version,published_at=now()',[id,p.slug,l.locale,JSON.stringify(dto),version]);}else{const r=await c.query('DELETE FROM cms.public_landings WHERE page_id=$1',[id]);if(r.rowCount!==1)fail(409,'not_published');}const v=await touchLanding(c,id,l.draft);await landingLog(c,a,publish?'publish':'unpublish',id,v,l.draft);return landingRow(c,id);},()=>landingRow(c,id));},true);}
  landingPreview(id){return this.withClient(async c=>{const l=await landingRow(c,id);return landingPayload(l.draft,{slug:l.slug,name:l.project_name,brand_color:l.brand_color});});}
  landingPublic(slug,locale){return this.withClient(async c=>(await c.query("SELECT s.payload FROM cms.public_landings s JOIN cms.projects p ON p.slug=s.slug WHERE s.slug=$1 AND s.locale=$2 AND p.lifecycle='active' AND NOT p.managed_existing",[slug,locale])).rows[0]?.payload||null);}
  projectList(){return this.withClient(async c=>(await c.query('SELECT '+PROJECT_FIELDS+' FROM cms.projects ORDER BY managed_existing DESC,updated_at DESC,id LIMIT 100')).rows);}
  projectGet(id){return this.withClient(c=>projectRow(c,id));}
  projectCreate(actor,p,requestKey){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner','editor']))[0].id;return withCreateReceipt(c,actorId,'project',requestKey,p,async()=>{await c.query('SELECT pg_advisory_xact_lock(47218303)');if((await c.query('SELECT count(*)::int AS n FROM cms.projects')).rows[0].n>=100)fail(409,'project_quota_reached');const row=(await c.query('INSERT INTO cms.projects(slug,code,name,developer,location,description,brand_color,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING '+PROJECT_FIELDS,[p.slug,p.code,p.name,p.developer,p.location,p.description,p.brand_color,actorId])).rows[0];await projectLog(c,actorId,'create',row);return row;},id=>projectRow(c,id));},true);}
- projectEdit(actor,id,version,p){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner','editor']))[0].id;const old=await projectLock(c,id,version);if(old.slug!==p.slug||old.code!==p.code)fail(409,'immutable_project_identity');if(old.lifecycle==='archived')fail(409,'archived_project');const row=(await c.query('UPDATE cms.projects SET name=$2,developer=$3,location=$4,description=$5,brand_color=$6,lock_version=lock_version+1,updated_at=now() WHERE id=$1 RETURNING '+PROJECT_FIELDS,[id,p.name,p.developer,p.location,p.description,p.brand_color])).rows[0];await projectLog(c,actorId,'edit',row);return row;},true);}
- projectTransition(actor,id,version,action){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner']))[0].id;const old=await projectLock(c,id,version);const next=nextLifecycle(old.lifecycle,action);if(next==='archived'&&await landingReady(c))await c.query('DELETE FROM cms.public_landings WHERE page_id IN (SELECT id FROM cms.landing_pages WHERE project_id=$1)',[id]);const row=(await c.query('UPDATE cms.projects SET lifecycle=$2,lock_version=lock_version+1,updated_at=now() WHERE id=$1 RETURNING '+PROJECT_FIELDS,[id,next])).rows[0];await projectLog(c,actorId,action,row);return row;},true);}
+ projectEdit(actor,id,version,p,requestKey){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner','editor']))[0].id;return withMutationReceipt(c,actorId,'project.edit',requestKey,id,version,p,async()=>{const old=await projectLock(c,id,version);if(old.slug!==p.slug||old.code!==p.code)fail(409,'immutable_project_identity');if(old.lifecycle==='archived')fail(409,'archived_project');const row=(await c.query('UPDATE cms.projects SET name=$2,developer=$3,location=$4,description=$5,brand_color=$6,lock_version=lock_version+1,updated_at=now() WHERE id=$1 RETURNING '+PROJECT_FIELDS,[id,p.name,p.developer,p.location,p.description,p.brand_color])).rows[0];await projectLog(c,actorId,'edit',row);return row;},()=>projectRow(c,id));},true);}
+ projectTransition(actor,id,version,action,requestKey){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner']))[0].id;return withMutationReceipt(c,actorId,'project.transition',requestKey,id,version,action,async()=>{const old=await projectLock(c,id,version);const next=nextLifecycle(old.lifecycle,action);if(next==='archived'&&await landingReady(c))await c.query('DELETE FROM cms.public_landings WHERE page_id IN (SELECT id FROM cms.landing_pages WHERE project_id=$1)',[id]);const row=(await c.query('UPDATE cms.projects SET lifecycle=$2,lock_version=lock_version+1,updated_at=now() WHERE id=$1 RETURNING '+PROJECT_FIELDS,[id,next])).rows[0];await projectLog(c,actorId,action,row);return row;},()=>projectRow(c,id));},true);}
 
  mediaList(){return this.withClient(async c=>(await c.query('SELECT '+MEDIA_FIELDS+' FROM cms.media_assets ORDER BY created_at DESC,id LIMIT 100')).rows);}
  mediaCheckQuota(bytes){return this.withClient(c=>mediaQuota(c,bytes));}
  mediaCreate(actor,a){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner','editor']))[0].id;await c.query('SELECT pg_advisory_xact_lock(47218302)');await mediaQuota(c,a.bytes);const {rows}=await c.query('INSERT INTO cms.media_assets(id,name,alt,collection,bytes,width,height,sha256,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING '+MEDIA_FIELDS,[a.id,a.name,a.alt,a.collection,a.bytes,a.width,a.height,a.sha256,actorId]);return rows[0];},true);}
+ mediaUpload(actor,a,ensureObject){return this.withClient(async c=>{
+  const actorId=(await rights(c,actor,['owner','editor']))[0].id;
+  // Serialize quota checks and exact matches, including legacy random IDs.
+  await c.query('SELECT pg_advisory_xact_lock(47218302)');
+  const existing=(await c.query('SELECT '+MEDIA_FIELDS+' FROM cms.media_assets WHERE sha256=$1 AND name=$2 AND alt=$3 AND collection=$4 AND bytes=$5 AND width=$6 AND height=$7 ORDER BY created_at,id LIMIT 1',[a.sha256,a.name,a.alt,a.collection,a.bytes,a.width,a.height])).rows[0];
+  if(existing){await ensureObject(existing);return {row:existing,reused:true};}
+  await mediaQuota(c,a.bytes);
+  await ensureObject(null);
+  const row=(await c.query('INSERT INTO cms.media_assets(id,name,alt,collection,bytes,width,height,sha256,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING '+MEDIA_FIELDS,[a.id,a.name,a.alt,a.collection,a.bytes,a.width,a.height,a.sha256,actorId])).rows[0];
+  return {row,reused:false};
+ },true);}
+
  mediaGet(id,isPublic){return this.withClient(async c=>{const row=(await c.query('SELECT '+MEDIA_FIELDS+' FROM cms.media_assets WHERE id=$1'+(isPublic?` AND EXISTS(SELECT 1 FROM cms.public_entries p CROSS JOIN LATERAL jsonb_array_elements(p.public_payload->'body') b WHERE b->>'type' IN ('image','cover') AND split_part(b->>'text','|',1)=$1::text)`: ''),[id])).rows[0];if(row||!isPublic||!await landingReady(c))return row||null;return (await c.query('SELECT '+MEDIA_FIELDS+" FROM cms.media_assets WHERE id=$1 AND EXISTS(SELECT 1 FROM cms.public_landings s JOIN cms.projects p ON p.slug=s.slug CROSS JOIN LATERAL jsonb_array_elements(s.payload->'sections') b WHERE p.lifecycle='active' AND NOT p.managed_existing AND b->'images' ? $1::text)",[id])).rows[0]||null;});}
 
  // Read only immutable published snapshots. No joins to draft/revision/identity tables.
@@ -114,18 +127,18 @@ export class PostgresRepository {
   await c.query('UPDATE cms.entries SET draft_revision_id=$2 WHERE id=$1',[row.id,rev]);await log(c,id,'create',row.id);return requireEntry(c,row.id);
   },entryId=>requireEntry(c,entryId));
  },true);}
- edit(actor,id,expected,draft){return this.withClient(async c=>{
-  const actorId=(await rights(c,actor,['owner','editor']))[0].id,row=await lockEntry(c,id,expected);
+ edit(actor,id,expected,draft,requestKey){return this.withClient(async c=>{
+  const actorId=(await rights(c,actor,['owner','editor']))[0].id;return withMutationReceipt(c,actorId,'entry.edit',requestKey,id,expected,draft,async()=>{const row=await lockEntry(c,id,expected);
   if(row.slug!==draft.slug||row.locale!==draft.locale)fail(409,'immutable_slug_locale');
   return saveDraft(c,row,actorId,draft.title,draft.body,'edit');
- },true);}
- restore(actor,id,expected,revisionId){return this.withClient(async c=>{
-  const actorId=(await rights(c,actor,['owner','editor']))[0].id,row=await lockEntry(c,id,expected);
+ },()=>requireEntry(c,id));},true);}
+ restore(actor,id,expected,revisionId,requestKey){return this.withClient(async c=>{
+  const actorId=(await rights(c,actor,['owner','editor']))[0].id;return withMutationReceipt(c,actorId,'entry.restore',requestKey,id,expected,revisionId,async()=>{const row=await lockEntry(c,id,expected);
   const {rows}=await c.query('SELECT title,body FROM cms.revisions WHERE entry_id=$1 AND id=$2',[id,revisionId]);if(!rows[0])fail(404,'revision_not_found');
   return saveDraft(c,row,actorId,rows[0].title,rows[0].body,'restore');
- },true);}
- publish(actor,id,expected,publish){return this.withClient(async c=>{
-  const actorId=(await rights(c,actor,['owner','publisher']))[0].id,row=await lockEntry(c,id,expected),entry=await requireEntry(c,id);
+ },()=>requireEntry(c,id));},true);}
+ publish(actor,id,expected,publish,requestKey){return this.withClient(async c=>{
+  const actorId=(await rights(c,actor,['owner','publisher']))[0].id;return withMutationReceipt(c,actorId,'entry.publish',requestKey,id,expected,publish,async()=>{const row=await lockEntry(c,id,expected),entry=await requireEntry(c,id);
   if(!publish&&!row.published_revision_id)fail(409,'not_published');
   const revision=publish?entry.draft_revision_id:row.published_revision_id;
   if(publish){await verifyMedia(c,entry.body);const dto={slug:entry.slug,locale:entry.locale,title:entry.title,body:entry.body,schemaVersion:1};
@@ -135,7 +148,7 @@ export class PostgresRepository {
   await c.query('UPDATE cms.entries SET published_revision_id=$2,lock_version=lock_version+1,updated_at=now() WHERE id=$1',[id,publish?revision:null]);
   const action=publish?'publish':'unpublish';await log(c,actorId,action,id);
   await c.query('INSERT INTO cms.publication_outbox(entry_id,revision_id,action) VALUES($1,$2,$3)',[id,revision,action]);return requireEntry(c,id);
- },true);}
+ },()=>requireEntry(c,id));},true);}
 }
 
 Object.assign(PostgresRepository.prototype,configMethods);

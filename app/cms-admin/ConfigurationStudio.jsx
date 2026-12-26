@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {reviewProjectConfiguration} from '../../services/cms-api/src/project-config.js';
 import {jsonBodyTooLarge} from '../../services/cms-api/src/json-body.js';
-import {createWithRetryKey,creationErrorMessage} from './configuration-create.mjs';
+import {createWithRetryKey,mutationWithRetryKey,creationErrorMessage} from './configuration-create.mjs';
 import {mergeConfiguration,sameConfiguration} from './configuration-merge.mjs';
 
 const ROOT='/configuration/teams';
@@ -39,11 +39,11 @@ export default function ConfigurationStudio({lang,api,dirty,setDirty,onBusyChang
  // A 412 never discards local edits or automatically retries a mutation.
  const fetchLatest=async()=>{const latest=await api(path);if(latest.id!==project.id||latest.team_id!==project.team_id||latest.kind!==project.kind||latest.lock_version<=project.lock_version||!reviewProjectConfiguration(latest.draft).valid)throw Error(t('Could not verify a newer version. Your edits are retained.','Chưa xác minh được phiên bản mới. Chỉnh sửa của bạn vẫn được giữ.'));setConflict(old=>({...old,latest,choices:{}}));};
  const recover=async error=>{if(error.message!=='revision_conflict')throw error;setConflict({latest:null,choices:{}});await fetchLatest();};
- const save=()=>{if(conflict||tooLarge||!review?.valid)return;void run(async()=>{let row;try{row=await api(path,{method:'PATCH',version:project.lock_version,body:draft});}catch(e){await recover(e);return;}await apply(row);setMessage(t('Configuration saved.','Đã lưu cấu hình.'));});};
+ const save=()=>{if(conflict||tooLarge||!review?.valid)return;void run(async()=>{let row;try{row=await mutationWithRetryKey(api,path,{method:'PATCH',version:project.lock_version,body:draft});}catch(e){await recover(e);return;}await apply(row);setMessage(t('Configuration saved.','Đã lưu cấu hình.'));});};
  const prepareMerged=()=>{if(!merge?.draft||!conflict.latest)return;void run(async()=>{const latest=conflict.latest,next=merge.draft;setProject(latest);setDraft(next);setConflict(null);setDirty(!sameConfiguration(next,latest.draft));setHistory([]);await loadHistory(latest);setMessage(t('New version loaded. Review your draft before saving.','Đã tải phiên bản mới. Kiểm tra bản nháp trước khi lưu.'));});};
  const downloadDraft=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=project.code+'-draft-v'+project.lock_version+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
  const sectionNames={topology:t('Hierarchy','Cấu trúc'),fields:t('Fields','Trường dữ liệu'),views:t('Views','Giao diện'),inventories:t('Inventories','Giỏ hàng'),plans:t('Plans','Mặt bằng'),templates:t('Templates','Mẫu'),modules:t('Modules','Mô-đun')};
- const restore=v=>{if(!conflict&&!dirty&&window.confirm(t('Restore as a new revision?','Khôi phục thành phiên bản mới?')))void run(async()=>{let row;try{row=await api(path+'/restore',{method:'POST',version:project.lock_version,body:{version:v}});}catch(e){await recover(e);return;}await apply(row);setMessage(t('Revision restored.','Đã khôi phục phiên bản.'));});};
+ const restore=v=>{if(!conflict&&!dirty&&window.confirm(t('Restore as a new revision?','Khôi phục thành phiên bản mới?')))void run(async()=>{let row;try{row=await mutationWithRetryKey(api,path+'/restore',{method:'POST',version:project.lock_version,body:{version:v}});}catch(e){await recover(e);return;}await apply(row);setMessage(t('Revision restored.','Đã khôi phục phiên bản.'));});};
  const tabs=[['hierarchy',t('Hierarchy','Cấu trúc')],['fields',t('Fields','Trường dữ liệu')],['views',t('Views','Giao diện')],['inventories',t('Inventories','Giỏ hàng')],['plans',t('Plans','Mặt bằng')],['templates',t('Templates & modules','Mẫu & mô-đun')]];
  const editField=(i,f,patch)=>replace('fields',i,{...f,...patch});
  const changeType=(i,f,type)=>update(d=>({...d,fields:d.fields.map((x,j)=>i===j?{id:f.id,label:f.label,type,required:f.required,...(type==='choice'?{options:[{id:'option_1',label:'Option 1'}]}:type==='location'?{levelId:nonUnit[0]?.id||''}:type==='number'?{unit:'m2'}:type==='money'?{currency:'VND'}:{})}:x),views:['choice','location','boolean'].includes(type)?d.views:d.views.map(v=>({...v,groupBy:v.groupBy.filter(id=>id!==f.id)}))}));
