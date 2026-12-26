@@ -26,3 +26,5 @@ Dated record: [CI build ownership](checkpoints/2026-12-26-ci-build-ownership.md)
 ## CMS cumulative review — 2026-12-26
 
 [PF-CMS-06B-RELEASE-01](tasks/PF-CMS-06B-RELEASE-01.md): [#361](https://github.com/phongtran278/PlotFlow/pull/361) final candidate checks passed, unmerged. Prior #346 staging deployment confirmed by GitHub; authenticated Admin lacked Configuration navigation. Backup, staged migration/flag and live synthetic acceptance remain gated. See [dated evidence](checkpoints/2026-12-26-cms-release-readiness.md). This does not change the separately gated production API work above.
+
+Follow-up: Staging-only rollout authorized. Dedicated CMS database verified in Azure, but the existing Cloud Shell read-only connection timed out. No SQL, migration, merge, flag, firewall or production change. Resume only with existing authorized private-network PostgreSQL access and verified CMS-only backup. [Connectivity checkpoint](checkpoints/2026-12-26-cms-staging-connectivity.md).
