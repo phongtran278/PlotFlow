@@ -35,3 +35,4 @@ This records public-safe context changes, not application releases.
 
 ## 2026-12-26 — Production State API Wrangler 4.177.0 upgrade (PF-CI-006)
 - Added PF-CI-006 production State API workflow upgrade (`wrangler@4.177.0`, Node `>= 22.19.0` check, sanitized failure classification) and [checkpoint](checkpoints/2026-12-26-production-api-wrangler-upgrade.md). Verified via PR #371 credentialless `candidate` and `handoff` CI; no production dispatch.
+- Merged PR #370 (`07f57194`) and PR #371 (`1cc853a9`) into `main`; verified `plotflow-state-api-rehearsal-deploy` deleted (`HTTP 404`); marked `PF-CI-005` and `PF-CI-006` `DONE`; closed 7 superseded non-CMS PRs (`#369, #355, #182, #111, #116, #115, #78`, branches preserved). Recorded in [hygiene checkpoint](checkpoints/2026-12-26-ci-board-sync-and-pr-hygiene.md).
