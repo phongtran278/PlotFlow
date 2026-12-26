@@ -58,6 +58,7 @@ jobs:
           (echo 'SET ROLE plotflow_cms_staging_migrator;'; cat services/cms-api/migrations/006_configuration_create_retry.sql) | docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_cms_staging -v ON_ERROR_STOP=1
           (echo 'SET ROLE plotflow_cms_staging_migrator;'; cat services/cms-api/migrations/007_legacy_create_receipts.sql) | docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_cms_staging -v ON_ERROR_STOP=1
           (echo 'SET ROLE plotflow_cms_staging_migrator;'; cat services/cms-api/migrations/008_mutation_receipts.sql) | docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_cms_staging -v ON_ERROR_STOP=1
+          (echo 'SET ROLE plotflow_cms_staging_migrator;'; cat services/cms-api/migrations/009_team_access.sql) | docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_cms_staging -v ON_ERROR_STOP=1
       - run: npm ci && npm test
         working-directory: services/cms-api
       - name: PostgreSQL isolation and concurrent-write regression
@@ -93,3 +94,4 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/cms-browser" --no-audit --no-fund playwright@1.58.2
           "$RUNNER_TEMP/cms-browser/node_modules/.bin/playwright" install --with-deps chromium
           PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/cms-browser/node_modules/playwright/index.mjs" node services/cms-api/tools/browser-smoke.mjs
+          PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/cms-browser/node_modules/playwright/index.mjs" node services/cms-api/tools/team-access-browser-smoke.mjs
