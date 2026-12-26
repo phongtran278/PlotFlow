@@ -5,6 +5,7 @@ on:
     paths:
       - 'services/state-api/**'
       - '.github/workflows/state-api-ci.yml'
+      - 'context/tasks/PF-CI-002.md'
   push:
     branches:
       - feature/plotflow-state-api-foundation
@@ -15,6 +16,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: State API tests
@@ -24,8 +29,53 @@ jobs:
         working-directory: services/state-api
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: services/state-api/package-lock.json
       - run: npm ci
       - run: npm test
+
+      # This is a validation-only candidate, never a release job. On the
+      # production State API PR, reuse the tested dependencies and compile
+      # the exact checked-out candidate without Cloudflare/Azure credentials.
+      - name: Verify reviewed production State API configuration
+        if: github.event_name == 'pull_request' && github.base_ref == 'fix/private-state-storage-guardrails-20261126'
+        run: node tools/verify-production-release-config.mjs
+      - name: Install pinned Wrangler outside the service
+        if: github.event_name == 'pull_request' && github.base_ref == 'fix/private-state-storage-guardrails-20261126'
+        run: npm install --prefix "$RUNNER_TEMP/plotflow-release-wrangler" --no-audit --no-fund wrangler@4.102.0
+      - name: Compile candidate without publishing or cloud credentials
+        if: github.event_name == 'pull_request' && github.base_ref == 'fix/private-state-storage-guardrails-20261126'
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "${CLOUDFLARE_API_TOKEN:-}"
+          test -z "${CLOUDFLARE_API_KEY:-}"
+          test -z "${AZURE_BLOB_URLS_JSON:-}"
+          candidate="$RUNNER_TEMP/plotflow-state-api-candidate"
+          mkdir -p "$candidate/bundle"
+          if ! "$RUNNER_TEMP/plotflow-release-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --dry-run --outdir "$candidate/bundle" > "$RUNNER_TEMP/plotflow-wrangler-dry-run.log" 2>&1; then
+            echo "::error::Offline Wrangler compile failed; no deployment was attempted."
+            exit 1
+          fi
+          test -n "$(find "$candidate/bundle" -type f -name '*.js' -size +0c -print -quit)"
+          printf 'checked_out_commit=%s\npr_head=%s\npr_base=%s\nconfig_blob=%s\nwrangler_version=4.102.0\nmode=validation-only\n' \
+            "$GITHUB_SHA" "$PR_HEAD_SHA" "$PR_BASE_SHA" "$(git hash-object wrangler.jsonc)" > "$candidate/manifest.txt"
+          (cd "$candidate" && find bundle -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum manifest.txt >> SHA256SUMS && sha256sum --check --status SHA256SUMS)
+          echo 'Production State API candidate compiled and checksummed; no deployment attempted.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Save validation-only candidate
+        if: github.event_name == 'pull_request' && github.base_ref == 'fix/private-state-storage-guardrails-20261126'
+        uses: actions/upload-artifact@v4
+        with:
+          name: plotflow-state-api-validation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plotflow-state-api-candidate/
+          if-no-files-found: error
+          retention-days: 7
