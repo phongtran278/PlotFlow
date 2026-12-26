@@ -45,11 +45,11 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLOTFLOW_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLOTFLOW_CHROMIUM_EXECUTABLE}:{})});
 try{
- const page=await browser.newPage({viewport:{width:1280,height:800}});const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ const page=await browser.newPage({viewport:{width:1280,height:800}});const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('Fixture page error:',e.message);});page.on('dialog',d=>d.accept());
  await page.goto(base+'/admin');await page.getByRole('button',{name:'Teams & access',exact:true}).click();
- await page.getByLabel('Team',{exact:true}).selectOption(T);await page.getByRole('button',{name:'Invitations',exact:true}).click();
+ await page.getByRole('heading',{name:'Manage team'}).waitFor();await page.getByRole('combobox',{name:'Team',exact:true}).selectOption(T);await page.getByRole('button',{name:'Invitations',exact:true}).click();
  await page.getByLabel('Email',{exact:true}).fill('guest@example.invalid');await page.getByLabel('Project',{exact:true}).selectOption(P);
- await page.getByRole('button',{name:'Create invitation (72h)',exact:true}).click();await page.getByRole('alert').getByText('Unable to confirm the request.',{exact:false}).waitFor();
+ await page.getByRole('button',{name:'Create invitation (72h)',exact:true}).click();await page.getByRole('alert').filter({hasText:'Unable to confirm the request.'}).waitFor();
  await page.getByRole('button',{name:'Create invitation (72h)',exact:true}).click();await page.getByText('Invitation created. Share the code privately with the recipient.',{exact:true}).waitFor();
  assert.equal(await page.getByLabel('Share privately; not displayed again after leaving.').inputValue(),code);
  await page.getByRole('button',{name:'Members',exact:true}).click();await page.getByLabel('Select member').selectOption(M);
