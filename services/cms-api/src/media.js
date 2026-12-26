@@ -30,7 +30,7 @@ export function inspectWebP(b){
  if(!seenImage||!validSize(w,h)||(ext&&(w!==ext.w||h!==ext.h)))fail(422,'invalid_webp');return {width:w,height:h};
 }
 export function mediaMetadata(raw){
- try{const m=JSON.parse(decodeURIComponent(raw||''));if(!m||Object.keys(m).sort().join(',')!=='alt,collection,name')throw Error();const out={};for(const [key,max] of [['name',160],['alt',240],['collection',80]]){const x=m[key];if(typeof x!=='string'||!x.trim()||x.length>max||/[\x00-\x1f\x7f]/.test(x))throw Error();out[key]=x.trim();}return out;}catch{fail(422,'invalid_media_metadata');}
+ try{const m=JSON.parse(decodeURIComponent(raw||''));if(!m||Object.keys(m).sort().join(',')!=='alt,collection,name')throw Error();const out={};for(const [key,max] of [['name',160],['alt',240],['collection',80]]){const x=m[key];if(typeof x!=='string'||!x.trim()||x.length>max||/[\x00-\x1f\x7f\ud800-\udfff]/u.test(x))throw Error();out[key]=x.trim();}return out;}catch{fail(422,'invalid_media_metadata');}
 }
 async function boundedBody(request){
  if(Number(request.headers.get('content-length')||0)>MAX_MEDIA)fail(413,'media_too_large');

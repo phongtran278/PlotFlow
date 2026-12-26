@@ -22,6 +22,8 @@ export async function createWithRetryKey(api,path,body,storage=globalThis.sessio
 export function creationErrorMessage(error,lang){
  const vi=lang==='vi',t=(en,v)=>vi?v:en;
  if(['creation_unconfirmed','creation_response_unverified'].includes(error.message))return t('Creation could not be confirmed. Retry with the same details.','Chưa xác nhận được đã tạo hay chưa. Hãy thử lại với cùng thông tin.');
+ if(error.message==='body_too_large')return t('Content exceeds the storage limit. Shorten it before saving.','Nội dung vượt giới hạn lưu trữ. Hãy rút gọn rồi lưu lại.');
+ if(error.message==='invalid_text')return t('Some characters are invalid. Review the pasted text before saving.','Có ký tự không hợp lệ. Hãy kiểm tra lại nội dung đã dán rồi lưu.');
  if(error.message==='mutation_unconfirmed')return t('Update could not be confirmed. Retry with the same details.','Chưa xác nhận được đã cập nhật. Hãy thử lại với cùng nội dung.');
  if(error.message==='mutation_retry_unavailable')return t('Updates are temporarily unavailable. Try again later.','Tạm thời chưa thể cập nhật. Vui lòng thử lại sau.');
  if(error.message==='creation_retry_unavailable')return t('Creation is temporarily unavailable. Please try again later.','Tạm thời chưa thể tạo. Vui lòng thử lại sau.');

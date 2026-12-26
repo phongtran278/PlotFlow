@@ -3,7 +3,7 @@ import {createWebPDecoder} from '../src/webp-decode.js';
 const wasm=await WebAssembly.compile(await readFile(new URL('../node_modules/@jsquash/webp/codec/dec/webp_dec.wasm',import.meta.url)));
 const decodeMedia=createWebPDecoder(wasm);
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {createCms,CmsError,STAGING_ORIGIN as base,validateDraft} from '../src/api.js';import {inspectWebP,MAX_MEDIA} from '../src/media.js';
+import {createCms,CmsError,STAGING_ORIGIN as base,validateDraft} from '../src/api.js';import {inspectWebP,MAX_MEDIA,mediaMetadata} from '../src/media.js';
 import {previewResponse,blogResponse} from '../src/blog.js';
 const bytes=Uint8Array.from(Buffer.from('UklGRjQAAABXRUJQVlA4ICgAAABwAQCdASoQAAgAAQAcJaACdAFAAAD+82js3/9NI//ppH/9NI+HMAAA','base64'));
 const id='00000000-0000-0000-0000-000000000001';
@@ -106,4 +106,10 @@ test('upload recovers a private object after an unknown DB outcome without writi
  assert.equal(writes,1);assert.equal(objects.size,1);
  // A corrupt/missing committed blob is never served or silently overwritten.
  objects.clear();const missing=await upload();assert.equal(missing.status,503);assert.equal(writes,1);
+});
+
+test('image metadata rejects unpaired Unicode before object storage, accepts valid emoji',()=>{
+ const raw=name=>encodeURIComponent(JSON.stringify({name,alt:'Fixture',collection:'Journal'}));
+ for(const invalid of ['bad\ud800','bad\udc00','bad\u0000'])assert.throws(()=>mediaMetadata(raw(invalid)),{code:'invalid_media_metadata'});
+ assert.equal(mediaMetadata(raw('Ảnh 😀')).name,'Ảnh 😀');
 });
