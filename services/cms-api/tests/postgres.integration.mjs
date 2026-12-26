@@ -165,3 +165,40 @@ test('configuration creation retry: concurrent same-key writes, mismatched input
  assert.notEqual((await repo.configurationCreateProject(owner,team2.id,input,pKey)).id,p.id);
  await assert.rejects(repo.configurationCreateProject({...owner,subject:'team-b-admin'},t.id,input,pKey),{code:'configuration_not_found'});
 });
+
+test('legacy creation receipts: concurrent retries return one record, no duplicate revisions or audit, scoped and immutable',async()=>{
+ const key=crypto.randomUUID(),d={...draft,slug:'retry-legacy-entry'};
+ const entries=await Promise.all(Array.from({length:6},()=>repo.create(owner,d,key)));
+ assert.equal(new Set(entries.map(x=>x.id)).size,1);const e=entries[0];assert.equal((await repo.revisions(e.id)).length,1);
+ await assert.rejects(repo.create(owner,{...d,title:'Different'},key),{code:'idempotency_key_conflict'});
+ await repo.edit(owner,e.id,1,{...d,title:'Later edit'});
+ const replay=await repo.create(owner,d,key);assert.equal(replay.id,e.id);assert.equal(replay.lock_version,2);assert.equal(replay.title,'Later edit');
+ const p={slug:'retry-legacy-project',code:'RETRYLEG',name:'Retry project',developer:'',location:'',description:'',brand_color:'#57735D'};
+ const projects=await Promise.all(Array.from({length:6},()=>repo.projectCreate(owner,p,key)));
+ assert.equal(new Set(projects.map(x=>x.id)).size,1);const project=projects[0];
+ await assert.rejects(repo.projectCreate(owner,{...p,name:'Different'},key),{code:'idempotency_key_conflict'});
+ const l={projectId:project.id,locale:'vi',title:'Retry page',description:'',sections:[{id:crypto.randomUUID(),type:'hero',heading:'Hero',text:'',images:[]}]};
+ const pages=await Promise.all(Array.from({length:6},()=>repo.landingCreate(owner,l,key)));
+ assert.equal(new Set(pages.map(x=>x.id)).size,1);assert.equal((await repo.landingRevisions(pages[0].id)).length,1);
+ await assert.rejects(repo.landingCreate(owner,{...l,title:'Different'},key),{code:'idempotency_key_conflict'});
+ await assert.rejects(repo.create({...owner,subject:'unknown'},d,key),{code:'cms_forbidden'});
+ await inspect(async c=>{
+  assert.equal((await c.query('SELECT count(*)::int AS n FROM cms.create_receipts WHERE request_id=$1',[key])).rows[0].n,3);
+  assert.equal((await c.query("SELECT count(*)::int AS n FROM cms.audit_events WHERE entry_id=$1 AND action='create'",[e.id])).rows[0].n,1);
+  assert.equal((await c.query("SELECT count(*)::int AS n FROM cms.project_events WHERE project_id=$1 AND action='create'",[project.id])).rows[0].n,1);
+  await assert.rejects(c.query('DELETE FROM cms.create_receipts'),{code:'42501'});
+ });
+ const editor={...owner,subject:'receipt-editor'},adminUrl=new URL(url);adminUrl.username='postgres';adminUrl.password=process.env.CMS_CI_POSTGRES_PASSWORD||'';
+ const admin=new Client({connectionString:adminUrl.href});await admin.connect();
+ try{
+  const identity=(await admin.query('INSERT INTO cms.identities(issuer,subject) VALUES($1,$2) RETURNING id',[editor.issuer,editor.subject])).rows[0].id;
+  await admin.query("INSERT INTO cms.grants(identity_id,permission) VALUES($1,'editor')",[identity]);
+  const other={...d,slug:'retry-other-actor'},otherRow=await repo.create(editor,other,key);assert.notEqual(otherRow.id,e.id);
+  assert.equal((await repo.create(editor,other,key)).id,otherRow.id);
+  await admin.query("UPDATE cms.grants SET revoked_at=now() WHERE identity_id=$1",[identity]);
+  await assert.rejects(repo.create(editor,other,key),{code:'cms_forbidden'});
+ }finally{await admin.end();}
+ const rollbackKey=crypto.randomUUID(),failed={...d,slug:'retry-rollback',body:[{type:'image',text:'00000000-0000-4000-8000-000000000099|Missing'}]};
+ await assert.rejects(repo.create(owner,failed,rollbackKey),{code:'unknown_media_reference'});
+ assert.ok((await repo.create(owner,{...failed,body:d.body},rollbackKey)).id);
+});

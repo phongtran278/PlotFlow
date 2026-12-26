@@ -1,5 +1,6 @@
 // CMS editorial CRUD and published-only staging blog.
 import {configurationRoute,handleConfiguration} from './configuration.js';
+import {createRequestKey} from './create-receipt.js';
 import {MAX_JSON_BODY_BYTES,jsonBodyTooLarge} from './json-body.js';
 import {isBlogRoute,blogResponse,previewResponse} from './blog.js';
 import {mediaRoute,publicMediaRoute,mediaEnabled,handleMedia} from './media.js';
@@ -94,7 +95,7 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
         if(!repo.landingsReady||!await repo.landingsReady())fail(503,'landing_builder_unavailable');
         const draft=async()=>{const d=validateLanding(await readJson(request));if(landingMediaIds(d).length&&!mediaEnabled(env))fail(422,'media_disabled');return d;};
         if(pagePreview){allowedMethod(request,['GET','HEAD']);if(!uuid(pagePreview[1]))fail(404,'not_found');return landingPreview(await repo.landingPreview(pagePreview[1]),request.method);}
-        if(path===PAGE_ROOT){allowedMethod(request,['GET','POST']);if(request.method==='GET')return reply({pages:await repo.landingList()});if(!canEdit)fail(403,'editor_required');const row=await repo.landingCreate(actor,await draft());return reply(row,201,etag(row));}
+        if(path===PAGE_ROOT){allowedMethod(request,['GET','POST']);if(request.method==='GET')return reply({pages:await repo.landingList()});if(!canEdit)fail(403,'editor_required');const row=await repo.landingCreate(actor,await draft(),createRequestKey(request));return reply(row,201,etag(row));}
         const [,id,action]=pageItem;if(!uuid(id))fail(404,'not_found');
         if(!action&&request.method==='GET'){const row=await repo.landingGet(id);return reply(row,200,etag(row));}
         if(action==='revisions'){allowedMethod(request,['GET']);return reply({revisions:await repo.landingRevisions(id)});}
@@ -111,7 +112,7 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
           allowedMethod(request,['GET','POST']);
           if(request.method==='GET')return reply({projects:await repo.projectList()});
           if(!canEdit)fail(403,'editor_required');
-          const project=await repo.projectCreate(actor,validateProject(await readJson(request)));return reply(project,201,etag(project));
+          const project=await repo.projectCreate(actor,validateProject(await readJson(request)),createRequestKey(request));return reply(project,201,etag(project));
         }
         const [,id,action]=projectItem;
         if(!action&&request.method==='GET'){const project=await repo.projectGet(id);return reply(project,200,etag(project));}
@@ -129,7 +130,7 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
           return reply(await repo.entryPage(Number(raw[0])));
         }
         if(!canEdit)fail(403,'editor_required');
-        const entry=await repo.create(actor,await draftInput());return reply(entry,201,etag(entry));
+        const entry=await repo.create(actor,await draftInput(),createRequestKey(request));return reply(entry,201,etag(entry));
       }
       const [,id,action]=isEntry;
       if(!action&&request.method==='GET'){const entry=await repo.get(id);return reply(entry,200,etag(entry));}

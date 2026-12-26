@@ -18,3 +18,11 @@ export async function createWithRetryKey(api,path,body,storage=globalThis.sessio
  try{if(storage.getItem(slot)===key)storage.removeItem(slot);}catch{}
  return row;
 }
+
+export function creationErrorMessage(error,lang){
+ const vi=lang==='vi',t=(en,v)=>vi?v:en;
+ if(['creation_unconfirmed','creation_response_unverified'].includes(error.message))return t('Creation could not be confirmed. Retry with the same details.','Chưa xác nhận được đã tạo hay chưa. Hãy thử lại với cùng thông tin.');
+ if(error.message==='creation_retry_unavailable')return t('Creation is temporarily unavailable. Please try again later.','Tạm thời chưa thể tạo. Vui lòng thử lại sau.');
+ if(error.message==='idempotency_key_conflict')return t('This retry does not match the original request. Review before creating again.','Lần thử lại không khớp yêu cầu ban đầu. Hãy kiểm tra trước khi tạo lại.');
+ return null;
+}

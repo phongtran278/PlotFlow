@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {reviewProjectConfiguration} from '../../services/cms-api/src/project-config.js';
 import {jsonBodyTooLarge} from '../../services/cms-api/src/json-body.js';
-import {createWithRetryKey} from './configuration-create.mjs';
+import {createWithRetryKey,creationErrorMessage} from './configuration-create.mjs';
 import {mergeConfiguration,sameConfiguration} from './configuration-merge.mjs';
 
 const ROOT='/configuration/teams';
@@ -17,7 +17,7 @@ export default function ConfigurationStudio({lang,api,dirty,setDirty,onBusyChang
  const activeTeam=teams.find(x=>x.id===team),path=ROOT+'/'+team+'/projects'+(project?'/'+project.id:'');
  const review=draft&&reviewProjectConfiguration(draft),tooLarge=draft&&jsonBodyTooLarge(draft);
  const merge=conflict?.latest?mergeConfiguration(project.draft,draft,conflict.latest.draft,conflict.choices):null;
- const run=async fn=>{if(busy)return;onBusyChange(true);setBusy(true);setError('');setMessage('');try{await fn();}catch(e){setError(e.message==='revision_conflict'?t('Another revision was saved. Your unsaved edits are retained.','Đã có phiên bản mới. Chỉnh sửa chưa lưu vẫn được giữ.'):['creation_unconfirmed','creation_response_unverified'].includes(e.message)?t('Creation could not be confirmed. Retry with the same details.','Chưa xác nhận được đã tạo hay chưa. Hãy thử lại với cùng thông tin.'):e.message==='creation_retry_unavailable'?t('Creation is temporarily unavailable. Please try again later.','Tạm thời chưa thể tạo. Vui lòng thử lại sau.'):e.message==='idempotency_key_conflict'?t('This retry does not match the original request. Review before creating again.','Lần thử lại không khớp yêu cầu ban đầu. Hãy kiểm tra trước khi tạo lại.'):e.message);}finally{setBusy(false);onBusyChange(false);}};
+ const run=async fn=>{if(busy)return;onBusyChange(true);setBusy(true);setError('');setMessage('');try{await fn();}catch(e){setError(e.message==='revision_conflict'?t('Another revision was saved. Your unsaved edits are retained.','Đã có phiên bản mới. Chỉnh sửa chưa lưu vẫn được giữ.'):(creationErrorMessage(e,lang)??e.message));}finally{setBusy(false);onBusyChange(false);}};
  useEffect(()=>{let live=true;setBusy(true);api(ROOT).then(r=>{if(live){setTeams(r.teams);setCanCreate(r.can_create_team);}}).catch(e=>live&&setError(e.message)).finally(()=>live&&setBusy(false));return()=>{live=false;};},[]);
  const discard=()=>!dirty||window.confirm(t('Discard unsaved changes?','Bỏ chỉnh sửa chưa lưu?'));
  const chooseTeam=async id=>{const rows=id?(await api(ROOT+'/'+id+'/projects')).projects:[];setTeam(id);setProjects(rows);setProject(null);setDraft(null);setHistory([]);setHistoryError(false);setConflict(null);setDirty(false);};

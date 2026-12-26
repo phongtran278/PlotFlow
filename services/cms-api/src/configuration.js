@@ -1,3 +1,4 @@
+import {createRequestKey} from './create-receipt.js';
 import {CmsError} from './api.js';
 import {reviewProjectConfiguration} from './project-config.js';
 import {jsonBodyTooLarge} from './json-body.js';
@@ -21,13 +22,6 @@ export function starter(kind){
  const levels=kind==='high-rise'?[{id:'building',label:'Tòa',role:'building'},{id:'floor',label:'Tầng',role:'floor'}]:[{id:'area',label:'Phân khu',role:'area'},{id:'row',label:'Dãy',role:'row'}];
  const fields=[{id:'unit_code',label:'Mã căn',type:'text',required:true},...levels.map(l=>({id:l.id,label:l.label,type:'location',required:false,levelId:l.id}))];
  return {schemaVersion:1,topology:{kind,levels:[...levels,{id:'unit',label:'Căn',role:'unit'}]},fields,views:[{id:'overview',label:'Tổng quan',layout:'board',groupBy:[levels[0].id],fieldIds:fields.map(f=>f.id)}],defaultViewId:'overview',inventories:[{id:'common',label:'Giỏ hàng chung',source:{kind:'manual',mapping:[]}}],plans:[],templates:[],modules:['overview','detail','export']};
-}
-// Optional for existing API clients; Studio always sends a v4 retry key.
-function createRequestKey(request){
- const key=request.headers.get('idempotency-key');
- if(key===null)return undefined;
- if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key))fail(422,'invalid_idempotency_key');
- return key;
 }
 export const configurationDto = row=>({...row,review:reviewProjectConfiguration(row.draft)});
 export async function handleConfiguration({request,match,repo,actor,reply,readJson,revision,etag,allowedMethod}){
