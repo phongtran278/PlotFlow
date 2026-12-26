@@ -1,24 +1,20 @@
 # Current checkpoint — PlotFlow
 
-Recorded: 2026-12-26T02:14:22.656Z (UTC). Scope: CI ownership review; not a product release.
-
-## Observed GitHub refs before this review PR
+Recorded: 2026-12-26T10:55:00.082Z UTC. Scope: credentialless State API release rehearsal, not a product release.
 
 | Ref | SHA | Observed state |
 | --- | --- | --- |
-| main | 1f8f6d0ccbf3147a812156d3a8811ddb1a0b79cd | CI ownership PR #352 merged |
-| qa/direct-staging-deploy | 2d1d4bfb96bb46fb2bbcabeea7b1d29aec1fcefa | CMS Phase 06B PR #346 merged; GitHub staging deploy successful |
-| release/direct-production-deploy | 9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9 | GitHub production UI deploy successful |
+| main | 2ea5a0584bb5220a767ce686788eb5129458bd50 | Protected workflow PR #359 merged; manual validate run succeeded |
+| qa/direct-staging-deploy | 4d26e10992f9e3c2c9ef780bc2d6a8a0b2db4b43 | Independently advanced; read-only reference, not deployed by this task |
+| release/direct-production-deploy | 9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9 | Unchanged |
+| fix/private-state-storage-guardrails-20261126 | 2aef5c2111cf8c76f48b207d86566fe0443d4b28 | Reviewed production State API source unchanged |
 
-Public CI results and ownership: [CI ownership runbook](../docs/operations/CI_BUILD_OWNERSHIP.md). GitHub builds/tests and deploys verified UI bundles. Legacy-named State API is bound to production UI, not isolated staging; retain its established route until tested replacement and approval. External settings and live acceptance require authorized verification; no source or data migration in this PR.
+Read [TASK_BOARD.md](TASK_BOARD.md) and latest task records on their actual PR branches.
 
-## Task continuation
+- [PF-CI-003](tasks/PF-CI-003.md): PR #359 merged into main; release deliberately unarmed. Historical record superseded by PF-CI-004.
+- [PF-CI-004](tasks/PF-CI-004.md): [manual validation run 51937288123](https://github.com/phongtran278/PlotFlow/actions/runs/51937288123) passed all 52 CI tests and skipped production release; actual prebuilt artifact independently verified, 14 offline fixture tests, 2 negative artifact checks, 6 gate cases successful. See [rehearsal record](checkpoints/2026-12-26-release-rehearsal.md).
+- [PF-CI-001](tasks/PF-CI-001.md) and [PF-CI-002](https://github.com/phongtran278/PlotFlow/pull/355): ownership plan and credentialless legacy-source validation; retain established native deployment route until explicit cutover is approved and live acceptance completed.
+- [PF-CMS-06B](tasks/PF-CMS-06B.md): independently confirm latest CMS workstream and staging status; never bulk-promote.
+- [PF-HANDOFF-001](tasks/PF-HANDOFF-001.md): portable task checkpoint.
 
-Start at [TASK_BOARD.md](TASK_BOARD.md); read latest record on actual task branch/PR:
-- [PF-CI-001](tasks/PF-CI-001.md): build ownership and outstanding production API cutover gates; PR #352 merged.
-- [PF-CI-002](https://github.com/phongtran278/PlotFlow/pull/355): credentialless State API validation on legacy source, [run 51822560781](https://github.com/phongtran278/PlotFlow/actions/runs/51822560781) succeeded; do not merge or deploy before production-impact approval.
-- [PF-CI-003](tasks/PF-CI-003.md): protected release proposal; CI and unarmed environment verification required. No production dispatch.
-- [PF-CMS-06B](tasks/PF-CMS-06B.md): independently verify current branch, migration, activation and live acceptance.
-- [PF-HANDOFF-001](tasks/PF-HANDOFF-001.md): checkpoint tooling; PR #348 merged into main.
-
-Dated record: [CI build ownership](checkpoints/2026-12-26-ci-build-ownership.md). Previous [handoff history](checkpoints/2026-12-25-task-handoff.md) remains unchanged. Follow-up: [State API validation checkpoint](checkpoints/2026-12-26-state-api-validation.md). [Protected release checkpoint](checkpoints/2026-12-26-protected-api-release.md). Next: validate review workflow, private environment protection, live bindings, isolated staging and rollback. Azure private operational/billing evidence belongs outside the public repository. Do not infer production approval or data migration.
+Historical records: [CI ownership](checkpoints/2026-12-26-ci-build-ownership.md), [protected release](checkpoints/2026-12-26-protected-api-release.md). No production deploy, credential change, data migration or spending. Private live settings and recovery details stay outside public Git. Next: exact-candidate isolated live staging acceptance, then separate approval for production cutover.

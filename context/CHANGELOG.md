@@ -19,3 +19,5 @@ This records public-safe context changes, not application releases.
 - Follow-up: registered PF-CI-002 review PR #355, cited successful credentialless production API compile and artifact; appended [validation checkpoint](checkpoints/2026-12-26-state-api-validation.md). No new production release authorized.
 
 - PR #352 merged into main; unchanged deployment refs verified. Added PF-CI-003 protected release proposal and [checkpoint](checkpoints/2026-12-26-protected-api-release.md). Review-only workflow; no production or database change.
+
+- PR #359 merged; PF-CI-004 [manual validate rehearsal](checkpoints/2026-12-26-release-rehearsal.md) succeeded. Added exact-artifact synthetic test example; no production runtime or workflow changes.
