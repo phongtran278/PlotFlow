@@ -1,0 +1,5 @@
+# 2026-12-26 — Protected production API release proposal
+
+Recorded 2026-12-26T02:14:22.656Z UTC. PR [#352](https://github.com/phongtran278/PlotFlow/pull/352) merged into main `1f8f6d0ccbf3147a812156d3a8811ddb1a0b79cd` after successful handoff CI. Staging `2d1d4bfb96bb46fb2bbcabeea7b1d29aec1fcefa`, production UI `9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9`, and legacy production API `2aef5c2111cf8c76f48b207d86566fe0443d4b28` confirmed unchanged. PR [#355](https://github.com/phongtran278/PlotFlow/pull/355) remains unmerged; validation run [51879669584](https://github.com/phongtran278/PlotFlow/actions/runs/51879669584) succeeded.
+
+PF-CI-003 proposes a manually dispatched, protected production API release with an immutable tested bundle, exact config gate and fail-closed deployment controls. Only review branch changes; no production publication, data/credential changes, or billing change. See [task](../tasks/PF-CI-003.md) and [runbook](../../docs/operations/PRODUCTION_STATE_API_RELEASE.md). Private dashboard settings must be verified independently; no account or credit details stored here.
