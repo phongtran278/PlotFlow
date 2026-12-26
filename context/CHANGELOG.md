@@ -25,3 +25,5 @@ This records public-safe context changes, not application releases.
 - Follow-up: staging-only rollout approved; dedicated CMS database confirmed, read-only Cloud Shell connection timed out. [Connectivity checkpoint](checkpoints/2026-12-26-cms-staging-connectivity.md) records pending backup, schema, deployment and acceptance. No application, database, provider setting or production changes.
 
 - Later ref recheck: staging independently moved to `c8a4a956fb9c0d1384a21709ec0a2330d54243ef` (two overview auto-arrangement commits); candidate #361 is now 30 ahead / 2 behind. Preserve parallel work, reconcile and rerun CI before merge. Production unchanged and private database gate still blocked.
+
+- Later rollout: recorded [CMS staging rollout and live QA](checkpoints/2026-12-26-cms-staging-rollout.md): authorized CMS-only backup and migrations 005–008 verified; #361 merged, CI/Worker/UI deploy success, staging-only configuration flag enabled and synthetic owner UI save/reload/restore/conflict verified. Non-owner live isolation and onboarding/activation remain gated. This docs PR is not production authorization.
