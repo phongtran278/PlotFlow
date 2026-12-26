@@ -8,6 +8,7 @@ This is the entry point for task-level handoffs across ChatGPT, Claude, Gemini a
 | --- | --- | --- |
 | [PF-CMS-06B](tasks/PF-CMS-06B.md) | CMS tenant-scoped configuration | PR [#361](https://github.com/phongtran278/PlotFlow/pull/361) merged into staging (`50c99f8`); migrations 005–008 & `CMS_CONFIG_ENABLED=1` recorded in [handoff #363](https://github.com/phongtran278/PlotFlow/pull/363) |
 | [PF-CMS-06C-ACCESS-01](tasks/PF-CMS-06C-ACCESS-01.md) | Tenant onboarding, scoped access & audit | PR [#368](https://github.com/phongtran278/PlotFlow/pull/368) merged into staging (`821e69d`) & deployed double-gated OFF; migration `009`, `CMS_TEAM_ACCESS_ENABLED=1` & synthetic QA pending |
+| [PF-CMS-06D-MEDIA-01](tasks/PF-CMS-06D-MEDIA-01.md) | Tenant-scoped media library & quotas | PR [#374](https://github.com/phongtran278/PlotFlow/pull/374) merged into staging (`d29bc17`) & deployed double-gated OFF; migrations `009`+`010`, `CMS_TEAM_MEDIA_ENABLED=1` & synthetic QA pending |
 | [PF-HANDOFF-001](tasks/PF-HANDOFF-001.md) | Portable task handoff | PR [#348](https://github.com/phongtran278/PlotFlow/pull/348) merged into main; historical record |
 | [PF-CI-001](tasks/PF-CI-001.md) | Single-owner build and deploy | PR [#352](https://github.com/phongtran278/PlotFlow/pull/352) merged into main; API cutover still gated |
 | [PF-CI-002](https://github.com/phongtran278/PlotFlow/blob/task/PF-CI-002/context/tasks/PF-CI-002.md) | Production State API CI validation | PR [#355](https://github.com/phongtran278/PlotFlow/pull/355) closed (superseded by PF-CI-003/005/006 on `main`) |
