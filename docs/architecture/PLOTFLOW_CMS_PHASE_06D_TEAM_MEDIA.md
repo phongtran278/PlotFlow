@@ -5,7 +5,7 @@ Review candidate; staging-only. Extends Phase 06B/06C tenant configuration and t
 ## Architecture and isolation
 - **Storage key isolation:** Tenant assets are stored strictly under `tenants/{team_id}/projects/{project_id}/{asset_id}.webp` inside the private staging container, validated in both SQL (`CHECK` constraint) and `azure-media.js`. Legacy editorial keys (`images/{id}.webp`) remain untouched and separate.
 - **No public API:** All tenant media routes live under `/v1/cms/admin/team-media/...` and require verified Cloudflare Access identity plus active team/project authorization. Responses use `cache-control: private, no-store`, `x-content-type-options: nosniff`, `x-robots-tag: noindex, nofollow`, and `content-security-policy: default-src 'none'; sandbox`.
-- **Role matrix (enforced in PostgreSQL `SECURITY DEFINER` functions with `FORCE ROW LEVEL SECURITY`):**
+- **Role matrix (enforced in PostgreSQL `SECURITY DEFINER` functions with `ENABLE ROW LEVEL SECURITY` and zero app table privileges):**
   - Read (`GET` list / `GET|HEAD` asset): platform `owner`, active `team_admin` of the team, or active `member` with any active grant (`project_admin`, `designer`, `viewer`) on the project.
   - Write (`POST` upload / `POST` archive): platform `owner`, active `team_admin`, or active `project_admin` on the project. `designer` and `viewer` are read-only (`403 team_media_forbidden`).
   - Cross-team / revoked members receive `404 team_media_not_found`.

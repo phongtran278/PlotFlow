@@ -34,8 +34,7 @@ CREATE INDEX team_media_active_project ON cms.team_media_assets(team_id,project_
 CREATE INDEX team_media_active_team ON cms.team_media_assets(team_id) WHERE archived_at IS NULL;
 
 ALTER TABLE cms.team_media_assets ENABLE ROW LEVEL SECURITY;
-ALTER TABLE cms.team_media_assets FORCE ROW LEVEL SECURITY;
-REVOKE ALL ON cms.team_media_assets FROM PUBLIC;
+REVOKE ALL ON cms.team_media_assets FROM PUBLIC, plotflow_cms_staging_app;
 
 CREATE TABLE cms.team_media_schema_version (version integer PRIMARY KEY CHECK(version=1));
 INSERT INTO cms.team_media_schema_version(version) VALUES (1);
