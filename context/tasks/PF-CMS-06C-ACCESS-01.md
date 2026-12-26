@@ -1,9 +1,9 @@
 # PF-CMS-06C-ACCESS-01 — Tenant onboarding and scoped project access
 
-- Status: VERIFY — merged and deployed to staging (double-gated OFF); live activation & QA pending
+- Status: VERIFY
 - Updated: 2026-12-26T12:38:47Z
-- Branch: qa/direct-staging-deploy (merged from task/PF-CMS-06C-ACCESS-01)
-- Source commit: 821e69d794bfd119184f51982dd7888684ddd0b5 (merge commit of PR #368; tested code commit 51dffa9d29939476aaa975e8e0a0629fb89cfabf)
+- Branch: qa/direct-staging-deploy
+- Source commit: 821e69d794bfd119184f51982dd7888684ddd0b5
 - PR: [#368](https://github.com/phongtran278/PlotFlow/pull/368), merged into `qa/direct-staging-deploy`
 - Goal: Add independently gated staging-only team onboarding, scoped membership/project access, revocation and audit UI/API.
 - Completed: PR #368 reviewed (double-gated OFF + strict migration `009` guards), marked ready, and merged into `qa/direct-staging-deploy`. Post-merge CMS CI and `deploy-staging` (CMS Worker + staging UI Worker) succeeded; `deploy-production` skipped. Includes migration `009_team_access.sql`, verified-email-bound 72-hour one-time codes, typed API, scoped transactional management/audit, owner/team_admin/project-role UI (`TeamAccessStudio.jsx`), and join-only shell.
