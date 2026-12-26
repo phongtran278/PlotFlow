@@ -1,9 +1,9 @@
 # PF-CI-005 — Isolated State API artifact rehearsal
 
 - Status: VERIFY
-- Updated: 2026-12-26
+- Updated: 2026-12-26T12:10:09Z
 - Branch: task/PF-CI-005
-- Source commit: 69b86bf2547c775f7f0cf144ac46b63205de1cc5
+- Source commit: 8458beeae68ff5e3c1a57beeb46a2d65591c70f1
 - PR: #370 (draft)
 - Goal: Rehearse the GitHub-built State API artifact on a separate Cloudflare Worker without production, shared staging, or real data changes.
 - Completed: Owner-approved Worker-only token uploaded exact GitHub-built artifact (run 51944227093, original artifact SHA verified). Cloudflare dashboard showed fba084db, Ready, 100% traffic, Wrangler/API token; Wrangler CLI returned nonzero so original smoke skipped. Token revoked and absent from list. Removed deploy job and upload-token references from branch, leaving optional dry-run and smoke-only workflow. Independent run 51944732400 passed 5/5 live smoke checks against the deployed isolated API.
