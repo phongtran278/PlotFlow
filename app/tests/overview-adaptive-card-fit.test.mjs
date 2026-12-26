@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { connectorsConflict, countConnectorObstacleHits } from "../src/product/overviewConnectorGeometry.js";
+import { connectorsConflict, countConnectorObstacleHits, DENSE_GRID_CLEARANCE } from "../src/product/overviewConnectorGeometry.js";
 import { overviewConnectorObstacles, overviewProtectedMapAreas, overlapsOverviewArea } from "../src/product/overviewProtectedMapAreas.js";
 import { artworkContentBounds } from "../src/product/overviewMasterplanHeader.js";
 import { LOT_NUMBER_LAYOUT } from "../src/product/overviewLotNumbers.js";
-import { MIXED_PERIMETER_LAYOUT } from "../src/product/overviewPerimeterLayout.js";
+import { DENSE_GRID_LAYOUT, MIXED_PERIMETER_LAYOUT } from "../src/product/overviewPerimeterLayout.js";
 import { createOverviewArrangeSolver } from "../src/product/overviewArrangeSolver.js";
 
 const positions = [[.3444944,.675204],[.3470754,.675493],[.3481563,.67743],[.4147508,.630245],
@@ -29,15 +29,16 @@ test("16 irregular lots on a narrower PDF find a complete non-crossing layout fr
   assert.ok(result.feasible);
   assert.ok(result.ratio >= .22, "avoid the minimum-size fallback for this fixture");
   const boxes = solver.layoutBoxes(result.layout,result.ratio,bounds);
-  const routes = solver.connectorRoutes(result.layout,result.ratio,bounds);
+  const routes = result.routes;
+  const padding = result.routing === DENSE_GRID_LAYOUT ? DENSE_GRID_CLEARANCE : undefined;
   assert.equal(boxes?.length,16);
   assert.equal(routes?.length,16);
   assert.equal(new Set(routes.map(r=>r.code)).size,16);
-  assert.equal(countConnectorObstacleHits(routes,overviewConnectorObstacles(stage.dataset.overviewProjectId,{...bounds,x:0,y:0})),0);
+  assert.equal(countConnectorObstacleHits(routes,overviewConnectorObstacles(stage.dataset.overviewProjectId,{...bounds,x:0,y:0}),padding),0);
   for (const [i,route] of routes.entries()) {
     assert.ok(route.segments.every(s=>s.a.x===s.b.x || s.a.y===s.b.y));
     assert.ok(routes.slice(0,i).every(other=>route.segments.every(a=>other.segments.every(b=>!connectorsConflict(a,b)))));
-    assert.equal(countConnectorObstacleHits([route],boxes.filter(b=>b.code!==route.code)),0);
+    assert.equal(countConnectorObstacleHits([route],boxes.filter(b=>b.code!==route.code),padding),0);
     const anchor = items.find(item=>item.code===route.code).anchor;
     assert.deepEqual(route.points.at(-1),{x:anchor.x*bounds.width,y:anchor.y*bounds.height});
   }
@@ -78,7 +79,7 @@ for (const points of [upperCluster, lowerCluster]) {
 test("a dense combined group can grow beyond 24% with every numbered lot and clear map labels", () => {
   const points = [...upperCluster, ...lowerCluster, [.326, .501]];
   const { solver, items, bounds, stage } = setup(points, .24, 402, true);
-  const { mode, solution } = solver.resolve("automatic");
+  const { mode, solution } = solver.resolve(LOT_NUMBER_LAYOUT);
   assert.equal(mode, LOT_NUMBER_LAYOUT);
   assert.equal(solution.markers.length, 18);
   assert.equal(new Set(solution.markers.map(marker => marker.label)).size, 18);
@@ -87,4 +88,28 @@ test("a dense combined group can grow beyond 24% with every numbered lot and cle
   assert.equal(boxes.length, 18);
   const areas = overviewProtectedMapAreas(stage.dataset.overviewProjectId, bounds);
   assert.ok(boxes.every((box, index) => ![...areas, ...boxes.slice(0, index)].some(area => overlapsOverviewArea(box, area))));
+});
+
+
+test("18 dense cards can use both wired modes at a readable size with no crossings", () => {
+  const points = [...upperCluster, ...lowerCluster, [.326, .501]];
+  const { solver, items, bounds, stage } = setup(points, .24, 402, true);
+  for (const requested of ["automatic", MIXED_PERIMETER_LAYOUT, "smart"]) {
+    const { solution } = solver.resolve(requested);
+    assert.ok(solution.feasible);
+    assert.equal(solution.routing, DENSE_GRID_LAYOUT);
+    assert.ok(solver.arrangedScale(items[0], solution.ratio) >= .34);
+    const { routes } = solution;
+    assert.equal(routes?.length, 18);
+    const boxes = solver.layoutBoxes(solution.layout, solution.ratio, bounds);
+    const obstacles = overviewConnectorObstacles(stage.dataset.overviewProjectId, { ...bounds, x: 0, y: 0 });
+    assert.equal(countConnectorObstacleHits(routes, obstacles, DENSE_GRID_CLEARANCE), 0);
+    for (const [index, route] of routes.entries()) {
+      assert.equal(countConnectorObstacleHits([route], boxes.filter(box => box.code !== route.code), DENSE_GRID_CLEARANCE), 0);
+      assert.ok(routes.slice(0, index).every(other => route.segments.every(a =>
+        other.segments.every(b => !connectorsConflict(a, b)))));
+      const anchor = items.find(item => item.code === route.code).anchor;
+      assert.deepEqual(route.points.at(-1), { x: anchor.x * bounds.width, y: anchor.y * bounds.height });
+    }
+  }
 });
