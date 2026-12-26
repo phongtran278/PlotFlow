@@ -1,9 +1,9 @@
 # PF-CI-006 — Upgrade production State API release workflow to Wrangler 4.177.0
 
 - Status: VERIFY
-- Updated: 2026-12-26T12:38:20.919Z
+- Updated: 2026-12-26T13:00:20.940Z
 - Branch: task/PF-CI-006
-- Source commit: 1b303a4f12997799cab7b1ec713e80e358ac4829
+- Source commit: f3c54a9191b1747d04283f71c6927903582210f6
 - PR: https://github.com/phongtran278/PlotFlow/pull/371 (draft, base `main`)
 - Goal: Upgrade `.github/workflows/state-api-production-release.yml` from `wrangler@4.102.0` to `wrangler@4.177.0` with Node `>= 22.19.0` runtime checks and sanitized publish failure classification, validated via credentialless `candidate` CI on a draft PR without touching production, staging, or live data.
 - Completed: Upgraded `.github/workflows/state-api-production-release.yml` (`8e520fd6`); added immutable checkpoint `context/checkpoints/2026-12-26-production-api-wrangler-upgrade.md` and board/changelog entries (`956a620a`); opened draft PR #371; verified credentialless `candidate` build and `handoff` check both PASS on GitHub Actions while `release` is skipped.
