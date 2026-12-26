@@ -1,5 +1,7 @@
+import {createRequestKey} from './create-receipt.js';
 import {CmsError} from './api.js';
 import {reviewProjectConfiguration} from './project-config.js';
+import {jsonBodyTooLarge} from './json-body.js';
 const fail=(status,code)=>{throw new CmsError(status,code);};
 const id='([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 export const CONFIG_ROOT='/v1/cms/admin/configuration/teams';
@@ -11,6 +13,7 @@ export function teamInput(v){if(!exact(v,['name'])||!name(v.name,120))fail(422,'
 export function projectInput(v){if(!exact(v,['name','code','kind'])||!name(v.name,160)||typeof v.code!=='string'||!/^[A-Z0-9][A-Z0-9-]{0,15}$/.test(v.code)||!['low-rise','high-rise'].includes(v.kind))fail(422,'invalid_project');return {...v,name:v.name.trim()};}
 export function configurationInput(v,kind){
  if(!reviewProjectConfiguration(v).valid)fail(422,'invalid_configuration');
+ if(jsonBodyTooLarge(v))fail(413,'body_too_large');
  if(kind&&v.topology.kind!==kind)fail(409,'immutable_project_kind');
  if(v.plans.some(p=>p.assetId!==null))fail(422,'tenant_assets_not_available');
  return v;
@@ -26,12 +29,12 @@ export async function handleConfiguration({request,match,repo,actor,reply,readJs
  if(!team){
   allowedMethod(request,['GET','POST']);
   if(request.method==='GET')return reply(await repo.configurationTeams(actor));
-  return reply(await repo.configurationCreateTeam(actor,teamInput(await readJson(request))),201);
+  return reply(await repo.configurationCreateTeam(actor,teamInput(await readJson(request)),createRequestKey(request)),201);
  }
  if(!project){
   allowedMethod(request,['GET','POST']);
   if(request.method==='GET')return reply({projects:await repo.configurationProjects(actor,team)});
-  const row=configurationDto(await repo.configurationCreateProject(actor,team,projectInput(await readJson(request))));
+  const row=configurationDto(await repo.configurationCreateProject(actor,team,projectInput(await readJson(request)),createRequestKey(request)));
   return reply(row,201,etag(row));
  }
  if(action==='revisions'){allowedMethod(request,['GET']);return reply({revisions:await repo.configurationRevisions(actor,team,project)});}
@@ -39,8 +42,8 @@ export async function handleConfiguration({request,match,repo,actor,reply,readJs
  if(action==='restore'){
   allowedMethod(request,['POST']);const v=revision(request),b=await readJson(request);
   if(!exact(b,['version'])||!Number.isSafeInteger(b.version)||b.version<1||b.version>2147483647)fail(422,'invalid_revision');
-  row=await repo.configurationSave(actor,team,project,v,null,b.version);
+  row=await repo.configurationSave(actor,team,project,v,null,b.version,createRequestKey(request));
  }else if(request.method==='GET'){row=await repo.configurationGet(actor,team,project);}
- else{allowedMethod(request,['PATCH']);row=await repo.configurationSave(actor,team,project,revision(request),configurationInput(await readJson(request)));}
+ else{allowedMethod(request,['PATCH']);row=await repo.configurationSave(actor,team,project,revision(request),configurationInput(await readJson(request)),undefined,createRequestKey(request));}
  return reply(configurationDto(row),200,etag(row));
 }

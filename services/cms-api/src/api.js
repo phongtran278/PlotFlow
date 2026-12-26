@@ -1,5 +1,7 @@
 // CMS editorial CRUD and published-only staging blog.
 import {configurationRoute,handleConfiguration} from './configuration.js';
+import {createRequestKey} from './create-receipt.js';
+import {MAX_JSON_BODY_BYTES,jsonBodyTooLarge} from './json-body.js';
 import {isBlogRoute,blogResponse,previewResponse} from './blog.js';
 import {mediaRoute,publicMediaRoute,mediaEnabled,handleMedia} from './media.js';
 import {PAGE_ROOT,PAGE_ITEM,PAGE_PREVIEW,isLandingRoute,landingResponse,landingPreview,validateLanding,landingMediaIds} from './landing.js';
@@ -8,7 +10,7 @@ import {parseMeta,parseLink,parseImage,mediaIds} from './blog-content.js';
 export const STAGING_ORIGIN = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
 const ROOT = '/v1/cms/admin';
 const ENTRY = /^\/v1\/cms\/admin\/entries\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(publish|unpublish|revisions|restore))?$/;
-const MAX_BODY = 32 * 1024;
+const MAX_BODY = MAX_JSON_BODY_BYTES;
 const headers = { 'cache-control':'private, no-store', 'x-content-type-options':'nosniff', 'referrer-policy':'no-referrer', 'x-robots-tag':'noindex, nofollow', 'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" };
 const reply = (body,status=200,extra={}) => Response.json(body,{status,headers:{...headers,...extra}});
 export class CmsError extends Error { constructor(status,code){super(code);this.status=status;this.code=code;} }
@@ -25,7 +27,7 @@ export function validateDraft(input){
     if(['image','cover'].includes(block.type)&&!parseImage(block.text))fail(422,'invalid_image_reference');
     if(block.type==='cover'&&(i>1||(i===1&&input.body[0].type!=='meta')))fail(422,'cover_position');
   }
-  if(new TextEncoder().encode(JSON.stringify(input)).byteLength>MAX_BODY) fail(413,'body_too_large');
+  if(jsonBodyTooLarge(input)) fail(413,'body_too_large');
   return {slug:input.slug,locale:input.locale,title:input.title.trim(),body:input.body.map(b=>({type:b.type,text:b.text}))};
 }
 async function readJson(request){
@@ -35,14 +37,22 @@ async function readJson(request){
   const reader=request.body.getReader(); const pieces=[]; let bytes=0;
   try { for(;;){ const {done,value}=await reader.read(); if(done)break; bytes+=value.byteLength; if(bytes>MAX_BODY){await reader.cancel();fail(413,'body_too_large');} pieces.push(value); } } finally { reader.releaseLock(); }
   const data=new Uint8Array(bytes); let pos=0; for(const p of pieces){data.set(p,pos);pos+=p.byteLength;}
-  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));}catch{fail(400,'invalid_json');}
+  let parsed;try{parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));}catch{fail(400,'invalid_json');}
+  // Escaped NUL and lone surrogates are legal to JSON.parse, but cannot be
+  // stored in PostgreSQL UTF-8 text/JSONB. Reject before any mutation.
+  const pending=[parsed];while(pending.length){
+    const value=pending.pop();
+    if(typeof value==='string'){if(/[\u0000\ud800-\udfff]/u.test(value))fail(422,'invalid_text');}
+    else if(value&&typeof value==='object'){for(const [k,v] of Object.entries(value))pending.push(k,v);}
+  }
+  return parsed;
 }
-function revision(request){const h=request.headers.get('if-match'); if(!h)fail(428,'version_required'); const m=/^"([1-9][0-9]{0,9})"$/.exec(h); if(!m||!Number.isSafeInteger(Number(m[1])))fail(400,'invalid_version');return Number(m[1]);}
+function revision(request){const h=request.headers.get('if-match'); if(!h)fail(428,'version_required'); const m=/^"([1-9][0-9]{0,9})"$/.exec(h); if(!m||!Number.isSafeInteger(Number(m[1]))||Number(m[1])>2147483647)fail(400,'invalid_version');return Number(m[1]);}
 function etag(entry){return {'etag':`"${entry.lock_version}"`};}
 function assertOrigin(request){ if(request.headers.get('origin')!==STAGING_ORIGIN || request.headers.get('sec-fetch-site')==='cross-site')fail(403,'origin_not_allowed'); }
 function allowedMethod(request,methods){if(!methods.includes(request.method))fail(405,'method_not_allowed');}
 function safeAsset(path){return /^\/admin\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path);}
-export function createCms({authenticate,repositoryFactory}){
+export function createCms({authenticate,repositoryFactory,decodeMedia}){
   return {async fetch(request,env){
     try {
       const url=new URL(request.url),path=url.pathname;
@@ -68,11 +78,17 @@ export function createCms({authenticate,repositoryFactory}){
       const repo=await repositoryFactory(env);
       const rights=await repo.permissions(actor);
       const bootstrapEligible=String(env.CMS_BOOTSTRAP_OWNER_EMAIL||'').trim().toLowerCase()===identity.email.trim().toLowerCase() && identity.email.length>0 && !(await repo.hasOwner());
-      const configReady=env.CMS_CONFIG_ENABLED==='1'&&(configMatch||isShell||path===ROOT+'/me')&&repo.configurationReady&&await repo.configurationReady();
-      const configAccess=configReady&&await repo.configurationAccess(actor);
-      if(configMatch){if(!configReady)fail(404,'not_found');if(!configAccess)fail(403,'configuration_forbidden');return await handleConfiguration({request,match:configMatch,repo,actor,reply,readJson,revision,etag,allowedMethod});}
-      if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible&&!configAccess)fail(403,'cms_forbidden');return asset(request,env,'/index.html');}
-      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible&&!configAccess)fail(403,'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(rights.length&&mediaEnabled(env)?{mediaEnabled:true}:{}),...(configAccess?{configurationEnabled:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
+      let configReady=false,configAccess=false,configUnavailable=false;
+      if(env.CMS_CONFIG_ENABLED==='1'&&(configMatch||isShell||path===ROOT+'/me')){
+        try{
+          configReady=!!repo.configurationReady&&await repo.configurationReady();
+          if(configReady)configAccess=await repo.configurationAccess(actor);
+        }catch{configUnavailable=true;}
+      }
+      // Never infer tenant access from an unavailable authorization check.
+      if(configMatch){if(configUnavailable)fail(503,'configuration_unavailable');if(!configReady)fail(404,'not_found');if(!configAccess)fail(403,'configuration_forbidden');return await handleConfiguration({request,match:configMatch,repo,actor,reply,readJson,revision,etag,allowedMethod});}
+      if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible&&!configAccess)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return asset(request,env,'/index.html');}
+      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible&&!configAccess)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(rights.length&&mediaEnabled(env)?{mediaEnabled:true}:{}),...(configAccess?{configurationEnabled:true}:{}),...(configUnavailable?{configurationUnavailable:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
       if(path===ROOT+'/bootstrap'){
         allowedMethod(request,['POST']);if(!bootstrapEligible)fail(403,'bootstrap_forbidden');
         await repo.bootstrap(actor);return reply({ok:true},201);
@@ -82,21 +98,21 @@ export function createCms({authenticate,repositoryFactory}){
       if(preview){allowedMethod(request,['GET','HEAD']);if(!uuid(preview[1]))fail(404,'not_found');return previewResponse(await repo.get(preview[1]),request.method);}
       const canEdit=rights.includes('owner')||rights.includes('editor');
       const canPublish=rights.includes('owner')||rights.includes('publisher');
-      if(mediaRoute(path))return await handleMedia(request,env,repo,actor,canEdit);
+      if(mediaRoute(path))return await handleMedia(request,env,repo,actor,canEdit,false,decodeMedia);
       if(isPage){
         if(!repo.landingsReady||!await repo.landingsReady())fail(503,'landing_builder_unavailable');
         const draft=async()=>{const d=validateLanding(await readJson(request));if(landingMediaIds(d).length&&!mediaEnabled(env))fail(422,'media_disabled');return d;};
         if(pagePreview){allowedMethod(request,['GET','HEAD']);if(!uuid(pagePreview[1]))fail(404,'not_found');return landingPreview(await repo.landingPreview(pagePreview[1]),request.method);}
-        if(path===PAGE_ROOT){allowedMethod(request,['GET','POST']);if(request.method==='GET')return reply({pages:await repo.landingList()});if(!canEdit)fail(403,'editor_required');const row=await repo.landingCreate(actor,await draft());return reply(row,201,etag(row));}
+        if(path===PAGE_ROOT){allowedMethod(request,['GET','POST']);if(request.method==='GET')return reply({pages:await repo.landingList()});if(!canEdit)fail(403,'editor_required');const row=await repo.landingCreate(actor,await draft(),createRequestKey(request));return reply(row,201,etag(row));}
         const [,id,action]=pageItem;if(!uuid(id))fail(404,'not_found');
         if(!action&&request.method==='GET'){const row=await repo.landingGet(id);return reply(row,200,etag(row));}
         if(action==='revisions'){allowedMethod(request,['GET']);return reply({revisions:await repo.landingRevisions(id)});}
-        if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const row=await repo.landingEdit(actor,id,revision(request),await draft());return reply(row,200,etag(row));}
+        if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const row=await repo.landingEdit(actor,id,revision(request),await draft(),createRequestKey(request));return reply(row,200,etag(row));}
         allowedMethod(request,['POST']);
-        if(action==='restore'){if(!canEdit)fail(403,'editor_required');const body=await readJson(request);if(!exact(body,['version'])||!Number.isSafeInteger(body.version)||body.version<1)fail(422,'invalid_revision');const row=await repo.landingRestore(actor,id,revision(request),body.version);return reply(row,200,etag(row));}
+        if(action==='restore'){if(!canEdit)fail(403,'editor_required');const body=await readJson(request);if(!exact(body,['version'])||!Number.isSafeInteger(body.version)||body.version<1||body.version>2147483647)fail(422,'invalid_revision');const row=await repo.landingRestore(actor,id,revision(request),body.version,createRequestKey(request));return reply(row,200,etag(row));}
         if(!canPublish)fail(403,'publisher_required');
         if(action==='publish'&&!mediaEnabled(env)&&landingMediaIds((await repo.landingGet(id)).draft).length)fail(422,'media_disabled');
-        const row=await repo.landingPublish(actor,id,revision(request),action==='publish');return reply(row,200,etag(row));
+        const row=await repo.landingPublish(actor,id,revision(request),action==='publish',createRequestKey(request));return reply(row,200,etag(row));
       }
       if(isProject){
         if(!repo.projectsReady||!await repo.projectsReady())fail(503,'project_registry_unavailable');
@@ -104,33 +120,38 @@ export function createCms({authenticate,repositoryFactory}){
           allowedMethod(request,['GET','POST']);
           if(request.method==='GET')return reply({projects:await repo.projectList()});
           if(!canEdit)fail(403,'editor_required');
-          const project=await repo.projectCreate(actor,validateProject(await readJson(request)));return reply(project,201,etag(project));
+          const project=await repo.projectCreate(actor,validateProject(await readJson(request)),createRequestKey(request));return reply(project,201,etag(project));
         }
         const [,id,action]=projectItem;
         if(!action&&request.method==='GET'){const project=await repo.projectGet(id);return reply(project,200,etag(project));}
-        if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const project=await repo.projectEdit(actor,id,revision(request),validateProject(await readJson(request)));return reply(project,200,etag(project));}
+        if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const project=await repo.projectEdit(actor,id,revision(request),validateProject(await readJson(request)),createRequestKey(request));return reply(project,200,etag(project));}
         allowedMethod(request,['POST']);if(!rights.includes('owner'))fail(403,'owner_required');
-        const project=await repo.projectTransition(actor,id,revision(request),action);return reply(project,200,etag(project));
+        const project=await repo.projectTransition(actor,id,revision(request),action,createRequestKey(request));return reply(project,200,etag(project));
       }
       const draftInput=async()=>{const draft=validateDraft(await readJson(request));if(mediaIds(draft.body).length&&!mediaEnabled(env))fail(422,'media_disabled');return draft;};
       if(path===ROOT+'/entries'){
         allowedMethod(request,['GET','POST']);
-        if(request.method==='GET')return reply({entries:await repo.list()});
+        if(request.method==='GET'){
+          if(!url.searchParams.has('page'))return reply({entries:await repo.list()});
+          const raw=url.searchParams.getAll('page');
+          if(raw.length!==1||!/^[1-9][0-9]{0,6}$/.test(raw[0])||Number(raw[0])>1000000)fail(422,'invalid_page');
+          return reply(await repo.entryPage(Number(raw[0])));
+        }
         if(!canEdit)fail(403,'editor_required');
-        const entry=await repo.create(actor,await draftInput());return reply(entry,201,etag(entry));
+        const entry=await repo.create(actor,await draftInput(),createRequestKey(request));return reply(entry,201,etag(entry));
       }
       const [,id,action]=isEntry;
       if(!action&&request.method==='GET'){const entry=await repo.get(id);return reply(entry,200,etag(entry));}
       if(action==='revisions'){allowedMethod(request,['GET']);return reply({revisions:await repo.revisions(id)});}
-      if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const entry=await repo.edit(actor,id,revision(request),await draftInput());return reply(entry,200,etag(entry));}
+      if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const entry=await repo.edit(actor,id,revision(request),await draftInput(),createRequestKey(request));return reply(entry,200,etag(entry));}
       allowedMethod(request,['POST']);
       if(action==='restore'){
         if(!canEdit)fail(403,'editor_required');const body=await readJson(request);if(!exact(body,['revisionId'])||!uuid(body.revisionId))fail(422,'invalid_revision');
-        const entry=await repo.restore(actor,id,revision(request),body.revisionId);return reply(entry,200,etag(entry));
+        const entry=await repo.restore(actor,id,revision(request),body.revisionId,createRequestKey(request));return reply(entry,200,etag(entry));
       }
       if(!canPublish)fail(403,'publisher_required');
       if(action==='publish'&&!mediaEnabled(env)&&mediaIds((await repo.get(id)).body||[]).length)fail(422,'media_disabled');
-      const entry=await repo.publish(actor,id,revision(request),action==='publish');return reply(entry,200,etag(entry));
+      const entry=await repo.publish(actor,id,revision(request),action==='publish',createRequestKey(request));return reply(entry,200,etag(entry));
     }catch(error){
       if(error instanceof CmsError)return reply({error:error.code},error.status);
       // Never return driver errors, connection strings, or user data.

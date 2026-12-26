@@ -1,3 +1,4 @@
+import {createPayloadHash} from './create-receipt.js';
 import {CmsError} from './api.js';
 import {AzureMediaUnavailable,azureMediaConfigured,createAzureMediaStore} from './azure-media.js';
 const fail=(status,code)=>{throw new CmsError(status,code);};
@@ -11,7 +12,7 @@ const ascii=(b,o,n)=>String.fromCharCode(...b.subarray(o,o+n));
 const u24=(b,o)=>b[o]+b[o+1]*256+b[o+2]*65536;
 const validSize=(w,h)=>Number.isInteger(w)&&Number.isInteger(h)&&w>0&&h>0&&w<=1920&&h<=1920;
 // Accept static canonical WebP only. Reject metadata, animation, arbitrary chunks,
-// malformed framing and dimensions. Browser canvas performs actual decode/re-encode.
+// malformed framing and dimensions. The server also decodes pixels before storage.
 export function inspectWebP(b){
  if(!(b instanceof Uint8Array)||b.byteLength<20||b.byteLength>MAX_MEDIA||ascii(b,0,4)!=='RIFF'||ascii(b,8,4)!=='WEBP')fail(422,'invalid_webp');
  const v=new DataView(b.buffer,b.byteOffset,b.byteLength);if(v.getUint32(4,true)!==b.byteLength-8)fail(422,'invalid_webp');
@@ -29,7 +30,7 @@ export function inspectWebP(b){
  if(!seenImage||!validSize(w,h)||(ext&&(w!==ext.w||h!==ext.h)))fail(422,'invalid_webp');return {width:w,height:h};
 }
 export function mediaMetadata(raw){
- try{const m=JSON.parse(decodeURIComponent(raw||''));if(!m||Object.keys(m).sort().join(',')!=='alt,collection,name')throw Error();const out={};for(const [key,max] of [['name',160],['alt',240],['collection',80]]){const x=m[key];if(typeof x!=='string'||!x.trim()||x.length>max||/[\x00-\x1f\x7f]/.test(x))throw Error();out[key]=x.trim();}return out;}catch{fail(422,'invalid_media_metadata');}
+ try{const m=JSON.parse(decodeURIComponent(raw||''));if(!m||Object.keys(m).sort().join(',')!=='alt,collection,name')throw Error();const out={};for(const [key,max] of [['name',160],['alt',240],['collection',80]]){const x=m[key];if(typeof x!=='string'||!x.trim()||x.length>max||/[\x00-\x1f\x7f\ud800-\udfff]/u.test(x))throw Error();out[key]=x.trim();}return out;}catch{fail(422,'invalid_media_metadata');}
 }
 async function boundedBody(request){
  if(Number(request.headers.get('content-length')||0)>MAX_MEDIA)fail(413,'media_too_large');
@@ -40,7 +41,7 @@ async function boundedBody(request){
 }
 const key=id=>'images/'+id+'.webp';
 const json=(x,status=200)=>Response.json(x,{status,headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff','x-robots-tag':'noindex, nofollow'}});
-export async function handleMedia(request,env,repo,actor,canEdit=false,isPublic=false){
+export async function handleMedia(request,env,repo,actor,canEdit=false,isPublic=false,decodeMedia){
  if(!mediaEnabled(env))fail(404,'media_disabled');
  const store=env.CMS_MEDIA_TEST_STORE||createAzureMediaStore(env);
  const path=new URL(request.url).pathname,id=path.split('/').pop(),list=path===ADMIN;
@@ -50,14 +51,32 @@ export async function handleMedia(request,env,repo,actor,canEdit=false,isPublic=
   if(request.headers.get('content-type')!=='image/webp')fail(415,'webp_required');
   const meta=mediaMetadata(request.headers.get('x-cms-media')),bytes=await boundedBody(request),dimensions=inspectWebP(bytes);
   const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
-  const asset={id:crypto.randomUUID(),...meta,...dimensions,bytes:bytes.length,sha256};
-  // Only the dedicated private container is used; a failed DB insert removes the orphan.
-  const k=key(asset.id);try{await repo.mediaCheckQuota(bytes.length);}catch(e){if(e instanceof CmsError)throw e;fail(503,'media_database_unavailable');}
-  let stored;try{stored=await store.put(k,bytes,{httpMetadata:{contentType:'image/webp'},sha256,storageClass:'Standard',onlyIf:{etagDoesNotMatch:'*'}});}catch(e){const stage=e instanceof AzureMediaUnavailable?e.stage:'';fail(503,['token_transport','token_timeout','token_runtime','token_redirect','token_credentials','token_scope','token_rejected','token_response','blob_auth','blob_permission','blob_access','blob_forbidden','integrity'].includes(stage)?'media_storage_'+stage+'_unavailable':'media_storage_write_unavailable');}if(!stored)fail(409,'media_id_collision');
-  try{return json(await repo.mediaCreate(actor,asset),201);}catch(e){
-   // Known rejected transactions may be cleaned up. Unknown commit outcome: keep private orphan for reconciliation, never delete a possibly committed object's bytes.
-   if(e instanceof CmsError){await store.delete(k).catch(()=>{});throw e;}fail(503,'media_database_unavailable');
-  }
+  const fingerprint=await createPayloadHash({...meta,sha256});
+  // Stable private object key permits recovery if Azure accepted the write but
+  // PostgreSQL did not commit. Distinct captions/collections are distinct assets.
+  const id=fingerprint.slice(0,8)+'-'+fingerprint.slice(8,12)+'-4'+fingerprint.slice(13,16)+'-8'+fingerprint.slice(17,20)+'-'+fingerprint.slice(20,32);
+  const asset={id,...meta,...dimensions,bytes:bytes.length,sha256};
+  if(typeof decodeMedia!=='function')fail(503,'media_decoder_unavailable');
+  let decoded;try{decoded=await decodeMedia(bytes);}catch{fail(503,'media_decoder_unavailable');}
+  if(!decoded||decoded.width!==dimensions.width||decoded.height!==dimensions.height)fail(422,'invalid_webp');
+  const ensureObject=async(existing)=>{
+   const k=key(existing?.id||asset.id);
+   try{
+    if(!existing){
+     const stored=await store.put(k,bytes,{httpMetadata:{contentType:'image/webp'},sha256,storageClass:'Standard',onlyIf:{etagDoesNotMatch:'*'}});
+     if(stored)return;
+    }
+    const object=await store.get(k);
+    if(!object||object.size!==bytes.length||!object.checksums?.sha256||Array.from(new Uint8Array(object.checksums.sha256),x=>x.toString(16).padStart(2,'0')).join('')!==sha256)fail(503,'media_storage_integrity_unavailable');
+   }catch(e){if(e instanceof CmsError)throw e;const stage=e instanceof AzureMediaUnavailable?e.stage:'';fail(503,['token_transport','token_timeout','token_runtime','token_redirect','token_credentials','token_scope','token_rejected','token_response','blob_auth','blob_permission','blob_access','blob_forbidden','integrity'].includes(stage)?'media_storage_'+stage+'_unavailable':'media_storage_write_unavailable');}
+  };
+  try{
+   const result=await repo.mediaUpload(actor,asset,ensureObject);
+   return json(result.row,result.reused?200:201);
+  }catch(e){if(e instanceof CmsError)throw e;fail(503,'media_database_unavailable');}
+  // Never delete a potentially committed object after an unknown outcome:
+  // the next identical request can verify and reuse it.
+
  }
  if(list||!['GET','HEAD'].includes(request.method))fail(405,'method_not_allowed');
  const row=await repo.mediaGet(id,isPublic);if(!row)fail(404,'media_not_found');

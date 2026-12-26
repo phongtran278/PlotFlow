@@ -41,3 +41,13 @@
 
 ## 2026-12-21 — CMS Phase 05 / Landing Builder
 - Staging-only implementation; see [Phase 05 staging runbook](../architecture/PLOTFLOW_CMS_PHASE_05_STAGING.md). Pending CI, migration and real UAT; no existing project landing cutover or Engine changes.
+
+## 2026-12-26 — CMS reliability / Phase 06B (review only)
+- Candidate: `fix/cms-save-reliability-20261226` from staging `2d1d4bfb96bb46fb2bbcabeea7b1d29aec1fcefa`; see [dated checkpoint](CMS_RELIABILITY_20261226.md) and [PR #349](https://github.com/phongtran278/PlotFlow/pull/349). Candidate code commit: `32692031f4e02c7365b9269d32fb57d383dcae8e`.
+- Save acknowledgements are separated from history/list refresh, JSON size is checked in the editors and API, editor navigation waits for in-flight operations, and configuration readiness failures no longer block legacy CMS access for independently authorized users.
+- Local checks: 41 CMS unit tests passed; isolated Vite Admin build passed; Chromium fixture passed including delayed save, failed revision fetch, retry, F5 and tenant-only view. Full PostgreSQL/CI/live authenticated staging verification remains pending. No staging or production deployment, migration or permission change.
+- Next: review PR and exact CI results; verify authenticated staging separately; then tackle conflict resolution, media decoding, pagination, specific constraint error mapping and form validation UX.
+
+## 2026-12-26 — Phase 06B conflict recovery (review only)
+- See [task record](../../context/tasks/PF-CMS-06B-FIX-02.md) and [PR #350](https://github.com/phongtran278/PlotFlow/pull/350), stacked on [PR #349](https://github.com/phongtran278/PlotFlow/pull/349). Code commit `0d790ed5af5b65a0132df980b604dba5bc97af18`. Parent has green CMS and masterplan CI; it remains unmerged.
+- Local: 45 CMS tests, isolated build and synthetic Chromium conflict/retry/form checks passed. Staging and production untouched. Retarget and run full CI after parent merge approval; authenticated acceptance remains pending.

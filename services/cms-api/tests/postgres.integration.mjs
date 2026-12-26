@@ -67,7 +67,7 @@ test('landing pages: separate projects, protected seeds, snapshots, media, revis
  await assert.rejects(repo.landingPublish(owner,x.id,1,true),{code:'project_not_ready'});
  await repo.projectTransition(owner,a.id,1,'activate');await repo.projectTransition(owner,b.id,1,'activate');
  const pub=await repo.landingPublish(owner,x.id,1,true);
- await repo.landingPublish(owner,y.id,1,true);
+ const publishKey=crypto.randomUUID();const pubY=await repo.landingPublish(owner,y.id,1,true,publishKey);
  assert.equal((await repo.landingPublic(a.slug,'vi')).title,'Original landing');assert.equal((await repo.landingPublic(b.slug,'vi')).title,'Second');
  assert.equal((await repo.mediaGet(base.sections[0].images[0],true)).id,base.sections[0].images[0]);
  const ed=await repo.landingEdit(owner,x.id,pub.lock_version,{...d,title:'Draft only'});
@@ -76,7 +76,15 @@ test('landing pages: separate projects, protected seeds, snapshots, media, revis
  const restored=await repo.landingRestore(owner,x.id,ed.lock_version,1);assert.equal(restored.draft.title,'Original landing');
  await repo.landingPublish(owner,x.id,restored.lock_version,false);assert.equal(await repo.landingPublic(a.slug,'vi'),null);
  await repo.projectTransition(owner,b.id,2,'archive');assert.equal(await repo.landingPublic(b.slug,'vi'),null);assert.equal(await repo.mediaGet(base.sections[0].images[0],true),null);
+ const archivedPage=await repo.landingGet(y.id);assert.equal(archivedPage.lock_version,pubY.lock_version+1);assert.equal(archivedPage.published_version,null);
+ assert.equal((await repo.landingRevisions(y.id))[0].action,'unpublish');
+ await assert.rejects(repo.landingPublish(owner,y.id,1,true,publishKey),{code:'revision_conflict'});
  await repo.projectTransition(owner,b.id,3,'restore');await repo.projectTransition(owner,b.id,4,'activate');assert.equal(await repo.landingPublic(b.slug,'vi'),null);
+ await assert.rejects(repo.landingPublish(owner,y.id,1,true,publishKey),{code:'revision_conflict'});
+ await assert.rejects(repo.landingEdit(owner,y.id,pubY.lock_version,{...base,projectId:b.id}),{code:'revision_conflict'});
+ await twicePublish();
+ async function twicePublish(){const key=crypto.randomUUID();const a=await repo.landingPublish(owner,y.id,archivedPage.lock_version,true,key);const b=await repo.landingPublish(owner,y.id,archivedPage.lock_version,true,key);assert.equal(a.lock_version,b.lock_version);}
+
  assert.equal((await repo.landingRevisions(x.id)).length,5);assert.equal((await repo.landingGet(x.id)).draft.title,'Original landing');
  await inspect(async c=>{await assert.rejects(c.query('DELETE FROM cms.landing_pages WHERE id=$1',[x.id]),{code:'42501'});await assert.rejects(c.query("UPDATE cms.landing_events SET action='edit'"),{code:'42501'});});
 });
@@ -137,4 +145,118 @@ test('tenant configuration: row policies, scope, versioned drafts, independent p
   await assert.rejects(repo.configurationGet(editor,a.id,p.id),{code:'configuration_not_found'});
   assert.equal((await repo.configurationGet(outsider,b.id,q.id)).lock_version,1);
  }finally{await admin.end();}
+});
+
+test('blog admin pages reach beyond 100 and totals describe all records, including empty pages',async()=>{
+ for(let start=0;start<105;start+=10)await Promise.all(Array.from({length:Math.min(10,105-start)},(_,i)=>repo.create(owner,{...draft,slug:'page-fixture-'+(start+i)})));
+ const publishedFixture=await repo.create(owner,{...draft,slug:'page-published-fixture'});
+ await repo.publish(owner,publishedFixture.id,publishedFixture.lock_version,true);
+ const all=await inspect(async c=>(await c.query('SELECT count(*)::int AS total,count(published_revision_id)::int AS published FROM cms.entries WHERE draft_revision_id IS NOT NULL')).rows[0]);
+ assert.ok(all.total>100);
+ const ids=new Set();for(let page=1;page<=Math.ceil(all.total/50);page++){const r=await repo.entryPage(page);assert.equal(r.total,all.total);assert.equal(r.published,all.published);assert.equal(r.page,page);assert.equal(r.pageSize,50);assert.ok(r.entries.length<=50);for(const e of r.entries){assert.ok(!ids.has(e.id));ids.add(e.id);}}
+ assert.equal(ids.size,all.total);const empty=await repo.entryPage(Math.ceil(all.total/50)+1);assert.deepEqual(empty.entries,[]);assert.equal(empty.total,all.total);
+});
+
+test('configuration creation retry: concurrent same-key writes, mismatched input and tenant scope',async()=>{
+ const key=crypto.randomUUID(),data={name:'Retry team'};
+ const teams=await Promise.all(Array.from({length:6},()=>repo.configurationCreateTeam(owner,data,key)));
+ assert.equal(new Set(teams.map(t=>t.id)).size,1);const t=teams[0];
+ await assert.rejects(repo.configurationCreateTeam(owner,{name:'Different'},key),{code:'idempotency_key_conflict'});
+ assert.notEqual((await repo.configurationCreateTeam(owner,data,crypto.randomUUID())).id,t.id);
+ const pKey=crypto.randomUUID(),input={name:'Retry project',code:'RETRY',kind:'low-rise'};
+ const projects=await Promise.all(Array.from({length:6},()=>repo.configurationCreateProject(owner,t.id,input,pKey)));
+ assert.equal(new Set(projects.map(p=>p.id)).size,1);const p=projects[0];
+ assert.equal((await repo.configurationRevisions(owner,t.id,p.id)).length,1);
+ await assert.rejects(repo.configurationCreateProject(owner,t.id,{...input,name:'Changed'},pKey),{code:'idempotency_key_conflict'});
+ await assert.rejects(repo.configurationCreateProject(owner,t.id,input,crypto.randomUUID()),{code:'duplicate_slug'});
+ const team2=await repo.configurationCreateTeam(owner,{name:'Another team'},crypto.randomUUID());
+ assert.notEqual((await repo.configurationCreateProject(owner,team2.id,input,pKey)).id,p.id);
+ await assert.rejects(repo.configurationCreateProject({...owner,subject:'team-b-admin'},t.id,input,pKey),{code:'configuration_not_found'});
+});
+
+test('legacy creation receipts: concurrent retries return one record, no duplicate revisions or audit, scoped and immutable',async()=>{
+ const key=crypto.randomUUID(),d={...draft,slug:'retry-legacy-entry'};
+ const entries=await Promise.all(Array.from({length:6},()=>repo.create(owner,d,key)));
+ assert.equal(new Set(entries.map(x=>x.id)).size,1);const e=entries[0];assert.equal((await repo.revisions(e.id)).length,1);
+ await assert.rejects(repo.create(owner,{...d,title:'Different'},key),{code:'idempotency_key_conflict'});
+ await repo.edit(owner,e.id,1,{...d,title:'Later edit'});
+ const replay=await repo.create(owner,d,key);assert.equal(replay.id,e.id);assert.equal(replay.lock_version,2);assert.equal(replay.title,'Later edit');
+ const p={slug:'retry-legacy-project',code:'RETRYLEG',name:'Retry project',developer:'',location:'',description:'',brand_color:'#57735D'};
+ const projects=await Promise.all(Array.from({length:6},()=>repo.projectCreate(owner,p,key)));
+ assert.equal(new Set(projects.map(x=>x.id)).size,1);const project=projects[0];
+ await assert.rejects(repo.projectCreate(owner,{...p,name:'Different'},key),{code:'idempotency_key_conflict'});
+ const l={projectId:project.id,locale:'vi',title:'Retry page',description:'',sections:[{id:crypto.randomUUID(),type:'hero',heading:'Hero',text:'',images:[]}]};
+ const pages=await Promise.all(Array.from({length:6},()=>repo.landingCreate(owner,l,key)));
+ assert.equal(new Set(pages.map(x=>x.id)).size,1);assert.equal((await repo.landingRevisions(pages[0].id)).length,1);
+ await assert.rejects(repo.landingCreate(owner,{...l,title:'Different'},key),{code:'idempotency_key_conflict'});
+ await assert.rejects(repo.create({...owner,subject:'unknown'},d,key),{code:'cms_forbidden'});
+ await inspect(async c=>{
+  assert.equal((await c.query('SELECT count(*)::int AS n FROM cms.create_receipts WHERE request_id=$1',[key])).rows[0].n,3);
+  assert.equal((await c.query("SELECT count(*)::int AS n FROM cms.audit_events WHERE entry_id=$1 AND action='create'",[e.id])).rows[0].n,1);
+  assert.equal((await c.query("SELECT count(*)::int AS n FROM cms.project_events WHERE project_id=$1 AND action='create'",[project.id])).rows[0].n,1);
+  await assert.rejects(c.query('DELETE FROM cms.create_receipts'),{code:'42501'});
+ });
+ const editor={...owner,subject:'receipt-editor'},adminUrl=new URL(url);adminUrl.username='postgres';adminUrl.password=process.env.CMS_CI_POSTGRES_PASSWORD||'';
+ const admin=new Client({connectionString:adminUrl.href});await admin.connect();
+ try{
+  const identity=(await admin.query('INSERT INTO cms.identities(issuer,subject) VALUES($1,$2) RETURNING id',[editor.issuer,editor.subject])).rows[0].id;
+  await admin.query("INSERT INTO cms.grants(identity_id,permission) VALUES($1,'editor')",[identity]);
+  const other={...d,slug:'retry-other-actor'},otherRow=await repo.create(editor,other,key);assert.notEqual(otherRow.id,e.id);
+  assert.equal((await repo.create(editor,other,key)).id,otherRow.id);
+  await admin.query("UPDATE cms.grants SET revoked_at=now() WHERE identity_id=$1",[identity]);
+  await assert.rejects(repo.create(editor,other,key),{code:'cms_forbidden'});
+ }finally{await admin.end();}
+ const rollbackKey=crypto.randomUUID(),failed={...d,slug:'retry-rollback',body:[{type:'image',text:'00000000-0000-4000-8000-000000000099|Missing'}]};
+ await assert.rejects(repo.create(owner,failed,rollbackKey),{code:'unknown_media_reference'});
+ assert.ok((await repo.create(owner,{...failed,body:d.body},rollbackKey)).id);
+});
+
+test('media upload exact retries share metadata and object; changed descriptions remain distinct',async()=>{
+ const a={id:crypto.randomUUID(),name:'Retry image',alt:'Fixture',collection:'Journal',bytes:64,width:16,height:8,sha256:'b'.repeat(64)};
+ let newWrites=0;const ensure=async existing=>{if(!existing)newWrites++;};
+ const results=await Promise.all(Array.from({length:5},()=>repo.mediaUpload(owner,a,ensure)));
+ assert.equal(new Set(results.map(x=>x.row.id)).size,1);assert.equal(newWrites,1);
+ assert.equal(results.filter(x=>!x.reused).length,1);
+ const other=await repo.mediaUpload(owner,{...a,id:crypto.randomUUID(),alt:'Different'},ensure);
+ assert.notEqual(other.row.id,a.id);
+ await assert.rejects(repo.mediaUpload({...owner,subject:'unknown'},a,ensure),{code:'cms_forbidden'});
+});
+
+test('mutation receipts: concurrent retries, all editors, later version, mismatch and RLS',async()=>{
+ const key=crypto.randomUUID(),d={...draft,slug:'mutation-retry'};
+ const e=await repo.create(owner,d),edit={...d,title:'Edited'};
+ const results=await Promise.all(Array.from({length:5},()=>repo.edit(owner,e.id,1,edit,key)));
+ assert.ok(results.every(r=>r.lock_version===2));assert.equal((await repo.revisions(e.id)).length,2);
+ await assert.rejects(repo.edit(owner,e.id,1,d,key),{code:'idempotency_key_conflict'});
+ const twice=async fn=>{const a=await fn(),b=await fn();assert.equal(a.lock_version,b.lock_version);return a;};
+ await twice(()=>repo.publish(owner,e.id,2,true,key));
+ await assert.rejects(repo.edit(owner,e.id,1,edit,key),{code:'revision_conflict'});
+ await twice(()=>repo.restore(owner,e.id,3,e.draft_revision_id,key));
+ const removeKey=crypto.randomUUID();await twice(()=>repo.publish(owner,e.id,4,false,removeKey));
+ const p={slug:'mutation-project',code:'MUTATION',name:'Mutation',developer:'',location:'',description:'',brand_color:'#57735D'};
+ const project=await repo.projectCreate(owner,p);
+ await twice(()=>repo.projectEdit(owner,project.id,1,{...p,name:'Changed'},key));
+ await twice(()=>repo.projectTransition(owner,project.id,2,'activate',key));
+ const l={projectId:project.id,locale:'vi',title:'Retry page',description:'',sections:[{id:crypto.randomUUID(),type:'hero',heading:'Hero',text:'',images:[]}]};
+ const page=await repo.landingCreate(owner,l);
+ await twice(()=>repo.landingEdit(owner,page.id,1,{...l,title:'Edited'},key));
+ await twice(()=>repo.landingPublish(owner,page.id,2,true,key));
+ await twice(()=>repo.landingRestore(owner,page.id,3,1,key));
+ const t=await repo.configurationCreateTeam(owner,{name:'Mutation team'});
+ const cp=await repo.configurationCreateProject(owner,t.id,{name:'Mutation config',code:'MUTCFG',kind:'low-rise'});
+ await twice(()=>repo.configurationSave(owner,t.id,cp.id,1,cp.draft,undefined,key));
+ const restoreKey=crypto.randomUUID();
+ await twice(()=>repo.configurationSave(owner,t.id,cp.id,2,null,1,restoreKey));
+ await assert.rejects(repo.edit({...owner,subject:'unknown'},e.id,1,edit,key),{code:'cms_forbidden'});
+ await inspect(async c=>{assert.equal((await c.query('SELECT count(*)::int AS n FROM cms.mutation_receipts')).rows[0].n,0);await assert.rejects(c.query('DELETE FROM cms.mutation_receipts'),{code:'42501'});});
+});
+
+test('wire-sized blog body exceeding existing JSONB storage budget rolls back with 413',async()=>{
+ const body=Array.from({length:100},()=>({type:'paragraph',text:'x'.repeat(290)}));
+ const entry={...draft,slug:'jsonb-budget',body};
+ // Grow one block only, keeping each below its normal length cap.
+ while(Buffer.byteLength(JSON.stringify(entry))<32760)body[0].text+='x';
+ assert.ok(Buffer.byteLength(JSON.stringify(entry))<=32768);
+ await assert.rejects(repo.create(owner,entry),{code:'body_too_large'});
+ assert.equal((await inspect(c=>c.query('SELECT count(*)::int AS n FROM cms.entries WHERE slug=$1',[entry.slug]))).rows[0].n,0);
 });

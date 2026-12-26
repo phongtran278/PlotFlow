@@ -72,3 +72,22 @@ Inventory mappings are column names only, no credentials, URLs or actual rows.
 Open questions: multi-organization billing, mixed-use branch topology, customized
 roles, SSO onboarding, external inventory connector and tenant-specific template
 catalog all require design/decision. No production change.
+
+## Retry-safe creation (review candidate)
+
+The Studio attaches a random Idempotency-Key to each normalized team or
+configuration-project create. A lost acknowledgement keeps the key in the
+same browser tab (including reload); re-entering the same details reuses it.
+The database scopes keys to the verified creator and, for projects, the team.
+Concurrent retry inserts return the existing record; a changed payload using
+the same key is rejected. Current permissions are checked even on replay.
+No deduplication by name is performed; intentionally creating another team
+after a confirmed success remains possible.
+
+Migration 006 adds nullable retry-key columns and unique indexes; old rows
+and unkeyed legacy API clients remain compatible. Before deploying the new
+Studio, separately approve and apply 006 to the isolated CMS staging database
+after 005. Keyed creates fail closed if the migration is absent. Do not
+apply to production or Engine. No live migration was executed by this task.
+The guarantee is for keyed Phase 06B creates, not unkeyed callers, other
+CMS mutations, different browser tabs, or cleared session storage.
