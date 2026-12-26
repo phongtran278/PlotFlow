@@ -23,3 +23,5 @@ This records public-safe context changes, not application releases.
 - Registered PF-CMS-06B-RELEASE-01 cumulative staging rollout readiness and [checkpoint](checkpoints/2026-12-26-cms-release-readiness.md). Final candidate CI and prior staging deployment verified; no migrations, live writes or production changes.
 
 - Follow-up: staging-only rollout approved; dedicated CMS database confirmed, read-only Cloud Shell connection timed out. [Connectivity checkpoint](checkpoints/2026-12-26-cms-staging-connectivity.md) records pending backup, schema, deployment and acceptance. No application, database, provider setting or production changes.
+
+- Later ref recheck: staging independently moved to `c8a4a956fb9c0d1384a21709ec0a2330d54243ef` (two overview auto-arrangement commits); candidate #361 is now 30 ahead / 2 behind. Preserve parallel work, reconcile and rerun CI before merge. Production unchanged and private database gate still blocked.
