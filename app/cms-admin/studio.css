@@ -23,3 +23,10 @@
 .team-access .cfg-detail form{margin-block:12px}
 .team-access .cfg-sidebar h2:not(:first-child){margin-top:24px}
 @media(max-width:560px){.team-access .access-summary{grid-template-columns:1fr}.team-access .section-head{flex-wrap:wrap}}
+
+/* Scoped team media quotas: reuse Studio tokens and responsive grid. */
+.team-media .quota-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-block:16px}
+.team-media .quota-summary>div{border:1px solid var(--pf-line);border-radius:var(--pf-radius-control);padding:12px;display:flex;flex-direction:column;gap:4px}
+.team-media .quota-summary strong{font-size:20px}
+.team-media .quota-summary span{font-size:13px;color:var(--pf-muted)}
+@media(max-width:560px){.team-media .quota-summary{grid-template-columns:1fr}}

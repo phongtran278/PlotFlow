@@ -35,8 +35,13 @@ export function createAzureMediaStore(env,request=workerFetch){
   if(!data||typeof data.access_token!=='string'||!data.access_token||!Number.isFinite(Number(data.expires_in))||Number(data.expires_in)<60)throw unavailable('token_response');
   cached={env,value:data.access_token,until:now+Math.min(3600,Number(data.expires_in))*1000};return cached.value;
  };
+ const validKey=key=>{
+  if(/^images\/[0-9a-f-]{36}\.webp$/.test(key))return uuid.test(key.slice(7,-5));
+  const m=/^tenants\/([0-9a-f-]{36})\/projects\/([0-9a-f-]{36})\/([0-9a-f-]{36})\.webp$/.exec(key);
+  return !!m&&uuid.test(m[1])&&uuid.test(m[2])&&uuid.test(m[3]);
+ };
  const call=async(key,method,headers={},body)=>{
-  if(!/^images\/[0-9a-f-]{36}\.webp$/.test(key)||!uuid.test(key.slice(7,-5)))throw unavailable();
+  if(!validKey(key))throw unavailable();
   const bearer=await token();
   try{const response=await request(endpoint+key,{method,redirect:'manual',signal:AbortSignal.timeout(15000),headers:{authorization:'Bearer '+bearer,'x-ms-version':'2023-11-03','x-ms-date':new Date().toUTCString(),...headers},...(body?{body}:{})});if(response.status>=300&&response.status<400){await response.body?.cancel();throw unavailable();}return response;}catch{throw unavailable(method==='PUT'?'write':'storage');}
  };

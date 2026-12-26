@@ -338,3 +338,71 @@ test('onboarding: one-time email-bound invitations, scoped admin, no legacy gran
   await assert.rejects(c.query('DELETE FROM cms.team_access_events'),{code:'42501'});
  });
 });
+
+test('tenant media: isolated keys, role matrix, idempotent retry, archive quota release and RLS',async()=>{
+ const {teamMediaKey}=await import('../src/team-media.js');
+ const {tokenHash}=await import('../src/team-access.js');
+ assert.equal(await repo.teamMediaReady(),true);
+ const teamA=await repo.configurationCreateTeam(owner,{name:'Media tenant A'});
+ const teamB=await repo.configurationCreateTeam(owner,{name:'Media tenant B'});
+ const projA=await repo.configurationCreateProject(owner,teamA.id,{name:'Media project A',code:'MA',kind:'high-rise'});
+ const projB=await repo.configurationCreateProject(owner,teamB.id,{name:'Media project B',code:'MB',kind:'low-rise'});
+ const viewer={issuer:owner.issuer,subject:'media-viewer'},projAdmin={issuer:owner.issuer,subject:'media-proj-admin'},teamBAdmin={issuer:owner.issuer,subject:'media-team-b-admin'};
+ const invite=async(team,email,teamRole,projectId,projectRole)=>{
+  const raw=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+  const hash=await tokenHash(raw);
+  const v=(await repo.teamAccessList(owner,team)).version;
+  await repo.teamAccessMutate(owner,team,v,'invite',{email,hash,teamRole,projectId,projectRole});
+  return hash;
+ };
+ await repo.teamAccessAccept(viewer,'mv@example.invalid',await invite(teamA.id,'mv@example.invalid','member',projA.id,'viewer'));
+ await repo.teamAccessAccept(projAdmin,'mpa@example.invalid',await invite(teamA.id,'mpa@example.invalid','member',projA.id,'project_admin'));
+ await repo.teamAccessAccept(teamBAdmin,'mtb@example.invalid',await invite(teamB.id,'mtb@example.invalid','team_admin',null,null));
+
+ const id1=crypto.randomUUID();
+ const asset1={id:id1,name:'Masterplan v1',alt:'Masterplan overview',category:'masterplan',bytes:1024,width:16,height:16,sha256:'a'.repeat(64),storageKey:teamMediaKey(teamA.id,projA.id,id1)};
+ let writes=0;const ensure=async reused=>{if(!reused)writes++;};
+
+ // Project admin can upload; concurrent identical retries write once and reuse
+ const ups=await Promise.all(Array.from({length:4},()=>repo.teamMediaUpload(projAdmin,teamA.id,projA.id,asset1,ensure)));
+ assert.equal(writes,1);
+ assert.equal(ups.filter(x=>!x.reused).length,1);
+ assert.equal(new Set(ups.map(x=>x.row.id)).size,1);
+
+ // Viewer can list and get, but cannot upload or archive
+ const vList=await repo.teamMediaList(viewer,teamA.id,projA.id);
+ assert.equal(vList.can_write,false);
+ assert.equal(vList.assets.length,1);
+ assert.equal(vList.quota.team_assets,1);
+ assert.equal(vList.quota.team_bytes,1024);
+ assert.equal((await repo.teamMediaGet(viewer,teamA.id,projA.id,id1)).storage_key,asset1.storageKey);
+ const id2=crypto.randomUUID();
+ await assert.rejects(repo.teamMediaUpload(viewer,teamA.id,projA.id,{...asset1,id:id2,storageKey:teamMediaKey(teamA.id,projA.id,id2)},ensure),{code:'team_media_forbidden'});
+ await assert.rejects(repo.teamMediaArchive(viewer,teamA.id,projA.id,id1),{code:'team_media_forbidden'});
+
+ // Cross-tenant isolation: Team B admin cannot list, get, upload, or archive Team A media
+ await assert.rejects(repo.teamMediaList(teamBAdmin,teamA.id,projA.id),{code:'team_media_not_found'});
+ await assert.rejects(repo.teamMediaGet(teamBAdmin,teamA.id,projA.id,id1),{code:'team_media_not_found'});
+ await assert.rejects(repo.teamMediaUpload(teamBAdmin,teamA.id,projA.id,{...asset1,id:id2,storageKey:teamMediaKey(teamA.id,projA.id,id2)},ensure),{code:'team_media_not_found'});
+ await assert.rejects(repo.teamMediaArchive(teamBAdmin,teamA.id,projA.id,id1),{code:'team_media_not_found'});
+ // Team B admin CAN access their own project
+ assert.equal((await repo.teamMediaList(teamBAdmin,teamB.id,projB.id)).can_write,true);
+
+ // Archive hides asset and releases quota; re-upload restores it cleanly
+ await repo.teamMediaArchive(projAdmin,teamA.id,projA.id,id1);
+ const afterArch=await repo.teamMediaList(projAdmin,teamA.id,projA.id);
+ assert.equal(afterArch.assets.length,0);
+ assert.equal(afterArch.quota.team_assets,0);
+ assert.equal(afterArch.quota.team_bytes,0);
+ await assert.rejects(repo.teamMediaGet(projAdmin,teamA.id,projA.id,id1),{code:'media_not_found'});
+ const restored=await repo.teamMediaUpload(projAdmin,teamA.id,projA.id,asset1,ensure);
+ assert.equal(restored.reused,false);
+ assert.equal((await repo.teamMediaList(projAdmin,teamA.id,projA.id)).assets.length,1);
+
+ // Direct table access denied by RLS/privileges
+ await inspect(async c=>{
+  await assert.rejects(c.query('SELECT * FROM cms.team_media_assets'),{code:'42501'});
+  await assert.rejects(c.query('DELETE FROM cms.team_media_assets'),{code:'42501'});
+ });
+});
+

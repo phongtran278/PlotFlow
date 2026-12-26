@@ -3,6 +3,7 @@ import {withMutationReceipt} from './mutation-receipt.js';
 import {withCreateReceipt} from './create-receipt.js';
 import {configMethods} from './configuration-repository.js';
 import {teamAccessMethods} from './team-access-repository.js';
+import {teamMediaMethods} from './team-media-repository.js';
 import {CmsError} from './api.js';
 import {nextLifecycle} from './projects.js';
 import {landingMediaIds,landingPayload} from './landing.js';
@@ -165,4 +166,4 @@ export class PostgresRepository {
  },()=>requireEntry(c,id));},true);}
 }
 
-Object.assign(PostgresRepository.prototype,configMethods,teamAccessMethods);
+Object.assign(PostgresRepository.prototype,configMethods,teamAccessMethods,teamMediaMethods);
