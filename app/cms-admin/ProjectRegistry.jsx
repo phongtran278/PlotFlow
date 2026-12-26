@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import {createWithRetryKey,creationErrorMessage} from './configuration-create.mjs';
 import RevisionRecovery,{useRevisionRecovery} from './RevisionRecovery.jsx';
 const empty=()=>({slug:'',code:'',name:'',developer:'',location:'',description:'',brand_color:'#57735D'});
 const fields=Object.keys(empty());
@@ -13,13 +14,13 @@ export default function ProjectRegistry({lang,api,canEdit,isOwner,dirty,setDirty
  const list=async()=>setRows((await api('/projects')).projects);
  const remember=row=>setRows(old=>[...old.filter(x=>x.managed_existing),row,...old.filter(x=>!x.managed_existing&&x.id!==row.id)]);
  useEffect(()=>{let active=true;api('/projects').then(x=>{if(active)setRows(x.projects);}).catch(()=>{if(active)setError(t.unavailable);});return()=>{active=false;};},[]);
- const run=async fn=>{if(busy)return;onBusyChange(true);setBusy(true);setError('');setMessage('');try{await fn();}catch(e){setError(e.message==='revision_latest_unavailable'?(lang==='vi'?'Chưa tải được phiên bản mới. Bản nháp vẫn được giữ; hãy thử lại.':'Could not load the latest version. Your draft is retained; try again.'):e.message==='revision_conflict'?t.conflict:e.message);}finally{setBusy(false);onBusyChange(false);}};
+ const run=async fn=>{if(busy)return;onBusyChange(true);setBusy(true);setError('');setMessage('');try{await fn();}catch(e){setError(creationErrorMessage(e,lang)??(e.message==='revision_latest_unavailable'?(lang==='vi'?'Chưa tải được phiên bản mới. Bản nháp vẫn được giữ; hãy thử lại.':'Could not load the latest version. Your draft is retained; try again.'):e.message==='revision_conflict'?t.conflict:e.message));}finally{setBusy(false);onBusyChange(false);}};
  const recovery=useRevisionRecovery({current:selected,form,api,path:'/projects/'+selected?.id,draftOf:projectDraft,immutable:['slug','code'],prepare:async(latest,next,changed)=>{setSelected(latest);setForm(next);setDirty(changed);remember(latest);setMessage(lang==='vi'?'Đã tải bản mới. Kiểm tra trước khi lưu.':'New version loaded. Review before saving.');}});
  const discard=()=>!dirty||window.confirm(t.discard);
  const choose=row=>{if(discard())apply(row);};
  const edit=(k,v)=>{setForm(x=>({...x,[k]:v}));setDirty(true);};
  const locked=!!selected?.managed_existing||selected?.lifecycle==='archived'||!canEdit||busy||!!recovery.conflict;
- const save=e=>{e.preventDefault();if(locked)return;void run(async()=>{let v;try{v=await api(selected?'/projects/'+selected.id:'/projects',{method:selected?'PATCH':'POST',version:selected?.lock_version,body:form});}catch(e){await recovery.recover(e);return;}apply(v);remember(v);setMessage(t.saved);});};
+ const save=e=>{e.preventDefault();if(locked)return;void run(async()=>{let v;try{v=selected?await api('/projects/'+selected.id,{method:'PATCH',version:selected.lock_version,body:form}):await createWithRetryKey(api,'/projects',form);}catch(e){await recovery.recover(e);return;}apply(v);remember(v);setMessage(t.saved);});};
  const transition=action=>{if(!selected||dirty||recovery.conflict||!isOwner||selected.managed_existing||!window.confirm(t.confirm))return;void run(async()=>{let v;try{v=await api('/projects/'+selected.id+'/'+action,{method:'POST',version:selected.lock_version});}catch(e){await recovery.recover(e);return;}apply(v);remember(v);setMessage(t.updated);});};
  const refresh=()=>{if(discard())void run(async()=>{await list();apply(selected?await api('/projects/'+selected.id):null);});};
  const filtered=rows.filter(r=>[r.name,r.code,r.slug,r.location].join(' ').toLowerCase().includes(query.toLowerCase()));

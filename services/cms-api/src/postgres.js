@@ -1,4 +1,5 @@
 import {Client} from 'pg';
+import {withCreateReceipt} from './create-receipt.js';
 import {configMethods} from './configuration-repository.js';
 import {CmsError} from './api.js';
 import {nextLifecycle} from './projects.js';
@@ -59,7 +60,7 @@ export class PostgresRepository {
  landingsReady(){return this.withClient(landingReady);}
  landingList(){return this.withClient(async c=>(await c.query(LANDING_VIEW+' ORDER BY l.updated_at DESC,l.id LIMIT 200')).rows);}
  landingGet(id){return this.withClient(c=>landingRow(c,id));}
- landingCreate(actor,d){return this.withClient(async c=>{const a=(await rights(c,actor,['owner','editor']))[0].id;await landingProject(c,d.projectId);await verifyLandingMedia(c,d);const r=(await c.query('INSERT INTO cms.landing_pages(project_id,locale,draft) VALUES($1,$2,$3::jsonb) RETURNING id',[d.projectId,d.locale,JSON.stringify(d)])).rows[0];await landingLog(c,a,'create',r.id,1,d);return landingRow(c,r.id);},true);}
+ landingCreate(actor,d,requestKey){return this.withClient(async c=>{const a=(await rights(c,actor,['owner','editor']))[0].id;return withCreateReceipt(c,a,'landing',requestKey,d,async()=>{await landingProject(c,d.projectId);await verifyLandingMedia(c,d);const r=(await c.query('INSERT INTO cms.landing_pages(project_id,locale,draft) VALUES($1,$2,$3::jsonb) RETURNING id',[d.projectId,d.locale,JSON.stringify(d)])).rows[0];await landingLog(c,a,'create',r.id,1,d);return landingRow(c,r.id);},id=>landingRow(c,id));},true);}
  landingEdit(actor,id,version,d){return this.withClient(async c=>{const a=(await rights(c,actor,['owner','editor']))[0].id;const {l}=await landingLocked(c,id,version);if(l.project_id!==d.projectId||l.locale!==d.locale)fail(409,'immutable_landing_identity');await verifyLandingMedia(c,d);const v=await touchLanding(c,id,d);await landingLog(c,a,'edit',id,v,d);return landingRow(c,id);},true);}
  landingRevisions(id){return this.withClient(async c=>{await landingRow(c,id);return (await c.query('SELECT version,action,created_at FROM cms.landing_events WHERE page_id=$1 ORDER BY version DESC LIMIT 100',[id])).rows;});}
  landingRestore(actor,id,version,restoreVersion){return this.withClient(async c=>{const a=(await rights(c,actor,['owner','editor']))[0].id;await landingLocked(c,id,version);const d=(await c.query('SELECT snapshot FROM cms.landing_events WHERE page_id=$1 AND version=$2',[id,restoreVersion])).rows[0]?.snapshot;if(!d)fail(404,'revision_not_found');await verifyLandingMedia(c,d);const v=await touchLanding(c,id,d);await landingLog(c,a,'restore',id,v,d);return landingRow(c,id);},true);}
@@ -68,7 +69,7 @@ export class PostgresRepository {
  landingPublic(slug,locale){return this.withClient(async c=>(await c.query("SELECT s.payload FROM cms.public_landings s JOIN cms.projects p ON p.slug=s.slug WHERE s.slug=$1 AND s.locale=$2 AND p.lifecycle='active' AND NOT p.managed_existing",[slug,locale])).rows[0]?.payload||null);}
  projectList(){return this.withClient(async c=>(await c.query('SELECT '+PROJECT_FIELDS+' FROM cms.projects ORDER BY managed_existing DESC,updated_at DESC,id LIMIT 100')).rows);}
  projectGet(id){return this.withClient(c=>projectRow(c,id));}
- projectCreate(actor,p){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner','editor']))[0].id;await c.query('SELECT pg_advisory_xact_lock(47218303)');if((await c.query('SELECT count(*)::int AS n FROM cms.projects')).rows[0].n>=100)fail(409,'project_quota_reached');const row=(await c.query('INSERT INTO cms.projects(slug,code,name,developer,location,description,brand_color,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING '+PROJECT_FIELDS,[p.slug,p.code,p.name,p.developer,p.location,p.description,p.brand_color,actorId])).rows[0];await projectLog(c,actorId,'create',row);return row;},true);}
+ projectCreate(actor,p,requestKey){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner','editor']))[0].id;return withCreateReceipt(c,actorId,'project',requestKey,p,async()=>{await c.query('SELECT pg_advisory_xact_lock(47218303)');if((await c.query('SELECT count(*)::int AS n FROM cms.projects')).rows[0].n>=100)fail(409,'project_quota_reached');const row=(await c.query('INSERT INTO cms.projects(slug,code,name,developer,location,description,brand_color,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING '+PROJECT_FIELDS,[p.slug,p.code,p.name,p.developer,p.location,p.description,p.brand_color,actorId])).rows[0];await projectLog(c,actorId,'create',row);return row;},id=>projectRow(c,id));},true);}
  projectEdit(actor,id,version,p){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner','editor']))[0].id;const old=await projectLock(c,id,version);if(old.slug!==p.slug||old.code!==p.code)fail(409,'immutable_project_identity');if(old.lifecycle==='archived')fail(409,'archived_project');const row=(await c.query('UPDATE cms.projects SET name=$2,developer=$3,location=$4,description=$5,brand_color=$6,lock_version=lock_version+1,updated_at=now() WHERE id=$1 RETURNING '+PROJECT_FIELDS,[id,p.name,p.developer,p.location,p.description,p.brand_color])).rows[0];await projectLog(c,actorId,'edit',row);return row;},true);}
  projectTransition(actor,id,version,action){return this.withClient(async c=>{const actorId=(await rights(c,actor,['owner']))[0].id;const old=await projectLock(c,id,version);const next=nextLifecycle(old.lifecycle,action);if(next==='archived'&&await landingReady(c))await c.query('DELETE FROM cms.public_landings WHERE page_id IN (SELECT id FROM cms.landing_pages WHERE project_id=$1)',[id]);const row=(await c.query('UPDATE cms.projects SET lifecycle=$2,lock_version=lock_version+1,updated_at=now() WHERE id=$1 RETURNING '+PROJECT_FIELDS,[id,next])).rows[0];await projectLog(c,actorId,action,row);return row;},true);}
 
@@ -105,11 +106,13 @@ export class PostgresRepository {
  });}
  get(id){return this.withClient(c=>requireEntry(c,id));}
  revisions(id){return this.withClient(async c=>{await requireEntry(c,id);return (await c.query('SELECT id,revision_no,title,created_at FROM cms.revisions WHERE entry_id=$1 ORDER BY revision_no DESC LIMIT 100',[id])).rows;});}
- create(actor,draft){return this.withClient(async c=>{
+ create(actor,draft,requestKey){return this.withClient(async c=>{
   const id=(await rights(c,actor,['owner','editor']))[0].id;
+  return withCreateReceipt(c,id,'entry',requestKey,draft,async()=>{
   const row=(await c.query('INSERT INTO cms.entries(slug,locale,created_by) VALUES($1,$2,$3) RETURNING id',[draft.slug,draft.locale,id])).rows[0];
   const rev=await newRevision(c,row.id,id,draft.title,draft.body);
   await c.query('UPDATE cms.entries SET draft_revision_id=$2 WHERE id=$1',[row.id,rev]);await log(c,id,'create',row.id);return requireEntry(c,row.id);
+  },entryId=>requireEntry(c,entryId));
  },true);}
  edit(actor,id,expected,draft){return this.withClient(async c=>{
   const actorId=(await rights(c,actor,['owner','editor']))[0].id,row=await lockEntry(c,id,expected);
