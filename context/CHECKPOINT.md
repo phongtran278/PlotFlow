@@ -23,3 +23,15 @@ Start at [TASK_BOARD.md](TASK_BOARD.md); read latest record on actual task branc
 - [PF-HANDOFF-001](tasks/PF-HANDOFF-001.md): checkpoint tooling; PR #348 merged into main.
 
 Dated record: [CMS Phase 06C staging deploy handoff](checkpoints/2026-12-26-cms-06c-staging-deploy.md). Previous records: [CI build ownership](checkpoints/2026-12-26-ci-build-ownership.md), [State API validation](checkpoints/2026-12-26-state-api-validation.md), [protected release](checkpoints/2026-12-26-protected-api-release.md), [task handoff](checkpoints/2026-12-25-task-handoff.md). Next: run authorized staging-only backup, migration `009_team_access.sql`, enable `CMS_TEAM_ACCESS_ENABLED=1`, and execute synthetic QA. Do not alter production, Engine, or real Access grants.
+
+## 2026-12-26 follow-up — isolated artifact rehearsal
+
+PR #359 merged: main 2ea5a0584bb5220a767ce686788eb5129458bd50. Credentialless run [51937288123](https://github.com/phongtran278/PlotFlow/actions/runs/51937288123) passed; deployment skipped. See prior offline review [#369](https://github.com/phongtran278/PlotFlow/pull/369). [PF-CI-005](tasks/PF-CI-005.md) is a branch-only rehearsal using the existing candidate without another build; a separate Worker has no real storage/auth. Live upload remains gated, not completed. No production change was authorized.
+
+Dated: [Isolated artifact rehearsal](checkpoints/2026-12-26-isolated-artifact-rehearsal.md).
+
+Milestone: [run 51938733199](https://github.com/phongtran278/PlotFlow/actions/runs/51938733199) passed credentialless cross-run artifact verification and no-bundle dry-run; deploy skipped. Draft [PR #370](https://github.com/phongtran278/PlotFlow/pull/370), task handoff CI passed. Dedicated environment restricted to one task branch, with no secrets or variables. Live deploy awaits owner approval of isolated credential. See [milestone](checkpoints/2026-12-26-isolated-artifact-rehearsal-ci.md).
+
+Live milestone: [run 51944227093](https://github.com/phongtran278/PlotFlow/actions/runs/51944227093) verified exact artifact and Cloudflare confirmed active isolated version, but deploy command exited nonzero; independent [smoke-only run 51944732400](https://github.com/phongtran278/PlotFlow/actions/runs/51944732400) passed all 5 checks. Token revoked and deploy job removed. GitHub stale entries await reauthentication; no production changes. See [live result](checkpoints/2026-12-26-isolated-artifact-rehearsal-live.md). Do not consider production pipeline green or merge this one-off workflow.
+
+Follow-up milestone: upgraded isolated rehearsal workflow to `wrangler@4.177.0` (Node `>= 22.19.0`) with sanitized dry-run error classification (`6d1f73be`); [run 51946794930](https://github.com/phongtran278/PlotFlow/actions/runs/51946794930) passed both `verify` (artifact reuse, no rebuild) and `smoke-only` (5/5 live checks). Repository-level secrets verified free of rehearsal keys; environment secret cleanup requires owner reauthentication (API 403). Production/staging refs unchanged. See [Wrangler fix checkpoint](checkpoints/2026-12-26-isolated-artifact-rehearsal-wrangler-fix.md).
