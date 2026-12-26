@@ -1,10 +1,10 @@
 # PF-CI-004 — Validate merged State API release workflow
 
 - Status: VERIFY
-- Updated: 2026-12-26T10:55:00.082Z
+- Updated: 2026-12-26T10:55:35.379Z
 - Branch: task/PF-CI-004
-- Source commit: 2ea5a0584bb5220a767ce686788eb5129458bd50
-- PR: Not opened; evidence-only review.
+- Source commit: d4ce131e5cfc3eaeb97d744f8e918fa9e654ee93
+- PR: [#369](https://github.com/phongtran278/PlotFlow/pull/369); evidence-only draft, not merged.
 - Goal: Execute the merged workflow in validate-only mode and verify the exact prebuilt artifact with synthetic data without affecting live environments.
 - Completed: PR #359 merged into main at 2ea5a0584bb5220a767ce686788eb5129458bd50. Manual workflow_dispatch validate mode passed, production release job skipped. Independently downloaded and verified the artifact, exercised the compiled module with synthetic data, rejected tampered bundle/wrong source, and rehearsed shell release-gate conditions locally. Evidence recorded in dated checkpoint and reusable isolated test example.
 - Remaining: Authenticated exact-candidate live acceptance against a separate isolated target, real binding parity and rollback evidence, dedicated credentials and approved production transition. No shared staging overwrite.
