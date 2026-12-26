@@ -1,0 +1,5 @@
+# Phase 06C access implementation checkpoint — 2026-12-26
+
+Review-only: #368, no live operational changes. Dedicated staging source based on 4d26e10992f9e3c2c9ef780bc2d6a8a0b2db4b43; unrelated layout work preserved. Initial code 1855860500c4c42a65046860eaede6e7ff26d185. New 009 is guarded and additive, with per-team serialized versioning, scoped SECURITY DEFINER roles, hash-only verified email invites, no global editor grants, append-only access audit. See [architecture](../../docs/architecture/PLOTFLOW_CMS_PHASE_06C_TEAM_ACCESS.md) and [task](../tasks/PF-CMS-06C-ACCESS-01.md).
+
+Initial CI CMS API/real disposable PostgreSQL successful; browser existing fixture passed but new fixture could not locate team selector. Added explicit accessible names, not an exception to testing. Local Admin rebuilt; full corrected CI still required. Actual Access admissions not included, live 009/activation and non-owner staged QA require separate operator approval. Never migrate/enable in production or Engine; no real member grants.

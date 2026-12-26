@@ -1,5 +1,6 @@
 // CMS editorial CRUD and published-only staging blog.
 import {configurationRoute,handleConfiguration} from './configuration.js';
+import {teamAccessRoute,handleTeamAccess} from './team-access.js';
 import {createRequestKey} from './create-receipt.js';
 import {MAX_JSON_BODY_BYTES,jsonBodyTooLarge} from './json-body.js';
 import {isBlogRoute,blogResponse,previewResponse} from './blog.js';
@@ -65,7 +66,8 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
       const projectItem=PROJECT_ITEM.exec(path),isProject=path===PROJECT_ROOT||!!projectItem;
       const pageItem=PAGE_ITEM.exec(path),pagePreview=PAGE_PREVIEW.exec(path),isPage=path===PAGE_ROOT||!!pageItem||!!pagePreview;
       const configMatch=configurationRoute(path);
-      const known = configMatch||isPage||isProject||isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry||preview||mediaRoute(path);
+      const accessMatch=teamAccessRoute(path);
+      const known = accessMatch||configMatch||isPage||isProject||isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry||preview||mediaRoute(path);
       if(!known)return reply({error:'not_found'},404);
       if(!['GET','HEAD'].includes(request.method))assertOrigin(request);
       const identity=await authenticate(request,env);
@@ -79,16 +81,27 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
       const rights=await repo.permissions(actor);
       const bootstrapEligible=String(env.CMS_BOOTSTRAP_OWNER_EMAIL||'').trim().toLowerCase()===identity.email.trim().toLowerCase() && identity.email.length>0 && !(await repo.hasOwner());
       let configReady=false,configAccess=false,configUnavailable=false;
-      if(env.CMS_CONFIG_ENABLED==='1'&&(configMatch||isShell||path===ROOT+'/me')){
+      if(env.CMS_CONFIG_ENABLED==='1'&&(configMatch||accessMatch||isShell||path===ROOT+'/me')){
         try{
           configReady=!!repo.configurationReady&&await repo.configurationReady();
           if(configReady)configAccess=await repo.configurationAccess(actor);
         }catch{configUnavailable=true;}
       }
+      // New enrollment is independently gated. An Access-authenticated invited
+      // identity may load the join screen, but receives no legacy CMS rights.
+      let teamAccessEnabled=false;
+      if(env.CMS_TEAM_ACCESS_ENABLED==='1'&&configReady&&!configUnavailable&&(accessMatch||isShell||path===ROOT+'/me')){
+        try{teamAccessEnabled=!!repo.teamAccessReady&&await repo.teamAccessReady();}catch{/* fail closed */}
+      }
+      if(accessMatch){
+        if(!teamAccessEnabled)fail(404,'not_found');
+        if(!accessMatch.accept&&!configAccess)fail(404,'access_not_found');
+        return await handleTeamAccess({request,match:accessMatch,repo,actor,email:identity.email,reply,readJson,revision,allowedMethod});
+      }
       // Never infer tenant access from an unavailable authorization check.
       if(configMatch){if(configUnavailable)fail(503,'configuration_unavailable');if(!configReady)fail(404,'not_found');if(!configAccess)fail(403,'configuration_forbidden');return await handleConfiguration({request,match:configMatch,repo,actor,reply,readJson,revision,etag,allowedMethod});}
-      if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible&&!configAccess)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return asset(request,env,'/index.html');}
-      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible&&!configAccess)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(rights.length&&mediaEnabled(env)?{mediaEnabled:true}:{}),...(configAccess?{configurationEnabled:true}:{}),...(configUnavailable?{configurationUnavailable:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
+      if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible&&!configAccess&&!teamAccessEnabled)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return asset(request,env,'/index.html');}
+      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible&&!configAccess&&!teamAccessEnabled)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(rights.length&&mediaEnabled(env)?{mediaEnabled:true}:{}),...(configAccess?{configurationEnabled:true}:{}),...(teamAccessEnabled?{teamAccessEnabled:true}:{}),...(configUnavailable?{configurationUnavailable:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
       if(path===ROOT+'/bootstrap'){
         allowedMethod(request,['POST']);if(!bootstrapEligible)fail(403,'bootstrap_forbidden');
         await repo.bootstrap(actor);return reply({ok:true},201);

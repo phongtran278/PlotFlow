@@ -12,3 +12,14 @@
 .revision-options label{display:flex;align-items:center;gap:8px}
 .revision-values pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;font:inherit}
 @media(max-width:560px){.revision-values,.revision-options{grid-template-columns:minmax(0,1fr)}}
+
+/* Scoped team access: reuse Studio panels, controls and semantic tokens. */
+.team-access .access-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-block:16px}
+.team-access .access-summary>div{border:1px solid var(--pf-line);border-radius:var(--pf-radius-control);padding:12px;display:flex;flex-direction:column;gap:4px}
+.team-access .access-summary strong{font-size:24px}
+.team-access .access-summary span,.team-access .access-row span{font-size:13px;overflow-wrap:anywhere}
+.team-access .access-row{border-top:1px solid var(--pf-line);padding-block:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.team-access .access-row>div{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.team-access .cfg-detail form{margin-block:12px}
+.team-access .cfg-sidebar h2:not(:first-child){margin-top:24px}
+@media(max-width:560px){.team-access .access-summary{grid-template-columns:1fr}.team-access .section-head{flex-wrap:wrap}}
