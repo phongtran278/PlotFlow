@@ -36,7 +36,7 @@ test('corrupt image and decoder failure never write objects or rows',async()=>{
 });
 test('role checks, disabled flag, bounded upload, private and published-only image retrieval, checksum',async()=>{
  const rows=new Map(),objects=new Map();let published=false,failInsert=false;
- const repo={permissions:async a=>a.subject==='owner'?['owner']:a.subject==='publisher'?['publisher']:[],hasOwner:async()=>true,mediaList:async()=>[...rows.values()],mediaCheckQuota:async()=>{},mediaCreate:async(_,a)=>{if(failInsert)throw new CmsError(409,'media_quota_reached');rows.set(a.id,a);return a;},mediaGet:async(i,pub)=>pub&&!published?null:rows.get(i)};
+ const repo={permissions:async a=>a.subject==='owner'?['owner']:a.subject==='publisher'?['publisher']:[],hasOwner:async()=>true,mediaList:async()=>[...rows.values()],mediaCheckQuota:async()=>{},mediaUpload:async(_,a,ensure)=>{const existing=rows.get(a.id);if(existing){await ensure(existing);return {row:existing,reused:true};}if(failInsert)throw new CmsError(409,'media_quota_reached');await ensure(null);rows.set(a.id,a);return {row:a,reused:false};},mediaGet:async(i,pub)=>pub&&!published?null:rows.get(i)};
  const bucket={put:async(k,v,o)=>{objects.set(k,{body:v,size:v.length,checksums:{sha256:Uint8Array.from(Buffer.from(o.sha256,'hex')).buffer}});return {};},get:async k=>objects.get(k),delete:async k=>objects.delete(k)};
  const cms=createCms({decodeMedia,authenticate:async r=>r.headers.has('x-fixture')?{id:r.headers.get('x-fixture'),email:'test@invalid.example'}:null,repositoryFactory:async()=>repo});
  const request=(path,role,method='GET',body,extra={},e=env)=>cms.fetch(new Request(base+path,{method,headers:{...(role?{'x-fixture':role}:{}),origin:base,...extra},...(body?{body}:{})}),{...e,CMS_MEDIA_TEST_STORE:bucket});
@@ -49,7 +49,8 @@ test('role checks, disabled flag, bounded upload, private and published-only ima
  let r=await request(root,'owner','POST',bytes,headers);assert.equal(r.status,201);const a=await r.json();assert.equal(a.width,16);assert.equal(a.sha256.length,64);
  assert.equal((await request(root+'/'+a.id,null)).status,401);assert.equal((await request(root+'/'+a.id,'owner')).headers.get('content-type'),'image/webp');
  const publicPath='/v1/cms/public/media/'+a.id;assert.equal((await request(publicPath,null)).status,404);published=true;r=await request(publicPath,null);assert.equal(r.status,200);assert.deepEqual(new Uint8Array(await r.arrayBuffer()),bytes);assert.equal(r.headers.get('cache-control'),'private, no-store');published=false;assert.equal((await request(publicPath,null)).status,404);
- failInsert=true;assert.equal((await request(root,'owner','POST',bytes,headers)).status,409);assert.equal(objects.size,1);
+ r=await request(root,'owner','POST',bytes,headers);assert.equal(r.status,200);assert.equal((await r.json()).id,a.id);assert.equal(rows.size,1);assert.equal(objects.size,1);
+ failInsert=true;assert.equal((await request(root,'owner','POST',bytes,{...headers,'x-cms-media':encodeURIComponent(JSON.stringify({name:'Different',alt:'Alt',collection:'Journal'}))})).status,409);assert.equal(objects.size,1);
  assert.equal((await request(root+'/'+a.id,'owner','DELETE')).status,405);
 });
 test('image refs are typed and escaped, private preview never points to public images',async()=>{
@@ -79,11 +80,30 @@ test('canvas transport removes known metadata and normalizes padding without wea
 });
 
 test('upload exposes only bounded error categories to authenticated owner',async()=>{
- const repo={permissions:async()=>['owner'],hasOwner:async()=>true,mediaCheckQuota:async()=>{},mediaCreate:async()=>{throw Error('private driver detail')}};
+ const repo={permissions:async()=>['owner'],hasOwner:async()=>true,mediaCheckQuota:async()=>{},mediaUpload:async(_,a,ensure)=>{await ensure(null);throw Error('private driver detail')}};
  const bucket={put:async()=>{throw Error('private upstream detail')}};
  const cms=createCms({decodeMedia,authenticate:async()=>({id:'owner',email:'fixture@invalid.example'}),repositoryFactory:async()=>repo});
  const upload=()=>cms.fetch(new Request(base+'/v1/cms/admin/media',{method:'POST',headers:{origin:base,'content-type':'image/webp','x-cms-media':META},body:bytes}),{...env,CMS_MEDIA_TEST_STORE:bucket});
  let r=await upload();assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'media_storage_write_unavailable'});
  bucket.put=async()=>({});r=await upload();assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'media_database_unavailable'});
- repo.mediaCheckQuota=async()=>{throw Error('private database detail')};r=await upload();assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'media_database_unavailable'});
+ repo.mediaUpload=async()=>{throw Error('private database detail')};r=await upload();assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'media_database_unavailable'});
+});
+
+test('upload recovers a private object after an unknown DB outcome without writing a duplicate',async()=>{
+ const objects=new Map();let row,failCommit=true,writes=0;
+ const repo={permissions:async()=>['owner'],mediaUpload:async(_,a,ensure)=>{
+  if(row){await ensure(row);return {row,reused:true};}
+  await ensure(null);
+  if(failCommit){failCommit=false;throw Error('connection lost');}
+  row=a;return {row,reused:false};
+ }};
+ const store={put:async(k,v,o)=>{if(objects.has(k))return null;writes++;objects.set(k,{body:v,size:v.length,checksums:{sha256:Uint8Array.from(Buffer.from(o.sha256,'hex')).buffer}});return {};},get:async k=>objects.get(k),delete:async()=>{throw Error('must not delete');}};
+ const cms=createCms({decodeMedia,authenticate:async()=>({id:'owner',email:'fixture@invalid.example'}),repositoryFactory:async()=>repo});
+ const upload=()=>cms.fetch(new Request(base+'/v1/cms/admin/media',{method:'POST',headers:{origin:base,'content-type':'image/webp','x-cms-media':META},body:bytes}),{...env,CMS_MEDIA_TEST_STORE:store});
+ assert.equal((await upload()).status,503);assert.equal(objects.size,1);
+ const retry=await upload();assert.equal(retry.status,201);assert.equal((await retry.json()).id,row.id);
+ const replay=await upload();assert.equal(replay.status,200);assert.equal((await replay.json()).id,row.id);
+ assert.equal(writes,1);assert.equal(objects.size,1);
+ // A corrupt/missing committed blob is never served or silently overwritten.
+ objects.clear();const missing=await upload();assert.equal(missing.status,503);assert.equal(writes,1);
 });

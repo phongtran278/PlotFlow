@@ -202,3 +202,43 @@ test('legacy creation receipts: concurrent retries return one record, no duplica
  await assert.rejects(repo.create(owner,failed,rollbackKey),{code:'unknown_media_reference'});
  assert.ok((await repo.create(owner,{...failed,body:d.body},rollbackKey)).id);
 });
+
+test('media upload exact retries share metadata and object; changed descriptions remain distinct',async()=>{
+ const a={id:crypto.randomUUID(),name:'Retry image',alt:'Fixture',collection:'Journal',bytes:64,width:16,height:8,sha256:'b'.repeat(64)};
+ let newWrites=0;const ensure=async existing=>{if(!existing)newWrites++;};
+ const results=await Promise.all(Array.from({length:5},()=>repo.mediaUpload(owner,a,ensure)));
+ assert.equal(new Set(results.map(x=>x.row.id)).size,1);assert.equal(newWrites,1);
+ assert.equal(results.filter(x=>!x.reused).length,1);
+ const other=await repo.mediaUpload(owner,{...a,id:crypto.randomUUID(),alt:'Different'},ensure);
+ assert.notEqual(other.row.id,a.id);
+ await assert.rejects(repo.mediaUpload({...owner,subject:'unknown'},a,ensure),{code:'cms_forbidden'});
+});
+
+test('mutation receipts: concurrent retries, all editors, later version, mismatch and RLS',async()=>{
+ const key=crypto.randomUUID(),d={...draft,slug:'mutation-retry'};
+ const e=await repo.create(owner,d),edit={...d,title:'Edited'};
+ const results=await Promise.all(Array.from({length:5},()=>repo.edit(owner,e.id,1,edit,key)));
+ assert.ok(results.every(r=>r.lock_version===2));assert.equal((await repo.revisions(e.id)).length,2);
+ await assert.rejects(repo.edit(owner,e.id,1,d,key),{code:'idempotency_key_conflict'});
+ const twice=async fn=>{const a=await fn(),b=await fn();assert.equal(a.lock_version,b.lock_version);return a;};
+ await twice(()=>repo.publish(owner,e.id,2,true,key));
+ await assert.rejects(repo.edit(owner,e.id,1,edit,key),{code:'revision_conflict'});
+ await twice(()=>repo.restore(owner,e.id,3,e.draft_revision_id,key));
+ const removeKey=crypto.randomUUID();await twice(()=>repo.publish(owner,e.id,4,false,removeKey));
+ const p={slug:'mutation-project',code:'MUTATION',name:'Mutation',developer:'',location:'',description:'',brand_color:'#57735D'};
+ const project=await repo.projectCreate(owner,p);
+ await twice(()=>repo.projectEdit(owner,project.id,1,{...p,name:'Changed'},key));
+ await twice(()=>repo.projectTransition(owner,project.id,2,'activate',key));
+ const l={projectId:project.id,locale:'vi',title:'Retry page',description:'',sections:[{id:crypto.randomUUID(),type:'hero',heading:'Hero',text:'',images:[]}]};
+ const page=await repo.landingCreate(owner,l);
+ await twice(()=>repo.landingEdit(owner,page.id,1,{...l,title:'Edited'},key));
+ await twice(()=>repo.landingPublish(owner,page.id,2,true,key));
+ await twice(()=>repo.landingRestore(owner,page.id,3,1,key));
+ const t=await repo.configurationCreateTeam(owner,{name:'Mutation team'});
+ const cp=await repo.configurationCreateProject(owner,t.id,{name:'Mutation config',code:'MUTCFG',kind:'low-rise'});
+ await twice(()=>repo.configurationSave(owner,t.id,cp.id,1,cp.draft,undefined,key));
+ const restoreKey=crypto.randomUUID();
+ await twice(()=>repo.configurationSave(owner,t.id,cp.id,2,null,1,restoreKey));
+ await assert.rejects(repo.edit({...owner,subject:'unknown'},e.id,1,edit,key),{code:'cms_forbidden'});
+ await inspect(async c=>{assert.equal((await c.query('SELECT count(*)::int AS n FROM cms.mutation_receipts')).rows[0].n,0);await assert.rejects(c.query('DELETE FROM cms.mutation_receipts'),{code:'42501'});});
+});

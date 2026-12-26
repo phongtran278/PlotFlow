@@ -99,12 +99,12 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
         const [,id,action]=pageItem;if(!uuid(id))fail(404,'not_found');
         if(!action&&request.method==='GET'){const row=await repo.landingGet(id);return reply(row,200,etag(row));}
         if(action==='revisions'){allowedMethod(request,['GET']);return reply({revisions:await repo.landingRevisions(id)});}
-        if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const row=await repo.landingEdit(actor,id,revision(request),await draft());return reply(row,200,etag(row));}
+        if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const row=await repo.landingEdit(actor,id,revision(request),await draft(),createRequestKey(request));return reply(row,200,etag(row));}
         allowedMethod(request,['POST']);
-        if(action==='restore'){if(!canEdit)fail(403,'editor_required');const body=await readJson(request);if(!exact(body,['version'])||!Number.isSafeInteger(body.version)||body.version<1)fail(422,'invalid_revision');const row=await repo.landingRestore(actor,id,revision(request),body.version);return reply(row,200,etag(row));}
+        if(action==='restore'){if(!canEdit)fail(403,'editor_required');const body=await readJson(request);if(!exact(body,['version'])||!Number.isSafeInteger(body.version)||body.version<1)fail(422,'invalid_revision');const row=await repo.landingRestore(actor,id,revision(request),body.version,createRequestKey(request));return reply(row,200,etag(row));}
         if(!canPublish)fail(403,'publisher_required');
         if(action==='publish'&&!mediaEnabled(env)&&landingMediaIds((await repo.landingGet(id)).draft).length)fail(422,'media_disabled');
-        const row=await repo.landingPublish(actor,id,revision(request),action==='publish');return reply(row,200,etag(row));
+        const row=await repo.landingPublish(actor,id,revision(request),action==='publish',createRequestKey(request));return reply(row,200,etag(row));
       }
       if(isProject){
         if(!repo.projectsReady||!await repo.projectsReady())fail(503,'project_registry_unavailable');
@@ -116,9 +116,9 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
         }
         const [,id,action]=projectItem;
         if(!action&&request.method==='GET'){const project=await repo.projectGet(id);return reply(project,200,etag(project));}
-        if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const project=await repo.projectEdit(actor,id,revision(request),validateProject(await readJson(request)));return reply(project,200,etag(project));}
+        if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const project=await repo.projectEdit(actor,id,revision(request),validateProject(await readJson(request)),createRequestKey(request));return reply(project,200,etag(project));}
         allowedMethod(request,['POST']);if(!rights.includes('owner'))fail(403,'owner_required');
-        const project=await repo.projectTransition(actor,id,revision(request),action);return reply(project,200,etag(project));
+        const project=await repo.projectTransition(actor,id,revision(request),action,createRequestKey(request));return reply(project,200,etag(project));
       }
       const draftInput=async()=>{const draft=validateDraft(await readJson(request));if(mediaIds(draft.body).length&&!mediaEnabled(env))fail(422,'media_disabled');return draft;};
       if(path===ROOT+'/entries'){
@@ -135,15 +135,15 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
       const [,id,action]=isEntry;
       if(!action&&request.method==='GET'){const entry=await repo.get(id);return reply(entry,200,etag(entry));}
       if(action==='revisions'){allowedMethod(request,['GET']);return reply({revisions:await repo.revisions(id)});}
-      if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const entry=await repo.edit(actor,id,revision(request),await draftInput());return reply(entry,200,etag(entry));}
+      if(!action){allowedMethod(request,['PATCH']);if(!canEdit)fail(403,'editor_required');const entry=await repo.edit(actor,id,revision(request),await draftInput(),createRequestKey(request));return reply(entry,200,etag(entry));}
       allowedMethod(request,['POST']);
       if(action==='restore'){
         if(!canEdit)fail(403,'editor_required');const body=await readJson(request);if(!exact(body,['revisionId'])||!uuid(body.revisionId))fail(422,'invalid_revision');
-        const entry=await repo.restore(actor,id,revision(request),body.revisionId);return reply(entry,200,etag(entry));
+        const entry=await repo.restore(actor,id,revision(request),body.revisionId,createRequestKey(request));return reply(entry,200,etag(entry));
       }
       if(!canPublish)fail(403,'publisher_required');
       if(action==='publish'&&!mediaEnabled(env)&&mediaIds((await repo.get(id)).body||[]).length)fail(422,'media_disabled');
-      const entry=await repo.publish(actor,id,revision(request),action==='publish');return reply(entry,200,etag(entry));
+      const entry=await repo.publish(actor,id,revision(request),action==='publish',createRequestKey(request));return reply(entry,200,etag(entry));
     }catch(error){
       if(error instanceof CmsError)return reply({error:error.code},error.status);
       // Never return driver errors, connection strings, or user data.

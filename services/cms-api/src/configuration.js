@@ -42,8 +42,8 @@ export async function handleConfiguration({request,match,repo,actor,reply,readJs
  if(action==='restore'){
   allowedMethod(request,['POST']);const v=revision(request),b=await readJson(request);
   if(!exact(b,['version'])||!Number.isSafeInteger(b.version)||b.version<1||b.version>2147483647)fail(422,'invalid_revision');
-  row=await repo.configurationSave(actor,team,project,v,null,b.version);
+  row=await repo.configurationSave(actor,team,project,v,null,b.version,createRequestKey(request));
  }else if(request.method==='GET'){row=await repo.configurationGet(actor,team,project);}
- else{allowedMethod(request,['PATCH']);row=await repo.configurationSave(actor,team,project,revision(request),configurationInput(await readJson(request)));}
+ else{allowedMethod(request,['PATCH']);row=await repo.configurationSave(actor,team,project,revision(request),configurationInput(await readJson(request)),undefined,createRequestKey(request));}
  return reply(configurationDto(row),200,etag(row));
 }
