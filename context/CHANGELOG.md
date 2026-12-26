@@ -21,3 +21,5 @@ This records public-safe context changes, not application releases.
 - PR #352 merged into main; unchanged deployment refs verified. Added PF-CI-003 protected release proposal and [checkpoint](checkpoints/2026-12-26-protected-api-release.md). Review-only workflow; no production or database change.
 
 - PF-CI-005: added isolated branch-only rehearsal workflow to reuse the verified artifact from run 51937288123; isolated Worker created with no bindings or Git build link. Credentialless verification only until a dedicated protected environment is approved. No production or shared staging changes.
+
+- PF-CI-005 milestone: GitHub artifact reuse/no-bundle dry-run succeeded (run 51938733199); deployment intentionally skipped. Isolated branch-only environment created without secrets/variables; task handoff CI succeeded. Live test remains gated.
