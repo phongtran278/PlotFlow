@@ -23,3 +23,5 @@ This records public-safe context changes, not application releases.
 - PF-CI-005: added isolated branch-only rehearsal workflow to reuse the verified artifact from run 51937288123; isolated Worker created with no bindings or Git build link. Credentialless verification only until a dedicated protected environment is approved. No production or shared staging changes.
 
 - PF-CI-005 milestone: GitHub artifact reuse/no-bundle dry-run succeeded (run 51938733199); deployment intentionally skipped. Isolated branch-only environment created without secrets/variables; task handoff CI succeeded. Live test remains gated.
+
+- PF-CI-005 live milestone: verified candidate uploaded to isolated Worker; Wrangler CLI nonzero but separate 5/5 HTTP smoke checks passed (run 51944732400). Dedicated token revoked, deploy workflow disarmed, no real data or production changes. Cleanup and post-upload diagnostics remain before official cutover.
