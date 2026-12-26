@@ -71,3 +71,14 @@
 .pf-arrange-feedback:empty {
   display: none;
 }
+
+.pf-arrange-manual-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pf-ink);
+  font-size: 12px;
+}
+.pf-arrange-manual-control[hidden] {
+  display: none;
+}
