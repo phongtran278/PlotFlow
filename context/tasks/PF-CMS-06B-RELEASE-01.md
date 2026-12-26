@@ -1,0 +1,25 @@
+# PF-CMS-06B-RELEASE-01 — Cumulative CMS staging acceptance
+
+- Status: BLOCKED
+- Updated: 2026-12-26 (Asia/Saigon)
+- Branch: task/PF-CMS-06B-RELEASE-01
+- Source commit: 9940263a2e0bb6def7180078406c03ec961d64f5
+- PR: [Cumulative candidate #361](https://github.com/phongtran278/PlotFlow/pull/361); release handoff docs-only.
+- Goal: Reconcile the cumulative CMS candidate and complete gated staging-only activation; no Engine or production change.
+- Completed: Verified #346 merge and successful staging Worker/UI deploy run 51813293370, #361 exact head, ancestry (30 commits ahead, zero behind current staging), 56 scoped CMS/docs files, final CMS CI and general regression successful. Authenticated staging Admin loaded legacy editorial modules; Project Configuration not visible, activation not established.
+- Remaining: Approved backup and recoverability check, read-only migration state, apply only missing 005–008 in order, candidate #361 merge and staging pipeline, enable flag, synthetic acceptance and rollback checks.
+- Changed files: Release handoff record only; application changes remain on candidate #361.
+- Tests: [CMS foundation 51886808081](https://github.com/phongtran278/PlotFlow/actions/runs/51886808081) both jobs success, [masterplan/browser 51886808064](https://github.com/phongtran278/PlotFlow/actions/runs/51886808064) media/browser passed, deploy jobs skipped on PR; prior staging run 51813293370 successfully deployed Worker/UI. Read-only authenticated Admin UI check; no live writes.
+- Staging: 2d1d4bfb96bb46fb2bbcabeea7b1d29aec1fcefa; #361 not merged. Configuration navigation absent; actual migration and flag states not independently verified.
+- Production: 9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9 unchanged, no production action.
+- Blockers: Explicit authorization for isolated CMS migrations and provider access; verify recoverable backup before write. No real grants. No costs or security-setting changes.
+- Dependencies: #361 includes #353/#354/#356/#357/#358/#360; do not merge those separately, nor unrelated CI production work.
+- Next action: Obtain operator/owner approval for exact CMS staging DB and Worker; then execute the guarded runbook below.
+
+## Staging-only release checklist
+1. Reverify current staging and exact candidate head; if either moved, compare and re-run required CI. Confirm actual CMS Worker and binding target only dedicated CMS staging database, app role and staging-only host.
+2. Verify recoverable CMS-only backup with authorized migrator; record safe metadata only. With read-only checks verify database name, expected migrator role, absent Engine schema, markers and full definitions/permissions of any existing tables/indexes. Stop on partial or unexpected schema, wrong role, access block, or cost.
+3. Apply only the unapplied exact reviewed 005 (configuration tables/RLS), 006 (nullable retry IDs and unique indexes), 007 (create receipts), 008 (mutation receipts) scripts transactionally in order, with verification between each. Do not rerun an already applied migration or execute against production/Engine. Retain prior code compatibility and do not change external permissions/firewall.
+4. Only after schema readiness and review, merge #361 once into staging (leave child/parent review PRs untouched until confirmed). Verify resulting diff preserves current staging changes. Monitor the existing GitHub Actions staging owner, CMS and UI deployment and exact release marker. No duplicate native build or production job.
+5. Enable CMS_CONFIG_ENABLED=1 on staging CMS Worker only; verify login/owner, existing CMS features, independent low/high-rise synthetic drafts, save/reload, conflict/restore, receipt replay and rejected wrong team/project. Don't create actual user grants or touch existing project records. Live slow Azure storage and competing upload checks only on explicitly authorized synthetic media. Keep all tests clearly marked. If legacy CMS regresses, disable configuration flag and restore the prior compatible staging Worker; leave additive schema/receipts intact. Don't delete backups or real records.
+6. Record exact observed results, never treat successful source CI as live acceptance. Release to production is a separate task.
