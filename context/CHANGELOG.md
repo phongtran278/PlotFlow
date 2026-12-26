@@ -17,3 +17,5 @@ This records public-safe context changes, not application releases.
 - Documented legacy production API exception, preview behavior, safe cutover gates and Azure/education eligibility review. Docs-only review; no application code, workflow or data changes.
 
 - Follow-up: registered PF-CI-002 review PR #355, cited successful credentialless production API compile and artifact; appended [validation checkpoint](checkpoints/2026-12-26-state-api-validation.md). No new production release authorized.
+
+- PR #352 merged into main; unchanged deployment refs verified. Added PF-CI-003 protected release proposal and [checkpoint](checkpoints/2026-12-26-protected-api-release.md). Review-only workflow; no production or database change.
