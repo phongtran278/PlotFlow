@@ -122,6 +122,25 @@ jobs:
           grep -q '/admin/assets/' services/cms-api/dist/index.html
           test ! -d app/dist
           du -sh services/cms-api/dist
+      - name: Compile disabled production Worker without cloud access
+        working-directory: services/cms-api
+        env:
+          CMS_PRODUCTION_ORIGIN: https://cms.example.test
+          CMS_PRODUCTION_HYPERDRIVE_ID: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          CMS_STAGING_HYPERDRIVE_ID: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          CMS_PRODUCTION_ACCESS_AUD: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+          CMS_STAGING_ACCESS_AUD: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+          CMS_PRODUCTION_ACCESS_TEAM_DOMAIN: https://fixture.cloudflareaccess.com
+          CMS_PRODUCTION_MEDIA_ENDPOINT: https://cmsprodexample.blob.core.windows.net/plotflow-cms-media-production/
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          test -z "${CLOUDFLARE_API_TOKEN:-}"
+          npm ci
+          node tools/configure-production.mjs
+          npm install --prefix "$RUNNER_TEMP/cms-wrangler" --no-audit --no-fund wrangler@4.177.0
+          "$RUNNER_TEMP/cms-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.production.generated.json --dry-run --outdir "$RUNNER_TEMP/cms-production-bundle"
+          test -f "$RUNNER_TEMP/cms-production-bundle/index.js"
       - name: Browser smoke on isolated Admin fixture
         run: |
           npm install --prefix "$RUNNER_TEMP/cms-browser" --no-audit --no-fund playwright@1.58.2
