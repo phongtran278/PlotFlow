@@ -4,9 +4,9 @@ import {teamAccessRoute,handleTeamAccess} from './team-access.js';
 import {teamMediaRoute,handleTeamMedia} from './team-media.js';
 import {createRequestKey} from './create-receipt.js';
 import {MAX_JSON_BODY_BYTES,jsonBodyTooLarge} from './json-body.js';
-import {isBlogRoute,blogResponse,previewResponse} from './blog.js';
+import {isBlogRoute,blogResponse,previewResponse,blogPreviewStyle} from './blog.js';
 import {mediaRoute,publicMediaRoute,mediaEnabled,handleMedia} from './media.js';
-import {PAGE_ROOT,PAGE_ITEM,PAGE_PREVIEW,isLandingRoute,landingResponse,landingPreview,validateLanding,landingMediaIds} from './landing.js';
+import {PAGE_ROOT,PAGE_ITEM,PAGE_PREVIEW,isLandingRoute,landingResponse,landingPreview,landingPreviewStyle,validateLanding,landingMediaIds} from './landing.js';
 import {PROJECT_ROOT,PROJECT_ITEM,validateProject} from './projects.js';
 import {parseMeta,parseLink,parseImage,mediaIds} from './blog-content.js';
 import {cmsOrigin,publicRoutesEnabled} from './environment.js';
@@ -62,8 +62,9 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
       if(!origin||url.origin!==origin||env.CMS_ENABLED!=='1')return reply({error:'not_found'},404);
       if((publicMediaRoute(path)||isLandingRoute(path)||isBlogRoute(path))&&!publicRoutesEnabled(env))return reply({error:'not_found'},404);
       if(publicMediaRoute(path))return await handleMedia(request,env,await repositoryFactory(env),null,false,true);
-      if(isLandingRoute(path))return await landingResponse(request,await repositoryFactory(env));
-      if(isBlogRoute(path))return await blogResponse(request,await repositoryFactory(env));
+      if(isLandingRoute(path))return await landingResponse(request,await repositoryFactory(env),env.CMS_ENV==='production');
+      if(isBlogRoute(path))return await blogResponse(request,await repositoryFactory(env),env.CMS_ENV==='production');
+      const previewStyle=/^\/admin\/preview-assets\/(blog\.css|landing\/styles\.css|landing\/theme\/([0-9a-fA-F]{6})\.css)$/.exec(path);
       const preview=/^\/admin\/preview\/([a-f0-9-]{36})$/.exec(path);
       const isEntry=ENTRY.exec(path),isShell=path==='/admin'||path==='/admin/',isAsset=safeAsset(path);
       const projectItem=PROJECT_ITEM.exec(path),isProject=path===PROJECT_ROOT||!!projectItem;
@@ -71,7 +72,7 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
       const configMatch=configurationRoute(path);
       const accessMatch=teamAccessRoute(path);
       const teamMediaMatch=teamMediaRoute(path);
-      const known = teamMediaMatch||accessMatch||configMatch||isPage||isProject||isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry||preview||mediaRoute(path);
+      const known = teamMediaMatch||accessMatch||configMatch||isPage||isProject||isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry||preview||previewStyle||mediaRoute(path);
       if(!known)return reply({error:'not_found'},404);
       if(!['GET','HEAD'].includes(request.method))assertOrigin(request,origin);
       const identity=await authenticate(request,env);
@@ -120,14 +121,15 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
       }
       const canRead=rights.some(x=>['owner','editor','publisher'].includes(x));
       if(!canRead)fail(403,'cms_forbidden');
-      if(preview){allowedMethod(request,['GET','HEAD']);if(!uuid(preview[1]))fail(404,'not_found');return previewResponse(await repo.get(preview[1]),request.method);}
+      if(previewStyle){allowedMethod(request,['GET','HEAD']);return previewStyle[1]==='blog.css'?blogPreviewStyle(request.method):landingPreviewStyle(request.method,previewStyle[2]);}
+      if(preview){allowedMethod(request,['GET','HEAD']);if(!uuid(preview[1]))fail(404,'not_found');return previewResponse(await repo.get(preview[1]),request.method,env.CMS_ENV==='production');}
       const canEdit=rights.includes('owner')||rights.includes('editor');
       const canPublish=rights.includes('owner')||rights.includes('publisher');
       if(mediaRoute(path))return await handleMedia(request,env,repo,actor,canEdit,false,decodeMedia);
       if(isPage){
         if(!repo.landingsReady||!await repo.landingsReady())fail(503,'landing_builder_unavailable');
         const draft=async()=>{const d=validateLanding(await readJson(request));if(landingMediaIds(d).length&&!mediaEnabled(env))fail(422,'media_disabled');return d;};
-        if(pagePreview){allowedMethod(request,['GET','HEAD']);if(!uuid(pagePreview[1]))fail(404,'not_found');return landingPreview(await repo.landingPreview(pagePreview[1]),request.method);}
+        if(pagePreview){allowedMethod(request,['GET','HEAD']);if(!uuid(pagePreview[1]))fail(404,'not_found');return landingPreview(await repo.landingPreview(pagePreview[1]),request.method,env.CMS_ENV==='production');}
         if(path===PAGE_ROOT){allowedMethod(request,['GET','POST']);if(request.method==='GET')return reply({pages:await repo.landingList()});if(!canEdit)fail(403,'editor_required');const row=await repo.landingCreate(actor,await draft(),createRequestKey(request));return reply(row,201,etag(row));}
         const [,id,action]=pageItem;if(!uuid(id))fail(404,'not_found');
         if(!action&&request.method==='GET'){const row=await repo.landingGet(id);return reply(row,200,etag(row));}

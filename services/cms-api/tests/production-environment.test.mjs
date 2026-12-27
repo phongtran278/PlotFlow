@@ -53,3 +53,23 @@ test('all ten production SQL migrations keep environment refusal and determinist
  const files=productionMigrations();assert.equal(files.length,10);assert.deepEqual(files,productionMigrations());
  for(const f of files){assert.ok(f.sql.includes("current_database() <> 'plotflow_cms_production'"),f.name);assert.ok(f.sql.includes("current_user <> 'plotflow_cms_production_migrator'"),f.name);assert.ok(f.sql.includes("to_regnamespace('plotflow')"),f.name);assert.ok(!f.sql.includes('plotflow_cms_staging'),f.name);assert.match(f.sha256,/^[a-f0-9]{64}$/);}
 });
+
+test('private production previews load their own styles without public access',async()=>{
+ const id='00000000-0000-4000-8000-000000000071';
+ const blog={slug:'fixture',locale:'vi',title:'Private fixture',body:[{type:'paragraph',text:'Private draft'}]};
+ const landing={slug:'fixture',locale:'vi',title:'Private landing',description:'Fixture',projectName:'Fixture',brandColor:'#57735D',sections:[{type:'hero',heading:'Fixture',text:'Draft',images:[]},{type:'cta',heading:'Contact',text:'Contact us',images:[]}]};
+ let rights=['owner'];const repo={permissions:async()=>rights,hasOwner:async()=>true,get:async()=>blog,landingsReady:async()=>true,landingPreview:async()=>landing,publicList:async()=>[blog],landingPublic:async()=>landing};
+ const api=createCms({authenticate:async r=>r.headers.has('cf-access-jwt-assertion')?{id:'fixture',email:'fixture@example.test'}:null,repositoryFactory:async()=>repo});
+ const get=(p,auth=true,method='GET',e=env)=>api.fetch(request(p,origin,{method,headers:auth?{'cf-access-jwt-assertion':'fixture'}:{}}),e);
+ for(const [page,expected] of [['/admin/preview/'+id,['/admin/preview-assets/blog.css']],['/admin/landing-preview/'+id,['/admin/preview-assets/landing/styles.css','/admin/preview-assets/landing/theme/57735D.css']]]){
+  const response=await get(page); assert.equal(response.status,200);const html=await response.text();
+  const links=[...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(m=>m[1]);for(const link of links)assert.equal((await get(link)).status,200,link);assert.deepEqual(links,expected);assert.doesNotMatch(html,/PlotFlow · Staging|href="\/blog\?|href="\/du-an"|href="\/"/);
+  for(const link of links){const css=await get(link);assert.equal(css.status,200);assert.match(css.headers.get('content-type'),/^text\/css/);assert.equal(css.headers.get('cache-control'),'private, no-store');assert.ok((await css.text()).length>0);assert.equal((await get(link,true,'HEAD')).body,null);assert.equal((await get(link,false)).status,401);}
+ }
+ rights=[];assert.equal((await get('/admin/preview-assets/blog.css')).status,403);
+ rights=['owner'];for(const path of ['/blog/styles.css','/site/landing/styles.css','/site/landing/theme/57735D.css','/blog','/site/landing/fixture'])assert.equal((await get(path)).status,404);
+ const publicEnv={...env,CMS_PUBLIC_ENABLED:'1'};
+ const publicBlog=await get('/blog',false,'GET',publicEnv);assert.equal(publicBlog.status,200);assert.doesNotMatch(await publicBlog.text(),/PlotFlow · Staging/);
+ const publicLanding=await get('/site/landing/fixture',false,'GET',publicEnv);assert.equal(publicLanding.status,200);assert.doesNotMatch(await publicLanding.text(),/PlotFlow · Staging/);
+ assert.equal((await get('/admin/preview-assets/blog.css',true,'GET',{...env,CMS_PRODUCTION_READY:'0'})).status,404);
+});
