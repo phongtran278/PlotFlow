@@ -68,6 +68,38 @@ jobs:
           CMS_TEST_URL: postgresql://plotflow_cms_staging_app:cms-fixture-app-only@127.0.0.1:5432/plotflow_cms_staging
           CMS_CI_POSTGRES_PASSWORD: cms-fixture-admin-only
         run: npm run test:postgres
+      - name: Create and check isolated production-profile migrations
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          node services/cms-api/tools/prepare-production-migrations.mjs "$RUNNER_TEMP/cms-production-sql"
+          docker exec -i "$PG_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE plotflow_cms_production_migrator NOLOGIN;
+          CREATE ROLE plotflow_cms_production_app LOGIN PASSWORD 'cms-fixture-prod-app-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+          CREATE DATABASE plotflow_cms_production OWNER plotflow_cms_production_migrator;
+          REVOKE CONNECT ON DATABASE plotflow_cms_production FROM PUBLIC;
+          GRANT CONNECT ON DATABASE plotflow_cms_production TO plotflow_cms_production_app;
+          SQL
+          if (echo 'SET ROLE plotflow_cms_production_migrator;'; cat "$RUNNER_TEMP/cms-production-sql/001_foundation.sql") | docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_cms_staging -v ON_ERROR_STOP=1; then
+            echo 'Production migration unexpectedly accepted staging database'; exit 1
+          fi
+          if (echo 'SET ROLE plotflow_cms_production_migrator;'; cat "$RUNNER_TEMP/cms-production-sql/001_foundation.sql") | docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_engine_fixture -v ON_ERROR_STOP=1; then
+            echo 'Production migration unexpectedly accepted engine database'; exit 1
+          fi
+          if (echo 'SET ROLE plotflow_cms_staging_migrator;'; cat services/cms-api/migrations/001_foundation.sql) | docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_cms_production -v ON_ERROR_STOP=1; then
+            echo 'Staging migration unexpectedly accepted production database'; exit 1
+          fi
+          for migration in "$RUNNER_TEMP/cms-production-sql/"*.sql; do
+            (echo 'SET ROLE plotflow_cms_production_migrator;'; cat "$migration") | docker exec -i "$PG_CONTAINER" psql -U postgres -d plotflow_cms_production -v ON_ERROR_STOP=1
+          done
+      - name: Production-profile PostgreSQL RLS, concurrency and quota regression (disposable only)
+        working-directory: services/cms-api
+        env:
+          CMS_TEST_PROFILE: production
+          CMS_TEST_URL: postgresql://plotflow_cms_production_app:cms-fixture-prod-app-only@127.0.0.1:5432/plotflow_cms_production
+          CMS_CI_POSTGRES_PASSWORD: cms-fixture-admin-only
+        run: npm run test:postgres
       - run: node --test app/tests/cms-gateway.test.mjs
   admin-build:
     runs-on: ubuntu-24.04

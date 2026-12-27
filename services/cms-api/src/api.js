@@ -1,4 +1,4 @@
-// CMS editorial CRUD and published-only staging blog.
+// CMS editorial CRUD and published-only blog.
 import {configurationRoute,handleConfiguration} from './configuration.js';
 import {teamAccessRoute,handleTeamAccess} from './team-access.js';
 import {teamMediaRoute,handleTeamMedia} from './team-media.js';
@@ -9,7 +9,8 @@ import {mediaRoute,publicMediaRoute,mediaEnabled,handleMedia} from './media.js';
 import {PAGE_ROOT,PAGE_ITEM,PAGE_PREVIEW,isLandingRoute,landingResponse,landingPreview,validateLanding,landingMediaIds} from './landing.js';
 import {PROJECT_ROOT,PROJECT_ITEM,validateProject} from './projects.js';
 import {parseMeta,parseLink,parseImage,mediaIds} from './blog-content.js';
-export const STAGING_ORIGIN = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
+import {cmsOrigin,publicRoutesEnabled} from './environment.js';
+export {STAGING_ORIGIN} from './environment.js';
 const ROOT = '/v1/cms/admin';
 const ENTRY = /^\/v1\/cms\/admin\/entries\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(publish|unpublish|revisions|restore))?$/;
 const MAX_BODY = MAX_JSON_BODY_BYTES;
@@ -51,14 +52,15 @@ async function readJson(request){
 }
 function revision(request){const h=request.headers.get('if-match'); if(!h)fail(428,'version_required'); const m=/^"([1-9][0-9]{0,9})"$/.exec(h); if(!m||!Number.isSafeInteger(Number(m[1]))||Number(m[1])>2147483647)fail(400,'invalid_version');return Number(m[1]);}
 function etag(entry){return {'etag':`"${entry.lock_version}"`};}
-function assertOrigin(request){ if(request.headers.get('origin')!==STAGING_ORIGIN || request.headers.get('sec-fetch-site')==='cross-site')fail(403,'origin_not_allowed'); }
+function assertOrigin(request,origin){ if(request.headers.get('origin')!==origin || request.headers.get('sec-fetch-site')==='cross-site')fail(403,'origin_not_allowed'); }
 function allowedMethod(request,methods){if(!methods.includes(request.method))fail(405,'method_not_allowed');}
 function safeAsset(path){return /^\/admin\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path);}
 export function createCms({authenticate,repositoryFactory,decodeMedia}){
   return {async fetch(request,env){
     try {
-      const url=new URL(request.url),path=url.pathname;
-      if(url.origin!==STAGING_ORIGIN||env.CMS_ENV!=='staging'||env.CMS_ENABLED!=='1')return reply({error:'not_found'},404);
+      const url=new URL(request.url),path=url.pathname,origin=cmsOrigin(env);
+      if(!origin||url.origin!==origin||env.CMS_ENABLED!=='1')return reply({error:'not_found'},404);
+      if((publicMediaRoute(path)||isLandingRoute(path)||isBlogRoute(path))&&!publicRoutesEnabled(env))return reply({error:'not_found'},404);
       if(publicMediaRoute(path))return await handleMedia(request,env,await repositoryFactory(env),null,false,true);
       if(isLandingRoute(path))return await landingResponse(request,await repositoryFactory(env));
       if(isBlogRoute(path))return await blogResponse(request,await repositoryFactory(env));
@@ -71,7 +73,7 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
       const teamMediaMatch=teamMediaRoute(path);
       const known = teamMediaMatch||accessMatch||configMatch||isPage||isProject||isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry||preview||mediaRoute(path);
       if(!known)return reply({error:'not_found'},404);
-      if(!['GET','HEAD'].includes(request.method))assertOrigin(request);
+      if(!['GET','HEAD'].includes(request.method))assertOrigin(request,origin);
       const identity=await authenticate(request,env);
       if(!identity?.id||typeof identity.id!=='string'||typeof identity.email!=='string')fail(401,'unauthorized');
       const issuer=String(env.ACCESS_TEAM_DOMAIN||'').replace(/\/$/,'');
@@ -111,7 +113,7 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
       // Never infer tenant access from an unavailable authorization check.
       if(configMatch){if(configUnavailable)fail(503,'configuration_unavailable');if(!configReady)fail(404,'not_found');if(!configAccess)fail(403,'configuration_forbidden');return await handleConfiguration({request,match:configMatch,repo,actor,reply,readJson,revision,etag,allowedMethod});}
       if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible&&!configAccess&&!teamAccessEnabled)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return asset(request,env,'/index.html');}
-      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible&&!configAccess&&!teamAccessEnabled)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(rights.length&&mediaEnabled(env)?{mediaEnabled:true}:{}),...(configAccess?{configurationEnabled:true}:{}),...(teamAccessEnabled?{teamAccessEnabled:true}:{}),...(teamMediaEnabled?{teamMediaEnabled:true}:{}),...(configUnavailable?{configurationUnavailable:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
+      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible&&!configAccess&&!teamAccessEnabled)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return reply({environment:env.CMS_ENV,...(env.CMS_ENV==='production'?{publicEnabled:publicRoutesEnabled(env)}:{}),permissions:rights,bootstrapEligible,...(rights.length&&mediaEnabled(env)?{mediaEnabled:true}:{}),...(configAccess?{configurationEnabled:true}:{}),...(teamAccessEnabled?{teamAccessEnabled:true}:{}),...(teamMediaEnabled?{teamMediaEnabled:true}:{}),...(configUnavailable?{configurationUnavailable:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
       if(path===ROOT+'/bootstrap'){
         allowedMethod(request,['POST']);if(!bootstrapEligible)fail(403,'bootstrap_forbidden');
         await repo.bootstrap(actor);return reply({ok:true},201);
@@ -184,7 +186,7 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
 }
 async function asset(request,env,path){
   if(!env.ADMIN_ASSETS)fail(503,'admin_assets_unavailable');
-  const response=await env.ADMIN_ASSETS.fetch(new Request(new URL(path,STAGING_ORIGIN),{method:request.method}));
+  const response=await env.ADMIN_ASSETS.fetch(new Request(new URL(path,cmsOrigin(env)),{method:request.method}));
   if(!response.ok)fail(404,'not_found');
   const secured=new Headers(response.headers);for(const [k,v] of Object.entries(headers))secured.set(k,v);
   return new Response(response.body,{status:response.status,headers:secured});
