@@ -1,31 +1,49 @@
 .pf-inventory-tabs {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--pf-space-1);
   align-items: center;
 }
 
 .pf-inventory-tabs button {
-  min-height: 36px;
-  padding: 4px 10px;
+  min-height: var(--pf-control-h-comfortable);
+  padding: var(--pf-space-1) var(--pf-control-padding-x);
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--pf-radius-sm);
   background: transparent;
-  color: var(--pf-ink-2, #24332b);
+  color: var(--pf-ink-2);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--pf-type-body);
   font-weight: 650;
   text-align: start;
+  cursor: pointer;
+  transition: background var(--pf-duration-fast) var(--pf-ease-standard), border-color var(--pf-duration-fast) var(--pf-ease-standard), color var(--pf-duration-fast) var(--pf-ease-standard);
+}
+
+.pf-inventory-tabs button:hover:not(:disabled) {
+  background: var(--pf-state-hover);
+}
+
+.pf-inventory-tabs button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--pf-state-focus);
 }
 
 .pf-inventory-tabs button[aria-pressed="true"] {
-  border-color: #c5dcd1;
-  background: #e5f1eb;
-  color: #174f41;
+  border-color: var(--pf-line);
+  background: var(--pf-state-selected);
+  color: var(--pf-brand-accent);
 }
 
 .pf-inventory-tabs button:disabled {
-  opacity: .65;
+  opacity: var(--pf-state-disabled-opacity);
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-inventory-tabs button {
+    transition: none;
+  }
 }
 
 body.pf-product-overview .pf-overview-intro.has-inventories {
