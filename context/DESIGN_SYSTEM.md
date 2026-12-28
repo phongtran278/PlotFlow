@@ -23,7 +23,7 @@ The table is an audit of the staging line, not a promise of production parity. D
 | Home/marketing Button | `app/src/components/Button.jsx/.css` | Keep intentional brand/material variant; evaluate shared interaction primitive before migration, no visual replacement without verification |
 | Project scope selector | `app/src/product/ProjectScopeControls.jsx` (#378), `InventoryTabs.jsx/.css` (#382) | Presentational composition of PFSelect and tokenized InventoryTabs; scope data, actions and persistence remain caller-owned |
 | Project shell/navigation | `ProductShell.jsx`, `WorkspaceNav.jsx/.css` (#382) | Route composition and tokenized shared top navigation with `:focus-visible`; do not mirror per project |
-| Overview | `OverviewWorkspace.jsx/.css` | Common work surface, project-specific content via profile; consolidate active legacy CSS one owner at a time |
+| Overview | `OverviewWorkspace.jsx/.css`, `OverviewHandoverTabs.css` (#385), `OverviewFinalPolish.css` (#385), `InventorySourceDialog.css` (#385) | Common work surface, project-specific content via profile; commandbar, polish controls, and shared source dialog bound to `plotflow-tokens.css` in #385 |
 | Detail | `App.jsx`, `PosterCanvas.jsx`, `DetailHomeLanguage.css` (#383), `buttonToneRefinement.css` (#383) | Keep source selection, drafts, rendering and exact export semantics; Detail sidebar/toolbar/primary button tokens bound to `plotflow-tokens.css` in #383 |
 | CMS configuration | `app/cms-admin/ConfigurationStudio.jsx` and relevant schema owners | Existing drafts only; activate reviewed, versioned template IDs and validated slots in a later phase; no arbitrary project CSS |
 
