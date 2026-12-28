@@ -1,10 +1,9 @@
 import { InventorySourceButton, InventorySourceDialog } from "./InventorySourceDialog.jsx";
-import { PFSelect } from "../design-system/PlotFlowControls.jsx";
 import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
 import { useEffect, useRef, useState } from "react";
 import { fetchInventorySheet } from "../core/sales/projectInventoryImport.js";
 import { normalizeUnitCode } from "../floorplan/unitCode.js";
-import InventoryTabs from "./InventoryTabs.jsx";
+import ProjectScopeControls from "./ProjectScopeControls.jsx";
 import "./ProjectInventoryWorkspace.css";
 
 async function inventoryRequest(path, options) {
@@ -335,17 +334,13 @@ export default function ProjectInventoryWorkspace({ project, mode, onMode }) {
           <small className="pf-overview-source">{zone.label} · Giỏ {inventory.label}</small>
         </div>
         <div className="pf-overview-inventory-context">
-          <div className="pf-overview-inventory-parent">
-            <span>Giỏ hàng</span>
-            <InventoryTabs inventories={zone.inventories} inventoryId={inventory.id}
-              onInventory={inventoryId => setScope({ zoneId: zone.id, inventoryId })} />
-          </div>
-          <PFSelect className="pf-animated-select" label="Phân khu / Vịnh" value={zone.id} onChange={event => {
-            const next = zones.find(({ id }) => id === event.target.value);
-            setScope({ zoneId: next.id, inventoryId: next.inventories[0].id });
-          }}>
-            {zones.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-          </PFSelect>
+          <ProjectScopeControls zones={zones} zoneId={zone.id} inventoryFirst showInventoryLabel
+            onZone={id => {
+              const next = zones.find(zone => zone.id === id);
+              setScope({ zoneId: next.id, inventoryId: next.inventories[0].id });
+            }}
+            inventories={zone.inventories} inventoryId={inventory.id}
+            onInventory={inventoryId => setScope({ zoneId: zone.id, inventoryId })} />
         </div>
       </header>
       <InventoryScope key={`${project.id}/${zone.id}/${inventory.id}`} zone={zone}
