@@ -92,6 +92,7 @@
   --pf-shadow-card: 0 16px 42px rgba(25, 31, 38, 0.06);
   --pf-shadow-floating: 0 24px 70px rgba(20, 25, 30, 0.08);
   --pf-shadow-popover: 0 18px 48px rgba(20, 25, 30, 0.14);
+  --pf-dialog-backdrop: rgba(16, 37, 27, 0.38);
 
   --pf-glass-fill: linear-gradient(138deg, rgba(255, 255, 255, 0.70), rgba(248, 250, 249, 0.42));
   --pf-glass-fill-strong: linear-gradient(138deg, rgba(255, 255, 255, 0.80), rgba(246, 249, 247, 0.52));
