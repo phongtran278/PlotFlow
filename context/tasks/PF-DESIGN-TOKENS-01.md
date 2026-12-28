@@ -4,7 +4,7 @@
 - Updated: 2026-12-28T02:50:05Z
 - Branch: task/PF-DESIGN-TOKENS-01
 - Source commit: c0b757021141df2ca77258679cad62a711e3853c
-- PR: Pending
+- PR: #379 https://github.com/phongtran278/PlotFlow/pull/379
 - Goal: Canonical grid track counts, spans and spacing in plotflow-tokens.css, with runtime and Design System preview sharing the values. Preserve existing geometry.
 - Completed: Runtime now consumes shared count/span tokens; substituting the new variable definitions produces identical original WorkspaceDesignSystem.css source. The catalog reads the same token values from CSS, verifies valid span sums, and shows logical Detail spans (desktop 3/6/3, tablet 3/5, mobile full width). Documents narrow Overview breakpoint and Detail margin debt instead of claiming parity.
 - Remaining: CI and post-merge staging visual verification; map mobile/ tablet layout inconsistencies separately, then template registry and CMS integration. No production promotion.
