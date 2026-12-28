@@ -1,10 +1,10 @@
 # PF-DESIGN-GRID-01 — Shared Detail grid parity
 
 - Status: VERIFY
-- Updated: 2026-12-28T02:50:00Z
+- Updated: 2026-12-28T02:40:22Z
 - Branch: task/PF-DESIGN-GRID-01
 - Source commit: 4a8aa17710ec31a2a6c89e563609a19dae5ec6cc
-- PR: Pending creation against qa/direct-staging-deploy.
+- PR: #377 against qa/direct-staging-deploy. https://github.com/phongtran278/PlotFlow/pull/377
 - Goal: Restore equal Detail grid geometry for Saigon Park and Green Paradise at equal viewport sizes, preserving project data and intentional controls.
 - Completed: Baseline staging measured at viewport 1920 CSS px; Overview matches exactly (12 equal tracks, 24px gutter); Detail outer grid matches when a unit is open; inner grid differs: VSP nine tracks at approximately 123.19px, VGP six at 119.19px and three at 131.19px. Dock starts 24px earlier. Removed the VGP-only grid override from DetailExperience.css; shared WorkspaceDesignSystem.css owns the 12/9-track contract.
 - Remaining: CI regression and build; staging integration only after checks and review; repeat browser measurements at desktop/tablet/mobile, confirm intentional empty/setup mode and dock collapse; broader design-system audit and CMS builder are separate work.
