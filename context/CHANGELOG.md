@@ -43,3 +43,6 @@ This records public-safe context changes, not application releases.
 - Feature is double-gated OFF (`CMS_TEAM_MEDIA_ENABLED=1` and schema migration `010` check). No database migration, flag change, real grant, Engine, or production change executed.
 - Registered `PF-CMS-06D-MEDIA-01` on `TASK_BOARD.md`, updated `CHECKPOINT.md`, added [task record](tasks/PF-CMS-06D-MEDIA-01.md) and immutable [checkpoint](checkpoints/2026-12-26-cms-06d-staging-deploy.md).
 
+## 2026-12-28 — Design System refactor checkpoint
+- Registered PF-DESIGN-GRID-01, PF-DESIGN-COMPONENT-01 and PF-DESIGN-TOKENS-01. Recorded verified grid baseline and pending component/token integration. See [dated checkpoint](checkpoints/2026-12-28-design-system-refactor.md).
+- Review-only context; no application or deployment changes in this handoff PR.

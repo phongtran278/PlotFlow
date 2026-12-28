@@ -37,3 +37,12 @@ Milestone: [run 51938733199](https://github.com/phongtran278/PlotFlow/actions/ru
 Live milestone: [run 51944227093](https://github.com/phongtran278/PlotFlow/actions/runs/51944227093) verified exact artifact and Cloudflare confirmed active isolated version, but deploy command exited nonzero; independent [smoke-only run 51944732400](https://github.com/phongtran278/PlotFlow/actions/runs/51944732400) passed all 5 checks. Token revoked and deploy job removed. GitHub stale entries await reauthentication; no production changes. See [live result](checkpoints/2026-12-26-isolated-artifact-rehearsal-live.md). Do not consider production pipeline green or merge this one-off workflow.
 
 Follow-up milestone: upgraded isolated rehearsal workflow to `wrangler@4.177.0` (Node `>= 22.19.0`) with sanitized dry-run error classification (`6d1f73be`); [run 51946794930](https://github.com/phongtran278/PlotFlow/actions/runs/51946794930) passed both `verify` (artifact reuse, no rebuild) and `smoke-only` (5/5 live checks). Repository-level secrets verified free of rehearsal keys; environment secret cleanup requires owner reauthentication (API 403). Production/staging refs unchanged. See [Wrangler fix checkpoint](checkpoints/2026-12-26-isolated-artifact-rehearsal-wrangler-fix.md).
+
+## 2026-12-28 — Design System refactor (staging only)
+
+Recorded 2026-12-28T02:55:01Z. [Dated checkpoint](checkpoints/2026-12-28-design-system-refactor.md).
+
+- [#377](https://github.com/phongtran278/PlotFlow/pull/377): exact staging release c39b55d91b50234da0347c19c8b48446f367cec4 deployed (run 52211860877), independent Chrome test confirmed that both project Detail editors match five viewport widths; production job skipped.
+- [#378](https://github.com/phongtran278/PlotFlow/pull/378): one shared project scope composition, local source tests 2/2 and regression CI 52212098907 passed; merged at 3588831c196f79d4b8f727d76cf56c8f7d632d40. Post-merge staging run 52212728030 and live acceptance pending at record time.
+- [#379](https://github.com/phongtran278/PlotFlow/pull/379): canonical grid token contract candidate 5b8fbb9a6422331e6b2f8b08b8028b5ee5aeb788, local 3/3 pass, source-equivalent geometry. Fresh CI 52212794652 on latest staging base pending.
+- Next: confirm #378 staging release and scope controls without writing data; only then integrate #379 if fresh CI passes and base is unchanged. Verify real breakpoints and full component behavior on staging before template/CMS integration. No production or database rollout in this workstream.
