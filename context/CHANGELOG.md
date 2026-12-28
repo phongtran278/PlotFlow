@@ -44,5 +44,5 @@ This records public-safe context changes, not application releases.
 - Registered `PF-CMS-06D-MEDIA-01` on `TASK_BOARD.md`, updated `CHECKPOINT.md`, added [task record](tasks/PF-CMS-06D-MEDIA-01.md) and immutable [checkpoint](checkpoints/2026-12-26-cms-06d-staging-deploy.md).
 
 ## 2026-12-28 — Design System refactor checkpoint
-- Registered PF-DESIGN-GRID-01 (#377), PF-DESIGN-COMPONENT-01 (#378, staging deploy `52212728030` SUCCESS), PF-DESIGN-TOKENS-01 (#379, staging deploy `52213561724` SUCCESS), and PF-DESIGN-SHELL-01 (#382, tokenized `WorkspaceNav.css`, `InventoryTabs.css`, `PlotFlowWorkspaceControls.css`, PR CI `52242705039` PASS, merged to staging `7a8040f5`). See [dated checkpoint](checkpoints/2026-12-28-design-system-refactor.md).
-- Review-only context; no application or deployment changes in this handoff PR.
+- Registered PF-DESIGN-GRID-01 (#377), PF-DESIGN-COMPONENT-01 (#378, staging deploy `52212728030` SUCCESS), PF-DESIGN-TOKENS-01 (#379, staging deploy `52213561724` SUCCESS), PF-DESIGN-SHELL-01 (#382, staging deploy `52243372029` SUCCESS), and PF-DESIGN-DETAIL-TOKENS-01 (#383, Detail sidebar/toolbar/primary buttons bound to `plotflow-tokens.css`, PR CI `52243967292` PASS, merged to staging `5b4f7f99`). See [dated checkpoint](checkpoints/2026-12-28-design-system-refactor.md) and [Waves 4-5 checkpoint](checkpoints/2026-12-28-design-system-waves-4-5.md).
+- Review-only context; no application or production deployment changes in this handoff PR.
