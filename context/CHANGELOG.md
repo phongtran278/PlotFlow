@@ -44,5 +44,8 @@ This records public-safe context changes, not application releases.
 - Registered `PF-CMS-06D-MEDIA-01` on `TASK_BOARD.md`, updated `CHECKPOINT.md`, added [task record](tasks/PF-CMS-06D-MEDIA-01.md) and immutable [checkpoint](checkpoints/2026-12-26-cms-06d-staging-deploy.md).
 
 ## 2026-12-28 — Design System refactor checkpoint
-- Registered all 8 Design System foundation waves (`#377, #378, #379, #382, #383, #385, #387, #389`) plus Wave 9 CMS builder bridge: PF-DESIGN-CMS-BUILDER-01 (#391, shared `landingTemplates.mjs`, 1-click starter templates, drag-and-drop section reordering in `LandingBuilder.jsx`, tokenized `studio.css`; `admin-build`, `cms-api`, and `media` CI PASS, merged to staging `29489d1f`). See [Waves 6-8 checkpoint](checkpoints/2026-12-28-design-system-waves-6-8.md).
+- Registered all 8 Design System foundation waves (`#377, #378, #379, #382, #383, #385, #387, #389`) plus CMS builder waves 9–10:
+  - Wave 9 `PF-DESIGN-CMS-BUILDER-01` (#391): shared `landingTemplates.mjs`, 1-click starter templates, drag-and-drop section reordering in `LandingBuilder.jsx`, tokenized `studio.css`; merged to staging `29489d1f`, post-merge CMS CI `52278982419` & staging deploy `52278982449` **SUCCESS**.
+  - Wave 10 `PF-DESIGN-CMS-PREVIEW-01` (#393): shared `LandingLivePreview.jsx/.css` (Desktop/Mobile `390px` toggle, 100% tokenized, XSS-safe JSX, sanitized `brandColor`) integrated side-by-side into `LandingBuilder.jsx`; PR CI (`admin-build`, `cms-api`, `media`) **PASS**, merged to staging `932f88b2`, post-merge CMS CI `52284061232` **SUCCESS**.
+- See [Waves 6-8 checkpoint](checkpoints/2026-12-28-design-system-waves-6-8.md) and [Waves 9-10 checkpoint](checkpoints/2026-12-28-design-system-cms-waves-9-10.md).
 - Review-only context; no application or production deployment changes in this handoff PR.
