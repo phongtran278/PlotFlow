@@ -4,7 +4,7 @@
 - Updated: 2026-12-28T02:47:21Z
 - Branch: task/PF-DESIGN-COMPONENT-01
 - Source commit: f333a54215bde4cb80f51a28c28a270e1c3576d3
-- PR: Pending
+- PR: #378 https://github.com/phongtran278/PlotFlow/pull/378
 - Goal: Extract one reusable scope selector for Overview, Detail and the inventory fallback without changing selection, permissions or persistence.
 - Completed: Three callers now render ProjectScopeControls using existing PFSelect and InventoryTabs; preserves DOM hooks, order, zone/inventory IDs and disabled state. Component does not own data, routes, network or saves. Existing fallback labels now use the same translation keys. Prior #377 passed CI and merged at c39b55d91b50234da0347c19c8b48446f367cec4; staging rollout pending.
 - Remaining: Full CI/browser regression, verify preceding grid fix on live staging, then stage-only integration and verify both project views and inventory selectors. Do not merge to production.
