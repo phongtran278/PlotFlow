@@ -10,3 +10,26 @@ Canonical source: ARCHITECTURE_RULES.md and app/src/styles/plotflow-tokens.css. 
 - Verify macOS/Windows, responsive layout, text clarity, canvas interaction and export output where relevant. UI-only controls should not leak into exported artwork.
 
 This is an index of current public architecture rules, not a new redesign or a declaration of parity across branches.
+
+## Staging ownership audit — 2026-12-28
+
+The table is an audit of the staging line, not a promise of production parity. Do not add one-off project CSS to fix shared UI.
+
+| Family | Existing / proposed owner | Migration boundary |
+| --- | --- | --- |
+| Design foundations | `app/src/styles/plotflow-tokens.css` | Semantic typography, color, spacing, surfaces, motion, logical grid; grid preview contract merged in #379 |
+| Workspace layout | `app/src/product/WorkspaceDesignSystem.css` | One shared shell/grid; no project-specific track widths (#377) |
+| Workspace primitives | `app/src/design-system/PlotFlowControls.jsx/.css`, `PlotFlowWorkspaceControls.css` | Controls; retain native form and accessibility semantics; picker tokenized in #382 |
+| Home/marketing Button | `app/src/components/Button.jsx/.css` | Keep intentional brand/material variant; evaluate shared interaction primitive before migration, no visual replacement without verification |
+| Project scope selector | `app/src/product/ProjectScopeControls.jsx` (#378), `InventoryTabs.jsx/.css` (#382) | Presentational composition of PFSelect and tokenized InventoryTabs; scope data, actions and persistence remain caller-owned |
+| Project shell/navigation | `ProductShell.jsx`, `WorkspaceNav.jsx/.css` (#382) | Route composition and tokenized shared top navigation with `:focus-visible`; do not mirror per project |
+| Overview | `OverviewWorkspace.jsx/.css` | Common work surface, project-specific content via profile; consolidate active legacy CSS one owner at a time |
+| Detail | `App.jsx`, `PosterCanvas.jsx`, existing poster adapters | Keep source selection, drafts, rendering and exact export semantics; distinct poster templates are intentional, not a separate shell per project |
+| CMS configuration | `app/cms-admin/ConfigurationStudio.jsx` and relevant schema owners | Existing drafts only; activate reviewed, versioned template IDs and validated slots in a later phase; no arbitrary project CSS |
+
+### Acceptance gates for follow-ups
+1. Geometry matrix: compare same screen/state at desktop, tablet and mobile (including 761–860 and 861 boundaries), both projects, setup/active/collapsed modes.
+2. Controls: keyboard access, selection and disabled states, save/export and data isolation; verify with synthetic fixtures and read-only live staging.
+3. Refactor one canonical owner per PR; retain legacy fallback until migration is tested, do not delete by filename.
+4. CMS template registry and preview consume approved shared renderers, not independent code; versioning, permissions and publication gates must be tested before activation.
+5. Production remains separate; exact staging-tested source and explicit release approval required.

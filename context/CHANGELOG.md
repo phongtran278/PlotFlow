@@ -43,3 +43,6 @@ This records public-safe context changes, not application releases.
 - Feature is double-gated OFF (`CMS_TEAM_MEDIA_ENABLED=1` and schema migration `010` check). No database migration, flag change, real grant, Engine, or production change executed.
 - Registered `PF-CMS-06D-MEDIA-01` on `TASK_BOARD.md`, updated `CHECKPOINT.md`, added [task record](tasks/PF-CMS-06D-MEDIA-01.md) and immutable [checkpoint](checkpoints/2026-12-26-cms-06d-staging-deploy.md).
 
+## 2026-12-28 — Design System refactor checkpoint
+- Registered PF-DESIGN-GRID-01 (#377), PF-DESIGN-COMPONENT-01 (#378, staging deploy `52212728030` SUCCESS), PF-DESIGN-TOKENS-01 (#379, staging deploy `52213561724` SUCCESS), and PF-DESIGN-SHELL-01 (#382, tokenized `WorkspaceNav.css`, `InventoryTabs.css`, `PlotFlowWorkspaceControls.css`, PR CI `52242705039` PASS, merged to staging `7a8040f5`). See [dated checkpoint](checkpoints/2026-12-28-design-system-refactor.md).
+- Review-only context; no application or deployment changes in this handoff PR.
