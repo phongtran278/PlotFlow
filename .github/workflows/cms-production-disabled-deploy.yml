@@ -1,0 +1,67 @@
+name: CMS isolated production candidate
+on:
+  push:
+    branches: [feat/cms-production-isolated-candidate]
+    paths: [.github/workflows/cms-production-disabled-deploy.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: plotflow-cms-production-disabled
+  cancel-in-progress: false
+jobs:
+  deploy-disabled:
+    if: github.repository == 'phongtran278/PlotFlow' && github.ref == 'refs/heads/feat/cms-production-isolated-candidate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: plotflow-cms-production-candidate
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            services/cms-api/package-lock.json
+            app/package-lock.json
+      - name: Test API and isolated admin
+        run: |
+          set -euo pipefail
+          npm ci --prefix services/cms-api
+          npm test --prefix services/cms-api
+          cd app
+          npm ci
+          npx --no-install vite build --config vite.cms.config.js
+          test -f ../services/cms-api/dist/index.html
+      - name: Generate isolated candidate without routes or live features
+        working-directory: services/cms-api
+        env:
+          CMS_PRODUCTION_SETTINGS: ${{ vars.CMS_PRODUCTION_SETTINGS }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import {productionConfig} from './tools/configure-production.mjs';
+          const settings=JSON.parse(process.env.CMS_PRODUCTION_SETTINGS||'{}');
+          if(settings.CMS_PRODUCTION_ORIGIN!=='https://cms.phongtran.tech')throw Error('Unexpected CMS origin');
+          fs.writeFileSync('wrangler.production.generated.json', JSON.stringify(productionConfig(settings),null,2), {flag:'wx',mode:0o600});
+          const c=JSON.parse(fs.readFileSync('wrangler.production.generated.json','utf8'));
+          if(c.name!=='plotflow-cms-api-production'||c.workers_dev!==false||c.preview_urls!==false||c.routes||c.route||c.vars.CMS_PRODUCTION_READY!=='0'||Object.entries(c.vars).some(([k,v])=>k.endsWith('_ENABLED')&&v!=='0'))throw Error('Unsafe candidate configuration');
+          JS
+          npm install --prefix "$RUNNER_TEMP/cms-wrangler" --no-audit --no-fund wrangler@4.177.0
+          "$RUNNER_TEMP/cms-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.production.generated.json --dry-run --outdir "$RUNNER_TEMP/cms-production-bundle"
+      - name: Deploy only isolated and disabled CMS candidate
+        working-directory: services/cms-api
+        env:
+          CMS_PRODUCTION_SETTINGS: ${{ vars.CMS_PRODUCTION_SETTINGS }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CMS_CLOUDFLARE_DEPLOY_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$(node -e 'const s=JSON.parse(process.env.CMS_PRODUCTION_SETTINGS);const id=s.CMS_CLOUDFLARE_ACCOUNT_ID;if(!/^[0-9a-f]{32}$/.test(id))process.exit(1);process.stdout.write(id)')"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          "$RUNNER_TEMP/cms-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.production.generated.json
