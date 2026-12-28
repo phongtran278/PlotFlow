@@ -10,10 +10,10 @@
     margin-block: 5px;
     padding: 5px;
     color: var(--pf-ink-2);
-    background: #fbfefb;
-    border: 1px solid #d1e2d7;
-    border-radius: 10px;
-    box-shadow: 0 14px 28px #14362c28;
+    background: var(--pf-surface-raised);
+    border: 1px solid var(--pf-line);
+    border-radius: var(--pf-radius-control);
+    box-shadow: var(--pf-shadow-popover);
     opacity: 0;
     transform: translateY(var(--pf-picker-shift)) scale(.98);
     transform-origin: top;
@@ -27,9 +27,9 @@
   @starting-style {
     .pf-animated-select select:open::picker(select) { opacity: 0; transform: translateY(var(--pf-picker-shift)) scale(.98); }
   }
-  .pf-animated-select option { padding: 9px 10px; border-radius: 6px; }
-  .pf-animated-select option:checked { background: #e2f0e6; color: #174635; }
-  .pf-animated-select option:is(:hover, :focus-visible) { background: #dcece1; }
+  .pf-animated-select option { padding: 9px var(--pf-control-padding-x); border-radius: var(--pf-radius-xs); }
+  .pf-animated-select option:checked { background: var(--pf-state-selected); color: var(--pf-brand-accent); }
+  .pf-animated-select option:is(:hover, :focus-visible) { background: var(--pf-state-hover); }
 }
 
 @media (prefers-reduced-motion: reduce) {
