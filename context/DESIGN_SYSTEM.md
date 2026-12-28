@@ -24,7 +24,7 @@ The table is an audit of the staging line, not a promise of production parity. D
 | Project scope selector | `app/src/product/ProjectScopeControls.jsx` (#378), `InventoryTabs.jsx/.css` (#382) | Presentational composition of PFSelect and tokenized InventoryTabs; scope data, actions and persistence remain caller-owned |
 | Project shell/navigation | `ProductShell.jsx`, `WorkspaceNav.jsx/.css` (#382) | Route composition and tokenized shared top navigation with `:focus-visible`; do not mirror per project |
 | Overview | `OverviewWorkspace.jsx/.css` | Common work surface, project-specific content via profile; consolidate active legacy CSS one owner at a time |
-| Detail | `App.jsx`, `PosterCanvas.jsx`, existing poster adapters | Keep source selection, drafts, rendering and exact export semantics; distinct poster templates are intentional, not a separate shell per project |
+| Detail | `App.jsx`, `PosterCanvas.jsx`, `DetailHomeLanguage.css` (#383), `buttonToneRefinement.css` (#383) | Keep source selection, drafts, rendering and exact export semantics; Detail sidebar/toolbar/primary button tokens bound to `plotflow-tokens.css` in #383 |
 | CMS configuration | `app/cms-admin/ConfigurationStudio.jsx` and relevant schema owners | Existing drafts only; activate reviewed, versioned template IDs and validated slots in a later phase; no arbitrary project CSS |
 
 ### Acceptance gates for follow-ups
