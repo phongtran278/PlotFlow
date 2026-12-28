@@ -25,7 +25,7 @@ The table is an audit of the staging line, not a promise of production parity. D
 | Project shell/navigation | `ProductShell.jsx/.css` (#387), `WorkspaceNav.jsx/.css` (#382) | Route composition, tokenized shared top navigation and hub/Detail chrome with `:focus-visible`; do not mirror per project |
 | Overview | `OverviewWorkspace.jsx/.css` (#389), `OverviewHandoverTabs.css` (#385), `OverviewFinalPolish.css` (#385), `InventorySourceDialog.css` (#385) | Common work surface, project-specific content via profile; stage, commandbar, coverage/warning panel, polish controls, and source dialog bound to `plotflow-tokens.css` in #385/#389 |
 | Detail | `App.jsx`, `PosterCanvas.jsx`, `DetailHomeLanguage.css` (#383), `buttonToneRefinement.css` (#383) | Keep source selection, drafts, rendering and exact export semantics; Detail sidebar/toolbar/primary button tokens bound to `plotflow-tokens.css` in #383 |
-| CMS configuration | `app/cms-admin/ConfigurationStudio.jsx` and relevant schema owners | Existing drafts only; activate reviewed, versioned template IDs and validated slots in a later phase; no arbitrary project CSS |
+| CMS configuration & builder | `app/src/design-system/landingTemplates.mjs` (#391), `app/cms-admin/LandingBuilder.jsx` (#391), `app/cms-admin/studio.css` (#391), `ConfigurationStudio.jsx` | Canonical 9-section catalog, versioned starter templates, drag-and-drop reordering, and tokenized Studio CSS merged in #391; strictly compatible with `cms-api` schema v1, no arbitrary project CSS |
 
 ### Acceptance gates for follow-ups
 1. Geometry matrix: compare same screen/state at desktop, tablet and mobile (including 761–860 and 861 boundaries), both projects, setup/active/collapsed modes.
