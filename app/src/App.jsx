@@ -1,7 +1,6 @@
 import { FreestyleUnitButton, FreestyleUnitDialog } from "./product/FreestyleUnitDialog.jsx";
 import { mergeFreestyleUnits, readFreestyleUnits, writeFreestyleUnits } from "./core/sales/freestyleUnits.js";
 import { InventorySourceButton, InventorySourceDialog } from "./product/InventorySourceDialog.jsx";
-import { PFSelect } from "./design-system/PlotFlowControls.jsx";
 import { workspaceDesignEnabled } from "./design-system/workspaceDesign.js";
 import { googleSheetTabUrl } from "./core/sales/googleSheetTabs.js";
 import { resolvePosterSalesDefaults } from "./data/posterSalesDefaults.js";
@@ -49,7 +48,7 @@ import {
 } from "./data/assetCatalog";
 import { matchSaigonParkAmenities, resolveAmenitySlots } from "./data/saigonParkAmenities.js";
 import { brandFont, buildBrandFontCss } from "./data/brandConfig";
-import InventoryTabs from "./product/InventoryTabs.jsx";
+import ProjectScopeControls from "./product/ProjectScopeControls.jsx";
 import { useProjectContext } from "./project/ProjectContext.jsx";
 import { getActiveProjectStorage } from "./project/ProjectStorage.js";
 import { confirmLeaveDesignDraft } from "./project/DesignSaveNavigation.js";
@@ -852,14 +851,10 @@ function InventoryWorkspace() {
       <aside className="unit-sidebar">
         <div><h1>PlotFlow</h1><p>{uiText("Đời lắm Phong Trần · Plot smarter.")}</p></div>
 
-        {zones.length > 0 && (
-          <PFSelect className="pf-animated-select" label={uiText("Phân khu / Vịnh")} value={zoneId}
-            onChange={(event) => onZone?.(event.target.value)} disabled={sourceClass === "loading" || isExporting || Boolean(fineTuneUnitCode)}>
-            {zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.label}</option>)}
-          </PFSelect>
-        )}
-        <InventoryTabs inventories={zones.length ? (profile?.sales?.inventories || []).filter((item) => item.zoneId === zoneId) : (profile?.sales?.inventories || [])} inventoryId={inventoryId}
-          onInventory={onInventory} disabled={sourceClass === "loading" || isExporting || Boolean(fineTuneUnitCode)} />
+        <ProjectScopeControls zones={zones} zoneId={zoneId} onZone={onZone}
+          inventories={zones.length ? (profile?.sales?.inventories || []).filter((item) => item.zoneId === zoneId) : (profile?.sales?.inventories || [])}
+          inventoryId={inventoryId} onInventory={onInventory}
+          disabled={sourceClass === "loading" || isExporting || Boolean(fineTuneUnitCode)} />
         {workspaceDesignEnabled ? <>
           <div className="pf-detail-source-entry">
             <InventorySourceButton disabled={isExporting || Boolean(fineTuneUnitCode)} />

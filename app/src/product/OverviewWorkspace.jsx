@@ -6,7 +6,7 @@ import { InventorySourceButton } from "./InventorySourceDialog.jsx";
 import OverviewArtworkCoverage from "./OverviewArtworkCoverage.jsx";
 import { overviewUnitsForGroup } from "./overviewHandoverGroups.js";
 import { t } from "../i18n/language.js";
-import InventoryTabs from "./InventoryTabs.jsx";
+import ProjectScopeControls from "./ProjectScopeControls.jsx";
 import GuestOverviewPreview from "./GuestOverviewPreview.jsx";
 import "./OverviewWorkspace.css";
 import "./OverviewHandoverTabs.css";
@@ -65,16 +65,9 @@ export default function OverviewWorkspace({
 
         {hierarchical ? <>
           <div className="pf-overview-inventory-context">
-            {zones.length > 0 && (
-              <PFSelect className="pf-animated-select" label={t("Phân khu / Vịnh")}
-                value={zoneId} onChange={event => onZone?.(event.target.value)} disabled={salesStatus === "loading"}>
-                {zones.map(zone => <option key={zone.id} value={zone.id}>{zone.label}</option>)}
-              </PFSelect>
-            )}
-            <div className="pf-overview-inventory-parent">
-              <span>{t("Giỏ hàng")}</span>
-              <InventoryTabs inventories={inventories} inventoryId={inventoryId} onInventory={onInventory} disabled={salesStatus === "loading"} />
-            </div>
+            <ProjectScopeControls zones={zones} zoneId={zoneId} onZone={onZone}
+              inventories={inventories} inventoryId={inventoryId} onInventory={onInventory}
+              showInventoryLabel disabled={salesStatus === "loading"} />
             <PFSelect className="pf-animated-select" label={t("Tiêu chuẩn bàn giao trong giỏ {{1}}", t(inventoryLabel || ""))}
               value={overviewGroup} onChange={event => onOverviewGroup(event.target.value)} disabled={salesStatus === "loading"}>
               {overviewGroups.map(group => <option key={group} value={group}>{t(group)} · {countForGroup(group)} {t("căn")}</option>)}
@@ -84,7 +77,8 @@ export default function OverviewWorkspace({
           </div>
           <div className="pf-overview-header-actions" aria-label="Overview view controls" />
         </> : <>
-        <InventoryTabs inventories={inventories} inventoryId={inventoryId} onInventory={onInventory} disabled={salesStatus === "loading"} />
+        <ProjectScopeControls inventories={inventories} inventoryId={inventoryId} onInventory={onInventory}
+          disabled={salesStatus === "loading"} />
 
         {!guest && overviewConfigured && (
           <div className="pf-overview-header-tools">
