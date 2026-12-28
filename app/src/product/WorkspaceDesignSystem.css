@@ -30,21 +30,28 @@ body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-
   .pf-workspace-design .pf-overview-control-rail { grid-column: span var(--pf-workspace-grid-rail-span); }
   .pf-workspace-design .pf-overview-control-rail + .pf-overview-layout { grid-column: span var(--pf-workspace-grid-stage-span); }
 
+  body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-workspace-setup-mode),
   body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-preview-stage) {
     box-sizing: border-box;
     grid-template-columns: repeat(var(--pf-workspace-grid-columns), minmax(0, 1fr)) !important;
     column-gap: var(--pf-workspace-grid-gutter);
     padding-inline: var(--pf-workspace-grid-margin);
   }
-  .pf-workspace-design .plotflow-shell:has(> .detail-preview-stage) > .unit-sidebar { grid-column: span var(--pf-workspace-grid-rail-span); }
-  .pf-workspace-design .plotflow-shell > .detail-preview-stage { grid-column: span var(--pf-workspace-grid-stage-span); min-width: 0; }
+  .pf-workspace-design .plotflow-shell:has(> .detail-preview-stage) > .unit-sidebar,
+  .pf-workspace-design .plotflow-shell:has(> .detail-workspace-setup-mode) > .unit-sidebar { grid-column: span var(--pf-workspace-grid-rail-span); }
+  .pf-workspace-design .plotflow-shell > .detail-preview-stage,
+  .pf-workspace-design .plotflow-shell > .detail-workspace-setup-mode { grid-column: span var(--pf-workspace-grid-stage-span); min-width: 0; }
 
+  body.pf-workspace-design:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
+    .detail-preview-stage > .round1-canvas,
   body.pf-workspace-design:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
     .detail-preview-stage > .round1-canvas:has(> .design-assignment-dock) {
     grid-template-columns: repeat(var(--pf-workspace-grid-stage-span), minmax(0, 1fr));
     column-gap: var(--pf-workspace-grid-gutter);
   }
 
+  body.pf-workspace-design:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
+    .detail-preview-stage > .round1-canvas > .plotflow-poster-host > .layout-studio,
   body.pf-workspace-design:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
     .detail-preview-stage > .round1-canvas:has(> .design-assignment-dock) > .plotflow-poster-host > .layout-studio {
     grid-column: span var(--pf-workspace-grid-poster-span);
@@ -57,6 +64,11 @@ body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-
   }
 }
 
+.pf-workspace-design .detail-preview-stage > .stage-header {
+  min-height: var(--pf-toolbar-h);
+  align-items: center;
+}
+
 @media (min-width: 861px) and (max-width: 1199px) {
   body.pf-workspace-design.pf-product-overview .pf-overview-editor-shell:has(> .pf-overview-control-rail) {
     grid-template-columns: repeat(var(--pf-workspace-grid-columns-tablet), minmax(0, 1fr));
@@ -65,20 +77,26 @@ body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-
   }
   .pf-workspace-design .pf-overview-editor-shell > .pf-overview-control-rail { grid-column: span var(--pf-workspace-grid-rail-span); }
   .pf-workspace-design .pf-overview-control-rail + .pf-overview-layout { grid-column: span var(--pf-workspace-grid-stage-span-tablet); }
-  body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-preview-stage) {
+  body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-preview-stage),
+  body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-workspace-setup-mode) {
     grid-template-columns: repeat(var(--pf-workspace-grid-columns-tablet), minmax(0, 1fr)) !important;
     gap: var(--pf-workspace-grid-gutter-tablet);
   }
-  .pf-workspace-design .plotflow-shell:has(> .detail-preview-stage) > .unit-sidebar { grid-column: span var(--pf-workspace-grid-rail-span); }
-  .pf-workspace-design .plotflow-shell > .detail-preview-stage { grid-column: span var(--pf-workspace-grid-stage-span-tablet); min-width: 0; }
+  .pf-workspace-design .plotflow-shell:has(> .detail-preview-stage) > .unit-sidebar,
+  .pf-workspace-design .plotflow-shell:has(> .detail-workspace-setup-mode) > .unit-sidebar { grid-column: span var(--pf-workspace-grid-rail-span); }
+  .pf-workspace-design .plotflow-shell > .detail-preview-stage,
+  .pf-workspace-design .plotflow-shell > .detail-workspace-setup-mode { grid-column: span var(--pf-workspace-grid-stage-span-tablet); min-width: 0; }
 }
 @media (max-width: 860px) {
-  body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-preview-stage) {
+  body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-preview-stage),
+  body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-workspace-setup-mode) {
     grid-template-columns: repeat(var(--pf-workspace-grid-columns-mobile), minmax(0, 1fr)) !important;
     gap: var(--pf-workspace-grid-gutter-mobile);
   }
   .pf-workspace-design .plotflow-shell:has(> .detail-preview-stage) > .unit-sidebar,
-  .pf-workspace-design .plotflow-shell > .detail-preview-stage { grid-column: 1 / -1; min-width: 0; }
+  .pf-workspace-design .plotflow-shell:has(> .detail-workspace-setup-mode) > .unit-sidebar,
+  .pf-workspace-design .plotflow-shell > .detail-preview-stage,
+  .pf-workspace-design .plotflow-shell > .detail-workspace-setup-mode { grid-column: 1 / -1; min-width: 0; }
 }
 @media (max-width: 760px) {
   body.pf-workspace-design.pf-product-overview .pf-overview-editor-shell:has(> .pf-overview-control-rail) {
@@ -100,14 +118,20 @@ body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .pf-workspace-design .pf-overview-intro-copy,
-  .pf-workspace-design .detail-preview-stage > .stage-header .stage-actions {
+  .pf-workspace-design .pf-overview-intro-copy {
     animation: pf-workspace-view-enter var(--pf-workspace-view-duration) cubic-bezier(.2,.8,.25,1) both;
+  }
+  .pf-workspace-design .detail-preview-stage > .stage-header .stage-actions {
+    animation: pf-detail-toolbar-settle var(--pf-workspace-view-duration) var(--pf-ease-standard) both;
   }
 }
 @keyframes pf-workspace-view-enter {
   from { opacity: .65; translate: 0 5px; }
   to { opacity: 1; translate: 0; }
+}
+@keyframes pf-detail-toolbar-settle {
+  from { opacity: .82; }
+  to { opacity: 1; }
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
