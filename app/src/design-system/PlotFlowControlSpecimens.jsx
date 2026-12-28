@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { PFButton, PFSelect } from "./PlotFlowControls.jsx";
 import { DocsIcon } from "./PlotFlowDocsIcon.jsx";
+import tokensCss from "../styles/plotflow-tokens.css?raw";
+import { readWorkspaceGridContract } from "./workspaceGridContract.mjs";
 
 export function DropdownSpecimen({ vi }) {
   const [previewMotion, setPreviewMotion] = useState(false);
@@ -47,23 +49,27 @@ export function GlassButtonSpecimen({ vi }) {
   </div>;
 }
 
+const grid = readWorkspaceGridContract(tokensCss);
 const viewports = [
-  { id: "desktop", label: "Desktop", columns: 12, width: "≥ 1200 px", gutter: 24, margin: 32, order: ["list", "canvas", "inspector"], spans: { list: 3, canvas: 6, inspector: 3 } },
-  { id: "tablet", label: "Tablet", columns: 8, width: "768–1199 px", gutter: 16, margin: 24, order: ["canvas", "list", "inspector"], spans: { list: 4, canvas: 8, inspector: 4 } },
-  { id: "mobile", label: "Mobile", columns: 4, width: "< 768 px", gutter: 12, margin: 16, order: ["canvas", "list", "inspector"], spans: { list: 4, canvas: 4, inspector: 4 } },
+  { id: "desktop", label: "Desktop", ...grid.desktop, width: "≥ 1200 px",
+    order: ["list", "canvas", "inspector"], spans: { list: grid.desktop.rail, canvas: grid.desktop.poster, inspector: grid.desktop.rail } },
+  { id: "tablet", label: "Tablet", ...grid.tablet, width: "861–1199 px",
+    order: ["list", "stage"], spans: { list: grid.tablet.rail, stage: grid.tablet.stage } },
+  { id: "mobile", label: "Mobile", ...grid.mobile, width: "≤ 860 px",
+    order: ["list", "stage"], spans: { list: grid.mobile.columns, stage: grid.mobile.columns } },
 ];
 
 export function GridSpecimen({ vi }) {
   const [device, setDevice] = useState("desktop");
   const spec = viewports.find(viewport => viewport.id === device);
   const labels = vi
-    ? { toolbar: "Thanh công cụ", canvas: "Mặt bằng", list: "Danh sách căn", inspector: "Thuộc tính" }
-    : { toolbar: "Toolbar", canvas: "Canvas", list: "Unit list", inspector: "Inspector" };
+    ? { toolbar: "Thanh công cụ", canvas: "Mặt bằng", list: "Danh sách căn", inspector: "Thuộc tính", stage: "Vùng thiết kế và thuộc tính" }
+    : { toolbar: "Toolbar", canvas: "Canvas", list: "Unit list", inspector: "Inspector", stage: "Design stage and inspector" };
   const unit = vi ? "cột" : "columns";
   return <div className="pf-docs-specimen" id="layout-grid">
     <div className="pf-docs-demo-top">
       <div><strong>{vi ? "Lưới cột workspace" : "Workspace column grid"}</strong>
-        <p>{vi ? "Các thông số đề xuất để duyệt trong catalog." : "Proposed dimensions for review in the catalog."}</p></div>
+        <p>{vi ? "Thông số lưới dùng chung và cách chia vùng Detail." : "Shared grid tokens and logical Detail area spans."}</p></div>
       <div className="pf-docs-demo-actions" role="group" aria-label={vi ? "Khổ màn hình" : "Viewport size"}>
         {viewports.map(viewport => <PFButton key={viewport.id} variant={device === viewport.id ? "selected" : "quiet"}
           aria-pressed={device === viewport.id} onClick={() => setDevice(viewport.id)}>{viewport.label}</PFButton>)}
@@ -72,7 +78,7 @@ export function GridSpecimen({ vi }) {
     <div className="pf-docs-grid-stats">
       <span><strong>{spec.columns}</strong> {unit}</span>
       <span>{vi ? "Khoảng giữa cột" : "Gutter"} <strong>{spec.gutter} px</strong></span>
-      <span>{vi ? "Lề hai bên" : "Side margin"} <strong>{spec.margin} px</strong></span>
+      <span>{vi ? "Lề chuẩn" : "Standard side margin"} <strong>{spec.margin} px</strong></span>
       <span>{vi ? "Khổ màn hình" : "Viewport"} <strong>{spec.width}</strong></span>
     </div>
     <div className="pf-docs-layout-grid-demo" style={{ "--spec-columns": spec.columns, "--spec-gap": spec.gutter + "px", "--spec-margin": spec.margin + "px" }}>
@@ -82,6 +88,6 @@ export function GridSpecimen({ vi }) {
         return <div key={area} data-area={area} style={{ gridColumn: "span " + span }}><strong>{labels[area]}</strong><span>{span}/{spec.columns} {unit}</span></div>;
       })}
     </div>
-    <p className="pf-docs-specimen-note">{vi ? "Minh họa theo tỷ lệ. Thang 12/8/4 tham khảo Material. Lề, khoảng giữa cột và cách chia vùng là đề xuất riêng của PlotFlow." : "Diagram shown to scale within the preview. Material informs the 12/8/4 grid. Margins, gutters and spans are PlotFlow proposals."} <a className="pf-docs-reference" href="https://m2.material.io/design/layout/responsive-layout-grid.html" target="_blank" rel="noreferrer">Material · Responsive grid ↗</a></p>
+    <p className="pf-docs-specimen-note">{vi ? "Minh họa cách chia vùng Detail, không phải phép đo vị trí thực tế. Khoảng cách và lề chuẩn lấy từ Design Tokens. Overview hiện có ngưỡng nhỏ riêng 760 px; lề Detail trên màn hình hẹp còn cần đồng bộ." : "Illustrates logical Detail spans, not measured pixel positions. Gutter and standard margins use Design Tokens. Overview currently has a separate 760 px narrow breakpoint; narrow Detail margins still need alignment."} <a className="pf-docs-reference" href="https://m2.material.io/design/layout/responsive-layout-grid.html" target="_blank" rel="noreferrer">Material · Responsive grid ↗</a></p>
   </div>;
 }

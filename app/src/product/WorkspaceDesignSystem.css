@@ -23,35 +23,35 @@ body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-
 
 @media (min-width: 1200px) {
   body.pf-workspace-design.pf-product-overview .pf-overview-editor-shell:has(> .pf-overview-control-rail) {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--pf-workspace-grid-columns), minmax(0, 1fr));
     column-gap: var(--pf-workspace-grid-gutter);
     padding-inline: var(--pf-workspace-grid-margin);
   }
-  .pf-workspace-design .pf-overview-control-rail { grid-column: span 3; }
-  .pf-workspace-design .pf-overview-control-rail + .pf-overview-layout { grid-column: span 9; }
+  .pf-workspace-design .pf-overview-control-rail { grid-column: span var(--pf-workspace-grid-rail-span); }
+  .pf-workspace-design .pf-overview-control-rail + .pf-overview-layout { grid-column: span var(--pf-workspace-grid-stage-span); }
 
   body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-preview-stage) {
     box-sizing: border-box;
-    grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(var(--pf-workspace-grid-columns), minmax(0, 1fr)) !important;
     column-gap: var(--pf-workspace-grid-gutter);
     padding-inline: var(--pf-workspace-grid-margin);
   }
-  .pf-workspace-design .plotflow-shell:has(> .detail-preview-stage) > .unit-sidebar { grid-column: span 3; }
-  .pf-workspace-design .plotflow-shell > .detail-preview-stage { grid-column: span 9; min-width: 0; }
+  .pf-workspace-design .plotflow-shell:has(> .detail-preview-stage) > .unit-sidebar { grid-column: span var(--pf-workspace-grid-rail-span); }
+  .pf-workspace-design .plotflow-shell > .detail-preview-stage { grid-column: span var(--pf-workspace-grid-stage-span); min-width: 0; }
 
   body.pf-workspace-design:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
     .detail-preview-stage > .round1-canvas:has(> .design-assignment-dock) {
-    grid-template-columns: repeat(9, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--pf-workspace-grid-stage-span), minmax(0, 1fr));
     column-gap: var(--pf-workspace-grid-gutter);
   }
 
   body.pf-workspace-design:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
     .detail-preview-stage > .round1-canvas:has(> .design-assignment-dock) > .plotflow-poster-host > .layout-studio {
-    grid-column: span 6;
+    grid-column: span var(--pf-workspace-grid-poster-span);
   }
   body.pf-workspace-design:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
     .detail-preview-stage > .round1-canvas > .design-assignment-dock {
-    grid-column: span 3;
+    grid-column: span var(--pf-workspace-grid-rail-span);
     width: 100%;
     min-width: 0;
   }
@@ -59,22 +59,22 @@ body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-
 
 @media (min-width: 861px) and (max-width: 1199px) {
   body.pf-workspace-design.pf-product-overview .pf-overview-editor-shell:has(> .pf-overview-control-rail) {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--pf-workspace-grid-columns-tablet), minmax(0, 1fr));
     gap: var(--pf-workspace-grid-gutter-tablet);
     padding-inline: var(--pf-workspace-grid-margin-tablet);
   }
-  .pf-workspace-design .pf-overview-editor-shell > .pf-overview-control-rail { grid-column: span 3; }
-  .pf-workspace-design .pf-overview-control-rail + .pf-overview-layout { grid-column: span 5; }
+  .pf-workspace-design .pf-overview-editor-shell > .pf-overview-control-rail { grid-column: span var(--pf-workspace-grid-rail-span); }
+  .pf-workspace-design .pf-overview-control-rail + .pf-overview-layout { grid-column: span var(--pf-workspace-grid-stage-span-tablet); }
   body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-preview-stage) {
-    grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(var(--pf-workspace-grid-columns-tablet), minmax(0, 1fr)) !important;
     gap: var(--pf-workspace-grid-gutter-tablet);
   }
-  .pf-workspace-design .plotflow-shell:has(> .detail-preview-stage) > .unit-sidebar { grid-column: span 3; }
-  .pf-workspace-design .plotflow-shell > .detail-preview-stage { grid-column: span 5; min-width: 0; }
+  .pf-workspace-design .plotflow-shell:has(> .detail-preview-stage) > .unit-sidebar { grid-column: span var(--pf-workspace-grid-rail-span); }
+  .pf-workspace-design .plotflow-shell > .detail-preview-stage { grid-column: span var(--pf-workspace-grid-stage-span-tablet); min-width: 0; }
 }
 @media (max-width: 860px) {
   body.pf-workspace-design.pf-product-detail .plotflow-shell:has(> .detail-preview-stage) {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(var(--pf-workspace-grid-columns-mobile), minmax(0, 1fr)) !important;
     gap: var(--pf-workspace-grid-gutter-mobile);
   }
   .pf-workspace-design .plotflow-shell:has(> .detail-preview-stage) > .unit-sidebar,
@@ -82,7 +82,7 @@ body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-
 }
 @media (max-width: 760px) {
   body.pf-workspace-design.pf-product-overview .pf-overview-editor-shell:has(> .pf-overview-control-rail) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--pf-workspace-grid-columns-mobile), minmax(0, 1fr));
     gap: var(--pf-workspace-grid-gutter-mobile);
     padding-inline: var(--pf-workspace-grid-margin-mobile);
   }
@@ -92,11 +92,11 @@ body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-
 
 @media (min-width: 1200px) {
   .pf-workspace-design .pf-inventory-detail {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--pf-workspace-grid-columns), minmax(0, 1fr));
     gap: var(--pf-workspace-grid-gutter);
   }
-  .pf-workspace-design .pf-inventory-sidebar { grid-column: span 3; }
-  .pf-workspace-design .pf-inventory-detail > section { grid-column: span 9; min-width: 0; }
+  .pf-workspace-design .pf-inventory-sidebar { grid-column: span var(--pf-workspace-grid-rail-span); }
+  .pf-workspace-design .pf-inventory-detail > section { grid-column: span var(--pf-workspace-grid-stage-span); min-width: 0; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
