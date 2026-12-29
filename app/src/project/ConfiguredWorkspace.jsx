@@ -71,7 +71,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi'}){
   </header>
   <p className="pf-cw-notice">{t('Staging preview only. CSV stays in this tab; reloading clears it. No live inventory, map or export is activated.','Chỉ xem thử trên staging. CSV chỉ ở tab này; tải lại sẽ xóa dữ liệu đã nhập. Chưa kích hoạt giỏ hàng thật, mặt bằng hay xuất file.')}</p>
   <div className="pf-cw-toolbar">
-   <PFSelect label={t('Inventory','Giỏ hàng')} value={inventoryId} onChange={e=>{clearRows();setInventory(e.target.value);}}>{model.inventories.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</PFSelect>
+   <PFSelect label={t('Inventory','Giỏ hàng')} aria-label={t('Inventory','Giỏ hàng')} value={inventoryId} onChange={e=>{clearRows();setInventory(e.target.value);}}>{model.inventories.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</PFSelect>
    <PFButton onClick={download}>{t('Download CSV template','Tải CSV mẫu')}</PFButton>
    <label className="pf-cw-upload">{t('Import inventory CSV','Nhập giỏ hàng CSV')}<input type="file" accept=".csv,text/csv" onChange={importFile}/></label>
    {rows.length>0&&<PFButton onClick={clearRows}>{t('Clear imported data','Xóa dữ liệu đã nhập')}</PFButton>}
@@ -83,7 +83,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi'}){
     if(!level.fieldId)return null;
     const prior=Object.fromEntries(model.hierarchy.slice(0,index).map(l=>[l.fieldId,scope[l.fieldId]??'']));
     const options=[...new Set(filterUnits(rows,prior).map(r=>String(r.values[level.fieldId]??'')).filter(Boolean))];
-    return <PFSelect key={level.id} label={level.label} value={scope[level.fieldId]??''} onChange={e=>selectScope(index,e.target.value)}><option value="">{t('All','Tất cả')}</option>{options.map(v=><option key={v} value={v}>{v}</option>)}</PFSelect>;
+    return <PFSelect key={level.id} label={level.label} aria-label={level.label} value={scope[level.fieldId]??''} onChange={e=>selectScope(index,e.target.value)}><option value="">{t('All','Tất cả')}</option>{options.map(v=><option key={v} value={v}>{v}</option>)}</PFSelect>;
    })}
    {hasOverview&&hasDetail&&<PFSegmentedControl label={t('Workspace section','Màn làm việc')} value={mode} onChange={setMode} options={[{value:'overview',label:t('Overview','Tổng thể')},{value:'detail',label:t('Detail','Chi tiết')}]}/>}
   </div>
@@ -91,13 +91,13 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi'}){
    <section className="pf-cw-stage">
     {!hasOverview&&!hasDetail?<PFPanel title={t('No enabled workspace module','Chưa bật mô-đun workspace')}>{t('Enable Overview or Detail in CMS.','Hãy bật Tổng thể hoặc Chi tiết trong CMS.')}</PFPanel>:
     mode==='overview'&&hasOverview?<PFPanel title={t('Overview','Tổng thể')} subtitle={filtered.length+' '+t('matching units','căn phù hợp')}>
-     <PFSelect label={t('Configured view','Giao diện đã cấu hình')} value={view.id} onChange={e=>{setView(e.target.value);setPage(0);}}>{model.views.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</PFSelect>
+     <PFSelect label={t('Configured view','Giao diện đã cấu hình')} aria-label={t('Configured view','Giao diện đã cấu hình')} value={view.id} onChange={e=>{setView(e.target.value);setPage(0);}}>{model.views.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</PFSelect>
      {view.layout==='map'?<p>{t('This map view needs a verified plan binding; no map is fabricated.','Giao diện bản đồ cần kết nối mặt bằng đã kiểm tra; không tự tạo bản đồ giả.')}</p>:!rows.length?<p>{t('Import a CSV to view your actual units.','Nhập CSV để xem các căn thật của bạn.')}</p>:!filtered.length?<p>{t('No matching units.','Không có căn phù hợp.')}</p>:
       view.layout==='table'?<div className="pf-cw-table"><table><thead><tr>{view.fieldIds.map(id=><th key={id}>{fields.get(id).label}</th>)}</tr></thead><tbody>{visible.map(r=><tr key={r.id}>{view.fieldIds.map(id=><td key={id}>{id==='unit_code'&&hasDetail?<PFButton onClick={()=>openUnit(r.id)}>{label(id,r.values[id])}</PFButton>:label(id,r.values[id])}</td>)}</tr>)}</tbody></table></div>:
       <div className="pf-cw-groups">{groupUnits(visible,view).map(g=><section key={g.key}><h3>{g.values.map((v,i)=>label(view.groupBy[i],v)).join(' / ')}</h3><div className="pf-cw-units">{g.rows.map(r=><article key={r.id}>{hasDetail?<PFButton onClick={()=>openUnit(r.id)}>{r.values.unit_code}</PFButton>:<strong>{r.values.unit_code}</strong>}<dl>{view.fieldIds.filter(id=>id!=='unit_code').map(id=><React.Fragment key={id}><dt>{fields.get(id).label}</dt><dd>{label(id,r.values[id])}</dd></React.Fragment>)}</dl></article>)}</div></section>)}</div>}
      {view.layout!=='map'&&filtered.length>PAGE_SIZE&&<div className="pf-cw-toolbar"><PFButton disabled={!page} onClick={()=>setPage(p=>p-1)}>{t('Previous','Trước')}</PFButton><span>{page+1} / {Math.ceil(filtered.length/PAGE_SIZE)}</span><PFButton disabled={(page+1)*PAGE_SIZE>=filtered.length} onClick={()=>setPage(p=>p+1)}>{t('Next','Sau')}</PFButton></div>}
     </PFPanel>:hasDetail?<PFPanel title={t('Detail','Chi tiết')} subtitle={unit?.values.unit_code??t('Select a unit','Chọn căn')}>
-     <PFSelect label={t('Unit','Căn')} value={selected} onChange={e=>setSelected(e.target.value)}><option value="">{t('Select unit','Chọn căn')}</option>{filtered.map(r=><option key={r.id} value={r.id}>{model.hierarchy.map(l=>r.values[l.fieldId]).join(' / ')} / {r.values.unit_code}</option>)}</PFSelect>
+     <PFSelect label={t('Unit','Căn')} aria-label={t('Unit','Căn')} value={selected} onChange={e=>setSelected(e.target.value)}><option value="">{t('Select unit','Chọn căn')}</option>{filtered.map(r=><option key={r.id} value={r.id}>{model.hierarchy.map(l=>r.values[l.fieldId]).join(' / ')} / {r.values.unit_code}</option>)}</PFSelect>
      {unit?<dl className="pf-cw-detail">{model.detailFields.map(id=><React.Fragment key={id}><dt>{fields.get(id).label}</dt><dd>{label(id,unit.values[id])}</dd></React.Fragment>)}</dl>:<p>{t('Choose a unit after importing a CSV.','Chọn căn sau khi nhập CSV.')}</p>}
     </PFPanel>:null}
    </section>
