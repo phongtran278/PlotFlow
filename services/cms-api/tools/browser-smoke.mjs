@@ -6,6 +6,8 @@ const m=process.env.PLOTFLOW_PLAYWRIGHT_MODULE;if(!m)throw Error('Playwright mod
 const dist=path.resolve(import.meta.dirname,'../dist');const legacyKeys=new Map();let lostEdit;
 let record=null,media=null,imageBytes=null,project=null,landing=null,rejectFirstUpload=true,failBlogList=false,failConflictGet=false;const mediaId='00000000-0000-0000-0000-000000000031';const testImage=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAUCAYAAADskT9PAAAAPElEQVR4nGP8f8KogoEIILusoJ0YdaQCJloYOuqAUQeMOmDUAaQARpm8Rf8H0gEDHgKjDhh1wKgDRh0AAGn7Bn0v8/LXAAAAAElFTkSuQmCC','base64');
 const cfgRoot='/v1/cms/admin/configuration/teams',cfgTeam='00000000-0000-0000-0000-000000000050',cfgProject='00000000-0000-0000-0000-000000000051';
+const towerId='00000000-0000-0000-0000-000000000053';
+let tower={id:towerId,team_id:cfgTeam,name:'Tower fixture',code:'TOWER',kind:'high-rise',lock_version:1,can_edit:true,draft:starter('high-rise')};
 let teamDraft=null,configDraft=null,copiedConfig=null,tenantOnly=false,configHistory=[],failHistory=false,releaseSave=null,failLatest=false,teamRequestKey=null,projectRequestKey=null;
 const blogFixtures=Array.from({length:105},(_,i)=>({id:'pagination-'+(i+1),title:'Paging article '+(i+1),slug:'paging-'+(i+1),locale:'en',lock_version:1,published_revision_id:i<63?'published':null}));
 const server=createServer(async(req,res)=>{const url=new URL(req.url,'http://localhost'),p=url.pathname;
@@ -14,7 +16,9 @@ const server=createServer(async(req,res)=>{const url=new URL(req.url,'http://loc
   const body=async()=>{let raw='';for await(const c of req)raw+=c;return JSON.parse(raw);};
   if(p===cfgRoot){if(req.method==='POST'){const input=await body(),key=req.headers['idempotency-key'];assert.match(key,/^[0-9a-f-]{36}$/);if(!teamRequestKey){teamRequestKey=key;teamDraft={id:cfgTeam,...input,can_create_project:true};res.statusCode=503;res.end(JSON.stringify({error:'cms_unavailable'}));return;}assert.equal(key,teamRequestKey);data=teamDraft;}else data={teams:teamDraft?[teamDraft]:[],can_create_team:!tenantOnly};}
   else if(p===cfgRoot+'/'+cfgTeam+'/projects'){if(req.method==='POST'){const d=await body(),key=req.headers['idempotency-key'];assert.match(key,/^[0-9a-f-]{36}$/);if(d.configuration){assert.equal(d.code,'COPY');assert.deepEqual(d.configuration,configDraft.draft);copiedConfig={id:'00000000-0000-0000-0000-000000000052',name:d.name,code:d.code,kind:d.kind,team_id:cfgTeam,can_edit:true,lock_version:1,draft:d.configuration};res.end(JSON.stringify(copiedConfig));return;}if(!projectRequestKey){projectRequestKey=key;configDraft={...d,id:cfgProject,team_id:cfgTeam,can_edit:true,lock_version:1,draft:starter(d.kind)};configHistory=[{version:1,action:'create'}];res.statusCode=503;res.end(JSON.stringify({error:'cms_unavailable'}));return;}assert.equal(key,projectRequestKey);data=configDraft;}else data={projects:configDraft?[configDraft]:[]};}
+  else if(p===cfgRoot+'/'+cfgTeam+'/projects/00000000-0000-0000-0000-000000000052'&&req.method==='GET')data=copiedConfig;
   else if(p===cfgRoot+'/'+cfgTeam+'/projects/00000000-0000-0000-0000-000000000052/revisions')data={revisions:[{version:1,action:'create'}]};
+  else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+towerId&&req.method==='GET')data=tower;
   else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+cfgProject+'/revisions'){if(failHistory){failHistory=false;res.statusCode=503;data={error:'cms_unavailable'};}else data={revisions:configHistory};}
   else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+cfgProject){if(req.method==='GET'&&failLatest){failLatest=false;res.statusCode=503;res.end(JSON.stringify({error:'cms_unavailable'}));return;}if(req.method==='PATCH'){const draft=await body();if(req.headers['if-match']!=='"'+configDraft.lock_version+'"'){res.statusCode=412;res.end(JSON.stringify({error:'revision_conflict'}));return;}if(failHistory)await new Promise(resolve=>{const timer=setTimeout(resolve,5000);releaseSave=()=>{clearTimeout(timer);resolve();};});configDraft={...configDraft,draft,lock_version:configDraft.lock_version+1};configHistory.unshift({version:configDraft.lock_version,action:'edit'});}data=configDraft;}
   else{res.statusCode=404;data={error:'not_found'};}res.end(JSON.stringify(data));return;
@@ -122,5 +126,41 @@ assert.equal(copiedConfig.lock_version,1);
 assert.notEqual(copiedConfig.id,configDraft.id);
 assert.equal(configDraft.lock_version,7);
 assert.deepEqual(copiedConfig.draft,configDraft.draft);
+// Open the saved configuration in the separate authenticated workspace route.
+const previewLink=page.getByRole('link',{name:/Open saved Overview & Detail preview/});
+await previewLink.waitFor();
+const preview=await browser.newPage({viewport:{width:1280,height:800}});
+preview.on('pageerror',e=>errors.push(e.message));
+await preview.goto(new URL(await previewLink.getAttribute('href'),page.url()).href);
+await preview.getByRole('heading',{name:'Copied fixture'}).waitFor();
+await preview.close();
+const towerPage=await browser.newPage({viewport:{width:1280,height:800}});
+towerPage.on('pageerror',e=>errors.push(e.message));
+const towerUrl=new URL('/admin',page.url());towerUrl.search=new URLSearchParams({workspace:towerId,team:cfgTeam,lang:'en'}).toString();
+await towerPage.goto(towerUrl.href);
+await towerPage.getByRole('heading',{name:'Tower fixture'}).waitFor();
+const csv=Buffer.from('unit_code,building,floor,net_area,unit_type\n01,A,10,55.5,two_bed\n01,A,11,60,three_bed\n01,B,10,75,studio');
+await towerPage.getByLabel('Import inventory CSV').setInputFiles({name:'tower.csv',mimeType:'text/csv',buffer:csv});
+await towerPage.getByText('tower.csv · 3 units',{exact:true}).waitFor();
+await towerPage.getByLabel('Tòa',{exact:true}).selectOption('A');
+await towerPage.getByLabel('Tầng',{exact:true}).selectOption('10');
+await towerPage.getByRole('button',{name:'01',exact:true}).click();
+await towerPage.getByText('55.5 m²',{exact:true}).waitFor();
+assert.equal(await towerPage.getByText('75 m²',{exact:true}).count(),0);
+await towerPage.setViewportSize({width:390,height:844});
+assert.equal(await towerPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+tower.draft.fields.find(f=>f.id==='net_area').label='Updated apartment area';
+tower.lock_version=2;
+await towerPage.getByRole('button',{name:'Reload saved configuration'}).click();
+await towerPage.getByText('Private configuration preview · v2',{exact:true}).waitFor();
+assert.equal(await towerPage.getByText('tower.csv · 3 units',{exact:true}).count(),0);
+await towerPage.getByLabel('Import inventory CSV').setInputFiles({name:'tower.csv',mimeType:'text/csv',buffer:csv});
+await towerPage.getByText('tower.csv · 3 units',{exact:true}).waitFor();
+await towerPage.getByText('Updated apartment area',{exact:true}).first().waitFor();
+const wrong=new URL(towerUrl);wrong.searchParams.set('team','00000000-0000-0000-0000-000000000099');
+await towerPage.goto(wrong.href);
+await towerPage.getByRole('alert').waitFor();
+assert.equal(await towerPage.getByRole('heading',{name:'Tower fixture'}).count(),0);
+await towerPage.close();
 assert.deepEqual(errors,[]);console.log('Admin Chromium fixture passed: create draft, F5, re-open, VI and mobile.');}finally{await browser.close();server.close();}
 

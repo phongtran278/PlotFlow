@@ -1,0 +1,110 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {PFButton,PFSelect,PFPanel,PFSegmentedControl,PFInspectorSection} from '../design-system/PlotFlowControls.jsx';
+import {isWorkspaceId,workspaceFromSavedProject,MAX_CSV_BYTES,inventoryTemplate,importInventoryCsv,filterUnits,groupUnits,displayField} from './configuredWorkspace.mjs';
+import './ConfiguredWorkspace.css';
+
+const ROOT='/configuration/teams';
+const errors={
+ invalid_workspace:['Invalid project or configuration.','Dự án hoặc cấu hình không hợp lệ.'],
+ file_too_large:['CSV is larger than 512 KiB.','CSV vượt quá 512 KiB.'],
+ no_inventory_rows:['CSV has no inventory rows.','CSV chưa có dữ liệu căn.'],
+ duplicate_columns:['CSV has duplicate or empty column names.','CSV có tên cột trùng hoặc để trống.'],
+ required_column_missing:['A required column is missing. Use the CSV template.','Thiếu cột bắt buộc. Hãy dùng CSV mẫu.'],
+ hierarchy_field_missing:['Each hierarchy level needs a location field in CMS.','Mỗi cấp cấu trúc cần có trường vị trí trong CMS.'],
+ duplicate_unit:['Duplicate unit within the same hierarchy.','Trùng mã căn trong cùng cấp cấu trúc.'],
+ required_value_missing:['A required value is missing.','Thiếu giá trị bắt buộc.'],
+ invalid_choice:['Value is not a configured choice.','Giá trị không khớp lựa chọn đã cấu hình.'],
+ invalid_number:['Invalid number. Use digits and a decimal point.','Số không hợp lệ. Dùng chữ số và dấu chấm thập phân.'],
+ invalid_csv:['Malformed CSV. Export a comma-separated UTF-8 file.','CSV sai định dạng. Xuất tệp UTF-8 phân tách bằng dấu phẩy.'],
+ column_count_mismatch:['Column count does not match the header.','Số cột không khớp hàng tiêu đề.'],
+ too_many_rows:['Maximum 2,000 units per preview.','Tối đa 2.000 căn mỗi lần xem thử.'],
+};
+const PAGE_SIZE=50;
+export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi'}){
+ const vi=lang==='vi',t=(en,v)=>vi?v:en;
+ const [model,setModel]=useState(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[fileError,setFileError]=useState('');
+ const [inventoryId,setInventory]=useState(''),[rows,setRows]=useState([]),[fileName,setFileName]=useState('');
+ const [viewId,setView]=useState(''),[scope,setScope]=useState({}),[selected,setSelected]=useState(''),[mode,setMode]=useState('overview'),[page,setPage]=useState(0),[reload,setReload]=useState(0);
+ const importEpoch=useRef(0);
+ useEffect(()=>{
+  let live=true;importEpoch.current++;setBusy(true);setError('');setModel(null);setRows([]);setFileName('');setFileError('');setScope({});setSelected('');setPage(0);
+  if(!isWorkspaceId(teamId)||!isWorkspaceId(projectId)){setError('invalid_workspace');setBusy(false);return;}
+  api(ROOT+'/'+teamId+'/projects/'+projectId).then(record=>{
+   if(!live)return;
+   const next=workspaceFromSavedProject(record,teamId,projectId);
+   setModel(next);setInventory(next.inventories[0].id);setView(next.defaultViewId);
+   setMode(next.modules.includes('overview')?'overview':'detail');
+  }).catch(e=>live&&setError(e.message==='invalid_workspace'?'invalid_workspace':'access_unavailable')).finally(()=>live&&setBusy(false));
+  return()=>{live=false;importEpoch.current++;};
+ },[api,teamId,projectId,reload]);
+ const clearRows=()=>{importEpoch.current++;setRows([]);setFileName('');setScope({});setSelected('');setPage(0);setFileError('');};
+ const importFile=async e=>{
+  const file=e.target.files?.[0];e.target.value='';if(!file)return;
+  clearRows();const epoch=importEpoch.current;
+  try{
+   if(file.size>MAX_CSV_BYTES)throw Error('file_too_large');
+   const text=await file.text();if(epoch!==importEpoch.current)return;
+   const next=importInventoryCsv(model,inventoryId,text);
+   setRows(next);setFileName(file.name);
+  }catch(e){if(epoch===importEpoch.current)setFileError(e.message);}
+ };
+ const message=code=>{const [key,line]=code.split('|');const pair=errors[key];return (pair?pair[vi?1:0]:t('Cannot load the workspace or data. Check access and format.','Không tải được workspace hoặc dữ liệu. Hãy kiểm tra quyền và định dạng.'))+(line?' '+t('Row','Dòng')+' '+line:'');};
+ const download=()=>{
+  try{
+   const url=URL.createObjectURL(new Blob(['\uFEFF',inventoryTemplate(model,inventoryId)],{type:'text/csv;charset=utf-8'}));
+   const a=document.createElement('a');a.href=url;a.download='plotflow-inventory-template.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }catch(e){setFileError(e.message);}
+ };
+ if(!model)return <main className="pf-configured-workspace"><a href="/admin">{t('Back to CMS','Về CMS')}</a><p role={error?'alert':'status'}>{busy?t('Loading saved configuration…','Đang tải cấu hình đã lưu…'):message(error)}</p>{error&&<PFButton onClick={()=>setReload(v=>v+1)}>{t('Retry','Thử lại')}</PFButton>}</main>;
+ const fields=new Map(model.fields.map(f=>[f.id,f]));
+ const view=model.views.find(v=>v.id===viewId)??model.views[0];
+ const filtered=filterUnits(rows,scope),visible=filtered.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE);
+ const unit=filtered.find(r=>r.id===selected);
+ const hasOverview=model.modules.includes('overview'),hasDetail=model.modules.includes('detail');
+ const label=(id,value)=>displayField(fields.get(id),value,lang);
+ const openUnit=id=>{if(hasDetail){setSelected(id);setMode('detail');}};
+ const selectScope=(at,value)=>{const next={...scope,[model.hierarchy[at].fieldId]:value};for(const l of model.hierarchy.slice(at+1))delete next[l.fieldId];setScope(next);setSelected('');setPage(0);};
+ return <main className="pf-configured-workspace">
+  <header className="pf-cw-header">
+   <div><a href="/admin">{t('Back to CMS','Về CMS')}</a><h1>{model.name}</h1><p>{t('Private configuration preview','Workspace xem thử riêng tư')} · v{model.version}</p></div>
+   <PFButton onClick={()=>setReload(v=>v+1)}>{t('Reload saved configuration','Tải lại cấu hình đã lưu')}</PFButton>
+  </header>
+  <p className="pf-cw-notice">{t('Staging preview only. CSV stays in this tab; reloading clears it. No live inventory, map or export is activated.','Chỉ xem thử trên staging. CSV chỉ ở tab này; tải lại sẽ xóa dữ liệu đã nhập. Chưa kích hoạt giỏ hàng thật, mặt bằng hay xuất file.')}</p>
+  <div className="pf-cw-toolbar">
+   <PFSelect label={t('Inventory','Giỏ hàng')} value={inventoryId} onChange={e=>{clearRows();setInventory(e.target.value);}}>{model.inventories.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</PFSelect>
+   <PFButton onClick={download}>{t('Download CSV template','Tải CSV mẫu')}</PFButton>
+   <label className="pf-cw-upload">{t('Import inventory CSV','Nhập giỏ hàng CSV')}<input type="file" accept=".csv,text/csv" onChange={importFile}/></label>
+   {rows.length>0&&<PFButton onClick={clearRows}>{t('Clear imported data','Xóa dữ liệu đã nhập')}</PFButton>}
+   {fileName&&<span>{fileName} · {rows.length} {t('units','căn')}</span>}
+  </div>
+  {fileError&&<p role="alert">{message(fileError)}</p>}
+  <div className="pf-cw-toolbar">
+   {model.hierarchy.map((level,index)=>{
+    if(!level.fieldId)return null;
+    const prior=Object.fromEntries(model.hierarchy.slice(0,index).map(l=>[l.fieldId,scope[l.fieldId]??'']));
+    const options=[...new Set(filterUnits(rows,prior).map(r=>String(r.values[level.fieldId]??'')).filter(Boolean))];
+    return <PFSelect key={level.id} label={level.label} value={scope[level.fieldId]??''} onChange={e=>selectScope(index,e.target.value)}><option value="">{t('All','Tất cả')}</option>{options.map(v=><option key={v} value={v}>{v}</option>)}</PFSelect>;
+   })}
+   {hasOverview&&hasDetail&&<PFSegmentedControl label={t('Workspace section','Màn làm việc')} value={mode} onChange={setMode} options={[{value:'overview',label:t('Overview','Tổng thể')},{value:'detail',label:t('Detail','Chi tiết')}]}/>}
+  </div>
+  <div className="pf-cw-grid">
+   <section className="pf-cw-stage">
+    {!hasOverview&&!hasDetail?<PFPanel title={t('No enabled workspace module','Chưa bật mô-đun workspace')}>{t('Enable Overview or Detail in CMS.','Hãy bật Tổng thể hoặc Chi tiết trong CMS.')}</PFPanel>:
+    mode==='overview'&&hasOverview?<PFPanel title={t('Overview','Tổng thể')} subtitle={filtered.length+' '+t('matching units','căn phù hợp')}>
+     <PFSelect label={t('Configured view','Giao diện đã cấu hình')} value={view.id} onChange={e=>{setView(e.target.value);setPage(0);}}>{model.views.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</PFSelect>
+     {view.layout==='map'?<p>{t('This map view needs a verified plan binding; no map is fabricated.','Giao diện bản đồ cần kết nối mặt bằng đã kiểm tra; không tự tạo bản đồ giả.')}</p>:!rows.length?<p>{t('Import a CSV to view your actual units.','Nhập CSV để xem các căn thật của bạn.')}</p>:!filtered.length?<p>{t('No matching units.','Không có căn phù hợp.')}</p>:
+      view.layout==='table'?<div className="pf-cw-table"><table><thead><tr>{view.fieldIds.map(id=><th key={id}>{fields.get(id).label}</th>)}</tr></thead><tbody>{visible.map(r=><tr key={r.id}>{view.fieldIds.map(id=><td key={id}>{id==='unit_code'&&hasDetail?<PFButton onClick={()=>openUnit(r.id)}>{label(id,r.values[id])}</PFButton>:label(id,r.values[id])}</td>)}</tr>)}</tbody></table></div>:
+      <div className="pf-cw-groups">{groupUnits(visible,view).map(g=><section key={g.key}><h3>{g.values.map((v,i)=>label(view.groupBy[i],v)).join(' / ')}</h3><div className="pf-cw-units">{g.rows.map(r=><article key={r.id}>{hasDetail?<PFButton onClick={()=>openUnit(r.id)}>{r.values.unit_code}</PFButton>:<strong>{r.values.unit_code}</strong>}<dl>{view.fieldIds.filter(id=>id!=='unit_code').map(id=><React.Fragment key={id}><dt>{fields.get(id).label}</dt><dd>{label(id,r.values[id])}</dd></React.Fragment>)}</dl></article>)}</div></section>)}</div>}
+     {view.layout!=='map'&&filtered.length>PAGE_SIZE&&<div className="pf-cw-toolbar"><PFButton disabled={!page} onClick={()=>setPage(p=>p-1)}>{t('Previous','Trước')}</PFButton><span>{page+1} / {Math.ceil(filtered.length/PAGE_SIZE)}</span><PFButton disabled={(page+1)*PAGE_SIZE>=filtered.length} onClick={()=>setPage(p=>p+1)}>{t('Next','Sau')}</PFButton></div>}
+    </PFPanel>:hasDetail?<PFPanel title={t('Detail','Chi tiết')} subtitle={unit?.values.unit_code??t('Select a unit','Chọn căn')}>
+     <PFSelect label={t('Unit','Căn')} value={selected} onChange={e=>setSelected(e.target.value)}><option value="">{t('Select unit','Chọn căn')}</option>{filtered.map(r=><option key={r.id} value={r.id}>{model.hierarchy.map(l=>r.values[l.fieldId]).join(' / ')} / {r.values.unit_code}</option>)}</PFSelect>
+     {unit?<dl className="pf-cw-detail">{model.detailFields.map(id=><React.Fragment key={id}><dt>{fields.get(id).label}</dt><dd>{label(id,unit.values[id])}</dd></React.Fragment>)}</dl>:<p>{t('Choose a unit after importing a CSV.','Chọn căn sau khi nhập CSV.')}</p>}
+    </PFPanel>:null}
+   </section>
+   <aside className="pf-cw-rail">
+    <PFInspectorSection title={t('Project structure','Cấu trúc dự án')} meta={model.kind==='high-rise'?t('High-rise','Cao tầng'):t('Low-rise','Thấp tầng')}><ol>{model.hierarchy.map(l=><li key={l.id}>{l.label}</li>)}<li>{model.fields.find(f=>f.id==='unit_code').label}</li></ol></PFInspectorSection>
+    <PFInspectorSection title={t('Plan declarations','Khai báo mặt bằng')}>{model.plans.length?<ul>{model.plans.map(p=><li key={p.id}>{p.label}</li>)}</ul>:<p>{t('No plan declared.','Chưa khai báo mặt bằng.')}</p>}<p>{t('Plan processing and export are not enabled in this preview.','Chưa bật xử lý mặt bằng và xuất file trong bản xem thử.')}</p></PFInspectorSection>
+   </aside>
+  </div>
+ </main>;
+}
