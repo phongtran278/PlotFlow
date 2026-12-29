@@ -14,6 +14,29 @@ function SectionLabel({ children }) {
 }
 
 export default function ProjectLanding({ project, onOverview, onDetail, onProjects }) {
+  // CMS projects use the established introduction layout; unpublished editorial
+  // content is intentionally omitted rather than filling it with dummy facts.
+  if (project.cmsWorkspace) {
+    const kind=project.cmsWorkspace.kind==="high-rise"?t("Cao tầng"):t("Thấp tầng");
+    return <main className="pf-project-landing" data-tone={project.tone}>
+      <section className="pf-project-landing-hero">
+        <div className="pf-project-landing-hero-copy">
+          <SectionLabel>{t("PROJECT INTRODUCTION")}</SectionLabel>
+          <h1>{project.name}</h1>
+          <p className="pf-project-landing-positioning">{kind} · {project.code}</p>
+          <div className="pf-project-landing-actions">
+            <button type="button" className="primary" onClick={onOverview}>{t("Overview")} <span aria-hidden="true">→</span></button>
+            <button type="button" className="quiet" onClick={onDetail}>{t("Detail")}</button>
+          </div>
+        </div>
+        <div className="pf-project-landing-hero-media" aria-label={t("Project hero visual placeholder")}><b>{project.code}</b></div>
+      </section>
+      <section className="pf-project-landing-facts" aria-label={t("Project facts")}>
+        <article><span>{t("Project code")}</span><strong>{project.code}</strong></article>
+        <article><span>{t("Loại hình")}</span><strong>{kind}</strong></article>
+      </section>
+    </main>;
+  }
   if (project.previewOnly) {
     return (
       <main className="pf-project-landing" data-tone={project.tone}>
@@ -239,3 +262,4 @@ export default function ProjectLanding({ project, onOverview, onDetail, onProjec
     </main>
   );
 }
+

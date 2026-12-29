@@ -76,6 +76,7 @@ export default function ConfigurationStudio({lang,api,dirty,setDirty,onBusyChang
   </section>
   <section className="panel cfg-detail">{!draft?<p>{t('Select or create a project to configure its own hierarchy, fields and views.','Chọn hoặc tạo dự án để cấu hình cấu trúc, trường dữ liệu và giao diện riêng.')}</p>:<>
    <div className="section-head"><div><h2>{project.name}</h2><span className="small">{project.code} · v{project.lock_version} · {project.kind}</span></div><button className="primary" disabled={!project.can_edit||busy||!dirty||!review.valid||tooLarge||!!conflict} onClick={save}>{t('Save configuration','Lưu cấu hình')}</button></div>
+   {!dirty&&!busy&&!conflict&&review.valid&&<a className="preview-link" href={'/projects/cms-'+project.id} target="_blank" rel="noopener noreferrer">{t('Open project workspace','Mở dự án trên PlotFlow')} ↗</a>}
    {!dirty&&!busy&&!conflict&&review.valid&&<a className="preview-link" href={'/admin?'+new URLSearchParams({workspace:project.id,team:team,lang})} target="_blank" rel="noopener noreferrer">{t('Open saved Overview & Detail preview','Mở Tổng thể & Chi tiết đã lưu')} ↗</a>}
    <p className="small">{dirty?t('Unsaved edits','Chưa lưu'):t('Saved draft','Đã lưu bản nháp')}{!project.can_edit?' · '+t('Read only','Chỉ xem'):''}</p>
    {conflict&&<section className="cfg-box" aria-label={t('Version conflict','Xung đột phiên bản')}>
@@ -112,3 +113,4 @@ export default function ConfigurationStudio({lang,api,dirty,setDirty,onBusyChang
   </>}</section></div>
  </section>;
 }
+
