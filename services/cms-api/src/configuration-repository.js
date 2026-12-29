@@ -1,6 +1,7 @@
 import {withMutationReceipt} from './mutation-receipt.js';
 import {CmsError} from './api.js';
 import {configurationInput,starter,teamInput,projectInput} from './configuration.js';
+import {workspaceFromSavedProject,importInventoryCsv,inventoryColumns,parseCsv} from './configured-workspace.js';
 const fail=(status,code)=>{throw new CmsError(status,code);};
 export async function configReady(c){
  const r=await c.query("SELECT to_regclass('cms.configuration_schema_version') IS NOT NULL AS ready");
@@ -27,7 +28,47 @@ async function retryReady(c){
  const r=await first(c,"SELECT to_regclass('cms.team_create_requests_unique') IS NOT NULL AND to_regclass('cms.project_create_requests_unique') IS NOT NULL AS ready");
  if(!r.ready)fail(503,'creation_retry_unavailable');
 }
+async function inventoryReady(c){
+ const r=await first(c,"SELECT to_regclass('cms.team_inventory_revisions') IS NOT NULL AS ready");
+ if(!r?.ready)fail(404,'not_found');
+}
+async function inventoryLatest(c,t,p,i){
+ return first(c,'SELECT version,configuration_version,csv,row_count FROM cms.team_inventory_revisions WHERE team_id=$1 AND project_id=$2 AND inventory_id=$3 ORDER BY version DESC LIMIT 1',[t,p,i]);
+}
+function inventoryDto(project,latest){
+ return {version:latest?.version??0,configurationVersion:project.lock_version,storedConfigurationVersion:latest?.configuration_version??null,csv:latest?.csv??null,rowCount:latest?.row_count??0,canEdit:project.can_edit};
+}
+function assertInventory(project,i){
+ if(!project.draft.inventories.some(v=>v.id===i))fail(404,'configuration_not_found');
+}
 export const configMethods={
+ inventoryGet(actor,t,p,i){return withActor(this,actor,t,async c=>{
+  await inventoryReady(c);const project=await row(c,t,p);assertInventory(project,i);
+  return inventoryDto(project,await inventoryLatest(c,t,p,i));
+ });},
+ inventorySave(actor,t,p,i,input){return withActor(this,actor,t,async(c,a)=>{
+  await inventoryReady(c);const observed=await row(c,t,p);if(!observed.can_edit)fail(403,'project_admin_required');
+  // Serialize with configuration edits and imports for this project.
+  await first(c,'SELECT id FROM cms.team_projects WHERE team_id=$1 AND id=$2 FOR UPDATE',[t,p]);
+  const project=await row(c,t,p);if(!project.can_edit)fail(403,'project_admin_required');assertInventory(project,i);
+  if(project.lock_version!==input.configurationVersion)fail(412,'configuration_changed');
+  const latest=await inventoryLatest(c,t,p,i);
+  if((latest?.version??0)!==input.expectedVersion){
+   if(latest?.version===input.expectedVersion+1&&latest.configuration_version===project.lock_version&&latest.csv===input.csv)return inventoryDto(project,latest);
+   fail(412,'revision_conflict');
+  }
+  if(input.expectedVersion>=100)fail(409,'inventory_revision_limit');
+  let rows;try{
+   const model=workspaceFromSavedProject(project,t,p),norm=v=>v.trim().normalize('NFC').toLowerCase();
+   const accepted=new Set(inventoryColumns(model,i).map(f=>norm(f.column)));
+   if(parseCsv(input.csv)[0].some(v=>!accepted.has(norm(v))))fail(422,'invalid_inventory_csv');
+   rows=importInventoryCsv(model,i,input.csv);
+  }catch{fail(422,'invalid_inventory_csv');}
+  const version=input.expectedVersion+1;
+  await c.query('INSERT INTO cms.team_inventory_revisions(team_id,project_id,inventory_id,version,configuration_version,csv,row_count,actor_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[t,p,i,version,project.lock_version,input.csv,rows.length,a]);
+  return inventoryDto(project,{version,configuration_version:project.lock_version,csv:input.csv,row_count:rows.length});
+ });},
+
  configurationReady(){return this.withClient(configReady);},
  configurationAccess(actor){return withActor(this,actor,null,async c=>(await first(c,'SELECT cms.config_platform_owner() OR EXISTS(SELECT 1 FROM cms.teams) AS allowed')).allowed,true);},
  configurationTeams(actor){return withActor(this,actor,null,async c=>{

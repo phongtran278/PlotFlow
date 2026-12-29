@@ -32,12 +32,12 @@ export function validateDraft(input){
   if(jsonBodyTooLarge(input)) fail(413,'body_too_large');
   return {slug:input.slug,locale:input.locale,title:input.title.trim(),body:input.body.map(b=>({type:b.type,text:b.text}))};
 }
-async function readJson(request){
+async function readJson(request,limit=MAX_BODY){
   if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')||'')) fail(415,'json_required');
-  if(Number(request.headers.get('content-length')||0)>MAX_BODY) fail(413,'body_too_large');
+  if(Number(request.headers.get('content-length')||0)>limit) fail(413,'body_too_large');
   if(!request.body) fail(400,'invalid_json');
   const reader=request.body.getReader(); const pieces=[]; let bytes=0;
-  try { for(;;){ const {done,value}=await reader.read(); if(done)break; bytes+=value.byteLength; if(bytes>MAX_BODY){await reader.cancel();fail(413,'body_too_large');} pieces.push(value); } } finally { reader.releaseLock(); }
+  try { for(;;){ const {done,value}=await reader.read(); if(done)break; bytes+=value.byteLength; if(bytes>limit){await reader.cancel();fail(413,'body_too_large');} pieces.push(value); } } finally { reader.releaseLock(); }
   const data=new Uint8Array(bytes); let pos=0; for(const p of pieces){data.set(p,pos);pos+=p.byteLength;}
   let parsed;try{parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));}catch{fail(400,'invalid_json');}
   // Escaped NUL and lone surrogates are legal to JSON.parse, but cannot be
@@ -109,7 +109,7 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
         return await handleTeamAccess({request,match:accessMatch,repo,actor,email:identity.email,reply,readJson,revision,allowedMethod});
       }
       // Never infer tenant access from an unavailable authorization check.
-      if(configMatch){if(configUnavailable)fail(503,'configuration_unavailable');if(!configReady)fail(404,'not_found');if(!configAccess)fail(403,'configuration_forbidden');return await handleConfiguration({request,match:configMatch,repo,actor,reply,readJson,revision,etag,allowedMethod});}
+      if(configMatch){if(configMatch[3]==='inventory'&&env.CMS_INVENTORY_ENABLED!=='1')fail(404,'not_found');if(configUnavailable)fail(503,'configuration_unavailable');if(!configReady)fail(404,'not_found');if(!configAccess)fail(403,'configuration_forbidden');return await handleConfiguration({request,match:configMatch,repo,actor,reply,readJson,revision,etag,allowedMethod});}
       if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible&&!configAccess&&!teamAccessEnabled)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return asset(request,env,'/index.html');}
       if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible&&!configAccess&&!teamAccessEnabled)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(rights.length&&mediaEnabled(env)?{mediaEnabled:true}:{}),...(configAccess?{configurationEnabled:true}:{}),...(teamAccessEnabled?{teamAccessEnabled:true}:{}),...(teamMediaEnabled?{teamMediaEnabled:true}:{}),...(configUnavailable?{configurationUnavailable:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
       if(path===ROOT+'/bootstrap'){
