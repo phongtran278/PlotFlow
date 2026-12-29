@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import seed from '../src/master-data/isp-2026-12-29.js';
-import {sourceBytes,readVerifiedOriginal,handleProjectMaster,stagedOriginalBytes} from '../src/project-master.js';
+import {sourceBytes,readVerifiedOriginal,handleProjectMaster,stagedOriginalBytes,readMasterAssetCommand} from '../src/project-master.js';
 import {createHash} from 'node:crypto';
 import {createCms,STAGING_ORIGIN} from '../src/api.js';
-import {masterRows,polygonPoints,matchMasterOriginals} from '../../../app/src/project/master-data.mjs';
+import {masterRows,polygonPoints,matchMasterOriginals,syncMasterOriginal} from '../../../app/src/project/master-data.mjs';
 const units=seed.units.map(([unit_code,key,floor,record_origin,floor_label_status])=>({...seed.records[key],unit_code,floor,record_origin,floor_label_status}));
 test('ISP source snapshot has 922 unique mapped units and real asset references',()=>{
  assert.equal(units.length,922);assert.equal(new Set(units.map(u=>u.unit_code)).size,922);
@@ -77,4 +77,24 @@ test('private recovery bytes have no standalone CMS HTTP route',async()=>{
  const cms=createCms({authenticate:async()=>{throw Error('unexpected authentication')},repositoryFactory:async()=>{throw Error('unexpected db')}});
  const res=await cms.fetch(new Request(STAGING_ORIGIN+'/private-isp-originals/'+seed.assets[0].asset_id+'.webp'),{CMS_ENV:'staging',CMS_ENABLED:'1',ADMIN_ASSETS:{fetch:async()=>{throw Error('must be private')}}});
  assert.equal(res.status,404);
+});
+
+test('explicit sync survives service binding streams while non-WebP uploads stay rejected',async t=>{
+ const body=Uint8Array.of(82,73,70,70,8,0,0,0,87,69,66,80);
+ const asset={...seed.assets[0],bytes:body.length,sha256:createHash('sha256').update(body).digest('hex')};
+ const request=(data,type)=>new Request('https://example.test',{method:'POST',body:data,headers:{'content-type':type}});
+ assert.equal(await readMasterAssetCommand(request('', 'application/json'),asset),null);
+ assert.equal(await readMasterAssetCommand(request('{}','application/json'),asset),null);
+ assert.equal(await readMasterAssetCommand(request('{"action":"sync"}','application/json'),asset),null);
+ assert.deepEqual(await readMasterAssetCommand(request(body,'image/webp'),asset),body);
+ await assert.rejects(readMasterAssetCommand(request(body,'image/png'),asset),{message:'master_original_webp_required'});
+ await assert.rejects(readMasterAssetCommand(request('{"action":"upload"}','application/json'),asset),{message:'master_original_webp_required'});
+ await assert.rejects(readMasterAssetCommand(request(' '.repeat(65),'application/json'),asset),{message:'master_original_webp_required'});
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
+  assert.equal(options.method,'POST');
+  assert.equal(options.headers['content-type'],'application/json');
+  assert.equal(await readMasterAssetCommand(request(options.body,options.headers['content-type']),asset),null);
+  return Response.json({ok:true,assetId:asset.asset_id});
+ });
+ await syncMasterOriginal('/configuration/master-data',asset);
 });
