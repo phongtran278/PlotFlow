@@ -36,6 +36,16 @@ export async function readVerifiedOriginal(request,asset){
  if(offset!==asset.bytes||await hash(out)!==asset.sha256)fail(422,'master_asset_integrity');
  return out;
 }
+// Private, checksum-verified staging recovery bundle. Static originals have no public route.
+export async function stagedOriginalBytes(env,asset){
+ if(env?.CMS_ENV!=='staging'||!env.ADMIN_ASSETS)return null;
+ const path='/private-isp-originals/'+encodeURIComponent(asset.asset_id)+'.webp';
+ const response=await env.ADMIN_ASSETS.fetch(new Request('https://plotflow-ui-staging.phongtran7076.workers.dev'+path));
+ if(response.status===404)return null;
+ if(!response.ok)fail(503,'master_staged_original_unavailable');
+ try{return await readVerifiedOriginal(response,asset);}
+ catch{fail(503,'master_asset_integrity');}
+}
 export function expandMaster(data){
  const units=data.units.map(([unit_code,key,floor,record_origin,floor_label_status])=>({...data.records[key],unit_code,floor,record_origin,floor_label_status}));
  return {version:data.version,source:data.source,units,assets:data.assets.map(({asset_id,kind,width,height,bytes,sha256})=>({asset_id,kind,width,height,bytes,sha256}))};
@@ -64,7 +74,7 @@ export async function handleProjectMaster({request,env,repo,actor,team,project,a
  const ensureAsset=async asset=>{
   const old=await get(key(asset.asset_id));
   if(old){if(!await sameAsset(old,asset))fail(503,'master_asset_integrity');return old.body;}
-  const body=await sourceBytes(asset);
+  const body=await stagedOriginalBytes(env,asset)??await sourceBytes(asset);
   if(store)await persistOriginal(asset,body);
   return body;
  };
