@@ -33,6 +33,11 @@ This is the entry point for task-level handoffs across ChatGPT, Claude, Gemini a
 | [PF-DESIGN-APPLE-TOOLBAR-01](https://github.com/phongtran278/PlotFlow/pull/403) | Apple HIG single-CTA hierarchy & contextual toolbar disclosure | #403 merged (`78ddf7d8`), staging UI & CMS deployed (`52466204291`) |
 | [PF-DESIGN-TOOLBAR-ALIGN-01](https://github.com/phongtran278/PlotFlow/pull/406) | Align Overview command bar flush left (edit) & right (view/export) | #406 merged (`5b231dae`), staging deploy `52469103251` **SUCCESS** |
 | [PF-DESIGN-TOOLBAR-ALIGN-02](https://github.com/phongtran278/PlotFlow/pull/411) | Keep Scope label single-line & flush View/Export controls right | #411 PR CI `52494078823` **PASS**, merged to staging (`b8b3bccd`); post-merge staging deploy running |
+| [PF-CMS-PROJECT-BLUEPRINT-01](https://github.com/phongtran278/PlotFlow/pull/405) | Reusable high-rise / low-rise starter and copy | #405 merged to staging; synthetic high-rise creation verified live after #412 |
+| [PF-CMS-CONFIGURED-WORKSPACE-01](https://github.com/phongtran278/PlotFlow/pull/407) | Saved configuration drives private Overview/Detail | #407 merged; v1→v2 edit and reload verified live on synthetic staging project |
+| [PF-CMS-INVENTORY-01](https://github.com/phongtran278/PlotFlow/pull/410) | Versioned private inventory | #410 merged; staging flag activation recorded in #412 comment; live write/reload QA pending |
+| [PF-CMS-PLAN-01](https://github.com/phongtran278/PlotFlow/pull/412) | Scoped persisted floorplan binding and markers | #412 merged to staging (29689c3), deploy 52495770167 SUCCESS; live write/reload QA pending |
+| [PF-CMS-PLAN-DRAG-01](https://github.com/phongtran278/PlotFlow/pull/414) | Direct marker drag | #414 ready; CMS CI 52499888149 and full regression 52499888129 PASS; staging merge awaits owner approval |
 
 **Find the latest record, not just this list:** read the default-branch board, [open PRs](https://github.com/phongtran278/PlotFlow/pulls) (search by task ID), and the PR's actual head branch. Read `context/tasks/<ID>.md` on that branch. Check commit SHA and updated time. A branch-only record may be newer than main; if the branch has been deleted, read the merged PR/history. Never assume older documentation means work is undone. If there are conflicting records, compare their commits/PRs and coordinate with the owner before editing.
 
