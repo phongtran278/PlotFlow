@@ -76,6 +76,10 @@ body.pf-product-overview .pf-overview-header-actions {
   justify-self: stretch;
   height: auto !important;
 }
+body.pf-product-overview .pf-overview-hierarchy > .pf-overview-header-actions {
+  border-top: 1px solid var(--pf-line-soft);
+  padding-top: var(--pf-space-2);
+}
 body.pf-product-overview .pf-overview-header-commandbar {
   flex-wrap: wrap;
   justify-content: flex-start !important;
@@ -119,6 +123,13 @@ body.pf-product-overview .pf-overview-header-commandbar .pf-stroke-control {
   color: var(--pf-muted);
   font-size: var(--pf-type-label);
 }
+/* Apple HIG progressive disclosure: reveal drawing-only controls when drawing or when a resettable highlight is active. */
+body.pf-product-overview .pf-overview-header-commandbar > .pf-editor-tools:not(:has([data-tool="line"].active, .pf-pen-tool-button.active)) .pf-stroke-control {
+  display: none;
+}
+body.pf-product-overview .pf-overview-header-commandbar .pf-auto-reset-tool:disabled {
+  display: none;
+}
 body.pf-product-overview .pf-overview-header-commandbar .pf-pen-preset-select,
 body.pf-product-overview .pf-overview-header-commandbar .pf-auto-reset-tool {
   height: 30px;
@@ -129,6 +140,7 @@ body.pf-product-overview .pf-overview-header-commandbar > .pf-overview-header-gu
 body.pf-product-overview .pf-overview-header-commandbar > .pf-overview-header-view,
 body.pf-product-overview .pf-overview-header-commandbar > .pf-export-menu > summary {
   min-height: var(--pf-control-h-comfortable);
+  border-radius: var(--pf-radius-button);
 }
 @media (min-width: 1181px) {
   body.pf-product-overview .pf-overview-header-commandbar > .pf-overview-header-guides {

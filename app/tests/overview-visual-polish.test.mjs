@@ -39,7 +39,11 @@ test("Detail & Overview labels have complete EN/VI translations", () => {
 test("Overview header select hugs content and command bar groups view/export cleanly", () => {
   const tabsCss = readFileSync(new URL("../src/product/InventoryTabs.css", import.meta.url), "utf8");
   const headerCss = readFileSync(new URL("../src/product/OverviewHandoverTabs.css", import.meta.url), "utf8");
+  const freestyleJsx = readFileSync(new URL("../src/product/FreestyleUnitDialog.jsx", import.meta.url), "utf8");
   assert.match(tabsCss, /\.pf-overview-inventory-context \.pf-ds-select \{[^}]*width:\s*auto;/);
   assert.match(headerCss, /\.pf-overview-header-commandbar \.pf-auto-shape-status \{/);
   assert.match(headerCss, /\.pf-overview-header-commandbar > \.pf-overview-header-guides \{[^}]*margin-inline-start:\s*auto;/);
+  assert.match(headerCss, /:not\(:has\(\[data-tool="line"\]\.active, \.pf-pen-tool-button\.active\)\) \.pf-stroke-control \{[^}]*display:\s*none;/);
+  assert.match(headerCss, /\.pf-auto-reset-tool:disabled \{[^}]*display:\s*none;/);
+  assert.match(freestyleJsx, /export function FreestyleUnitButton[\s\S]*?<PFButton variant="secondary"/);
 });
