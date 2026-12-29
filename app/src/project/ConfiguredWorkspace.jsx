@@ -4,7 +4,7 @@ import {isWorkspaceId,workspaceFromSavedProject,MAX_CSV_BYTES,inventoryTemplate,
 import './ConfiguredWorkspace.css';
 import ConfiguredPlanPreview from './ConfiguredPlanPreview.jsx';
 import MasterFloorplan from './MasterFloorplan.jsx';
-import {masterRows,matchMasterOriginals,uploadMasterOriginal} from './master-data.mjs';
+import {masterRows,matchMasterOriginals,uploadMasterOriginal,syncMasterOriginal} from './master-data.mjs';
 import HighRiseDetailStudio from './HighRiseDetailStudio.jsx';
 import {InventorySourceButton,InventorySourceDialog} from '../product/InventorySourceDialog.jsx';
 import {t as uiText} from '../i18n/language.js';
@@ -49,7 +49,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
   try{
    let completed=0;
    for(let i=0;i<master.assets.length;i+=3)await Promise.all(master.assets.slice(i,i+3).map(async a=>{
-    await api(masterPath+'/'+a.asset_id,{method:'POST',signal:AbortSignal.timeout(45000)});setSyncProgress(++completed+' / '+master.assets.length);
+    await syncMasterOriginal(masterPath,a);setSyncProgress(++completed+' / '+master.assets.length);
    }));
    setSyncProgress('Đang xác minh dữ liệu…');
    setMaster(await api(masterPath,{method:'POST',signal:AbortSignal.timeout(90000)}));

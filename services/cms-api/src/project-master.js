@@ -36,6 +36,22 @@ export async function readVerifiedOriginal(request,asset){
  if(offset!==asset.bytes||await hash(out)!==asset.sha256)fail(422,'master_asset_integrity');
  return out;
 }
+// Distinguish the explicit, bounded sync command from binary upload. Forwarding a
+// bodyless POST through a service binding may create a non-null empty stream.
+export async function readMasterAssetCommand(request,asset){
+ if(request.headers.get('content-type')==='image/webp')return readVerifiedOriginal(request,asset);
+ if(!request.body)return null;
+ const reader=request.body.getReader();const out=new Uint8Array(64);let offset=0;
+ try{
+  for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>out.length){await reader.cancel();fail(415,'master_original_webp_required');}out.set(value,offset);offset+=value.length;}
+ }catch(error){if(error instanceof CmsError)throw error;fail(400,'master_original_upload_invalid');}finally{reader.releaseLock();}
+ if(offset===0)return null;
+ if(request.headers.get('content-type')?.split(';')[0].trim()==='application/json'){
+  let command;try{command=JSON.parse(new TextDecoder().decode(out.subarray(0,offset)));}catch{fail(415,'master_original_webp_required');}
+  if(command&&typeof command==='object'&&!Array.isArray(command)&&(Object.keys(command).length===0||(Object.keys(command).length===1&&command.action==='sync')))return null;
+ }
+ fail(415,'master_original_webp_required');
+}
 // Private, checksum-verified staging recovery bundle. Static originals have no public route.
 export async function stagedOriginalBytes(env,asset){
  if(env?.CMS_ENV!=='staging'||!env.ADMIN_ASSETS)return null;
@@ -83,8 +99,8 @@ export async function handleProjectMaster({request,env,repo,actor,team,project,a
   allowedMethod(request,['GET','POST']);
   if(request.method==='POST'){
    if(!canEdit)fail(403,'project_admin_required');if(!store)fail(503,'master_storage_unavailable');
-   if(request.body){const body=await readVerifiedOriginal(request,asset);await persistOriginal(asset,body);}
-   else await ensureAsset(asset);
+   const body=await readMasterAssetCommand(request,asset);
+   if(body)await persistOriginal(asset,body);else await ensureAsset(asset);
    return reply({ok:true,assetId});
   }
   // A read may fill an immutable, verified asset cache only. Never mutate the project configuration.
