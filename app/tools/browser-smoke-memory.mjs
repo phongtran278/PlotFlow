@@ -993,13 +993,23 @@ try {
     for (const prop of ['width','min-width','max-width']) stage.style.setProperty(prop,`${width}px`,'important');
     for (const prop of ['height','min-height','max-height']) stage.style.setProperty(prop,`${height}px`,'important');
   });
-  await detail.waitForFunction(() => {
-    const stage = document.querySelector('.pf-masterplan-stage'), layer=stage.querySelector('.pf-overview-pen-layer');
-    const rect=stage.getBoundingClientRect(), css=getComputedStyle(layer);
-    return Math.abs(rect.width-stage.clientWidth)>.2 && Math.abs(rect.height-stage.clientHeight)>.2 &&
-      css.maxWidth==='none' && css.maxHeight==='none' &&
-      Math.abs(parseFloat(css.width)-stage.clientWidth)<.01 && Math.abs(parseFloat(css.height)-stage.clientHeight)<.01;
-  },null,{timeout:10000});
+  try {
+    await detail.waitForFunction(() => {
+      const stage = document.querySelector('.pf-masterplan-stage'), layer=stage.querySelector('.pf-overview-pen-layer');
+      const rect=stage.getBoundingClientRect(), css=getComputedStyle(layer);
+      return Math.abs(rect.width-stage.clientWidth)>.2 && Math.abs(rect.height-stage.clientHeight)>.2 &&
+        css.maxWidth==='none' && css.maxHeight==='none' &&
+        Math.abs(parseFloat(css.width)-stage.clientWidth)<.01 && Math.abs(parseFloat(css.height)-stage.clientHeight)<.01;
+    },null,{timeout:10000});
+  } catch(error) {
+    console.error('Fractional viewport diagnostic',await detail.evaluate(()=>{
+      const stage=document.querySelector('.pf-masterplan-stage'),layer=stage?.querySelector('.pf-overview-pen-layer');
+      if(!stage||!layer)return {stage:!!stage,layer:!!layer};
+      const rect=stage.getBoundingClientRect(),css=getComputedStyle(layer);
+      return {rect:[rect.width,rect.height],client:[stage.clientWidth,stage.clientHeight],layer:[css.width,css.height],max:[css.maxWidth,css.maxHeight],inline:[layer.style.width,layer.style.height]};
+    }));
+    throw error;
+  }
   const deepZoomFrame=await detail.evaluate(() => {
     const stage=document.querySelector('.pf-masterplan-stage'), layer=stage.querySelector('.pf-overview-pen-layer');
     const matrix=layer.getScreenCTM(), camera=new DOMMatrixReadOnly(getComputedStyle(layer).transform);
