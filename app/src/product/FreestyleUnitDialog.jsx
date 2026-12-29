@@ -13,7 +13,7 @@ const groups = ["Xây thô", "Giãn xây", "Hoàn thiện"];
 const emptyPrice = () => ({ label: "", value: "", note: "" });
 
 export function FreestyleUnitButton({ disabled }) {
-  return <PFButton variant="primary" aria-haspopup="dialog" aria-controls={dialogId} disabled={disabled}
+  return <PFButton variant="secondary" aria-haspopup="dialog" aria-controls={dialogId} disabled={disabled}
     onClick={() => document.getElementById(dialogId)?.showModal()}>{t("Nhập căn")}</PFButton>;
 }
 
