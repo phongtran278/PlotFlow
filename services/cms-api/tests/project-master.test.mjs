@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import seed from '../src/master-data/isp-2026-12-29.js';
-import {sourceBytes} from '../src/project-master.js';
+import {sourceBytes,readVerifiedOriginal,handleProjectMaster} from '../src/project-master.js';
 import {createHash} from 'node:crypto';
-import {masterRows,polygonPoints} from '../../../app/src/project/master-data.mjs';
+import {masterRows,polygonPoints,matchMasterOriginals} from '../../../app/src/project/master-data.mjs';
 const units=seed.units.map(([unit_code,key,floor,record_origin,floor_label_status])=>({...seed.records[key],unit_code,floor,record_origin,floor_label_status}));
 test('ISP source snapshot has 922 unique mapped units and real asset references',()=>{
  assert.equal(units.length,922);assert.equal(new Set(units.map(u=>u.unit_code)).size,922);
@@ -38,4 +38,23 @@ test('native Worker fetch retains its required receiver and verifies original by
 test('source transport errors have an explicit safe code',async()=>{
  await assert.rejects(sourceBytes(seed.assets[0],async()=>{throw new TypeError('native fetch failed')}),{message:'master_asset_source_transport'});
  await assert.rejects(sourceBytes(seed.assets[0],async()=>new Response('unavailable',{status:503})),{message:'master_asset_source_unavailable'});
+});
+
+test('offline original recovery accepts only exact bytes, never a changed or oversized file',async()=>{
+ const body=Uint8Array.of(82,73,70,70,8,0,0,0,87,69,66,80);
+ const asset={...seed.assets[0],bytes:body.length,sha256:createHash('sha256').update(body).digest('hex')};
+ const request=(data,type='image/webp')=>new Request('https://example.test',{method:'POST',body:data,headers:{'content-type':type}});
+ assert.deepEqual(await readVerifiedOriginal(request(body),asset),body);
+ await assert.rejects(readVerifiedOriginal(request(body,'image/png'),asset),{message:'master_original_webp_required'});
+ await assert.rejects(readVerifiedOriginal(request(Uint8Array.of(...body,1)),asset),{message:'master_asset_integrity'});
+ await assert.rejects(readVerifiedOriginal(request(Uint8Array.of(...body.slice(0,-1),1)),asset),{message:'master_asset_integrity'});
+ const file=new File([body],'unrelated-cdn-name.webp');
+ assert.equal((await matchMasterOriginals([asset],[file]))[0].asset.asset_id,asset.asset_id);
+ await assert.rejects(matchMasterOriginals([asset],[new File([Uint8Array.of(...body.slice(0,-1),1)],'bad.webp')]),{message:'master_original_hash_mismatch'});
+});
+test('offline original upload remains project-admin and staging scoped',async()=>{
+ const req=new Request('https://example.test',{method:'POST',headers:{'content-type':'image/webp'},body:Uint8Array.of(1)});
+ const args={request:req,repo:{configurationGet:async()=>({kind:'high-rise',can_edit:false})},actor:{},team:'b568beb3-7c11-4ae2-8abf-46325270ac38',project:'1913626a-9827-4f0e-bf36-53c54033b24b',assetId:seed.assets[0].asset_id,allowedMethod:()=>{},reply:()=>{throw Error('unexpected write')}};
+ await assert.rejects(handleProjectMaster({...args,env:{CMS_ENV:'production'}}),{message:'not_found'});
+ await assert.rejects(handleProjectMaster({...args,env:{CMS_ENV:'staging'}}),{message:'project_admin_required'});
 });

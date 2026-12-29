@@ -23,9 +23,22 @@ export const sourceBytes=async (asset,request=workerFetch)=>{
  if(offset!==asset.bytes||await hash(out)!==asset.sha256)fail(503,'master_asset_integrity');
  return out;
 };
+// Offline recovery is limited to the exact original recorded in the immutable manifest.
+export async function readVerifiedOriginal(request,asset){
+ if(request.headers.get('content-type')!=='image/webp')fail(415,'master_original_webp_required');
+ const length=request.headers.get('content-length');
+ if(length!==null&&Number(length)!==asset.bytes)fail(422,'master_asset_integrity');
+ if(!request.body)fail(422,'master_asset_integrity');
+ const out=new Uint8Array(asset.bytes),reader=request.body.getReader();let offset=0;
+ try{
+  for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>out.length){await reader.cancel();fail(422,'master_asset_integrity');}out.set(value,offset);offset+=value.length;}
+ }catch(error){if(error instanceof CmsError)throw error;fail(400,'master_original_upload_invalid');}finally{reader.releaseLock();}
+ if(offset!==asset.bytes||await hash(out)!==asset.sha256)fail(422,'master_asset_integrity');
+ return out;
+}
 export function expandMaster(data){
  const units=data.units.map(([unit_code,key,floor,record_origin,floor_label_status])=>({...data.records[key],unit_code,floor,record_origin,floor_label_status}));
- return {version:data.version,source:data.source,units,assets:data.assets.map(({asset_id,kind,width,height})=>({asset_id,kind,width,height}))};
+ return {version:data.version,source:data.source,units,assets:data.assets.map(({asset_id,kind,width,height,bytes,sha256})=>({asset_id,kind,width,height,bytes,sha256}))};
 }
 export async function handleProjectMaster({request,env,repo,actor,team,project,assetId,reply,allowedMethod}){
  const row=await repo.configurationGet(actor,team,project);
@@ -43,17 +56,27 @@ export async function handleProjectMaster({request,env,repo,actor,team,project,a
  }};
  const get=async k=>store?storageOperation(()=>store.get(k)):null;
  const put=(k,body)=>storageOperation(()=>store.put(k,body));
+ const persistOriginal=async(asset,body)=>{
+  await put(key(asset.asset_id),body);
+  const stored=await get(key(asset.asset_id));if(!await sameAsset(stored,asset))fail(503,'master_asset_integrity');
+  return stored.body;
+ };
  const ensureAsset=async asset=>{
   const old=await get(key(asset.asset_id));
   if(old){if(!await sameAsset(old,asset))fail(503,'master_asset_integrity');return old.body;}
   const body=await sourceBytes(asset);
-  if(store){await put(key(asset.asset_id),body);const stored=await get(key(asset.asset_id));if(!await sameAsset(stored,asset))fail(503,'master_asset_integrity');}
+  if(store)await persistOriginal(asset,body);
   return body;
  };
  if(assetId){
   const asset=seed.assets.find(a=>a.asset_id===assetId);if(!asset)fail(404,'not_found');
   allowedMethod(request,['GET','POST']);
-  if(request.method==='POST'){if(!canEdit)fail(403,'project_admin_required');if(!store)fail(503,'master_storage_unavailable');await ensureAsset(asset);return reply({ok:true,assetId});}
+  if(request.method==='POST'){
+   if(!canEdit)fail(403,'project_admin_required');if(!store)fail(503,'master_storage_unavailable');
+   if(request.body){const body=await readVerifiedOriginal(request,asset);await persistOriginal(asset,body);}
+   else await ensureAsset(asset);
+   return reply({ok:true,assetId});
+  }
   // A read may fill an immutable, verified asset cache only. Never mutate the project configuration.
   const body=await ensureAsset(asset);
   return new Response(body,{headers:{'content-type':'image/webp','cache-control':'private, max-age=86400','x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin'}});
