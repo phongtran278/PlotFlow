@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {reviewProjectConfiguration} from '../../services/cms-api/src/project-config.js';
+import {buildProjectBlueprint} from '../../services/cms-api/src/project-blueprints.js';
 import {jsonBodyTooLarge} from '../../services/cms-api/src/json-body.js';
 import {createWithRetryKey,mutationWithRetryKey,creationErrorMessage} from './configuration-create.mjs';
 import {mergeConfiguration,sameConfiguration} from './configuration-merge.mjs';
@@ -14,15 +15,21 @@ const selectIds=(list,id,checked)=>checked?[...list,id]:list.filter(x=>x!==id);
 export default function ConfigurationStudio({lang,api,dirty,setDirty,onBusyChange}){
  const vi=lang==='vi',t=(en,v)=>vi?v:en;
  const [teams,setTeams]=useState([]),[canCreate,setCanCreate]=useState(false),[team,setTeam]=useState(''),[projects,setProjects]=useState([]),[project,setProject]=useState(null),[draft,setDraft]=useState(null),[history,setHistory]=useState([]),[tab,setTab]=useState('hierarchy'),[teamName,setTeamName]=useState(''),[newProject,setNewProject]=useState({name:'',code:'',kind:'low-rise'}),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[historyError,setHistoryError]=useState(false),[conflict,setConflict]=useState(null);
+ const [reuseSaved,setReuseSaved]=useState(false);
  const activeTeam=teams.find(x=>x.id===team),path=ROOT+'/'+team+'/projects'+(project?'/'+project.id:'');
  const review=draft&&reviewProjectConfiguration(draft),tooLarge=draft&&jsonBodyTooLarge(draft);
+ const copyAvailable=project?.team_id===team&&project.kind===newProject.kind&&reviewProjectConfiguration(project.draft).valid&&project.draft.plans.every(p=>p.assetId===null);
+ const copying=!!(reuseSaved&&copyAvailable);
+ const blueprint=copying?project.draft:buildProjectBlueprint(newProject.kind);
+ const createBody={...newProject,name:newProject.name.trim(),...(copying?{configuration:project.draft}:{})};
+ const createTooLarge=jsonBodyTooLarge(createBody);
  const merge=conflict?.latest?mergeConfiguration(project.draft,draft,conflict.latest.draft,conflict.choices):null;
  const run=async fn=>{if(busy)return;onBusyChange(true);setBusy(true);setError('');setMessage('');try{await fn();}catch(e){setError(e.message==='revision_conflict'?t('Another revision was saved. Your unsaved edits are retained.','Đã có phiên bản mới. Chỉnh sửa chưa lưu vẫn được giữ.'):(creationErrorMessage(e,lang)??e.message));}finally{setBusy(false);onBusyChange(false);}};
  useEffect(()=>{let live=true;setBusy(true);api(ROOT).then(r=>{if(live){setTeams(r.teams);setCanCreate(r.can_create_team);}}).catch(e=>live&&setError(e.message)).finally(()=>live&&setBusy(false));return()=>{live=false;};},[]);
  const discard=()=>!dirty||window.confirm(t('Discard unsaved changes?','Bỏ chỉnh sửa chưa lưu?'));
- const chooseTeam=async id=>{const rows=id?(await api(ROOT+'/'+id+'/projects')).projects:[];setTeam(id);setProjects(rows);setProject(null);setDraft(null);setHistory([]);setHistoryError(false);setConflict(null);setDirty(false);};
+ const chooseTeam=async id=>{const rows=id?(await api(ROOT+'/'+id+'/projects')).projects:[];setReuseSaved(false);setTeam(id);setProjects(rows);setProject(null);setDraft(null);setHistory([]);setHistoryError(false);setConflict(null);setDirty(false);};
  const loadHistory=async(row,teamId=team)=>{setHistoryError(false);try{const versions=await api(ROOT+'/'+teamId+'/projects/'+row.id+'/revisions');setHistory(versions.revisions);}catch{setHistory([]);setHistoryError(true);}};
- const apply=async(row,teamId=team)=>{setConflict(null);setProject(row);setDraft(row.draft);setHistory([]);setDirty(false);await loadHistory(row,teamId);};
+ const apply=async(row,teamId=team)=>{setReuseSaved(false);setConflict(null);setProject(row);setDraft(row.draft);setHistory([]);setDirty(false);await loadHistory(row,teamId);};
  const chooseProject=id=>{if(discard())void run(async()=>{await apply(await api(ROOT+'/'+team+'/projects/'+id));setTab('hierarchy');});};
  const update=fn=>{setDraft(d=>fn(d));setDirty(true);};
  const setSection=(key,value)=>update(d=>({...d,[key]:value}));
@@ -52,10 +59,19 @@ export default function ConfigurationStudio({lang,api,dirty,setDirty,onBusyChang
   {error&&<p className="alert" role="alert">{error}</p>}{message&&<p className="success" role="status">{message}</p>}
   <div className="cfg-layout"><section className="panel cfg-sidebar"><h2>{t('Team & project','Team & dự án')}</h2>
    <label>{t('Team','Team')}<select aria-label={t('Team','Team')} disabled={busy} value={team} onChange={e=>{const id=e.target.value;if(discard())void run(()=>chooseTeam(id));}}><option value="">{t('Choose team','Chọn team')}</option>{teams.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}</select></label>
-   {canCreate&&<form onSubmit={e=>{e.preventDefault();if(!discard())return;void run(async()=>{const x=await createWithRetryKey(api,ROOT,{name:teamName.trim()});setTeams(old=>[...old.filter(t=>t.id!==x.id),x].sort((a,b)=>a.name.localeCompare(b.name)));setTeam(x.id);setProjects([]);setProject(null);setDraft(null);setHistory([]);setHistoryError(false);setConflict(null);setDirty(false);setTeamName('');setMessage(t('Team created.','Đã tạo team.'));});}}><Field label={t('New team name','Tên team mới')} value={teamName} onChange={setTeamName} disabled={busy} required maxLength={120}/><button disabled={busy||!teamName.trim()}>{t('Create team','Tạo team')}</button></form>}
+   {canCreate&&<form onSubmit={e=>{e.preventDefault();if(!discard())return;void run(async()=>{const x=await createWithRetryKey(api,ROOT,{name:teamName.trim()});setTeams(old=>[...old.filter(t=>t.id!==x.id),x].sort((a,b)=>a.name.localeCompare(b.name)));setReuseSaved(false);setTeam(x.id);setProjects([]);setProject(null);setDraft(null);setHistory([]);setHistoryError(false);setConflict(null);setDirty(false);setTeamName('');setMessage(t('Team created.','Đã tạo team.'));});}}><Field label={t('New team name','Tên team mới')} value={teamName} onChange={setTeamName} disabled={busy} required maxLength={120}/><button disabled={busy||!teamName.trim()}>{t('Create team','Tạo team')}</button></form>}
    {team&&<><h3>{t('Projects','Dự án')}</h3>{projects.map(p=><button key={p.id} className={'record '+(project?.id===p.id?'selected':'')} disabled={busy} onClick={()=>chooseProject(p.id)}><strong>{p.name}</strong><span>{p.code} · {p.kind}</span></button>)}
-   {activeTeam?.can_create_project&&<form onSubmit={e=>{e.preventDefault();if(!discard())return;void run(async()=>{const row=await createWithRetryKey(api,ROOT+'/'+team+'/projects',{...newProject,name:newProject.name.trim()});setProjects(old=>[...old.filter(p=>p.id!==row.id),row].sort((a,b)=>a.name.localeCompare(b.name)));setNewProject({name:'',code:'',kind:'low-rise'});await apply(row);setTab('hierarchy');setMessage(t('Project created.','Đã tạo dự án.'));});}}>
-    <h3>{t('New project','Dự án mới')}</h3><Field label={t('Project name','Tên dự án')} value={newProject.name} onChange={v=>setNewProject({...newProject,name:v})} required maxLength={160} disabled={busy}/><Field label={t('Project code','Mã dự án')} value={newProject.code} onChange={v=>setNewProject({...newProject,code:v.toUpperCase()})} required pattern="[A-Z0-9][A-Z0-9-]{0,15}" disabled={busy}/><Field label={t('Project type','Loại dự án')} value={newProject.kind} options={kinds.map(id=>({id,label:id==='low-rise'?t('Low-rise','Thấp tầng'):t('High-rise','Cao tầng')}))} onChange={v=>setNewProject({...newProject,kind:v})} disabled={busy}/><button disabled={busy}>{t('Create project draft','Tạo cấu hình dự án')}</button>
+   {activeTeam?.can_create_project&&<form onSubmit={e=>{e.preventDefault();if(createTooLarge||!discard())return;void run(async()=>{const row=await createWithRetryKey(api,ROOT+'/'+team+'/projects',createBody);setProjects(old=>[...old.filter(p=>p.id!==row.id),row].sort((a,b)=>a.name.localeCompare(b.name)));setNewProject({name:'',code:'',kind:'low-rise'});await apply(row);setTab('hierarchy');setMessage(t('Project created.','Đã tạo dự án.'));});}}>
+    <h3>{t('New project','Dự án mới')}</h3><Field label={t('Project name','Tên dự án')} value={newProject.name} onChange={v=>setNewProject({...newProject,name:v})} required maxLength={160} disabled={busy}/><Field label={t('Project code','Mã dự án')} value={newProject.code} onChange={v=>setNewProject({...newProject,code:v.toUpperCase()})} required pattern="[A-Z0-9][A-Z0-9-]{0,15}" disabled={busy}/><Field label={t('Project type','Loại dự án')} value={newProject.kind} options={kinds.map(id=>({id,label:id==='low-rise'?t('Low-rise','Thấp tầng'):t('High-rise','Cao tầng')}))} onChange={v=>{setReuseSaved(false);setNewProject({...newProject,kind:v});}} disabled={busy}/>
+    {copyAvailable&&<Toggle label={t('Reuse saved configuration from '+project.name,'Dùng lại cấu hình đã lưu của '+project.name)} checked={copying} onChange={setReuseSaved} disabled={busy}/>}
+    <div className="cfg-blueprint" aria-label={t('Project blueprint','Mẫu cấu hình dự án')}>
+     <strong>{copying?t('Saved structure','Cấu trúc đã lưu'):t('Starter structure','Cấu trúc mẫu')}</strong>
+     <ol>{blueprint.topology.levels.map(l=><li key={l.id}>{l.label}</li>)}</ol>
+     <p className="small">{blueprint.fields.length} {t('fields','trường dữ liệu')} · {blueprint.views.length} {t('views','giao diện')} · {blueprint.plans.length} {t('plan definitions','khai báo mặt bằng')}</p>
+     <p className="small">{t('Configuration only; no live inventory, media, permissions or workspace is copied.','Chỉ sao chép cấu hình; không sao chép giỏ hàng thật, hình ảnh, quyền truy cập hay workspace.')}</p>
+    </div>
+    {createTooLarge&&<p role="alert" className="alert">{t('The copied configuration is too large for creation. Use a starter or shorten the saved configuration.','Cấu hình sao chép quá lớn. Hãy dùng mẫu hoặc rút gọn cấu hình đã lưu.')}</p>}
+    <button disabled={busy||createTooLarge}>{t('Create project draft','Tạo cấu hình dự án')}</button>
    </form>}</>}
   </section>
   <section className="panel cfg-detail">{!draft?<p>{t('Select or create a project to configure its own hierarchy, fields and views.','Chọn hoặc tạo dự án để cấu hình cấu trúc, trường dữ liệu và giao diện riêng.')}</p>:<>

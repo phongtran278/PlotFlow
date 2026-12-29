@@ -32,3 +32,7 @@
 .team-media .quota-summary strong{font-size:20px}
 .team-media .quota-summary span{font-size:13px;color:var(--pf-muted)}
 @media(max-width:560px){.team-media .quota-summary{grid-template-columns:1fr}}
+
+.cfg-blueprint{border:1px solid var(--pf-line);border-radius:var(--pf-radius-card);padding:var(--pf-space-3);margin:var(--pf-space-3) 0;min-width:0;overflow-wrap:anywhere}
+.cfg-blueprint ol{display:flex;flex-direction:column;gap:var(--pf-space-1);margin:var(--pf-space-2) 0;padding-inline-start:var(--pf-space-6)}
+.cfg-blueprint p{margin:var(--pf-space-1-5) 0 0}

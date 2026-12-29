@@ -54,9 +54,13 @@ export const configMethods={
    const existing=await first(c,'SELECT id,name,code,kind FROM cms.team_projects WHERE team_id=$1 AND created_by=$2 AND create_request_id=$3',[t,a,requestKey]);
    if(!existing)fail(409,'duplicate_slug');
    if(existing.name!==d.name||existing.code!==d.code||existing.kind!==d.kind)fail(409,'idempotency_key_conflict');
+   if(d.configuration){
+    const same=await first(c,'SELECT draft=$3::jsonb AS matches FROM cms.team_config_revisions WHERE team_id=$1 AND project_id=$2 AND version=1',[t,existing.id,JSON.stringify(d.configuration)]);
+    if(!same?.matches)fail(409,'idempotency_key_conflict');
+   }
    return row(c,t,existing.id);
   }
-  await append(c,t,p.id,d.kind,1,configurationInput(starter(d.kind),d.kind),a,'create');return row(c,t,p.id);});},
+  await append(c,t,p.id,d.kind,1,configurationInput(d.configuration??starter(d.kind),d.kind),a,'create');return row(c,t,p.id);});},
  configurationGet(actor,t,p){return withActor(this,actor,t,c=>row(c,t,p));},
  configurationRevisions(actor,t,p){return withActor(this,actor,t,async c=>{await row(c,t,p);return (await c.query('SELECT version,action,created_at FROM cms.team_config_revisions WHERE team_id=$1 AND project_id=$2 ORDER BY version DESC LIMIT 100',[t,p])).rows;});},
  configurationSave(actor,t,p,expected,draft,restoreVersion,requestKey){return withActor(this,actor,t,async(c,a)=>{
