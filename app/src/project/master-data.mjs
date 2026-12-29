@@ -22,8 +22,11 @@ export async function matchMasterOriginals(assets,files){
  }
  return matched;
 }
-export async function uploadMasterOriginal(root,asset,file){
- const response=await fetch(masterAssetUrl(root,asset.asset_id),{method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(45000),headers:{'content-type':'image/webp'},body:file});
+// Explicit commands cannot be confused with binary uploads by a proxy.
+export const syncMasterOriginal=(root,asset)=>postMasterOriginal(root,asset,'application/json',JSON.stringify({action:'sync'}));
+export const uploadMasterOriginal=(root,asset,file)=>postMasterOriginal(root,asset,'image/webp',file);
+async function postMasterOriginal(root,asset,type,body){
+ const response=await fetch(masterAssetUrl(root,asset.asset_id),{method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(45000),headers:{'content-type':type},body});
  let data;try{data=await response.json()}catch{throw Error('cms_unavailable')}
  if(!response.ok||data?.ok!==true||data.assetId!==asset.asset_id)throw Error(data?.error||'master_original_upload_failed');
 }
