@@ -174,6 +174,25 @@ test('configuration creation retry: concurrent same-key writes, mismatched input
  await assert.rejects(repo.configurationCreateProject({...owner,subject:'team-b-admin'},t.id,input,pKey),{code:'configuration_not_found'});
 });
 
+test('project blueprint copy is atomic, isolated and safe to retry after later edits',async()=>{
+ const t=await repo.configurationCreateTeam(owner,{name:'Blueprint copy team'},crypto.randomUUID());
+ const origin=await repo.configurationCreateProject(owner,t.id,{name:'Source tower',code:'SRC',kind:'high-rise'},crypto.randomUUID());
+ const configuration=structuredClone(origin.draft);
+ configuration.fields[0].label='Căn hộ';
+ const input={name:'Copied tower',code:'COPY',kind:'high-rise',configuration},key=crypto.randomUUID();
+ const copies=await Promise.all(Array.from({length:4},()=>repo.configurationCreateProject(owner,t.id,input,key)));
+ assert.equal(new Set(copies.map(p=>p.id)).size,1);
+ const copy=copies[0];assert.notEqual(copy.id,origin.id);assert.deepEqual(copy.draft,configuration);
+ assert.equal((await repo.configurationRevisions(owner,t.id,copy.id)).length,1);
+ const changed=structuredClone(configuration);changed.fields[0].label='Edited later';
+ await repo.configurationSave(owner,t.id,copy.id,1,changed);
+ const replay=await repo.configurationCreateProject(owner,t.id,input,key);
+ assert.equal(replay.lock_version,2);assert.deepEqual(replay.draft,changed);
+ await assert.rejects(repo.configurationCreateProject(owner,t.id,{...input,configuration:changed},key),{code:'idempotency_key_conflict'});
+ assert.deepEqual((await repo.configurationGet(owner,t.id,origin.id)).draft,origin.draft);
+ await assert.rejects(repo.configurationCreateProject({...owner,subject:'team-b-admin'},t.id,input,crypto.randomUUID()),{code:'configuration_not_found'});
+});
+
 test('legacy creation receipts: concurrent retries return one record, no duplicate revisions or audit, scoped and immutable',async()=>{
  const key=crypto.randomUUID(),d={...draft,slug:'retry-legacy-entry'};
  const entries=await Promise.all(Array.from({length:6},()=>repo.create(owner,d,key)));

@@ -19,3 +19,12 @@ test('invalid acknowledgement retains key; different payload and team use differ
 test('database validation errors explain how to correct the input in both languages',()=>{
  for(const code of ['body_too_large','invalid_text'])for(const lang of ['vi','en'])assert.ok(creationErrorMessage(new Error(code),lang));
 });
+
+test('nested blueprint key order survives reload but array order remains significant',async()=>{
+ const m=new Map(),storage={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)},keys=[];
+ const api=async(_p,{requestKey})=>{keys.push(requestKey);return {};};
+ for(const configuration of [{fields:[{id:'a',label:'A'},{id:'b',label:'B'}]},{fields:[{label:'A',id:'a'},{label:'B',id:'b'}]},{fields:[{id:'b',label:'B'},{id:'a',label:'A'}]}]){
+  await assert.rejects(createWithRetryKey(api,'/projects',{name:'Tower',configuration},storage),/creation_response_unverified/);
+ }
+ assert.equal(keys[0],keys[1]);assert.notEqual(keys[1],keys[2]);
+});

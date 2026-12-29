@@ -2,7 +2,7 @@
 // create request reuses the key after network failure or refresh. Only the
 // payload hash and opaque UUID are stored, never the form body.
 export async function createWithRetryKey(api,path,body,storage=globalThis.sessionStorage){
- const canonical=JSON.stringify([path,Object.entries(body).sort(([a],[b])=>a.localeCompare(b))]);
+ const canonical=JSON.stringify([path,Object.entries(body).sort(([a],[b])=>a.localeCompare(b)).map(([key,value])=>[key,sorted(value)])]);
  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical)));
  const slot='plotflow.cms.create.'+Array.from(digest,v=>v.toString(16).padStart(2,'0')).join('');
  let key=storage.getItem(slot);

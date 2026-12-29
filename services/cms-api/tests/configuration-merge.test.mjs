@@ -39,7 +39,7 @@ test('view and default view are a single conflict group; object order does not i
 test('cross-section reference problems remain visible to the canonical validator',()=>{
  const base=starter('low-rise'),mine=structuredClone(base),latest=structuredClone(base);
  // Local removed a grouping field and its references, remote created a new template referencing it.
- mine.fields=mine.fields.filter(f=>f.id!=='row');mine.views[0].fieldIds=mine.views[0].fieldIds.filter(id=>id!=='row');
+ mine.fields=mine.fields.filter(f=>f.id!=='row');mine.views=mine.views.map(v=>({...v,fieldIds:v.fieldIds.filter(id=>id!=='row'),groupBy:v.groupBy.filter(id=>id!=='row')}));
  latest.templates.push({id:'overview',label:'Remote template',target:'overview',adapterId:'unverified',version:1,fieldIds:['unit_code','row']});
  assert.equal(reviewProjectConfiguration(mine).valid,true);assert.equal(reviewProjectConfiguration(latest).valid,true);
  const result=mergeConfiguration(base,mine,latest);
