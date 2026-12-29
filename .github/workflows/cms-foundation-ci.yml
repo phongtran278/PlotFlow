@@ -70,7 +70,7 @@ jobs:
           CMS_TEST_URL: postgresql://plotflow_cms_staging_app:cms-fixture-app-only@127.0.0.1:5432/plotflow_cms_staging
           CMS_CI_POSTGRES_PASSWORD: cms-fixture-admin-only
         run: npm run test:postgres
-      - run: node --test app/tests/cms-gateway.test.mjs
+      - run: node --test app/tests/cms-gateway.test.mjs app/tests/plan-marker-geometry.test.mjs
   admin-build:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

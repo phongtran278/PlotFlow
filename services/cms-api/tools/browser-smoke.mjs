@@ -7,7 +7,7 @@ const dist=path.resolve(import.meta.dirname,'../dist');const legacyKeys=new Map(
 let record=null,media=null,imageBytes=null,project=null,landing=null,rejectFirstUpload=true,failBlogList=false,failConflictGet=false;const mediaId='00000000-0000-0000-0000-000000000031';const testImage=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAUCAYAAADskT9PAAAAPElEQVR4nGP8f8KogoEIILusoJ0YdaQCJloYOuqAUQeMOmDUAaQARpm8Rf8H0gEDHgKjDhh1wKgDRh0AAGn7Bn0v8/LXAAAAAElFTkSuQmCC','base64');
 const cfgRoot='/v1/cms/admin/configuration/teams',cfgTeam='00000000-0000-0000-0000-000000000050',cfgProject='00000000-0000-0000-0000-000000000051';
 const towerId='00000000-0000-0000-0000-000000000053';
-let savedTowerInventory=null;const plans=new Map();
+let savedTowerInventory=null,towerPlanCanEdit=true;const plans=new Map();
 let tower={id:towerId,team_id:cfgTeam,name:'Tower fixture',code:'TOWER',kind:'high-rise',lock_version:1,can_edit:true,draft:starter('high-rise')};
 let teamDraft=null,configDraft=null,copiedConfig=null,tenantOnly=false,configHistory=[],failHistory=false,releaseSave=null,failLatest=false,teamRequestKey=null,projectRequestKey=null;
 const blogFixtures=Array.from({length:105},(_,i)=>({id:'pagination-'+(i+1),title:'Paging article '+(i+1),slug:'paging-'+(i+1),locale:'en',lock_version:1,published_revision_id:i<63?'published':null}));
@@ -25,8 +25,8 @@ const server=createServer(async(req,res)=>{const url=new URL(req.url,'http://loc
   }
   else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+towerId+'/plan/common'){
    const d=req.method==='PUT'?await body():null,key=d?JSON.stringify(d.scope):url.searchParams.get('scope');
-   if(d){assert.equal(d.inventoryVersion,savedTowerInventory.version);assert.equal(d.expectedVersion,plans.get(key)?.version??0);plans.set(key,{version:d.expectedVersion+1,assetId:d.assetId,pins:d.pins});}
-   data={version:0,assetId:null,pins:[],...plans.get(key),configurationVersion:tower.lock_version,inventoryVersion:savedTowerInventory.version,canEdit:true};
+   if(d){assert.equal(towerPlanCanEdit,true);assert.equal(d.inventoryVersion,savedTowerInventory.version);assert.equal(d.expectedVersion,plans.get(key)?.version??0);plans.set(key,{version:d.expectedVersion+1,assetId:d.assetId,pins:d.pins});}
+   data={version:0,assetId:null,pins:[],...plans.get(key),configurationVersion:tower.lock_version,inventoryVersion:savedTowerInventory.version,canEdit:towerPlanCanEdit};
   }
   else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+towerId&&req.method==='GET')data=tower;
   else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+cfgProject+'/revisions'){if(failHistory){failHistory=false;res.statusCode=503;data={error:'cms_unavailable'};}else data={revisions:configHistory};}
@@ -166,13 +166,57 @@ await towerPage.getByLabel('Marker unit',{exact:true}).selectOption({label:'01'}
 await towerPage.getByRole('button',{name:'Place marker',exact:true}).click();
 await towerPage.getByRole('button',{name:'Save floorplan',exact:true}).click();
 await towerPage.getByText('Plan version: 1',{exact:true}).waitFor();
+// Drag moves only the local marker; the same scoped revision must be explicitly saved.
+const marker=towerPage.getByRole('button',{name:'Open unit 01',exact:true});
+await marker.scrollIntoViewIfNeeded();
+const startBox=await marker.boundingBox();
+const planBox=await towerPage.getByAltText('Floor plan fixture',{exact:true}).boundingBox();
+assert.ok(startBox&&planBox);
+const sx=startBox.x+startBox.width/2,sy=startBox.y+startBox.height/2;
+await towerPage.mouse.move(sx,sy);await towerPage.mouse.down();
+await towerPage.mouse.move(sx+planBox.width*0.2,sy+planBox.height*0.1,{steps:5});
+await towerPage.mouse.up();
+await towerPage.getByText('Unsaved changes — save before leaving this floor.').waitFor();
+assert.equal(await towerPage.getByRole('radio',{name:'Overview',exact:true}).isChecked(),true);
+assert.equal(plans.get(JSON.stringify(['A','10'])).pins[0].x,50);
+assert.ok(Math.abs(parseFloat(await towerPage.getByLabel('X (%)').inputValue())-70)<1);
+assert.ok(Math.abs(parseFloat(await towerPage.getByLabel('Y (%)').inputValue())-60)<1);
+await towerPage.getByRole('button',{name:'Save floorplan',exact:true}).click();
+await towerPage.getByText('Plan version: 2',{exact:true}).waitFor();
+const savedPoint=plans.get(JSON.stringify(['A','10'])).pins[0];
+assert.ok(Math.abs(savedPoint.x-70)<1&&Math.abs(savedPoint.y-60)<1);
+// Cancellation discards transient drag and does not create another revision.
+await marker.scrollIntoViewIfNeeded();
+const cancelBox=await marker.boundingBox();
+const cx=cancelBox.x+cancelBox.width/2,cy=cancelBox.y+cancelBox.height/2;
+await towerPage.mouse.move(cx,cy);await towerPage.mouse.down();
+await towerPage.mouse.move(cx-30,cy-20,{steps:3});
+await marker.dispatchEvent('pointercancel',{pointerId:1,pointerType:'mouse',isPrimary:true,bubbles:true});
+await towerPage.mouse.up();
+assert.equal(await towerPage.getByRole('button',{name:'Save floorplan',exact:true}).isDisabled(),true);
+assert.equal(plans.get(JSON.stringify(['A','10'])).version,2);
+
 await towerPage.reload();await towerPage.getByText('Saved inventory · 3 units',{exact:true}).waitFor();
 await towerPage.getByLabel('Tòa',{exact:true}).selectOption('A');
 await towerPage.getByLabel('Tầng',{exact:true}).selectOption('11');
 await towerPage.getByText('Plan version: 0',{exact:true}).waitFor();
 assert.equal(await towerPage.getByRole('button',{name:'Open unit 01',exact:true}).count(),0);
 await towerPage.getByLabel('Tầng',{exact:true}).selectOption('10');
-await towerPage.getByRole('button',{name:'Open unit 01',exact:true}).click();
+await towerPage.getByText('Plan version: 2',{exact:true}).waitFor();
+const restoredMarker=towerPage.getByRole('button',{name:'Open unit 01',exact:true});
+await restoredMarker.waitFor();
+const restoredPoint=await restoredMarker.evaluate(el=>({x:parseFloat(el.style.left),y:parseFloat(el.style.top)}));
+assert.deepEqual(restoredPoint,{x:savedPoint.x,y:savedPoint.y});
+// Viewers can still open Detail, but cannot move or save markers.
+towerPlanCanEdit=false;
+await towerPage.reload();await towerPage.getByText('Saved inventory · 3 units',{exact:true}).waitFor();
+await towerPage.getByLabel('Tòa',{exact:true}).selectOption('A');
+await towerPage.getByLabel('Tầng',{exact:true}).selectOption('10');
+await restoredMarker.waitFor();
+assert.equal(await restoredMarker.getAttribute('data-movable'),null);
+assert.equal(await towerPage.getByRole('button',{name:'Save floorplan',exact:true}).count(),0);
+await restoredMarker.click();
+towerPlanCanEdit=true;
 await towerPage.getByText('55.5 m²',{exact:true}).waitFor();
 assert.equal(await towerPage.getByText('75 m²',{exact:true}).count(),0);
 await towerPage.setViewportSize({width:390,height:844});
