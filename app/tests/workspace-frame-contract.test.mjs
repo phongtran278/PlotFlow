@@ -17,6 +17,10 @@ test('Overview and Detail share actual frame components, including empty Overvie
  assert.match(frames,/data-workspace-frame="overview"/);
  assert.match(frames,/data-workspace-frame="detail"/);
  assert.doesNotMatch(frames,/localStorage|sessionStorage|fetch\(|masterAssetUrl/);
+ // Keep shared presentation primitives stylesheet-free: the established shell controls cascade order.
+ assert.doesNotMatch(frames,/import [^\n]+\.css/);
+ assert.match(overview,/import "\.\/OverviewWorkspace\.css";\s*import "\.\/OverviewHandoverTabs\.css";/);
+ assert.match(configured,/import ['"]\.\.\/product\/WorkspaceDesignSystem\.css['"]/);
 });
 test('configured high-rise artwork consumes verified scoped data without using the legacy raster or inventory runtime',()=>{
  assert.match(floor,/masterAssetUrl\(root,asset_id\)/);

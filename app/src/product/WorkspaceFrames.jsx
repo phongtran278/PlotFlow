@@ -1,7 +1,5 @@
 import React,{forwardRef} from "react";
 import {PFButton} from "../design-system/PlotFlowControls.jsx";
-import "./WorkspaceDesignSystem.css";
-import "./OverviewWorkspace.css";
 
 const join=(base,extra="")=>[base,extra].filter(Boolean).join(" ");
 

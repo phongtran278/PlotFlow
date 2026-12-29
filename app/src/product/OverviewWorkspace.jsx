@@ -9,6 +9,7 @@ import { t } from "../i18n/language.js";
 import ProjectScopeControls from "./ProjectScopeControls.jsx";
 import GuestOverviewPreview from "./GuestOverviewPreview.jsx";
 import {OverviewWorkspaceFrame,OverviewWorkspaceHeader,OverviewWireframe} from "./WorkspaceFrames.jsx";
+import "./OverviewWorkspace.css";
 import "./OverviewHandoverTabs.css";
 
 const OVERVIEW_RENDER_MODE = "raster";

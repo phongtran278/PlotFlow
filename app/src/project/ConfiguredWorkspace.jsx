@@ -1,6 +1,9 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {PFButton,PFSelect,PFPanel,PFSegmentedControl,PFInspectorSection} from '../design-system/PlotFlowControls.jsx';
 import {isWorkspaceId,workspaceFromSavedProject,MAX_CSV_BYTES,inventoryTemplate,importInventoryCsv,filterUnits,groupUnits,displayField} from './configuredWorkspace.mjs';
+// Standalone CMS build does not load ProductShell's canonical stylesheet entry.
+import '../product/WorkspaceDesignSystem.css';
+import '../product/OverviewWorkspace.css';
 import './ConfiguredWorkspace.css';
 import ConfiguredPlanPreview from './ConfiguredPlanPreview.jsx';
 import MasterFloorplan from './MasterFloorplan.jsx';
