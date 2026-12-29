@@ -11,7 +11,6 @@ import "../src/product/DetailExperience.css";
 import "../src/styles/plotflow-tokens.css";
 import "../src/components/CommercialShell.css";
 import "./site.css";
-import "./material-home.css";
 import { useLanguage } from "../src/i18n/LanguageSwitch.jsx";
 import { t } from "../src/i18n/language.js";
 import { readWorkspaceSession, workspaceReturnPath } from "../src/project/workspaceSessionRoute.js";
@@ -116,7 +115,6 @@ function PublicSite() {
     content = <ProductShell guest onExitWorkspace={openHome} onSignIn={signIn} onConnect={connectSheet} />;
   } else {
     content = <HomeLanding onOpenProject={openProjects} onOpenPricing={openPricing} onSignIn={signIn} accountAction={accountAction}
-      material={import.meta.env.VITE_PLOTFLOW_MATERIAL_HOME === "1"}
       publicProjects={featured}
       onViewProject={openProject} />;
   }
