@@ -123,6 +123,7 @@ body.pf-product-overview .pf-overview-hierarchy > .pf-overview-header-actions {
   font: 600 var(--pf-type-label)/1.2 var(--pf-font-ui);
   text-transform: none;
   letter-spacing: 0;
+  white-space: nowrap;
 }
 .pf-overview-inventory-context .pf-ds-select {
   width: auto;
