@@ -20,3 +20,10 @@
 .pf-cw-table td,.pf-cw-table th{padding:var(--pf-space-2);border-bottom:1px solid var(--pf-line);text-align:start}
 @media(max-width:1024px){.pf-configured-workspace{padding:var(--pf-workspace-grid-margin-tablet)}.pf-cw-grid{grid-template-columns:repeat(var(--pf-workspace-grid-columns-tablet),minmax(0,1fr));gap:var(--pf-workspace-grid-gutter-tablet)}.pf-cw-stage{grid-column:span var(--pf-workspace-grid-stage-span-tablet)}}
 @media(max-width:760px){.pf-configured-workspace{padding:var(--pf-workspace-grid-margin-mobile)}.pf-cw-grid{grid-template-columns:repeat(var(--pf-workspace-grid-columns-mobile),minmax(0,1fr));gap:var(--pf-workspace-grid-gutter-mobile)}.pf-cw-stage,.pf-cw-rail{grid-column:1/-1}}
+
+/* Product mode consumes the same spacing/control/surface tokens as the existing shell. */
+.pf-cw-product{min-height:calc(100dvh - 70px)}
+.pf-cw-product .pf-overview-intro{padding:0;margin-bottom:var(--pf-space-6)}
+.pf-cw-product-tools{margin:0;padding:var(--pf-space-3) var(--pf-workspace-grid-margin);border-bottom:1px solid var(--pf-line);background:var(--pf-surface-raised);align-items:center}
+.pf-cw-product-detail{height:calc(100dvh - 70px);display:flex;flex-direction:column;min-height:0}
+@media(max-width:760px){.pf-cw-product-detail{height:auto;min-height:calc(100dvh - 70px)}.pf-cw-product-tools{padding:var(--pf-space-3)}}

@@ -27,6 +27,7 @@ import MemoryGovernor from "./components/MemoryGovernor.jsx";
 import LotTileRuntime from "./components/LotTileRuntime.jsx";
 import ProductShell from "./product/ProductShell.jsx";
 import { getProjectById } from "./product/projectCatalog.js";
+import { cmsProductEnabled, isCmsProjectRoute } from "./product/cmsProjectCatalog.mjs";
 import { projectRouteId } from "./project/ProjectWorkspacePolicy.js";
 import PlotFlowDesignSystem from "./design-system/PlotFlowDesignSystem.jsx";
 import DetailModeRecovery from "./product/DetailModeRecovery.jsx";
@@ -228,7 +229,7 @@ function currentProjectSkipsLegacyStartup() {
   const parts = location.pathname.split("/").filter(Boolean);
   const id = parts[0] === "projects" ? projectRouteId(parts[1]) : new URLSearchParams(location.search).get("project");
   const project = getProjectById(id);
-  return Boolean(project?.previewOnly || project?.profile?.inventoryWorkspace);
+  return Boolean(project?.previewOnly || project?.profile?.inventoryWorkspace || (cmsProductEnabled(location.hostname) && isCmsProjectRoute(id)));
 }
 
 let legacyStartup;
@@ -279,3 +280,4 @@ async function startPlotFlow() {
 }
 
 void startPlotFlow();
+

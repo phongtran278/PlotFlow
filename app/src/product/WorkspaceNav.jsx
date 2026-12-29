@@ -39,14 +39,16 @@ export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, o
         <button type="button" className={mode === "overview" ? "active" : ""} aria-current={mode === "overview" ? "page" : undefined} onClick={() => onMode("overview")}>{useDesignSystem && <PlotFlowIcon name="overview" />}{t("Overview")}</button>
         <button type="button" className={mode === "detail" ? "active" : ""} aria-current={mode === "detail" ? "page" : undefined} onClick={() => onMode("detail")}>{useDesignSystem && <PlotFlowIcon name="detail" />}{t("Detail")}</button>
       </nav>
-        {!onSignIn && (mode === "overview" || mode === "detail") && <DailyInsight />}
+        {!onSignIn && (mode === "overview" || mode === "detail") && !project?.cmsWorkspace && <DailyInsight />}
       </div>}
       <div className="pf-shell-nav-right">
         <div className="pf-shell-nav-context">{project?.name || "Project"}</div>
         <LanguageSwitch />
+        {project?.cmsWorkspace?.canEdit && <a className="pf-shell-nav-back" href={"/admin?"+new URLSearchParams({workspace:project.cmsWorkspace.projectId,team:project.cmsWorkspace.teamId,lang:document.documentElement.lang==="en"?"en":"vi"})}>{t("Quản trị dự án")}</a>}
         {onSignIn ? <button type="button" className="pf-global-nav-signin" onClick={onSignIn} aria-haspopup="dialog">{t("Sign in")}</button>
-          : !project?.previewOnly && <>{canUseWorkspaceRecords(project?.id) ? <WorkspaceAccount /> : <ArtworkProfile projectId={project?.id} />}{project?.profile?.features?.designSaveControls && (mode === "overview" || mode === "detail") && <DesignSaveControls />}{!project?.profile?.inventoryWorkspace && <CloudSaveStatus compact />}</>}
+          : !project?.previewOnly && !project?.cmsWorkspace && <>{canUseWorkspaceRecords(project?.id) ? <WorkspaceAccount /> : <ArtworkProfile projectId={project?.id} />}{project?.profile?.features?.designSaveControls && (mode === "overview" || mode === "detail") && <DesignSaveControls />}{!project?.profile?.inventoryWorkspace && <CloudSaveStatus compact />}</>}
       </div>
     </header>
   );
 }
+
