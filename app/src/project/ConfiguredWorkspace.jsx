@@ -3,6 +3,7 @@ import {PFButton,PFSelect,PFPanel,PFSegmentedControl,PFInspectorSection} from '.
 import {isWorkspaceId,workspaceFromSavedProject,MAX_CSV_BYTES,inventoryTemplate,importInventoryCsv,filterUnits,groupUnits,displayField} from './configuredWorkspace.mjs';
 import './ConfiguredWorkspace.css';
 import ConfiguredPlanPreview from './ConfiguredPlanPreview.jsx';
+import HighRiseDetailStudio from './HighRiseDetailStudio.jsx';
 
 const ROOT='/configuration/teams';
 const errors={
@@ -83,6 +84,9 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi'}){
   }catch(e){setFileError(e.message);}
  };
  if(!model)return <main className="pf-configured-workspace"><a href="/admin">{t('Back to CMS','Về CMS')}</a><p role={error?'alert':'status'}>{busy?t('Loading saved configuration…','Đang tải cấu hình đã lưu…'):message(error)}</p>{error&&<PFButton onClick={()=>setReload(v=>v+1)}>{t('Retry','Thử lại')}</PFButton>}</main>;
+ const canDesign=model.kind==='high-rise'&&model.modules.includes('detail');
+ const stagingDesign=canDesign&&new URLSearchParams(window.location.search).get('view')==='detail-design';
+ if(stagingDesign)return <HighRiseDetailStudio model={model} rows={rows} inventoryBusy={inventoryBusy} fileName={fileName} onImport={importFile} onDownload={download} fileError={fileError?message(fileError):''} storageError={storageError?message(storageError):''}/>;
  const fields=new Map(model.fields.map(f=>[f.id,f]));
  const view=model.views.find(v=>v.id===viewId)??model.views[0];
  const filtered=filterUnits(rows,scope),visible=filtered.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE);
@@ -94,6 +98,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi'}){
  return <main className="pf-configured-workspace">
   <header className="pf-cw-header">
    <div><a href="/admin">{t('Back to CMS','Về CMS')}</a><h1>{model.name}</h1><p>{t('Private configuration preview','Workspace xem thử riêng tư')} · v{model.version}</p></div>
+   {canDesign&&<a href={'/admin?'+new URLSearchParams({workspace:model.id,team:model.teamId,lang,view:'detail-design'})}>{t('Open Detail design preview','Mở Chấm chi tiết')} ↗</a>}
    <PFButton disabled={inventoryBusy} onClick={()=>setReload(v=>v+1)}>{t('Reload saved configuration','Tải lại cấu hình đã lưu')}</PFButton>
   </header>
   <p className="pf-cw-notice">{t('Staging workspace. Only explicitly saved inventory persists; local preview is temporary. Saved floorplan bindings require the staging feature; artwork export is not activated.','Workspace staging. Chỉ giỏ hàng được lưu mới tồn tại lâu dài; bản xem thử là tạm thời. Lưu vị trí căn trên mặt bằng cần bật tính năng staging; chưa kích hoạt xuất thiết kế.')}</p>
