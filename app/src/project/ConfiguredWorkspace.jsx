@@ -4,7 +4,7 @@ import {isWorkspaceId,workspaceFromSavedProject,MAX_CSV_BYTES,inventoryTemplate,
 import './ConfiguredWorkspace.css';
 import ConfiguredPlanPreview from './ConfiguredPlanPreview.jsx';
 import MasterFloorplan from './MasterFloorplan.jsx';
-import {masterRows} from './master-data.mjs';
+import {masterRows,matchMasterOriginals,uploadMasterOriginal} from './master-data.mjs';
 import HighRiseDetailStudio from './HighRiseDetailStudio.jsx';
 import {InventorySourceButton,InventorySourceDialog} from '../product/InventorySourceDialog.jsx';
 import {t as uiText} from '../i18n/language.js';
@@ -35,10 +35,10 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
  const setMode=embedded?onProductMode:setLocalMode;
  const importEpoch=useRef(0);
  const [stored,setStored]=useState(null),[rawCsv,setRawCsv]=useState(null),[inventoryBusy,setInventoryBusy]=useState(false),[storageError,setStorageError]=useState('');
- const [master,setMaster]=useState(null),[masterBusy,setMasterBusy]=useState(false),[masterError,setMasterError]=useState(''),[syncProgress,setSyncProgress]=useState('');
+ const [master,setMaster]=useState(null),[masterBusy,setMasterBusy]=useState(false),[masterError,setMasterError]=useState(''),[syncProgress,setSyncProgress]=useState(''),[importStatus,setImportStatus]=useState('');
  const masterPath=ROOT+'/'+teamId+'/projects/'+projectId+'/master-data';
  useEffect(()=>{
-  let live=true;setMaster(null);setMasterError('');setMasterBusy(true);
+  let live=true;setMaster(null);setMasterError('');setImportStatus('');setMasterBusy(true);
   if(!model||model.kind!=='high-rise'){setMasterBusy(false);return;}
   api(masterPath,{signal:AbortSignal.timeout(25000)}).then(data=>{if(live&&Array.isArray(data.units))setMaster(data)}).catch(e=>{if(live&&e.message!=='not_found')setMasterError(e.message)}).finally(()=>live&&setMasterBusy(false));
   return()=>{live=false};
@@ -54,6 +54,19 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
    setSyncProgress('Đang xác minh dữ liệu…');
    setMaster(await api(masterPath,{method:'POST',signal:AbortSignal.timeout(90000)}));
   }catch(e){setMasterError(e.message)}finally{setSyncProgress('')}
+ };
+ const importOriginals=async e=>{
+  const files=Array.from(e.target.files||[]);e.target.value='';
+  if(!files.length||!master?.canSync||syncProgress)return;
+  setMasterError('');setImportStatus('');setSyncProgress('Đang xác minh SHA-256…');
+  try{
+   const matched=await matchMasterOriginals(master.assets,files);
+   let done=0;
+   for(const {asset,file} of matched){await uploadMasterOriginal(masterPath,asset,file);setSyncProgress(++done+' / '+matched.length);}
+   setSyncProgress('Đang xác minh kho ảnh…');
+   try{setMaster(await api(masterPath,{method:'POST',signal:AbortSignal.timeout(90000)}));setImportStatus('Đã xác minh đủ ảnh gốc. Tải lại trang để xem ảnh.');}
+   catch(error){if(error.message!=='master_assets_incomplete')throw error;setImportStatus('Đã nhập '+done+' ảnh gốc đã xác minh; kho còn thiếu ảnh. Tải lại trang để xem ảnh đã nhập.');}
+  }catch(error){setMasterError(error.message)}finally{setSyncProgress('')}
  };
  const inventoryPath=ROOT+'/'+teamId+'/projects/'+projectId+'/inventory/'+inventoryId;
  useEffect(()=>{
@@ -111,7 +124,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
  };
  if(!model)return <main className="pf-configured-workspace">{!embedded&&<a href="/admin">{t('Back to CMS','Về CMS')}</a>}<p role={error?'alert':'status'}>{busy?t('Loading saved configuration…','Đang tải cấu hình đã lưu…'):message(error)}</p>{error&&<PFButton onClick={()=>setReload(v=>v+1)}>{t('Retry','Thử lại')}</PFButton>}</main>;
  const detailRows=master?masterRows(master,rows):rows;
- const masterStatus=<>{masterBusy&&<span role="status">Đang tải dữ liệu căn hộ…</span>}{master&&<div className="pf-master-sync"><span>{master.units.length} căn · {master.storage==='azure'?'Đã lưu kho dự án':'Bản dữ liệu staging'}</span>{master.storage!=='azure'&&master.canSync&&<PFButton disabled={!!syncProgress} onClick={syncMaster}>{syncProgress||'Đồng bộ kho dự án'}</PFButton>}</div>}{masterError&&<span role="alert">Không đồng bộ được dữ liệu căn hộ ({masterError}).</span>}</>;
+ const masterStatus=<>{masterBusy&&<span role="status">Đang tải dữ liệu căn hộ…</span>}{master&&<div className="pf-master-sync"><span>{master.units.length} căn · {master.storage==='azure'?'Đã lưu kho dự án':'Bản dữ liệu staging'}</span>{master.storage!=='azure'&&master.canSync&&<PFButton disabled={!!syncProgress} onClick={syncMaster}>{syncProgress||'Đồng bộ kho dự án'}</PFButton>}{master.storage!=='azure'&&master.canSync&&<label className="pf-cw-upload">Nhập ảnh gốc WebP<input type="file" multiple accept=".webp,image/webp" disabled={!!syncProgress} onChange={importOriginals}/></label>}{importStatus&&<span role="status">{importStatus}</span>}</div>}{masterError&&<span role="alert">Không đồng bộ được dữ liệu căn hộ ({masterError}).</span>}</>;
  const canDesign=model.kind==='high-rise'&&model.modules.includes('detail');
  const stagingDesign=!embedded&&canDesign&&new URLSearchParams(window.location.search).get('view')==='detail-design';
  if(stagingDesign)return <HighRiseDetailStudio model={model} rows={detailRows} master={master} masterRoot={masterPath} inventoryBusy={inventoryBusy} fileName={fileName} onImport={importFile} onDownload={download} fileError={fileError?message(fileError):''} storageError={storageError?message(storageError):''}/>;
