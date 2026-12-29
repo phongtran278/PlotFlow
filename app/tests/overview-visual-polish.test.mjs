@@ -35,3 +35,11 @@ test("Detail & Overview labels have complete EN/VI translations", () => {
     assert.notEqual(messages[key].en, messages[key].vi, `Expected distinct EN translation for "${key}"`);
   }
 });
+
+test("Overview header select hugs content and command bar groups view/export cleanly", () => {
+  const tabsCss = readFileSync(new URL("../src/product/InventoryTabs.css", import.meta.url), "utf8");
+  const headerCss = readFileSync(new URL("../src/product/OverviewHandoverTabs.css", import.meta.url), "utf8");
+  assert.match(tabsCss, /\.pf-overview-inventory-context \.pf-ds-select \{[^}]*width:\s*auto;/);
+  assert.match(headerCss, /\.pf-overview-header-commandbar \.pf-auto-shape-status \{/);
+  assert.match(headerCss, /\.pf-overview-header-commandbar > \.pf-overview-header-guides \{[^}]*margin-inline-start:\s*auto;/);
+});

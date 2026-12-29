@@ -80,6 +80,60 @@ body.pf-product-overview .pf-overview-header-commandbar {
   flex-wrap: wrap;
   justify-content: flex-start !important;
   overflow: visible !important;
+  row-gap: var(--pf-space-2);
+  column-gap: var(--pf-space-3);
+}
+body.pf-product-overview .pf-overview-header-commandbar > .pf-editor-tools {
+  gap: var(--pf-space-1-5);
+  padding: var(--pf-space-1) var(--pf-space-2);
+  min-height: 38px;
+  border-radius: var(--pf-radius-button);
+  flex-wrap: wrap;
+}
+body.pf-product-overview .pf-overview-header-commandbar > .pf-editor-tools .pf-overview-zoom-divider {
+  margin-inline: var(--pf-space-1);
+}
+body.pf-product-overview .pf-overview-header-commandbar .pf-auto-shape-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 var(--pf-space-2);
+  border-radius: var(--pf-radius-pill);
+  background: var(--pf-surface-soft);
+  color: var(--pf-muted);
+  font-size: var(--pf-type-label);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+body.pf-product-overview .pf-overview-header-commandbar .pf-auto-shape-status:empty {
+  display: none;
+}
+body.pf-product-overview .pf-overview-header-commandbar .pf-stroke-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pf-space-1-5);
+  height: 30px;
+  padding: 0 var(--pf-space-2);
+  border-radius: var(--pf-radius-sm);
+  background: var(--pf-surface);
+  color: var(--pf-muted);
+  font-size: var(--pf-type-label);
+}
+body.pf-product-overview .pf-overview-header-commandbar .pf-pen-preset-select,
+body.pf-product-overview .pf-overview-header-commandbar .pf-auto-reset-tool {
+  height: 30px;
+  font-size: var(--pf-type-callout);
+}
+body.pf-product-overview .pf-overview-header-commandbar > .pf-auto-arrange-proxy,
+body.pf-product-overview .pf-overview-header-commandbar > .pf-overview-header-guides > summary,
+body.pf-product-overview .pf-overview-header-commandbar > .pf-overview-header-view,
+body.pf-product-overview .pf-overview-header-commandbar > .pf-export-menu > summary {
+  min-height: var(--pf-control-h-comfortable);
+}
+@media (min-width: 1181px) {
+  body.pf-product-overview .pf-overview-header-commandbar > .pf-overview-header-guides {
+    margin-inline-start: auto;
+  }
 }
 body.pf-product-overview .pf-overview-header-commandbar .pf-overview-header-view button {
   display: inline-flex;
