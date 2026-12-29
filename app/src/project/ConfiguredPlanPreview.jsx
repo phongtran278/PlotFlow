@@ -43,7 +43,7 @@ export default function ConfiguredPlanPreview({api,model,scope,rows,inventoryId,
   <p>{saved?t('Select a unit and click on the floorplan to place or move its marker. Save to keep changes.','Chọn căn rồi bấm lên mặt bằng để đặt hoặc di chuyển điểm. Lưu để giữ thay đổi.'):t('Preview only until the saved inventory and floorplan feature are available.','Chỉ xem thử cho đến khi giỏ hàng được lưu và tính năng mặt bằng được bật.')}</p>
   {loading&&<p role="status">{t('Loading saved plan…','Đang tải mặt bằng…')}</p>}
   {notice&&<p role="status">{notice}</p>}
-  {saved&&dirty&&<p role="status">{t('Unsaved changes — save before leaving this floor.','Chưa lưu thay đổi — hãy lưu trước khi chuyển tầng.')}</p>
+  {saved&&dirty&&<p role="status">{t('Unsaved changes — save before leaving this floor.','Chưa lưu thay đổi — hãy lưu trước khi chuyển tầng.')}</p>}
   {saved?.assetId&&assetsLoaded&&!loading&&!assets.some(a=>a.id===saved.assetId)&&<p>{t('Saved image is unavailable or archived. Choose an active project image.','Ảnh đã lưu không khả dụng hoặc đã lưu trữ. Hãy chọn ảnh đang hoạt động.')}</p>}
   {!exactScope?<p>{t('Select every hierarchy level first.','Hãy chọn đầy đủ các cấp vị trí trước.')}</p>:error?<p>{t('Project media is unavailable.','Chưa truy cập được kho ảnh dự án.')}</p>:<>
    <PFSelect label={t('Plan image','Ảnh mặt bằng')} aria-label={t('Plan image','Ảnh mặt bằng')} value={assetId} disabled={!editable||loading||saving} onChange={e=>{if(Object.keys(pins).length&&!window.confirm(t('Change image and reset all markers?','Đổi ảnh và xóa toàn bộ điểm định vị?')))return;setAsset(e.target.value);setPins({});setReady(false);setDirty(true);}}>
