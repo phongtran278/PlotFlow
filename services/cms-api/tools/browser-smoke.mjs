@@ -97,7 +97,9 @@ await page.getByText('Configuration saved.').waitFor();
 assert.equal(configDraft.lock_version,6);assert.equal(configDraft.draft.fields[0].label,'Second local choice');
 // Required field and raster locator form guards.
 await page.getByRole('button',{name:'Views',exact:true}).click();
-assert.equal(await page.getByRole('checkbox',{name:'Second local choice',exact:true}).isDisabled(),true);
+const requiredUnitCodeControls=page.getByRole('checkbox',{name:'Second local choice',exact:true});
+assert.equal(await requiredUnitCodeControls.count(),3);
+for(const control of await requiredUnitCodeControls.all())assert.equal(await control.isDisabled(),true);
 await page.getByRole('button',{name:'Plans',exact:true}).click();
 await page.getByRole('button',{name:'+ Add plan definition'}).click();
 await page.getByLabel('Source format').last().selectOption('raster-image');
