@@ -1086,7 +1086,6 @@ export default function OverviewPenRuntime() {
         autoStatus.className = "pf-auto-shape-status";
         autoStatus.setAttribute("role", "status");
         autoStatus.setAttribute("aria-live", "polite");
-        autoStatus.style.cssText = "font-size:9px;max-width:170px;overflow-wrap:anywhere;color:var(--pf-muted)";
       }
       if (!resetButton?.isConnected) {
         resetButton=document.createElement("button");resetButton.type="button";resetButton.className="pf-auto-reset-tool";
