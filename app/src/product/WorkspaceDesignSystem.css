@@ -141,3 +141,66 @@ body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-
     backdrop-filter: none;
   }
 }
+
+/* Configured data adapters use the canonical frame and its existing grid.
+   These rules supply content sizing/scrolling where the legacy editor's
+   imperative viewport and assignment runtimes are intentionally not mounted. */
+.pf-overview[data-workspace-adapter="configured"] .pf-overview-inventory-context{display:flex;align-items:end;justify-content:flex-end;flex-wrap:wrap;gap:var(--pf-space-2);min-width:0}
+.pf-overview[data-workspace-adapter="configured"] .pf-overview-control-rail .pf-ds-field,.pf-overview[data-workspace-adapter="configured"] .pf-overview-control-rail .pf-ds-select{width:100%}
+.pf-overview[data-workspace-adapter="configured"] .pf-overview-control-rail .pf-ds-inspector-body{display:grid;gap:var(--pf-space-2)}
+.pf-workspace-layer-row{display:flex;align-items:center;justify-content:space-between;gap:var(--pf-space-2);font-size:var(--pf-type-body)}
+.pf-workspace-layer-row span:last-child{color:var(--pf-muted);font-size:var(--pf-type-label)}
+.pf-overview[data-workspace-adapter="configured"] .pf-editor-tools button[aria-pressed="true"]{color:var(--pf-brand-accent);background:var(--pf-state-selected)}
+.pf-overview[data-workspace-adapter="configured"] .pf-overview-header-commandbar .preview-zoom-controls{display:flex;align-items:center;gap:var(--pf-space-1);border:1px solid var(--pf-line);background:var(--pf-surface-raised);border-radius:var(--pf-radius-control);padding:var(--pf-space-1)}
+.pf-overview[data-workspace-adapter="configured"] .preview-zoom-controls output,.plotflow-shell[data-workspace-adapter="configured"] .preview-zoom-controls output{font:600 var(--pf-type-label)/1 var(--pf-font-ui);color:var(--pf-muted);font-variant-numeric:tabular-nums;min-width:4ch;text-align:center}
+.pf-overview[data-workspace-adapter="configured"] .pf-overview-control-rail .pf-master-sync{flex-wrap:wrap}
+.plotflow-shell[data-workspace-adapter="configured"]{display:grid;width:100%;height:100%;min-height:0;grid-template-columns:repeat(var(--pf-workspace-grid-columns),minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:var(--pf-workspace-grid-gutter);padding-inline:var(--pf-workspace-grid-margin);background:var(--pf-bg-canvas);color:var(--pf-ink);font-family:var(--pf-font-sans);box-sizing:border-box}
+.plotflow-shell[data-workspace-adapter="configured"].pf-workspace-standalone{height:calc(100dvh - 16px);min-height:480px}
+.plotflow-shell[data-workspace-adapter="configured"] > .unit-sidebar{grid-column:span var(--pf-workspace-grid-rail-span);min-width:0;min-height:0;height:100%;display:flex;flex-direction:column;gap:var(--pf-space-3);padding:var(--pf-space-4);overflow:auto;box-sizing:border-box;border-right:1px solid var(--pf-line);background:var(--pf-surface)}
+.plotflow-shell[data-workspace-adapter="configured"] > .detail-preview-stage{grid-column:span var(--pf-workspace-grid-stage-span);display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0;height:100%;padding:var(--pf-space-3) 0 var(--pf-space-4);box-sizing:border-box;overflow:hidden}
+.plotflow-shell[data-workspace-adapter="configured"] .stage-actions{display:flex;align-items:center;gap:var(--pf-space-2);flex-wrap:wrap}
+.plotflow-shell[data-workspace-adapter="configured"] .stage-header{margin:0 0 var(--pf-space-3);min-width:0;min-height:var(--pf-toolbar-h);padding:var(--pf-space-2) var(--pf-space-3);display:flex;align-items:center;justify-content:space-between;gap:var(--pf-space-2);background:var(--pf-surface-raised);border:1px solid var(--pf-line);border-radius:var(--pf-radius-control)}
+.plotflow-shell[data-workspace-adapter="configured"] .stage-header h2{font-size:var(--pf-type-title-3);margin:0}
+.plotflow-shell[data-workspace-adapter="configured"] .stage-header .preview-zoom-controls{display:flex;align-items:center;gap:var(--pf-space-1)}
+.plotflow-shell[data-workspace-adapter="configured"] .unit-list-header{display:flex;align-items:center;justify-content:space-between;gap:var(--pf-space-2);font-size:var(--pf-type-label);color:var(--pf-muted)}
+.plotflow-shell[data-workspace-adapter="configured"] .unit-selector{display:grid;gap:var(--pf-space-1)}
+.plotflow-shell[data-workspace-adapter="configured"] .unit-select{min-width:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--pf-space-1);min-height:var(--pf-control-h-comfortable);padding:var(--pf-space-2);border:1px solid transparent;border-radius:var(--pf-radius-control);background:transparent;color:var(--pf-ink-2);font:500 var(--pf-type-body)/1.4 var(--pf-font-sans);text-align:start;cursor:pointer}
+.plotflow-shell[data-workspace-adapter="configured"] .unit-select span{font-size:var(--pf-type-label);color:var(--pf-muted)}
+.plotflow-shell[data-workspace-adapter="configured"] .unit-select.active{border-color:var(--pf-line);background:var(--pf-surface-raised);box-shadow:var(--pf-shadow-card)}
+.plotflow-shell[data-workspace-adapter="configured"] .unit-select:focus-visible{outline:2px solid var(--pf-brand-accent);outline-offset:-2px}
+.plotflow-shell[data-workspace-adapter="configured"] .round1-canvas{display:grid;grid-template-columns:repeat(var(--pf-workspace-grid-stage-span),minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:var(--pf-workspace-grid-gutter);width:100%;min-height:0;height:100%;padding:var(--pf-space-2);background:var(--pf-surface-raised);border-radius:var(--pf-radius-panel);box-sizing:border-box;overflow:hidden}
+.plotflow-shell[data-workspace-adapter="configured"] .pf-workspace-artwork{grid-column:span var(--pf-workspace-grid-poster-span);min-width:0;min-height:0;height:100%;display:flex;background:var(--pf-surface-soft);border-radius:var(--pf-radius-control);overflow:hidden}
+.pf-workspace-artwork-scroll{min-width:0;min-height:0;width:100%;height:100%;padding:var(--pf-space-4);display:flex;overflow:auto;box-sizing:border-box;overscroll-behavior:contain}
+.pf-workspace-artboard-paper{position:relative;flex:none;margin:auto;background:var(--pf-surface-raised);box-shadow:var(--pf-shadow-card);overflow:hidden}
+.pf-workspace-artboard-scale{position:absolute;inset:0 auto auto 0;transform-origin:top left}
+.plotflow-shell[data-workspace-adapter="configured"] .design-assignment-dock{position:static;grid-column:span var(--pf-workspace-grid-rail-span);width:100%;height:100%;min-width:0;min-height:0;max-height:100%;align-self:stretch;display:flex;flex-direction:column;gap:var(--pf-space-3);padding:var(--pf-space-4);overflow:auto;box-sizing:border-box;border:1px solid var(--pf-line);border-radius:var(--pf-radius-panel);background:var(--pf-surface-raised);box-shadow:var(--pf-shadow-card)}
+.pf-workspace-inspector-tabs,.pf-workspace-price-count{display:flex;gap:var(--pf-space-1);flex-wrap:wrap}
+.pf-workspace-price-count button{min-height:var(--pf-control-h);min-width:var(--pf-control-h);border:1px solid var(--pf-line);background:var(--pf-surface-raised);border-radius:var(--pf-radius-control);color:var(--pf-ink-2);cursor:pointer}
+.pf-workspace-inspector-tabs button[aria-pressed="true"],.pf-workspace-price-count button[aria-pressed="true"]{background:var(--pf-state-selected);color:var(--pf-brand-accent);border-color:var(--pf-line)}
+.pf-workspace-inspector-content{display:grid;gap:var(--pf-space-2);align-content:start;min-width:0}
+.pf-workspace-inspector-content h3{margin:0;font-size:var(--pf-type-headline)}
+.pf-workspace-inspector-content fieldset{border:1px solid var(--pf-line);border-radius:var(--pf-radius-control);min-width:0;padding:var(--pf-space-2);display:grid;gap:var(--pf-space-2)}
+.pf-workspace-field{display:grid;gap:var(--pf-space-1);min-width:0;width:100%;font-size:var(--pf-type-label)}
+.pf-workspace-field input[type="file"]{max-width:100%}
+.pf-workspace-file,.pf-workspace-inspector-footer,.pf-workspace-canvas-status{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--pf-space-2);color:var(--pf-muted);font-size:var(--pf-type-label)}
+.pf-workspace-file span{overflow-wrap:anywhere}
+.pf-workspace-inspector-footer{margin-top:auto;border-top:1px solid var(--pf-line);padding-top:var(--pf-space-3)}
+.pf-workspace-canvas-status{padding:var(--pf-space-2)}
+.pf-workspace-note{font-size:var(--pf-type-callout);color:var(--pf-muted);line-height:1.4;margin:0}
+.pf-workspace-error{color:var(--pf-danger);font-size:var(--pf-type-callout);overflow-wrap:anywhere}
+@media(min-width:861px) and (max-width:1199px){
+ .plotflow-shell[data-workspace-adapter="configured"]{grid-template-columns:repeat(var(--pf-workspace-grid-columns-tablet),minmax(0,1fr));gap:var(--pf-workspace-grid-gutter-tablet);padding-inline:var(--pf-workspace-grid-margin-tablet)}
+ .plotflow-shell[data-workspace-adapter="configured"] > .detail-preview-stage{grid-column:span var(--pf-workspace-grid-stage-span-tablet)}
+}
+@media(max-width:1199px){
+ .plotflow-shell[data-workspace-adapter="configured"] .round1-canvas{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(320px,58dvh) auto;overflow:auto;align-content:start;height:auto}
+ .plotflow-shell[data-workspace-adapter="configured"] .pf-workspace-artwork,.plotflow-shell[data-workspace-adapter="configured"] .design-assignment-dock{grid-column:1/-1;height:auto;max-height:none}
+}
+@media(max-width:860px){
+ .plotflow-shell[data-workspace-adapter="configured"],.plotflow-shell[data-workspace-adapter="configured"].pf-workspace-standalone{height:auto;grid-template-columns:repeat(var(--pf-workspace-grid-columns-mobile),minmax(0,1fr));grid-template-rows:auto;gap:var(--pf-workspace-grid-gutter-mobile);padding-inline:var(--pf-workspace-grid-margin-mobile);overflow:visible}
+ .plotflow-shell[data-workspace-adapter="configured"] > .unit-sidebar,.plotflow-shell[data-workspace-adapter="configured"] > .detail-preview-stage{grid-column:1/-1;height:auto;min-height:0}
+ .plotflow-shell[data-workspace-adapter="configured"] > .unit-sidebar{max-height:240px}
+ .plotflow-shell[data-workspace-adapter="configured"] > .detail-preview-stage{grid-template-rows:auto auto auto}
+ .plotflow-shell[data-workspace-adapter="configured"] .round1-canvas{min-height:0}
+ .pf-overview[data-workspace-adapter="configured"] .pf-overview-inventory-context{justify-content:flex-start;grid-column:1/-1}
+}

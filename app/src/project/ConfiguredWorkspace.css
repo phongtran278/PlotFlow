@@ -25,5 +25,4 @@
 .pf-cw-product{min-height:calc(100dvh - 70px)}
 .pf-cw-product .pf-overview-intro{padding:0;margin-bottom:var(--pf-space-6)}
 .pf-cw-product-tools{margin:0;padding:var(--pf-space-3) var(--pf-workspace-grid-margin);border-bottom:1px solid var(--pf-line);background:var(--pf-surface-raised);align-items:center}
-.pf-cw-product-detail{height:calc(100dvh - 70px);display:flex;flex-direction:column;min-height:0}
-@media(max-width:760px){.pf-cw-product-detail{height:auto;min-height:calc(100dvh - 70px)}.pf-cw-product-tools{padding:var(--pf-space-3)}}
+@media(max-width:760px){.pf-cw-product-tools{padding:var(--pf-space-3)}}
