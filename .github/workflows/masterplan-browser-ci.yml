@@ -276,6 +276,10 @@ jobs:
           (cd cms-source/app && npm ci --no-audit --no-fund && npx --no-install vite build --config vite.cms.config.js)
           (cd cms-source/services/cms-api && npm ci --omit=dev --no-audit --no-fund && npm test)
           test -f cms-source/services/cms-api/dist/index.html
+      - name: Recover verified ISP originals for private staging CMS assets
+        if: vars.PLOTFLOW_CMS_STAGING_DEPLOY == '1'
+        working-directory: cms-source/services/cms-api
+        run: node tools/recover-isp-originals.mjs
       - name: Deploy CMS Worker (staging only; independent of gateway)
         if: vars.PLOTFLOW_CMS_STAGING_DEPLOY == '1'
         working-directory: cms-source/services/cms-api
@@ -336,13 +340,20 @@ jobs:
           const path = local.match(/<script[^>]+src="([^"]+\.js)"/)?.[1];
           assert.ok(path?.startsWith("/site/assets/"), "No public entry bundle found");
           const expected = await readFile("dist" + path);
-          const page = await fetch(origin + "/", {redirect:"manual",cache:"no-store"});
-          assert.equal(page.status, 200, "Public home HTTP status");
-          assert.ok((await page.text()).includes(path), "Deployed home references a different bundle");
-          const script = await fetch(origin + path, {redirect:"manual",cache:"no-store"});
-          assert.equal(script.status, 200, "Public entry bundle HTTP status");
-          assert.match(script.headers.get("content-type") || "", /(?:javascript|ecmascript)/i, "Entry bundle MIME type");
-          assert.ok(expected.equals(Buffer.from(await script.arrayBuffer())), "Deployed entry bundle differs from verified build");
+          // Deploy propagation may briefly serve the previous HTML; retry the exact checks, never weaken them.
+          const verify = async () => {
+            const page = await fetch(origin + "/", {redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(10000)});
+            assert.equal(page.status, 200, "Public home HTTP status");
+            assert.ok((await page.text()).includes(path), "Deployed home references a different bundle");
+            const script = await fetch(origin + path, {redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(10000)});
+            assert.equal(script.status, 200, "Public entry bundle HTTP status");
+            assert.match(script.headers.get("content-type") || "", /(?:javascript|ecmascript)/i, "Entry bundle MIME type");
+            assert.ok(expected.equals(Buffer.from(await script.arrayBuffer())), "Deployed entry bundle differs from verified build");
+          };
+          for(let attempt=1;;attempt++){
+            try { await verify(); break; }
+            catch(error){ if(attempt===8)throw error; await new Promise(resolve=>setTimeout(resolve,5000)); }
+          }
           console.log("Public staging HTML and executable JS entry verified.");
           JS
 
