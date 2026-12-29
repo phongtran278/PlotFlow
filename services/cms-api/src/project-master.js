@@ -1,0 +1,60 @@
+// Immutable staging source snapshot and private project-scoped Azure persistence.
+// This adapter never writes to the sales inventory or exposes source URLs to browsers.
+import seed from './master-data/isp-2026-12-29.js';
+import {createAzureMediaStore,azureMediaConfigured} from './azure-media.js';
+import {CmsError} from './api.js';
+const ISP='1913626a-9827-4f0e-bf36-53c54033b24b';
+const TEAM='b568beb3-7c11-4ae2-8abf-46325270ac38';
+const fail=(status,code)=>{throw new CmsError(status,code)};
+const bytes=new TextEncoder().encode(JSON.stringify(seed));
+const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+const sameAsset=async (file,asset)=>file?.size===asset.bytes&&await hash(file.body)===asset.sha256;
+const sourceBytes=async (asset,request=globalThis.fetch)=>{
+ const url=new URL(asset.source_url);
+ if(url.protocol!=='https:'||url.hostname!=='media.sachicloud.io.vn'||!/^\/store\/1080\/uploads\/2026\/10\/[A-Za-z0-9_-]+\.webp$/.test(url.pathname))fail(503,'master_asset_source_invalid');
+ const res=await request(url.toString(),{redirect:'error',signal:AbortSignal.timeout(15000)});
+ if(!res.ok||!res.body)fail(503,'master_asset_source_unavailable');
+ const reader=res.body.getReader();const out=new Uint8Array(asset.bytes);let offset=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>out.length){await reader.cancel();fail(503,'master_asset_integrity');}out.set(value,offset);offset+=value.length;}}finally{reader.releaseLock();}
+ if(offset!==asset.bytes||await hash(out)!==asset.sha256)fail(503,'master_asset_integrity');
+ return out;
+};
+export function expandMaster(data){
+ const units=data.units.map(([unit_code,key,floor,record_origin,floor_label_status])=>({...data.records[key],unit_code,floor,record_origin,floor_label_status}));
+ return {version:data.version,source:data.source,units,assets:data.assets.map(({asset_id,kind,width,height})=>({asset_id,kind,width,height}))};
+}
+export async function handleProjectMaster({request,env,repo,actor,team,project,assetId,reply,allowedMethod}){
+ const row=await repo.configurationGet(actor,team,project);
+ if(env?.CMS_ENV!=='staging'||project!==ISP||team!==TEAM||row.kind!=='high-rise')fail(404,'not_found');
+ const canEdit=row.can_edit===true;
+ const store=azureMediaConfigured(env)?createAzureMediaStore(env):null;
+ const prefix='tenants/'+team+'/projects/'+project+'/master-data/'+seed.version+'/';
+ const key=id=>prefix+id+'.webp';
+ const get=async k=>store?store.get(k):null;
+ const ensureAsset=async asset=>{
+  const old=await get(key(asset.asset_id));
+  if(old){if(!await sameAsset(old,asset))fail(503,'master_asset_integrity');return old.body;}
+  const body=await sourceBytes(asset);
+  if(store){await store.put(key(asset.asset_id),body);const stored=await get(key(asset.asset_id));if(!await sameAsset(stored,asset))fail(503,'master_asset_integrity');}
+  return body;
+ };
+ if(assetId){
+  const asset=seed.assets.find(a=>a.asset_id===assetId);if(!asset)fail(404,'not_found');
+  allowedMethod(request,['GET','POST']);
+  if(request.method==='POST'){if(!canEdit)fail(403,'project_admin_required');if(!store)fail(503,'master_storage_unavailable');await ensureAsset(asset);return reply({ok:true,assetId});}
+  // A read may fill an immutable, verified asset cache only. Never mutate the project configuration.
+  const body=await ensureAsset(asset);
+  return new Response(body,{headers:{'content-type':'image/webp','cache-control':'private, max-age=86400','x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin'}});
+ }
+ allowedMethod(request,['GET','POST']);
+ if(request.method==='POST'){
+  if(!canEdit)fail(403,'project_admin_required');if(!store)fail(503,'master_storage_unavailable');
+  // The client syncs individual originals first; publish only after verifying all thirty.
+  for(let i=0;i<seed.assets.length;i+=6){const verified=await Promise.all(seed.assets.slice(i,i+6).map(async asset=>sameAsset(await get(key(asset.asset_id)),asset)));if(!verified.every(Boolean))fail(409,'master_assets_incomplete');}
+  await store.put(prefix+'master.json',bytes);
+ }
+ const stored=await get(prefix+'master.json');
+ if(stored&&await hash(stored.body)!==await hash(bytes))fail(503,'master_data_integrity');
+ const data=stored?JSON.parse(new TextDecoder().decode(stored.body)):seed;
+ return reply({...expandMaster(data),storage:stored?'azure':'snapshot',canEdit,canSync:!!store&&canEdit});
+}
