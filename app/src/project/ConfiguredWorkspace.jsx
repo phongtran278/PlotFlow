@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {PFButton,PFSelect,PFPanel,PFSegmentedControl,PFInspectorSection} from '../design-system/PlotFlowControls.jsx';
 import {isWorkspaceId,workspaceFromSavedProject,MAX_CSV_BYTES,inventoryTemplate,importInventoryCsv,filterUnits,groupUnits,displayField} from './configuredWorkspace.mjs';
 import './ConfiguredWorkspace.css';
+import ConfiguredPlanPreview from './ConfiguredPlanPreview.jsx';
 
 const ROOT='/configuration/teams';
 const errors={
@@ -26,8 +27,10 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi'}){
  const [inventoryId,setInventory]=useState(''),[rows,setRows]=useState([]),[fileName,setFileName]=useState('');
  const [viewId,setView]=useState(''),[scope,setScope]=useState({}),[selected,setSelected]=useState(''),[mode,setMode]=useState('overview'),[page,setPage]=useState(0),[reload,setReload]=useState(0);
  const importEpoch=useRef(0);
+ const [stored,setStored]=useState(null),[rawCsv,setRawCsv]=useState(null),[inventoryBusy,setInventoryBusy]=useState(false),[storageError,setStorageError]=useState('');
+ const inventoryPath=ROOT+'/'+teamId+'/projects/'+projectId+'/inventory/'+inventoryId;
  useEffect(()=>{
-  let live=true;importEpoch.current++;setBusy(true);setError('');setModel(null);setRows([]);setFileName('');setFileError('');setScope({});setSelected('');setPage(0);
+  let live=true;importEpoch.current++;setBusy(true);setError('');setModel(null);setRows([]);setFileName('');setFileError('');setStored(null);setRawCsv(null);setStorageError('');setScope({});setSelected('');setPage(0);
   if(!isWorkspaceId(teamId)||!isWorkspaceId(projectId)){setError('invalid_workspace');setBusy(false);return;}
   api(ROOT+'/'+teamId+'/projects/'+projectId).then(record=>{
    if(!live)return;
@@ -37,7 +40,31 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi'}){
   }).catch(e=>live&&setError(e.message==='invalid_workspace'?'invalid_workspace':'access_unavailable')).finally(()=>live&&setBusy(false));
   return()=>{live=false;importEpoch.current++;};
  },[api,teamId,projectId,reload]);
- const clearRows=()=>{importEpoch.current++;setRows([]);setFileName('');setScope({});setSelected('');setPage(0);setFileError('');};
+ useEffect(()=>{
+  if(!model||!inventoryId)return;
+  let live=true;setStored(null);setRawCsv(null);setStorageError('');setInventoryBusy(true);
+  api(inventoryPath).then(record=>{
+   if(!live)return;
+   if(record.configurationVersion!==model.version){setStorageError('configuration_changed');return;}
+   if(!Number.isSafeInteger(record.version)||record.version<0||typeof record.canEdit!=='boolean')throw Error('invalid_inventory');
+   setStored(record);
+   if(record.csv!==null&&record.storedConfigurationVersion===model.version){
+    setRows(importInventoryCsv(model,inventoryId,record.csv));setFileName(t('Saved inventory','Giỏ hàng đã lưu'));
+   }else if(record.version>0)setStorageError('stored_configuration_stale');
+  }).catch(e=>{if(live&&e.message!=='not_found')setStorageError(e.message);}).finally(()=>{if(live)setInventoryBusy(false);});
+  return()=>{live=false;};
+ },[api,model,inventoryId,inventoryPath]);
+ const persist=async()=>{
+  if(!stored?.canEdit||!rawCsv||inventoryBusy||stored.configurationVersion!==model.version)return;
+  if(stored.version>0&&!window.confirm(t('Save a new inventory revision?','Lưu phiên bản giỏ hàng mới?')))return;
+  setInventoryBusy(true);setStorageError('');
+  try{
+   const result=await api(inventoryPath,{method:'PUT',body:{configurationVersion:model.version,expectedVersion:stored.version,csv:rawCsv}});
+   setStored(result);setRawCsv(null);setFileName(t('Saved inventory','Giỏ hàng đã lưu'));
+  }catch(e){setStorageError(e.message);}
+  finally{setInventoryBusy(false);}
+ };
+ const clearRows=()=>{importEpoch.current++;setRawCsv(null);setRows([]);setFileName('');setScope({});setSelected('');setPage(0);setFileError('');};
  const importFile=async e=>{
   const file=e.target.files?.[0];e.target.value='';if(!file)return;
   clearRows();const epoch=importEpoch.current;
@@ -45,7 +72,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi'}){
    if(file.size>MAX_CSV_BYTES)throw Error('file_too_large');
    const text=await file.text();if(epoch!==importEpoch.current)return;
    const next=importInventoryCsv(model,inventoryId,text);
-   setRows(next);setFileName(file.name);
+   setRows(next);setRawCsv(text);setFileName(file.name);
   }catch(e){if(epoch===importEpoch.current)setFileError(e.message);}
  };
  const message=code=>{const [key,line]=code.split('|');const pair=errors[key];return (pair?pair[vi?1:0]:t('Cannot load the workspace or data. Check access and format.','Không tải được workspace hoặc dữ liệu. Hãy kiểm tra quyền và định dạng.'))+(line?' '+t('Row','Dòng')+' '+line:'');};
@@ -67,17 +94,22 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi'}){
  return <main className="pf-configured-workspace">
   <header className="pf-cw-header">
    <div><a href="/admin">{t('Back to CMS','Về CMS')}</a><h1>{model.name}</h1><p>{t('Private configuration preview','Workspace xem thử riêng tư')} · v{model.version}</p></div>
-   <PFButton onClick={()=>setReload(v=>v+1)}>{t('Reload saved configuration','Tải lại cấu hình đã lưu')}</PFButton>
+   <PFButton disabled={inventoryBusy} onClick={()=>setReload(v=>v+1)}>{t('Reload saved configuration','Tải lại cấu hình đã lưu')}</PFButton>
   </header>
-  <p className="pf-cw-notice">{t('Staging preview only. CSV stays in this tab; reloading clears it. No live inventory, map or export is activated.','Chỉ xem thử trên staging. CSV chỉ ở tab này; tải lại sẽ xóa dữ liệu đã nhập. Chưa kích hoạt giỏ hàng thật, mặt bằng hay xuất file.')}</p>
+  <p className="pf-cw-notice">{t('Staging workspace. Only explicitly saved inventory persists; local preview is temporary. Plan marker trials are temporary; artwork export is not activated.','Workspace staging. Chỉ giỏ hàng được lưu mới tồn tại lâu dài; bản xem thử là tạm thời. Thử định vị trên mặt bằng là tạm thời; chưa kích hoạt xuất thiết kế.')}</p>
   <div className="pf-cw-toolbar">
-   <PFSelect label={t('Inventory','Giỏ hàng')} aria-label={t('Inventory','Giỏ hàng')} value={inventoryId} onChange={e=>{clearRows();setInventory(e.target.value);}}>{model.inventories.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</PFSelect>
+   <PFSelect label={t('Inventory','Giỏ hàng')} aria-label={t('Inventory','Giỏ hàng')} value={inventoryId} disabled={inventoryBusy} onChange={e=>{clearRows();setInventory(e.target.value);}}>{model.inventories.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</PFSelect>
    <PFButton onClick={download}>{t('Download CSV template','Tải CSV mẫu')}</PFButton>
-   <label className="pf-cw-upload">{t('Import inventory CSV','Nhập giỏ hàng CSV')}<input type="file" accept=".csv,text/csv" onChange={importFile}/></label>
-   {rows.length>0&&<PFButton onClick={clearRows}>{t('Clear imported data','Xóa dữ liệu đã nhập')}</PFButton>}
+   <label className="pf-cw-upload">{t('Import inventory CSV','Nhập giỏ hàng CSV')}<input type="file" accept=".csv,text/csv" disabled={inventoryBusy} onChange={importFile}/></label>
+   {rows.length>0&&<PFButton disabled={inventoryBusy} onClick={clearRows}>{t('Clear imported data','Xóa dữ liệu đã nhập')}</PFButton>}
+   {stored?.canEdit&&<PFButton variant="primary" disabled={inventoryBusy||!rawCsv} onClick={persist}>{t('Save inventory revision','Lưu phiên bản giỏ hàng')}</PFButton>}
+   {stored&&<span>{t('Saved version','Phiên bản đã lưu')}: {stored.version}</span>}
+   {inventoryBusy&&<span role="status">{t('Loading inventory…','Đang tải giỏ hàng…')}</span>}
    {fileName&&<span>{fileName} · {rows.length} {t('units','căn')}</span>}
   </div>
   {fileError&&<p role="alert">{message(fileError)}</p>}
+  {storageError&&<p role="alert">{storageError==='stored_configuration_stale'?t('Saved inventory belongs to an older configuration. Re-import a compatible CSV before saving.','Giỏ hàng đã lưu thuộc cấu hình cũ. Hãy nhập lại CSV tương thích trước khi lưu.'):storageError==='revision_conflict'||storageError==='configuration_changed'?t('Another version exists. Reload before saving again.','Đã có phiên bản khác. Tải lại trước khi lưu.'):message(storageError)}</p>}
+
   <div className="pf-cw-toolbar">
    {model.hierarchy.map((level,index)=>{
     if(!level.fieldId)return null;
@@ -100,10 +132,11 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi'}){
      <PFSelect label={t('Unit','Căn')} aria-label={t('Unit','Căn')} value={selected} onChange={e=>setSelected(e.target.value)}><option value="">{t('Select unit','Chọn căn')}</option>{filtered.map(r=><option key={r.id} value={r.id}>{model.hierarchy.map(l=>r.values[l.fieldId]).join(' / ')} / {r.values.unit_code}</option>)}</PFSelect>
      {unit?<dl className="pf-cw-detail">{model.detailFields.map(id=><React.Fragment key={id}><dt>{fields.get(id).label}</dt><dd>{label(id,unit.values[id])}</dd></React.Fragment>)}</dl>:<p>{t('Choose a unit after importing a CSV.','Chọn căn sau khi nhập CSV.')}</p>}
     </PFPanel>:null}
+    {hasOverview&&model.plans.length>0&&mode==='overview'&&<ConfiguredPlanPreview api={api} model={model} scope={scope} rows={filtered} lang={lang} openUnit={hasDetail?openUnit:undefined}/>}
    </section>
    <aside className="pf-cw-rail">
     <PFInspectorSection title={t('Project structure','Cấu trúc dự án')} meta={model.kind==='high-rise'?t('High-rise','Cao tầng'):t('Low-rise','Thấp tầng')}><ol>{model.hierarchy.map(l=><li key={l.id}>{l.label}</li>)}<li>{model.fields.find(f=>f.id==='unit_code').label}</li></ol></PFInspectorSection>
-    <PFInspectorSection title={t('Plan declarations','Khai báo mặt bằng')}>{model.plans.length?<ul>{model.plans.map(p=><li key={p.id}>{p.label}</li>)}</ul>:<p>{t('No plan declared.','Chưa khai báo mặt bằng.')}</p>}<p>{t('Plan processing and export are not enabled in this preview.','Chưa bật xử lý mặt bằng và xuất file trong bản xem thử.')}</p></PFInspectorSection>
+    <PFInspectorSection title={t('Plan declarations','Khai báo mặt bằng')}>{model.plans.length?<ul>{model.plans.map(p=><li key={p.id}>{p.label}</li>)}</ul>:<p>{t('No plan declared.','Chưa khai báo mặt bằng.')}</p>}<p>{t('Verified vector processing and design export are not enabled.','Chưa bật xử lý vector và xuất file thiết kế.')}</p></PFInspectorSection>
    </aside>
   </div>
  </main>;

@@ -425,3 +425,26 @@ test('tenant media: isolated keys, role matrix, idempotent retry, archive quota 
  });
 });
 
+
+
+test('high-rise inventory snapshots: exact scope, repeat safety, concurrent writes, config revision and rollback isolation',async()=>{
+ const t=await repo.configurationCreateTeam(owner,{name:'Inventory snapshot fixture'},crypto.randomUUID());
+ const p=await repo.configurationCreateProject(owner,t.id,{name:'Tower snapshot',code:'TOWERSNAP',kind:'high-rise'},crypto.randomUUID());
+ const i='common',csv='unit_code,building,floor,net_area\n01,A,10,55.5\n01,A,11,60';
+ const input={configurationVersion:1,expectedVersion:0,csv};
+ assert.equal((await repo.inventoryGet(owner,t.id,p.id,i)).version,0);
+ const first=await repo.inventorySave(owner,t.id,p.id,i,input);assert.equal(first.version,1);assert.equal(first.rowCount,2);
+ assert.deepEqual(await repo.inventorySave(owner,t.id,p.id,i,input),first);
+ await assert.rejects(repo.inventorySave(owner,t.id,p.id,i,{...input,csv:csv+'\n02,A,11,78'}),{code:'revision_conflict'});
+ await assert.rejects(repo.inventorySave(owner,t.id,p.id,i,{...input,expectedVersion:1,csv:'unit_code,building,floor,private_column\n01,A,10,unmapped'}),{code:'invalid_inventory_csv'});
+ const concurrent=await Promise.allSettled([repo.inventorySave(owner,t.id,p.id,i,{...input,expectedVersion:1,csv:csv+'\n02,A,11,78'}),repo.inventorySave(owner,t.id,p.id,i,{...input,expectedVersion:1,csv:csv+'\n03,A,11,80'})]);
+ assert.equal(concurrent.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(concurrent.filter(x=>x.status==='rejected'&&x.reason.code==='revision_conflict').length,1);
+ assert.equal((await repo.inventoryGet(owner,t.id,p.id,i)).version,2);
+ await assert.rejects(repo.inventoryGet({...owner,subject:'team-b-admin'},t.id,p.id,i),{code:'configuration_not_found'});
+ const change=structuredClone(p.draft);change.fields[0].label='Unit number';
+ await repo.configurationSave(owner,t.id,p.id,1,change);
+ const stale=await repo.inventoryGet(owner,t.id,p.id,i);assert.equal(stale.configurationVersion,2);assert.equal(stale.storedConfigurationVersion,1);
+ await assert.rejects(repo.inventorySave(owner,t.id,p.id,i,{...input,expectedVersion:2}),{code:'configuration_changed'});
+ assert.equal((await repo.inventorySave(owner,t.id,p.id,i,{...input,configurationVersion:2,expectedVersion:2})).version,3);
+});

@@ -7,7 +7,8 @@ const fail=(status,code)=>{throw new CmsError(status,code);};
 const id='([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 export const CONFIG_ROOT='/v1/cms/admin/configuration/teams';
 const route=new RegExp('^'+CONFIG_ROOT+'/'+id+'/projects(?:/'+id+'(?:/(revisions|restore))?)?$');
-export const configurationRoute=path=>path===CONFIG_ROOT?[]:route.exec(path);
+const inventoryRoute=new RegExp('^'+CONFIG_ROOT+'/'+id+'/projects/'+id+'/(inventory)/([a-z][a-z0-9_]{0,47})$');
+export const configurationRoute=path=>path===CONFIG_ROOT?[]:route.exec(path)||inventoryRoute.exec(path);
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const name=(v,max)=>typeof v==='string'&&v.trim().length>0&&v.length<=max&&!/[\u0000-\u001f\u007f]/.test(v);
 export function teamInput(v){if(!exact(v,['name'])||!name(v.name,120))fail(422,'invalid_team');return {name:v.name.trim()};}
@@ -27,7 +28,14 @@ export function configurationInput(v,kind){
 export const starter=buildProjectBlueprint;
 export const configurationDto = row=>({...row,review:reviewProjectConfiguration(row.draft)});
 export async function handleConfiguration({request,match,repo,actor,reply,readJson,revision,etag,allowedMethod}){
- const [,team,project,action]=match;
+ const [,team,project,action,inventory]=match;
+ if(action==='inventory'){
+  allowedMethod(request,['GET','PUT']);
+  if(request.method==='GET')return reply(await repo.inventoryGet(actor,team,project,inventory));
+  const body=await readJson(request,1048576);
+  if(!exact(body,['configurationVersion','expectedVersion','csv'])||!Number.isSafeInteger(body.configurationVersion)||body.configurationVersion<1||body.configurationVersion>2147483647||!Number.isSafeInteger(body.expectedVersion)||body.expectedVersion<0||body.expectedVersion>=2147483647||typeof body.csv!=='string')fail(422,'invalid_inventory');
+  return reply(await repo.inventorySave(actor,team,project,inventory,body));
+ }
  if(!team){
   allowedMethod(request,['GET','POST']);
   if(request.method==='GET')return reply(await repo.configurationTeams(actor));

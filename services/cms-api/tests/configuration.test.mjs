@@ -96,3 +96,22 @@ test('create routes validate and forward retry keys without exposing them in DTO
  r=await post(root+'/'+A+'/projects',project,key);assert.equal(r.status,201);assert.equal(r.headers.get('etag'),'"1"');
  assert.deepEqual(calls,[[team,key],[A,project,key]]);
 });
+
+test('inventory endpoint is separately gated, validates shape and checks origin',async()=>{
+ let saved=null;const repo={
+ permissions:async()=>[],hasOwner:async()=>true,configurationReady:async()=>true,configurationAccess:async()=>true,
+ inventoryGet:async(_actor,t,p,i)=>({team:t,project:p,inventory:i,version:0}),
+ inventorySave:async(_actor,t,p,i,body)=>{saved={t,p,i,body};return {version:1};}
+ };
+ const engine=createCms({authenticate:async()=>({id:'verified',email:'fixture@example.invalid'}),repositoryFactory:async()=>repo});
+ const url=STAGING_ORIGIN+path+'/inventory/common';
+ const env={CMS_ENV:'staging',CMS_ENABLED:'1',CMS_CONFIG_ENABLED:'1',ACCESS_TEAM_DOMAIN:'https://fixture.invalid'};
+ const req=(method,body,enabled=true,origin=STAGING_ORIGIN)=>engine.fetch(new Request(url,{method,headers:{origin,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),{...env,CMS_INVENTORY_ENABLED:enabled?'1':'0'});
+ const data={configurationVersion:1,expectedVersion:0,csv:'unit_code,area,row\n01,A,1'};
+ assert.equal((await req('GET',null,false)).status,404);
+ assert.equal((await req('PUT',data,true,'https://other.invalid')).status,403);
+ assert.equal((await req('PUT',{...data,expectedVersion:-1})).status,422);
+ assert.equal(saved,null);
+ assert.equal((await req('GET')).status,200);
+ assert.equal((await req('PUT',data)).status,200);assert.deepEqual(saved,{t:A,p:P,i:'common',body:data});
+});
