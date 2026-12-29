@@ -1,0 +1,18 @@
+export const PRICE_ROWS=Object.freeze({1:[1],2:[2],3:[3],4:[2,2],5:[3,2],6:[3,3]});
+export const ISP_PROJECT='1913626a-9827-4f0e-bf36-53c54033b24b';
+export const SLOT_LABELS={header:'Header · logo & headline',hero:'Phối cảnh',floor:'Mặt bằng tầng',layout:'Layout căn hộ',interior1:'Căn hộ mẫu 1',interior2:'Căn hộ mẫu 2',amenities:'Tiện ích',policy:'Chính sách bán hàng'};
+export const FIXED_SLOTS=['header','amenities','policy'];
+export function formatPrice(value){
+ const raw=String(value??'').trim();if(!raw)return '—';
+ // VND integer; accept digits or correctly grouped thousands, never round or infer decimals.
+ const digits=/^\d+$/.test(raw)?raw:/^\d{1,3}(?:,\d{3})+$/.test(raw)?raw.replaceAll(',',''):/^\d{1,3}(?:\.\d{3})+$/.test(raw)?raw.replaceAll('.',''):null;
+ return digits===null?'Không hợp lệ':digits.replace(/\B(?=(\d{3})+(?!\d))/g,',');
+}
+export function draftForUnit(model,unit){
+ const v=unit?.values??{};
+ const sample=!unit&&model.id===ISP_PROJECT;
+ const choice=model.fields.find(f=>f.id==='unit_type')?.options?.find(o=>o.id===v.unit_type)?.label;
+ const fields={code:sample?'A.07.01':String(v.unit_code??''),type:sample?'2PN':String(choice??v.unit_type??''),gross:sample?'70.4':String(v.gross_area??''),net:sample?'63.8':String(v.net_area??''),view:sample?'CÔNG VIÊN NỘI KHU':String(v.view_name??''),discount:sample?'6':String(v.discount??'')};
+ const prices=Array.from({length:6},(_,i)=>({label:i===0?'GIÁ NIÊM YẾT':'GIÁ '+(i+1),amount:i===0?(sample?'6921758999':String(v.price??'')):'',note:i===0&&sample?'(CHƯA BAO GỒM VAT & KPBT)':''}));
+ return {fields,prices,count:1};
+}
