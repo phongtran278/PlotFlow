@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import seed from '../src/master-data/isp-2026-12-29.js';
-import {sourceBytes,readVerifiedOriginal,handleProjectMaster} from '../src/project-master.js';
+import {sourceBytes,readVerifiedOriginal,handleProjectMaster,stagedOriginalBytes} from '../src/project-master.js';
 import {createHash} from 'node:crypto';
+import {createCms,STAGING_ORIGIN} from '../src/api.js';
 import {masterRows,polygonPoints,matchMasterOriginals} from '../../../app/src/project/master-data.mjs';
 const units=seed.units.map(([unit_code,key,floor,record_origin,floor_label_status])=>({...seed.records[key],unit_code,floor,record_origin,floor_label_status}));
 test('ISP source snapshot has 922 unique mapped units and real asset references',()=>{
@@ -57,4 +58,23 @@ test('offline original upload remains project-admin and staging scoped',async()=
  const args={request:req,repo:{configurationGet:async()=>({kind:'high-rise',can_edit:false})},actor:{},team:'b568beb3-7c11-4ae2-8abf-46325270ac38',project:'1913626a-9827-4f0e-bf36-53c54033b24b',assetId:seed.assets[0].asset_id,allowedMethod:()=>{},reply:()=>{throw Error('unexpected write')}};
  await assert.rejects(handleProjectMaster({...args,env:{CMS_ENV:'production'}}),{message:'not_found'});
  await assert.rejects(handleProjectMaster({...args,env:{CMS_ENV:'staging'}}),{message:'project_admin_required'});
+});
+
+test('private staging recovery bundle verifies original bytes and stays fail-closed elsewhere',async()=>{
+ const body=Uint8Array.of(82,73,70,70,8,0,0,0,87,69,66,80);
+ const asset={...seed.assets[0],bytes:body.length,sha256:createHash('sha256').update(body).digest('hex')};
+ const env={CMS_ENV:'staging',ADMIN_ASSETS:{fetch:async req=>{
+  assert.equal(new URL(req.url).pathname,'/private-isp-originals/'+asset.asset_id+'.webp');
+  return new Response(body,{headers:{'content-type':'image/webp'}});
+ }}};
+ assert.deepEqual(await stagedOriginalBytes(env,asset),body);
+ assert.equal(await stagedOriginalBytes({...env,CMS_ENV:'production'},asset),null);
+ assert.equal(await stagedOriginalBytes({CMS_ENV:'staging',ADMIN_ASSETS:{fetch:async()=>new Response(null,{status:404})}},asset),null);
+ await assert.rejects(stagedOriginalBytes(env,{...asset,sha256:'0'.repeat(64)}),{message:'master_asset_integrity'});
+});
+
+test('private recovery bytes have no standalone CMS HTTP route',async()=>{
+ const cms=createCms({authenticate:async()=>{throw Error('unexpected authentication')},repositoryFactory:async()=>{throw Error('unexpected db')}});
+ const res=await cms.fetch(new Request(STAGING_ORIGIN+'/private-isp-originals/'+seed.assets[0].asset_id+'.webp'),{CMS_ENV:'staging',CMS_ENABLED:'1',ADMIN_ASSETS:{fetch:async()=>{throw Error('must be private')}}});
+ assert.equal(res.status,404);
 });
