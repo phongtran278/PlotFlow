@@ -137,6 +137,7 @@ export default function OverviewPenRuntime() {
     let retryCount = 0;
     let domObserver = null;
     let activeAnchorObserver = null;
+    let stageResizeObserver = null;
 
     const manualSave = usesManualDesignSave();
     if (!manualSave) {
@@ -576,11 +577,18 @@ export default function OverviewPenRuntime() {
       }
     }
 
+    function syncLayerFrame() {
+      if (!stage?.isConnected || !layer?.isConnected) return false;
+      // Use the same integer client frame as raster fit, not fractional CSS percentages.
+      const width=`${stage.clientWidth}px`,height=`${stage.clientHeight}px`;
+      if(layer.style.width===width&&layer.style.height===height)return false;
+      layer.style.width=width;layer.style.height=height;
+      return true;
+    }
+
     function render() {
       if (!layer) return;
-      // Use the same integer client frame as raster fit, not fractional CSS percentages.
-      layer.style.width=`${stage.clientWidth}px`;
-      layer.style.height=`${stage.clientHeight}px`;
+      syncLayerFrame();
       syncResetButton();
       const activeCards = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
       const codes = new Set(Array.from(activeCards?.querySelectorAll(".pf-live-sales-callout") || [],
@@ -962,6 +970,8 @@ export default function OverviewPenRuntime() {
     function detachStage() {
       activeAnchorObserver?.disconnect();
       activeAnchorObserver = null;
+      stageResizeObserver?.disconnect();
+      stageResizeObserver = null;
       if(presetDrag){const drag=presetDrag; presetDrag=null;draft=[];if(stage?.hasPointerCapture?.(drag.pointerId))stage.releasePointerCapture(drag.pointerId);}
       stage?.removeEventListener("pointerdown", onPointerDown, true);
       stage?.removeEventListener("dblclick", onDoubleClick, true);
@@ -1000,6 +1010,12 @@ export default function OverviewPenRuntime() {
       anchorLayer.className = "pf-pen-screen-anchor-layer";
       stage.appendChild(anchorLayer);
 
+      // A layout-only resize can occur without selection, camera, or raster
+      // events. Keep the integer overlay frame aligned without rewriting shapes.
+      stageResizeObserver = new ResizeObserver(() => {
+        if (!disposed && stage === nextStage && syncLayerFrame()) renderAnchors();
+      });
+      stageResizeObserver.observe(stage);
       applyCamera();
       reprojectAutoShapes();
       scheduleDefaultAutoShapes();
