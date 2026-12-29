@@ -61,3 +61,5 @@ This records public-safe context changes, not application releases.
 - Registered blueprint, configured workspace, inventory, plan persistence and direct marker drag workstreams; linked exact PRs, staging release and CI evidence.
 - Recorded synthetic live draft creation and saved hierarchy propagation to private Overview/Detail; separated pending live inventory/plan writes and engine/export from verified behavior.
 - Added [dated checkpoint](checkpoints/2026-12-29-cms-high-rise-staging-qa.md). Docs-only review; no application or deployment change in this PR.
+
+- Follow-up: [marker drag CI milestone](checkpoints/2026-12-29-cms-plan-drag-ci.md) records both checks passed on exact head; staging merge not performed.

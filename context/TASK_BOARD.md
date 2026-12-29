@@ -37,7 +37,7 @@ This is the entry point for task-level handoffs across ChatGPT, Claude, Gemini a
 | [PF-CMS-CONFIGURED-WORKSPACE-01](https://github.com/phongtran278/PlotFlow/pull/407) | Saved configuration drives private Overview/Detail | #407 merged; v1→v2 edit and reload verified live on synthetic staging project |
 | [PF-CMS-INVENTORY-01](https://github.com/phongtran278/PlotFlow/pull/410) | Versioned private inventory | #410 merged; staging flag activation recorded in #412 comment; live write/reload QA pending |
 | [PF-CMS-PLAN-01](https://github.com/phongtran278/PlotFlow/pull/412) | Scoped persisted floorplan binding and markers | #412 merged to staging (29689c3), deploy 52495770167 SUCCESS; live write/reload QA pending |
-| [PF-CMS-PLAN-DRAG-01](https://github.com/phongtran278/PlotFlow/pull/414) | Direct marker drag | #414 draft; CMS CI 52499888149 PASS, full regression pending at recording |
+| [PF-CMS-PLAN-DRAG-01](https://github.com/phongtran278/PlotFlow/pull/414) | Direct marker drag | #414 ready; CMS CI 52499888149 and full regression 52499888129 PASS; staging merge awaits owner approval |
 
 **Find the latest record, not just this list:** read the default-branch board, [open PRs](https://github.com/phongtran278/PlotFlow/pulls) (search by task ID), and the PR's actual head branch. Read `context/tasks/<ID>.md` on that branch. Check commit SHA and updated time. A branch-only record may be newer than main; if the branch has been deleted, read the merged PR/history. Never assume older documentation means work is undone. If there are conflicting records, compare their commits/PRs and coordinate with the owner before editing.
 
