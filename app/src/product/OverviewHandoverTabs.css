@@ -81,6 +81,8 @@ body.pf-product-overview .pf-overview-hierarchy > .pf-overview-header-actions {
   padding-top: var(--pf-space-2);
 }
 body.pf-product-overview .pf-overview-header-commandbar {
+  width: 100%;
+  flex: 1 1 100%;
   flex-wrap: wrap;
   justify-content: flex-start !important;
   overflow: visible !important;
