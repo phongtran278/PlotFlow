@@ -86,7 +86,7 @@ body.pf-product-overview{overflow:hidden;background:var(--pf-bg-canvas)}
   background: var(--pf-bg-canvas);
   color: var(--pf-muted);
 }
-.pf-overview-coverage-metric dt { font-size: var(--pf-type-label); font-weight: 650; overflow-wrap: anywhere; }
+.pf-overview-coverage-metric dt { font-size: var(--pf-type-caption); font-weight: 650; overflow-wrap: normal; word-break: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pf-overview-coverage-metric dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
 .pf-overview-coverage-metric dd strong { color: var(--pf-ink); font-size: 17px; }
 .pf-overview-coverage-metric[data-complete="false"] dd strong { color: var(--pf-warning); }

@@ -4,6 +4,7 @@ import { PFButton, PFSelect, PFTextField } from "../design-system/PlotFlowContro
 import { normalizeUnitCode } from "../floorplan/unitCode.js";
 import { canonicalHandoverGroup, normalizeProjectSalesRow } from "../core/sales/overviewRow.js";
 import { findCatalogAsset } from "../data/assetCatalog";
+import { t } from "../i18n/language.js";
 import "./FreestyleUnitDialog.css";
 
 const dialogId = "pf-freestyle-unit";
@@ -13,7 +14,7 @@ const emptyPrice = () => ({ label: "", value: "", note: "" });
 
 export function FreestyleUnitButton({ disabled }) {
   return <PFButton variant="primary" aria-haspopup="dialog" aria-controls={dialogId} disabled={disabled}
-    onClick={() => document.getElementById(dialogId)?.showModal()}>Nhập căn</PFButton>;
+    onClick={() => document.getElementById(dialogId)?.showModal()}>{t("Nhập căn")}</PFButton>;
 }
 
 export function FreestyleUnitDialog({ units, houses, amenities, onSave, onRemove }) {

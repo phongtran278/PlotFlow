@@ -1,5 +1,5 @@
 import { createOverviewUnitCodeSearch } from "./overviewUnitCodeSearch.js";
-import { subscribeLanguage } from "../i18n/language.js";
+import { subscribeLanguage, t } from "../i18n/language.js";
 import { connectorPathSegments, connectorsConflict, countConnectorObstacleHits } from "./overviewConnectorGeometry.js";
 
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
@@ -198,7 +198,7 @@ export function createConnectorEditor({ onUpdate, onFocus }) {
     if (!state?.svg?.isConnected) { panel.style.display = "none"; return; }
     panel.style.display = "";
     const count = [...state.issues.values()].filter(items => items.length).length;
-    toggle.append(button(open ? "Đóng chỉnh dây" : "Chỉnh dây · " + state.routes.length + "/" + state.boxes.length + (count ? " · " + count + " lỗi" : ""), () => { open = !open; render(); }));
+    toggle.append(button(open ? t("Đóng chỉnh dây") : `${t("Chỉnh dây")} · ${state.routes.length}/${state.boxes.length}${count ? ` · ${count} ${t("lỗi")}` : ""}`, () => { open = !open; render(); }));
     selection.hidden = actions.hidden = !open;
     if (!open) return;
     search.sync(state.boxes.map(box => box.code), selected);
