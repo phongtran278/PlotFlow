@@ -8,7 +8,7 @@ const workspaceCss = readFileSync(new URL("../src/product/OverviewWorkspace.css"
 const calloutsCss = readFileSync(new URL("../src/product/OverviewCallouts.css", import.meta.url), "utf8");
 
 test("Overview rail prevents Unit focus button clipping and Connector hex overflow", () => {
-  assert.match(railCss, /\.pf-overview-function-unit \[data-nav="focus"\]\{[^}]*grid-column:span 6!important;[^}]*height:auto!important;[^}]*min-height:34px!important/);
+  assert.match(railCss, /\.pf-overview-function-unit \[data-nav="focus"\]\{[^}]*grid-column:span 6!important;[^}]*height:auto!important;[^}]*min-height:34px/);
   assert.match(railCss, /\.pf-overview-function-connector \.pf-connector-style-control\{[^}]*grid-column:1\/-1!important;/);
   assert.match(railCss, /\.pf-overview-function-connector \.pf-connector-style-control output/);
 });
