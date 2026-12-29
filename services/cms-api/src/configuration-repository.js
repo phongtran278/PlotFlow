@@ -1,7 +1,7 @@
 import {withMutationReceipt} from './mutation-receipt.js';
 import {CmsError} from './api.js';
 import {configurationInput,starter,teamInput,projectInput} from './configuration.js';
-import {workspaceFromSavedProject,importInventoryCsv,inventoryColumns,parseCsv} from './configured-workspace.js';
+import {workspaceFromSavedProject,importInventoryCsv,inventoryColumns,parseCsv,filterUnits} from './configured-workspace.js';
 const fail=(status,code)=>{throw new CmsError(status,code);};
 export async function configReady(c){
  const r=await c.query("SELECT to_regclass('cms.configuration_schema_version') IS NOT NULL AS ready");
@@ -41,7 +41,48 @@ function inventoryDto(project,latest){
 function assertInventory(project,i){
  if(!project.draft.inventories.some(v=>v.id===i))fail(404,'configuration_not_found');
 }
+async function planContext(c,t,p,i,scope,write=false){
+ const ready=await first(c,"SELECT to_regclass('cms.team_plan_revisions') IS NOT NULL AS ready");
+ if(!ready?.ready)fail(404,'not_found');
+ const observed=await row(c,t,p);
+ if(write&&!observed.can_edit)fail(403,'project_admin_required');
+ if(write)await first(c,'SELECT id FROM cms.team_projects WHERE team_id=$1 AND id=$2 FOR UPDATE',[t,p]);
+ const project=write?await row(c,t,p):observed;assertInventory(project,i);
+ if(write&&!project.can_edit)fail(403,'project_admin_required');
+ const inv=await inventoryLatest(c,t,p,i);
+ if(!inv||inv.configuration_version!==project.lock_version)fail(409,'saved_inventory_required');
+ const model=workspaceFromSavedProject(project,t,p);
+ if(!model.plans.length||scope.length!==model.hierarchy.length||model.hierarchy.some(l=>!l.fieldId))fail(422,'invalid_plan');
+ const rows=filterUnits(importInventoryCsv(model,i,inv.csv),Object.fromEntries(model.hierarchy.map((l,index)=>[l.fieldId,scope[index]])));
+ if(!rows.length)fail(422,'invalid_plan');
+ const key=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(scope)))),v=>v.toString(16).padStart(2,'0')).join('');
+ const latest=await first(c,'SELECT version,asset_id,pins FROM cms.team_plan_revisions WHERE team_id=$1 AND project_id=$2 AND inventory_id=$3 AND inventory_version=$4 AND scope_key=$5 ORDER BY version DESC LIMIT 1',[t,p,i,inv.version,key]);
+ return {project,inv,rows,key,latest};
+}
+function planDto(ctx,latest=ctx.latest){return {version:latest?.version??0,configurationVersion:ctx.project.lock_version,inventoryVersion:ctx.inv.version,canEdit:ctx.project.can_edit,assetId:latest?.asset_id??null,pins:latest?.pins??[]};}
 export const configMethods={
+ planGet(actor,t,p,i,scope){return withActor(this,actor,t,async c=>planDto(await planContext(c,t,p,i,scope)));},
+ planSave(actor,t,p,i,input){return withActor(this,actor,t,async(c,a)=>{
+  const ctx=await planContext(c,t,p,i,input.scope,true);
+  if(ctx.project.lock_version!==input.configurationVersion||ctx.inv.version!==input.inventoryVersion)fail(412,'inventory_changed');
+  if((ctx.latest?.version??0)!==input.expectedVersion){
+   const same=ctx.latest?.version===input.expectedVersion+1&&ctx.latest.asset_id===input.assetId&&ctx.latest.pins.length===input.pins.length&&ctx.latest.pins.every((pin,n)=>pin.id===input.pins[n].id&&pin.x===input.pins[n].x&&pin.y===input.pins[n].y);
+   if(same)return planDto(ctx);
+   fail(412,'revision_conflict');
+  }
+  if(input.expectedVersion>=50)fail(409,'plan_revision_limit');
+  const count=await first(c,'SELECT count(*)::int AS n FROM cms.team_plan_revisions WHERE team_id=$1 AND project_id=$2 AND inventory_id=$3 AND inventory_version=$4',[t,p,i,ctx.inv.version]);
+  if(count.n>=4000)fail(409,'plan_revision_limit');
+  const eligible=new Set(ctx.rows.map(r=>r.id)),seen=new Set();
+  for(const pin of input.pins){if(!eligible.has(pin.id)||seen.has(pin.id))fail(422,'invalid_plan');seen.add(pin.id);}
+  let asset;
+  try{asset=(await first(c,'SELECT cms.team_media_get($1,$2,$3) AS value',[t,p,input.assetId])).value;}catch(e){if(e.code==='P0001')fail(422,'invalid_plan_asset');throw e;}
+  if(!asset||!['floorplan','masterplan'].includes(asset.category))fail(422,'invalid_plan_asset');
+  const version=input.expectedVersion+1;
+  await c.query('INSERT INTO cms.team_plan_revisions(team_id,project_id,inventory_id,inventory_version,scope_key,version,asset_id,pins,actor_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)',[t,p,i,ctx.inv.version,ctx.key,version,input.assetId,JSON.stringify(input.pins),a]);
+  return planDto(ctx,{version,asset_id:input.assetId,pins:input.pins});
+ });},
+
  inventoryGet(actor,t,p,i){return withActor(this,actor,t,async c=>{
   await inventoryReady(c);const project=await row(c,t,p);assertInventory(project,i);
   return inventoryDto(project,await inventoryLatest(c,t,p,i));

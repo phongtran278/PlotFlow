@@ -7,7 +7,7 @@ const dist=path.resolve(import.meta.dirname,'../dist');const legacyKeys=new Map(
 let record=null,media=null,imageBytes=null,project=null,landing=null,rejectFirstUpload=true,failBlogList=false,failConflictGet=false;const mediaId='00000000-0000-0000-0000-000000000031';const testImage=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAUCAYAAADskT9PAAAAPElEQVR4nGP8f8KogoEIILusoJ0YdaQCJloYOuqAUQeMOmDUAaQARpm8Rf8H0gEDHgKjDhh1wKgDRh0AAGn7Bn0v8/LXAAAAAElFTkSuQmCC','base64');
 const cfgRoot='/v1/cms/admin/configuration/teams',cfgTeam='00000000-0000-0000-0000-000000000050',cfgProject='00000000-0000-0000-0000-000000000051';
 const towerId='00000000-0000-0000-0000-000000000053';
-let savedTowerInventory=null;
+let savedTowerInventory=null;const plans=new Map();
 let tower={id:towerId,team_id:cfgTeam,name:'Tower fixture',code:'TOWER',kind:'high-rise',lock_version:1,can_edit:true,draft:starter('high-rise')};
 let teamDraft=null,configDraft=null,copiedConfig=null,tenantOnly=false,configHistory=[],failHistory=false,releaseSave=null,failLatest=false,teamRequestKey=null,projectRequestKey=null;
 const blogFixtures=Array.from({length:105},(_,i)=>({id:'pagination-'+(i+1),title:'Paging article '+(i+1),slug:'paging-'+(i+1),locale:'en',lock_version:1,published_revision_id:i<63?'published':null}));
@@ -22,6 +22,11 @@ const server=createServer(async(req,res)=>{const url=new URL(req.url,'http://loc
   else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+towerId+'/inventory/common'){
    if(req.method==='PUT'){const d=await body();assert.equal(d.configurationVersion,tower.lock_version);assert.equal(d.expectedVersion,savedTowerInventory?.version??0);savedTowerInventory={version:d.expectedVersion+1,csv:d.csv,storedConfigurationVersion:tower.lock_version,rowCount:3};}
    data={version:0,csv:null,storedConfigurationVersion:null,rowCount:0,...savedTowerInventory,configurationVersion:tower.lock_version,canEdit:true};
+  }
+  else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+towerId+'/plan/common'){
+   const d=req.method==='PUT'?await body():null,key=d?JSON.stringify(d.scope):url.searchParams.get('scope');
+   if(d){assert.equal(d.inventoryVersion,savedTowerInventory.version);assert.equal(d.expectedVersion,plans.get(key)?.version??0);plans.set(key,{version:d.expectedVersion+1,assetId:d.assetId,pins:d.pins});}
+   data={version:0,assetId:null,pins:[],...plans.get(key),configurationVersion:tower.lock_version,inventoryVersion:savedTowerInventory.version,canEdit:true};
   }
   else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+towerId&&req.method==='GET')data=tower;
   else if(p===cfgRoot+'/'+cfgTeam+'/projects/'+cfgProject+'/revisions'){if(failHistory){failHistory=false;res.statusCode=503;data={error:'cms_unavailable'};}else data={revisions:configHistory};}
@@ -155,9 +160,18 @@ await towerPage.reload();await towerPage.getByText('Saved inventory · 3 units',
 
 await towerPage.getByLabel('Tòa',{exact:true}).selectOption('A');
 await towerPage.getByLabel('Tầng',{exact:true}).selectOption('10');
+await towerPage.getByText('Plan version: 0',{exact:true}).waitFor();
 await towerPage.getByLabel('Plan image',{exact:true}).selectOption(mediaId);
 await towerPage.getByLabel('Marker unit',{exact:true}).selectOption({label:'01'});
 await towerPage.getByRole('button',{name:'Place marker',exact:true}).click();
+await towerPage.getByRole('button',{name:'Save floorplan',exact:true}).click();
+await towerPage.getByText('Plan version: 1',{exact:true}).waitFor();
+await towerPage.reload();await towerPage.getByText('Saved inventory · 3 units',{exact:true}).waitFor();
+await towerPage.getByLabel('Tòa',{exact:true}).selectOption('A');
+await towerPage.getByLabel('Tầng',{exact:true}).selectOption('11');
+await towerPage.getByText('Plan version: 0',{exact:true}).waitFor();
+assert.equal(await towerPage.getByRole('button',{name:'Open unit 01',exact:true}).count(),0);
+await towerPage.getByLabel('Tầng',{exact:true}).selectOption('10');
 await towerPage.getByRole('button',{name:'Open unit 01',exact:true}).click();
 await towerPage.getByText('55.5 m²',{exact:true}).waitFor();
 assert.equal(await towerPage.getByText('75 m²',{exact:true}).count(),0);
