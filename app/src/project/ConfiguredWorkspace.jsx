@@ -96,7 +96,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi'}){
    <div><a href="/admin">{t('Back to CMS','Về CMS')}</a><h1>{model.name}</h1><p>{t('Private configuration preview','Workspace xem thử riêng tư')} · v{model.version}</p></div>
    <PFButton disabled={inventoryBusy} onClick={()=>setReload(v=>v+1)}>{t('Reload saved configuration','Tải lại cấu hình đã lưu')}</PFButton>
   </header>
-  <p className="pf-cw-notice">{t('Staging workspace. Only explicitly saved inventory persists; local preview is temporary. Plan marker trials are temporary; artwork export is not activated.','Workspace staging. Chỉ giỏ hàng được lưu mới tồn tại lâu dài; bản xem thử là tạm thời. Thử định vị trên mặt bằng là tạm thời; chưa kích hoạt xuất thiết kế.')}</p>
+  <p className="pf-cw-notice">{t('Staging workspace. Only explicitly saved inventory persists; local preview is temporary. Saved floorplan bindings require the staging feature; artwork export is not activated.','Workspace staging. Chỉ giỏ hàng được lưu mới tồn tại lâu dài; bản xem thử là tạm thời. Lưu vị trí căn trên mặt bằng cần bật tính năng staging; chưa kích hoạt xuất thiết kế.')}</p>
   <div className="pf-cw-toolbar">
    <PFSelect label={t('Inventory','Giỏ hàng')} aria-label={t('Inventory','Giỏ hàng')} value={inventoryId} disabled={inventoryBusy} onChange={e=>{clearRows();setInventory(e.target.value);}}>{model.inventories.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</PFSelect>
    <PFButton onClick={download}>{t('Download CSV template','Tải CSV mẫu')}</PFButton>
@@ -132,7 +132,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi'}){
      <PFSelect label={t('Unit','Căn')} aria-label={t('Unit','Căn')} value={selected} onChange={e=>setSelected(e.target.value)}><option value="">{t('Select unit','Chọn căn')}</option>{filtered.map(r=><option key={r.id} value={r.id}>{model.hierarchy.map(l=>r.values[l.fieldId]).join(' / ')} / {r.values.unit_code}</option>)}</PFSelect>
      {unit?<dl className="pf-cw-detail">{model.detailFields.map(id=><React.Fragment key={id}><dt>{fields.get(id).label}</dt><dd>{label(id,unit.values[id])}</dd></React.Fragment>)}</dl>:<p>{t('Choose a unit after importing a CSV.','Chọn căn sau khi nhập CSV.')}</p>}
     </PFPanel>:null}
-    {hasOverview&&model.plans.length>0&&mode==='overview'&&<ConfiguredPlanPreview api={api} model={model} scope={scope} rows={filtered} lang={lang} openUnit={hasDetail?openUnit:undefined}/>}
+    {hasOverview&&model.plans.length>0&&mode==='overview'&&<ConfiguredPlanPreview key={JSON.stringify([model.id,model.version,inventoryId,stored?.version,rawCsv!==null,scope])} api={api} model={model} scope={scope} rows={filtered} inventoryId={inventoryId} inventoryVersion={rawCsv===null&&stored?.storedConfigurationVersion===model.version?stored.version:0} lang={lang} openUnit={hasDetail?openUnit:undefined}/>}
    </section>
    <aside className="pf-cw-rail">
     <PFInspectorSection title={t('Project structure','Cấu trúc dự án')} meta={model.kind==='high-rise'?t('High-rise','Cao tầng'):t('Low-rise','Thấp tầng')}><ol>{model.hierarchy.map(l=><li key={l.id}>{l.label}</li>)}<li>{model.fields.find(f=>f.id==='unit_code').label}</li></ol></PFInspectorSection>

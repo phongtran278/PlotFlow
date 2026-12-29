@@ -7,9 +7,10 @@ const fail=(status,code)=>{throw new CmsError(status,code);};
 const id='([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 export const CONFIG_ROOT='/v1/cms/admin/configuration/teams';
 const route=new RegExp('^'+CONFIG_ROOT+'/'+id+'/projects(?:/'+id+'(?:/(revisions|restore))?)?$');
-const inventoryRoute=new RegExp('^'+CONFIG_ROOT+'/'+id+'/projects/'+id+'/(inventory)/([a-z][a-z0-9_]{0,47})$');
+const inventoryRoute=new RegExp('^'+CONFIG_ROOT+'/'+id+'/projects/'+id+'/(inventory|plan)/([a-z][a-z0-9_]{0,47})$');
 export const configurationRoute=path=>path===CONFIG_ROOT?[]:route.exec(path)||inventoryRoute.exec(path);
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+const validScope=v=>Array.isArray(v)&&v.length>0&&v.length<=7&&v.every(s=>typeof s==='string'&&s.length>0&&s.length<=500);
 const name=(v,max)=>typeof v==='string'&&v.trim().length>0&&v.length<=max&&!/[\u0000-\u001f\u007f]/.test(v);
 export function teamInput(v){if(!exact(v,['name'])||!name(v.name,120))fail(422,'invalid_team');return {name:v.name.trim()};}
 export function projectInput(v){
@@ -29,6 +30,21 @@ export const starter=buildProjectBlueprint;
 export const configurationDto = row=>({...row,review:reviewProjectConfiguration(row.draft)});
 export async function handleConfiguration({request,match,repo,actor,reply,readJson,revision,etag,allowedMethod}){
  const [,team,project,action,inventory]=match;
+ if(action==='plan'){
+  allowedMethod(request,['GET','PUT']);
+  if(request.method==='GET'){
+   let scope;try{scope=JSON.parse(new URL(request.url).searchParams.get('scope'));}catch{fail(422,'invalid_plan');}
+   if(!validScope(scope))fail(422,'invalid_plan');
+   return reply(await repo.planGet(actor,team,project,inventory,scope));
+  }
+  const b=await readJson(request,1048576);
+  if(!exact(b,['scope','configurationVersion','inventoryVersion','expectedVersion','assetId','pins'])||!validScope(b.scope)||
+   ![b.configurationVersion,b.inventoryVersion].every(v=>Number.isSafeInteger(v)&&v>0&&v<=2147483647)||
+   !Number.isSafeInteger(b.expectedVersion)||b.expectedVersion<0||b.expectedVersion>=50||
+   typeof b.assetId!=='string'||!new RegExp('^'+id+'$').test(b.assetId)||!Array.isArray(b.pins)||b.pins.length>2000||
+   b.pins.some(p=>!exact(p,['id','x','y'])||typeof p.id!=='string'||p.id.length>7500||![p.x,p.y].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=100)))fail(422,'invalid_plan');
+  return reply(await repo.planSave(actor,team,project,inventory,b));
+ }
  if(action==='inventory'){
   allowedMethod(request,['GET','PUT']);
   if(request.method==='GET')return reply(await repo.inventoryGet(actor,team,project,inventory));

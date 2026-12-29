@@ -115,3 +115,20 @@ test('inventory endpoint is separately gated, validates shape and checks origin'
  assert.equal((await req('GET')).status,200);
  assert.equal((await req('PUT',data)).status,200);assert.deepEqual(saved,{t:A,p:P,i:'common',body:data});
 });
+
+test('plan API requires independent flags, correct origin and strict coordinates',async()=>{
+ let calls=0;const repo={permissions:async()=>[],hasOwner:async()=>true,configurationReady:async()=>true,configurationAccess:async()=>true,planGet:async(_a,t,p,i,scope)=>({t,p,i,scope}),planSave:async()=>{calls++;return {version:1};}};
+ const engine=createCms({authenticate:async()=>({id:'verified',email:'fixture@example.invalid'}),repositoryFactory:async()=>repo});
+ const url=STAGING_ORIGIN+path+'/plan/common';
+ const env={CMS_ENV:'staging',CMS_ENABLED:'1',CMS_CONFIG_ENABLED:'1',CMS_INVENTORY_ENABLED:'1',CMS_PLAN_ENABLED:'1',CMS_TEAM_MEDIA_ENABLED:'1',CMS_MEDIA_ENABLED:'1',CMS_MEDIA_TEST_STORE:{},ACCESS_TEAM_DOMAIN:'https://fixture.invalid'};
+ const data={scope:['A','10'],configurationVersion:1,inventoryVersion:1,expectedVersion:0,assetId:A,pins:[{id:'unit',x:50,y:50}]};
+ const req=(method,body,extra={},query='',origin=STAGING_ORIGIN)=>engine.fetch(new Request(url+query,{method,headers:{origin,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),{...env,...extra});
+ assert.equal((await req('PUT',data,{CMS_PLAN_ENABLED:'0'})).status,404);
+ assert.equal((await req('PUT',data,{CMS_INVENTORY_ENABLED:'0'})).status,404);
+ assert.equal((await req('PUT',data,{CMS_TEAM_MEDIA_ENABLED:'0'})).status,404);
+ assert.equal((await req('PUT',data,{},'','https://other.invalid')).status,403);
+ assert.equal((await req('PUT',{...data,pins:[{id:'unit',x:101,y:50}]})).status,422);
+ assert.equal((await req('GET',null)).status,422);
+ assert.equal((await req('GET',null,{},'?scope='+encodeURIComponent(JSON.stringify(data.scope)))).status,200);
+ assert.equal((await req('PUT',data)).status,200);assert.equal(calls,1);
+});
