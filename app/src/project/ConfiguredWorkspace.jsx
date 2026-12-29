@@ -3,6 +3,8 @@ import {PFButton,PFSelect,PFPanel,PFSegmentedControl,PFInspectorSection} from '.
 import {isWorkspaceId,workspaceFromSavedProject,MAX_CSV_BYTES,inventoryTemplate,importInventoryCsv,filterUnits,groupUnits,displayField} from './configuredWorkspace.mjs';
 import './ConfiguredWorkspace.css';
 import ConfiguredPlanPreview from './ConfiguredPlanPreview.jsx';
+import MasterFloorplan from './MasterFloorplan.jsx';
+import {masterRows} from './master-data.mjs';
 import HighRiseDetailStudio from './HighRiseDetailStudio.jsx';
 import {InventorySourceButton,InventorySourceDialog} from '../product/InventorySourceDialog.jsx';
 import {t as uiText} from '../i18n/language.js';
@@ -33,6 +35,26 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
  const setMode=embedded?onProductMode:setLocalMode;
  const importEpoch=useRef(0);
  const [stored,setStored]=useState(null),[rawCsv,setRawCsv]=useState(null),[inventoryBusy,setInventoryBusy]=useState(false),[storageError,setStorageError]=useState('');
+ const [master,setMaster]=useState(null),[masterBusy,setMasterBusy]=useState(false),[masterError,setMasterError]=useState(''),[syncProgress,setSyncProgress]=useState('');
+ const masterPath=ROOT+'/'+teamId+'/projects/'+projectId+'/master-data';
+ useEffect(()=>{
+  let live=true;setMaster(null);setMasterError('');setMasterBusy(true);
+  if(!model||model.kind!=='high-rise'){setMasterBusy(false);return;}
+  api(masterPath,{signal:AbortSignal.timeout(25000)}).then(data=>{if(live&&Array.isArray(data.units))setMaster(data)}).catch(e=>{if(live&&e.message!=='not_found')setMasterError(e.message)}).finally(()=>live&&setMasterBusy(false));
+  return()=>{live=false};
+ },[api,model,masterPath]);
+ const syncMaster=async()=>{
+  if(!master?.canSync||syncProgress)return;
+  setMasterError('');setSyncProgress('0 / '+master.assets.length);
+  try{
+   let completed=0;
+   for(let i=0;i<master.assets.length;i+=3)await Promise.all(master.assets.slice(i,i+3).map(async a=>{
+    await api(masterPath+'/'+a.asset_id,{method:'POST',signal:AbortSignal.timeout(45000)});setSyncProgress(++completed+' / '+master.assets.length);
+   }));
+   setSyncProgress('Đang xác minh dữ liệu…');
+   setMaster(await api(masterPath,{method:'POST',signal:AbortSignal.timeout(90000)}));
+  }catch(e){setMasterError(e.message)}finally{setSyncProgress('')}
+ };
  const inventoryPath=ROOT+'/'+teamId+'/projects/'+projectId+'/inventory/'+inventoryId;
  useEffect(()=>{
   let live=true;importEpoch.current++;setBusy(true);setError('');setModel(null);setRows([]);setFileName('');setFileError('');setStored(null);setRawCsv(null);setStorageError('');setScope({});setSelected('');setPage(0);
@@ -88,9 +110,11 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
   }catch(e){setFileError(e.message);}
  };
  if(!model)return <main className="pf-configured-workspace">{!embedded&&<a href="/admin">{t('Back to CMS','Về CMS')}</a>}<p role={error?'alert':'status'}>{busy?t('Loading saved configuration…','Đang tải cấu hình đã lưu…'):message(error)}</p>{error&&<PFButton onClick={()=>setReload(v=>v+1)}>{t('Retry','Thử lại')}</PFButton>}</main>;
+ const detailRows=master?masterRows(master,rows):rows;
+ const masterStatus=<>{masterBusy&&<span role="status">Đang tải dữ liệu căn hộ…</span>}{master&&<div className="pf-master-sync"><span>{master.units.length} căn · {master.storage==='azure'?'Đã lưu kho dự án':'Bản dữ liệu staging'}</span>{master.storage!=='azure'&&master.canSync&&<PFButton disabled={!!syncProgress} onClick={syncMaster}>{syncProgress||'Đồng bộ kho dự án'}</PFButton>}</div>}{masterError&&<span role="alert">Không đồng bộ được dữ liệu căn hộ ({masterError}).</span>}</>;
  const canDesign=model.kind==='high-rise'&&model.modules.includes('detail');
  const stagingDesign=!embedded&&canDesign&&new URLSearchParams(window.location.search).get('view')==='detail-design';
- if(stagingDesign)return <HighRiseDetailStudio model={model} rows={rows} inventoryBusy={inventoryBusy} fileName={fileName} onImport={importFile} onDownload={download} fileError={fileError?message(fileError):''} storageError={storageError?message(storageError):''}/>;
+ if(stagingDesign)return <HighRiseDetailStudio model={model} rows={detailRows} master={master} masterRoot={masterPath} inventoryBusy={inventoryBusy} fileName={fileName} onImport={importFile} onDownload={download} fileError={fileError?message(fileError):''} storageError={storageError?message(storageError):''}/>;
  const fields=new Map(model.fields.map(f=>[f.id,f]));
  const view=model.views.find(v=>v.id===viewId)??model.views[0];
  const filtered=filterUnits(rows,scope),visible=filtered.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE);
@@ -107,9 +131,10 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
  </InventorySourceDialog></>;
  const selectScope=(at,value)=>{const next={...scope,[model.hierarchy[at].fieldId]:value};for(const l of model.hierarchy.slice(at+1))delete next[l.fieldId];setScope(next);setSelected('');setPage(0);};
  if(embedded&&mode==='detail'&&canDesign)return <div className="pf-cw-product-detail">
-  <div className="pf-cw-toolbar pf-cw-product-tools">{inventorySelector}{sourceControls}{inventoryBusy&&<span role="status">{t('Loading inventory…','Đang tải giỏ hàng…')}</span>}</div>
-  <HighRiseDetailStudio model={model} rows={rows} inventoryBusy={inventoryBusy} fileName={fileName} storageError={storageError?message(storageError):''} embedded selectedId={selected} onSelect={setSelected}/>
+  <div className="pf-cw-toolbar pf-cw-product-tools">{inventorySelector}{sourceControls}{masterStatus}{inventoryBusy&&<span role="status">{t('Loading inventory…','Đang tải giỏ hàng…')}</span>}</div>
+  <HighRiseDetailStudio model={model} rows={detailRows} master={master} masterRoot={masterPath} inventoryBusy={inventoryBusy} fileName={fileName} storageError={storageError?message(storageError):''} embedded selectedId={selected} onSelect={setSelected}/>
  </div>;
+ if(embedded&&mode==='overview'&&master)return <main className="pf-configured-workspace pf-cw-product"><header className="pf-overview-intro"><div className="pf-overview-intro-copy"><h1>{uiText('Overview')}</h1><p>{model.name}</p></div></header><div className="pf-cw-toolbar">{inventorySelector}{sourceControls}{masterStatus}</div><MasterFloorplan master={master} root={masterPath} selected={selected} onSelect={setSelected} onDetail={openUnit}/></main>;
  return <main className={'pf-configured-workspace'+(embedded?' pf-cw-product':'')}>
   {embedded?<header className="pf-overview-intro"><div className="pf-overview-intro-copy"><h1>{uiText(mode==='overview'?'Overview':'Detail')}</h1><p>{model.name}</p></div></header>:<header className="pf-cw-header">
    <div><a href="/admin">{t('Back to CMS','Về CMS')}</a><h1>{model.name}</h1><p>{t('Private configuration preview','Workspace xem thử riêng tư')} · v{model.version}</p></div>
@@ -119,7 +144,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
   </header>}
   {!embedded&&<p className="pf-cw-notice">{t('Staging workspace. Only explicitly saved inventory persists; local preview is temporary. Saved floorplan bindings require the staging feature; artwork export is not activated.','Workspace staging. Chỉ giỏ hàng được lưu mới tồn tại lâu dài; bản xem thử là tạm thời. Lưu vị trí căn trên mặt bằng cần bật tính năng staging; chưa kích hoạt xuất thiết kế.')}</p>}
   <div className="pf-cw-toolbar">
-   {inventorySelector}
+   {inventorySelector}{masterStatus}
    {embedded?sourceControls:<>
    <PFButton onClick={download}>{t('Download CSV template','Tải CSV mẫu')}</PFButton>
    <label className="pf-cw-upload">{t('Import inventory CSV','Nhập giỏ hàng CSV')}<input type="file" accept=".csv,text/csv" disabled={inventoryBusy} onChange={importFile}/></label>
