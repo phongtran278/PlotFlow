@@ -19,3 +19,149 @@
  clip-path:polygon(10.95% 4.3%,89.05% 4.3%,89.05% 95.65%,50% 76.65%,10.95% 95.65%);
 }
 .isp-ribbon.has-art :is(span,b){position:relative}
+
+/* Imperia Sensa Park art direction — owner reference, 1152 × 2048 base.
+   Project-bound only; the neutral configured poster and shared workspace stay unchanged. */
+.isp-poster.is-isp-branded {
+ --isp-olive-left:#b5c184;
+ --isp-olive-right:#c7d195;
+ --isp-cream:#eef5c9;
+ --isp-ink:#414b43;
+ --isp-fact-head:#4c5539;
+ --isp-price-bg:#384d3b;
+ --isp-code-ink:#cb7d2c;
+ background:#fff;
+ color:var(--isp-ink);
+ font-family:var(--isp-body-font);
+ font-synthesis:none;
+ text-rendering:geometricPrecision;
+}
+/* The source header is 2048×568. At 1152px wide the logos/headline fit
+   inside the 174px reference band after trimming only its white margins. */
+.isp-poster.is-isp-branded .isp-poster-header:not(.loaded),
+.isp-poster.is-isp-branded .isp-poster-header.loaded.is-reference-strip {
+ position:relative;
+ height:174px;
+ background:#fff;
+}
+.isp-poster.is-isp-branded .isp-poster-header.loaded.is-reference-strip > img {
+ position:absolute;
+ top:-63px;
+ left:0;
+ width:100%;
+ height:auto;
+}
+.isp-poster.is-isp-branded .isp-ribbon {
+ color:#fff;
+ background:#ff8119;
+ padding-top:25px;
+}
+.isp-poster.is-isp-branded .isp-ribbon.has-art {background:transparent}
+.isp-poster.is-isp-branded .isp-ribbon span {font-size:20px;font-weight:700;line-height:1.15}
+.isp-poster.is-isp-branded .isp-ribbon b {font-weight:700;line-height:1.05;margin-top:4px}
+.isp-poster.is-isp-branded .isp-info {
+ background:linear-gradient(90deg,var(--isp-olive-left),var(--isp-olive-right));
+ padding:35px 39px 27px;
+ grid-template-columns:2fr repeat(4,minmax(0,1fr));
+ gap:12px;
+}
+.isp-poster.is-isp-branded :is(.isp-code,.isp-fact) {
+ background:#fff;
+ min-height:113px;
+ border-radius:5px;
+}
+.isp-poster.is-isp-branded .isp-code {
+ color:var(--isp-code-ink);
+ font-weight:700;
+ line-height:1.02;
+ letter-spacing:-.035em;
+ padding:0 6px;
+}
+.isp-poster.is-isp-branded .isp-fact span {
+ background:var(--isp-fact-head);
+ color:#fff;
+ font-size:18px;
+ font-weight:500;
+ padding:12px 2px;
+ line-height:20px;
+}
+.isp-poster.is-isp-branded .isp-fact b {
+ color:var(--isp-ink);
+ font-weight:700;
+ line-height:1.10;
+}
+.isp-poster.is-isp-branded .isp-fact.view b {
+ font-weight:600;
+ text-transform:uppercase;
+ line-height:1.12;
+}
+.isp-poster.is-isp-branded .isp-poster-body {
+ padding:35px 29px 31px;
+ background:linear-gradient(180deg,var(--isp-cream) 16%,#e8efbf 48%,#b5c184 100%);
+}
+.isp-poster.is-isp-branded .isp-price-grid {gap:14px;margin-bottom:25px}
+.isp-poster.is-isp-branded .isp-price {
+ background:var(--isp-price-bg);
+ border:0;
+ border-radius:18px;
+ color:#f9fff1;
+ padding:13px 12px;
+ min-height:123px;
+ gap:5px;
+}
+.isp-poster.is-isp-branded .isp-price span {font-size:27px;font-weight:600;line-height:1.12}
+.isp-poster.is-isp-branded .isp-price b {
+ display:block;
+ font-weight:700;
+ line-height:1.05;
+ letter-spacing:-.018em;
+ max-width:100%;
+ overflow-wrap:anywhere;
+}
+.isp-poster.is-isp-branded .isp-price small {
+ font-size:17px;
+ font-weight:500;
+ line-height:1.22;
+ letter-spacing:.015em;
+ overflow-wrap:anywhere;
+}
+.isp-poster.is-isp-branded .isp-price-grid.single .isp-price {
+ display:grid;
+ grid-template-columns:minmax(0,2fr) minmax(0,3fr);
+ align-items:center;
+ padding:12px 28px;
+ gap:18px;
+}
+.isp-poster.is-isp-branded .isp-price-grid.single .isp-price-heading {width:100%;min-width:0}
+.isp-poster.is-isp-branded .isp-price-grid.single span {font-size:49px;line-height:1.05}
+.isp-poster.is-isp-branded .isp-price-grid.single small {margin-top:5px;font-size:17px}
+.isp-poster.is-isp-branded .isp-price-grid.single b {width:100%;max-width:none;min-width:0}
+.isp-poster.is-isp-branded .isp-price-row[data-columns="3"] .isp-price span {font-size:23px}
+.isp-poster.is-isp-branded .isp-art-media {grid-template-columns:minmax(0,493fr) minmax(0,235fr) minmax(0,313fr);height:403px;gap:15px}
+.isp-poster.is-isp-branded .isp-art-media > .pf-master-plan {
+ align-self:stretch;
+ height:100%;
+ min-height:0;
+ background:#fff;
+ border-radius:12px;
+}
+/* Keep the image and its SVG polygon in the same centered contain rectangle. */
+.isp-poster.is-isp-branded .isp-art-media > .pf-master-plan > img {object-fit:contain}
+.isp-poster.is-isp-branded .isp-art-media > .isp-asset.loaded {background:#fff}
+.isp-poster.is-isp-branded .isp-interior-col > .isp-asset.loaded > img {object-fit:cover}
+.isp-poster.is-isp-branded .isp-amenities.loaded {height:auto}
+/* Preserve policy art proportions; trim empty margins and blend its white ground. */
+.isp-poster.is-isp-branded .isp-policy:not(.loaded),
+.isp-poster.is-isp-branded .isp-policy.loaded.is-reference-strip {
+ position:relative;
+ height:162px;
+ background:#f3f1d6;
+}
+.isp-poster.is-isp-branded .isp-policy.loaded.is-reference-strip > img {
+ position:absolute;
+ top:-8px;
+ left:0;
+ width:100%;
+ height:auto;
+ mix-blend-mode:multiply;
+}

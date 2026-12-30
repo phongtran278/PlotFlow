@@ -136,6 +136,10 @@ jobs:
         run: |
           export PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/plotflow-browser/node_modules/playwright/index.mjs"
           node tools/browser-detail-raster.mjs
+      - name: Imperia Detail poster style and 1–6 price layout regression
+        run: |
+          export PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/plotflow-browser/node_modules/playwright/index.mjs"
+          node tools/browser-isp-detail-style.mjs
       - name: Verify same-origin production build (no deployment)
         env:
           VITE_GOOGLE_DRIVE_CLIENT_ID: ${{ vars.PLOTFLOW_GOOGLE_DRIVE_CLIENT_ID }}
@@ -224,6 +228,8 @@ jobs:
             app/auto-lot-shape-samples/
             app/browser-check-output/browser-smoke-memory.json
             app/browser-check-output/detail-raster.json
+            app/browser-check-output/isp-detail-style.json
+            app/browser-check-output/isp-detail-*-price.png
             app/media-sync-plan.json
             app/media-optimization-report.json
             app/asset-audit-report.json
