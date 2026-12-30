@@ -7,7 +7,7 @@
 
 **GitHub first.** This file on [qa/direct-staging-deploy](https://github.com/phongtran278/PlotFlow/tree/qa/direct-staging-deploy) is the handoff. Check its current HEAD and any later changes before editing. Branch from that HEAD, open a PR back to staging, check CI and verify the deployed UI. Keep production untouched. Preserve later work and synced data. Section 18 records an older Home checkpoint.
 
-**Next task.** Continue assembling the Detail poster (Chấm chi tiết) as the designer sends artwork. Three slots remain open — main perspective (`hero`) and two model apartment photos (`interior1`, `interior2`). Keep wireframes until supplied. Confirm whether photos apply project-wide, by layout or by unit before reusing them. The owner approved public GitHub storage for the four existing WebPs only. Check permission for new files before publishing them.
+**Next task.** Continue assembling the Detail poster (Chấm chi tiết). The three main perspectives are in the private Imperia project Team media catalog on Azure Blob; the other two model apartment photos (`interior1`, `interior2`) remain empty. The hero picker uses three temporary labels (View 1, View 2, View 3), matches the verified project gallery metadata and loads images through the authenticated CMS route. Selections are temporary per-unit previews, not saved design settings or automated axis/floor rules. Units with no selection retain a wireframe. The owner will supply axis/floor mapping, generic-view fallback and red-marker coordinates later; do not infer them. Preview and export share the same resolver. Preserve each image's full aspect ratio. Do not publish the private WebPs or asset IDs; the owner approved public GitHub storage for the four original brand WebPs only.
 
 ### Staging baseline
 

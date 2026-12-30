@@ -4,7 +4,8 @@ import PriceLayoutPreview from '../components/PriceLayoutPreview.jsx';
 import {DesignActions,applyDesign,updatePoster} from './WorkspaceDesign.jsx';
 import {useViewportPan} from '../product/ViewportTools.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {PFButton,PFTextField} from '../design-system/PlotFlowControls.jsx';
+import {PFButton,PFSelect,PFTextField} from '../design-system/PlotFlowControls.jsx';
+import {HERO_VIEWS,heroCatalogPath,heroViewsFromCatalog,selectedHeroAsset,heroFrameHeight} from './hero-views.mjs';
 import {WorkspaceInspectorHeading,DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector,WorkspaceUnitPicker,WorkspaceZoomControls} from '../product/WorkspaceFrames.jsx';
 import {PRICE_ROWS,SLOT_LABELS,FIXED_SLOTS,formatPrice,draftForUnit} from './detail-design.mjs';
 import './HighRiseDetailStudio.css';
@@ -15,14 +16,14 @@ const panels=[['content','Thông tin'],['prices','Giá'],['media','Hình ảnh']
 const initialStyle={codeFont:'Georgia, serif',bodyFont:'Arial, sans-serif',codeSize:79,factSize:36,viewSize:24,singlePrice:78,multiPrice:38};
 const valueLabels={code:'Mã căn',type:'Loại hình',gross:'DT tim tường (m²)',net:'DT thông thủy (m²)',view:'Hướng view',discount:'Chiết khấu (%)'};
 function Input({name,value,onChange,...props}){return <PFTextField className="pf-workspace-field" label={name} value={value} onChange={e=>onChange(e.target.value)} {...props}/>}
-function Asset({id,assets,extra=''}){const file=assets[id];const [failed,setFailed]=useState('');return <div className={'isp-asset '+extra+(file&&failed!==file.url?' loaded':'')}>{file&&failed!==file.url?<img src={file.url} alt={SLOT_LABELS[id]} onError={()=>setFailed(file.url)}/>:<div><span className="isp-placeholder-icon" aria-hidden="true"/><strong>{SLOT_LABELS[id]}</strong><small>{file?'Không tải được ảnh':'Chưa có ảnh'}</small></div>}</div>}
+function Asset({id,assets,extra=''}){const file=assets[id];const [failed,setFailed]=useState('');return <div className={'isp-asset '+extra+(file&&failed!==file.url?' loaded':'')}>{file&&failed!==file.url?<img src={file.url} alt={file.label?SLOT_LABELS[id]+' · '+file.label:SLOT_LABELS[id]} onError={()=>setFailed(file.url)}/>:<div><span className="isp-placeholder-icon" aria-hidden="true"/><strong>{SLOT_LABELS[id]}</strong><small>{file?'Không tải được ảnh':'Chưa có ảnh'}</small></div>}</div>}
 function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoot}){
  const {fields:f,prices,count}=draft;let at=0;
  const css={'--isp-code-font':style.codeFont,'--isp-body-font':style.bodyFont,'--isp-code-size':style.codeSize+'px','--isp-fact-size':style.factSize+'px','--isp-view-size':style.viewSize+'px','--isp-single-price':style.singlePrice+'px','--isp-multi-price':style.multiPrice+'px'};
  const facts=[['LOẠI HÌNH',f.type],['DT TIM TƯỜNG',f.gross?f.gross+' m²':''],['DT THÔNG THỦY',f.net?f.net+' m²':''],['HƯỚNG VIEW',f.view]];
  return <article className="isp-poster is-wireframe-artwork" ref={posterRef} style={css} aria-label="Bản xem trước artboard">
   <Asset id="header" assets={assets} extra="isp-poster-header"/>
-  <div className="isp-hero"><Asset id="hero" assets={assets}/>{f.discount!==''&&<div className={'isp-ribbon'+(assets.tag?' has-art':'')}>
+  <div className="isp-hero" style={{height:heroFrameHeight(assets.hero)}}><Asset key={assets.hero?.url||'blank'} id="hero" assets={assets}/>{f.discount!==''&&<div className={'isp-ribbon'+(assets.tag?' has-art':'')}>
    {assets.tag&&<img alt="" src={assets.tag.url}/>}
    <span>CHIẾT KHẤU</span><b style={{fontSize:Math.min(60,214/(f.discount.length+1))+'px'}}>{f.discount}%</b>
   </div>}</div>
@@ -32,7 +33,7 @@ function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoot}){
   <Asset id="amenities" assets={assets} extra="isp-amenities"/><Asset id="policy" assets={assets} extra="isp-policy"/>
  </article>
 }
-export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,onImport,onDownload,fileError,storageError,embedded=false,selectedId,onSelect,master,masterRoot,inventoryControls,status,inventoryId,design}){
+export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileName,onImport,onDownload,fileError,storageError,embedded=false,selectedId,onSelect,master,masterRoot,inventoryControls,status,inventoryId,design}){
  const [chosen,setChosen]=useState(''),[panel,setPanel]=useState('content'),[style,setStyle]=useState(initialStyle),[assets,setAssets]=useState({}),[zoom,setZoom]=useState('fit'),[scale,setScale]=useState(.42),[height,setHeight]=useState(2048),[assetError,setAssetError]=useState('');
  const files=useRef({}),posterRef=useRef(null),canvasRef=useRef(null);
  const unit=rows.find(r=>r.id===(embedded?selectedId:chosen))??rows[0]??null;
@@ -42,7 +43,25 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
   {...row.master,points_combined_normalized:patches[row.values.unit_code].points}:row?.master;
  const masterUnit=adjusted(unit);
  const artwork=projectPosterArt(model);
- const effectiveAssets={...artwork,...assets,...(masterUnit?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,masterUnit.layout_asset)}}:{})};
+ const mediaPath=heroCatalogPath(model);
+ const [catalog,setCatalog]=useState(null),[catalogRetry,setCatalogRetry]=useState(0);
+ const [heroSelections,setHeroSelections]=useState(()=>new Map());
+ useEffect(()=>{
+  if(!mediaPath||!api)return;
+  const abort=new AbortController();
+  setCatalog({path:mediaPath,views:[],state:'loading'});
+  api(mediaPath,{signal:AbortSignal.any([abort.signal,AbortSignal.timeout(25000)])}).then(data=>{
+   if(!abort.signal.aborted)setCatalog({path:mediaPath,views:heroViewsFromCatalog(model,data),state:'ready'});
+  }).catch(()=>{if(!abort.signal.aborted)setCatalog({path:mediaPath,views:[],state:'error'})});
+  return()=>abort.abort();
+ },[api,mediaPath,model,catalogRetry]);
+ const heroCatalog=catalog?.path===mediaPath?catalog:null;
+ const heroViews=heroCatalog?.views??[];
+ const assetsFor=(row,masterUnit,local={})=>{
+  const hero=selectedHeroAsset(heroViews,heroSelections,row?.id??'wireframe');
+  return {...artwork,...(hero?{hero}:{}),...local,...(masterUnit?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,masterUnit.layout_asset)}}:{})};
+ };
+ const effectiveAssets=assetsFor(unit,masterUnit,assets);
  const base=useMemo(()=>draftForUnit(model,unit),[model,unit]);
  const selection=unit?.id??'wireframe';
  const [edit,setEdit]=useState(null);
@@ -50,8 +69,7 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
  const posterFor=row=>{
   const source=adjusted(row),value=applyDesign(draftForUnit(model,row),patches?.[row.values.unit_code]);
   if(value.prices.slice(0,value.count).some(p=>formatPrice(p.amount)==='Không hợp lệ'))throw Error('Giá không hợp lệ · '+row.values.unit_code);
-  const images=source?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,source.layout_asset)}}:{};
-  return <Poster draft={value} style={style} assets={{...artwork,...images}} masterUnit={source} master={master} masterRoot={masterRoot}/>;
+  return <Poster draft={value} style={style} assets={assetsFor(row,source)} masterUnit={source} master={master} masterRoot={masterRoot}/>;
  };
  const update=fn=>design?design.change(data=>updatePoster(data,code,base,fn(applyDesign(base,data.units[code])))):setEdit({key:selection,value:fn(draft)});
  const changeField=(k,v)=>update(d=>({...d,fields:{...d.fields,[k]:v}}));
@@ -74,6 +92,15 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
   const next={...files.current,[key]:{url:URL.createObjectURL(file),name:file.name}};files.current=next;setAssets(next);
  };
  const remove=key=>{const next={...files.current};if(next[key])URL.revokeObjectURL(next[key].url);delete next[key];files.current=next;setAssets(next)};
+ const selectHero=key=>{
+  if(key&&!heroViews.some(view=>view.key===key))return;
+  if(files.current.hero)remove('hero');
+  setHeroSelections(previous=>{
+   const next=new Map(previous);
+   if(key)next.set(selection,key);else next.delete(selection);
+   return next;
+  });
+ };
  const pan=useViewportPan();
  const boundedZoom=value=>Math.min(2.5,Math.max(.12,value));
  const missing=Object.keys(SLOT_LABELS).filter(k=>!effectiveAssets[k]&&!(k==='floor'&&masterUnit)).length;
@@ -105,6 +132,13 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
     </div>
     <DetailWorkspaceInspector aria-label="Thiết kế">
      <WorkspaceInspectorHeading code={unit?.values.unit_code||'Wireframe'}/>
+     {mediaPath&&<div className="pf-workspace-inspector-content">
+      <PFSelect label="Phối cảnh hero" value={selectedHeroAsset(heroViews,heroSelections,selection)?.key??''} onChange={e=>selectHero(e.target.value)} disabled={!heroViews.length} aria-label="Phối cảnh hero">
+       <option value="">Chưa chọn phối cảnh</option>
+       {HERO_VIEWS.map(view=><option key={view.key} value={view.key} disabled={!heroViews.some(asset=>asset.key===view.key)}>{view.label}</option>)}
+      </PFSelect>
+      {!heroCatalog||heroCatalog.state==='loading'?<p className="pf-workspace-note" role="status">Đang tải kho phối cảnh…</p>:heroCatalog.state==='error'||heroViews.length!==HERO_VIEWS.length?<><p className="pf-workspace-note" role="status">Đã tải {heroViews.length}/3 phối cảnh. Kiểm tra kho ảnh dự án.</p><PFButton onClick={()=>setCatalogRetry(n=>n+1)}>Tải lại phối cảnh</PFButton></>:<p className="pf-workspace-note">Xem thử cho căn này · không lưu, chưa có rule trục căn.</p>}
+     </div>}
      {design&&<PriceLayoutPreview custom count={draft.count} disabled={!design.editable} onChange={count=>update(d=>({...d,count}))}/>}
      <nav className="pf-workspace-inspector-tabs"  aria-label="Điều chỉnh artboard">{panels.filter(([id])=>!embedded||id==='content'||id==='prices').map(([id,label])=><PFButton key={id} aria-pressed={panel===id} onClick={()=>setPanel(id)}>{label}</PFButton>)}</nav>
      <fieldset className="pf-workspace-inspector-content" disabled={!!design&&!design.editable}>
