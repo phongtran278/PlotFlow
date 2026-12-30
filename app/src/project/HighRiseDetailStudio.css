@@ -12,7 +12,7 @@
  display:block;width:100%;height:auto;
 }
 .isp-poster .isp-ribbon.has-art {
- background:transparent;clip-path:none;color:#302916;padding-top:27px;
+ background:transparent;clip-path:none;color:var(--pf-ink);padding-top:27px;
 }
 .isp-ribbon.has-art>img {
  position:absolute;left:-13.94%;top:-4.6%;width:127.88%;max-width:none;height:auto;
