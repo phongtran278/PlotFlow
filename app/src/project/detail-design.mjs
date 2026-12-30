@@ -15,3 +15,13 @@ export function draftForUnit(model,unit){
  const prices=Array.from({length:6},(_,i)=>({label:i===0?'GIÁ NIÊM YẾT':'GIÁ '+(i+1),amount:i===0?(String(v.price??'')):'',note:''}));
  return {fields,prices,count:1};
 }
+
+// Artboard-only sizing for Imperia: keep whole VND strings readable in 1/2/3-column rows.
+// SVN Gilroy metrics with a small safety margin; do not alter the price or use ellipses.
+const ISP_GLYPH_WIDTHS={'0':.63,'1':.43,'2':.55,'3':.55,'4':.58,'5':.55,'6':.56,'7':.49,'8':.57,'9':.56,',':.32,'—':.74};
+export function ispPriceFontSize(formatted,columns,requested){
+ const space=columns===1?590:columns===2?486:324;
+ const max=columns===3?Math.min(requested,46):requested;
+ const units=[...String(formatted)].reduce((sum,ch)=>sum+(ISP_GLYPH_WIDTHS[ch]??.8),0);
+ return Math.min(max,Math.floor(space/Math.max(1,units*1.04)));
+}

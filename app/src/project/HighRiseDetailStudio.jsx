@@ -7,34 +7,41 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {PFButton,PFSelect,PFTextField} from '../design-system/PlotFlowControls.jsx';
 import {HERO_VIEWS,heroCatalogPath,heroViewsFromCatalog,selectedHeroAsset,heroFrameHeight} from './hero-views.mjs';
 import {WorkspaceInspectorHeading,DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector,WorkspaceUnitPicker,WorkspaceZoomControls} from '../product/WorkspaceFrames.jsx';
-import {PRICE_ROWS,SLOT_LABELS,FIXED_SLOTS,formatPrice,draftForUnit} from './detail-design.mjs';
+import {PRICE_ROWS,SLOT_LABELS,FIXED_SLOTS,formatPrice,draftForUnit,ispPriceFontSize} from './detail-design.mjs';
 import './HighRiseDetailStudio.css';
 import {Floorplan} from './MasterFloorplan.jsx';
 import {masterAssetUrl} from './master-data.mjs';
 
 const panels=[['content','Thông tin'],['prices','Giá'],['media','Hình ảnh'],['style','Kiểu chữ']];
 const initialStyle={codeFont:'Georgia, serif',bodyFont:'Arial, sans-serif',codeSize:79,factSize:36,viewSize:24,singlePrice:78,multiPrice:38};
+const ispFont='"PlotFlowBrand", "SVN-Gilroy", Gilroy, Arial, sans-serif';
+export const imperiaStyle={codeFont:ispFont,bodyFont:ispFont,codeSize:84,factSize:40,viewSize:23,singlePrice:88,multiPrice:56};
 const valueLabels={code:'Mã căn',type:'Loại hình',gross:'DT tim tường (m²)',net:'DT thông thủy (m²)',view:'Hướng view',discount:'Chiết khấu (%)'};
 function Input({name,value,onChange,...props}){return <PFTextField className="pf-workspace-field" label={name} value={value} onChange={e=>onChange(e.target.value)} {...props}/>}
-function Asset({id,assets,extra=''}){const file=assets[id];const [failed,setFailed]=useState('');return <div className={'isp-asset '+extra+(file&&failed!==file.url?' loaded':'')}>{file&&failed!==file.url?<img src={file.url} alt={file.label?SLOT_LABELS[id]+' · '+file.label:SLOT_LABELS[id]} onError={()=>setFailed(file.url)}/>:<div><span className="isp-placeholder-icon" aria-hidden="true"/><strong>{SLOT_LABELS[id]}</strong><small>{file?'Không tải được ảnh':'Chưa có ảnh'}</small></div>}</div>}
-function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoot}){
+function Asset({id,assets,extra=''}){const file=assets[id];const [failed,setFailed]=useState('');return <div className={'isp-asset '+extra+(file?.referenceStrip?' is-reference-strip':'')+(file&&failed!==file.url?' loaded':'')}>{file&&failed!==file.url?<img src={file.url} alt={file.label?SLOT_LABELS[id]+' · '+file.label:SLOT_LABELS[id]} onError={()=>setFailed(file.url)}/>:<div><span className="isp-placeholder-icon" aria-hidden="true"/><strong>{SLOT_LABELS[id]}</strong><small>{file?'Không tải được ảnh':'Chưa có ảnh'}</small></div>}</div>}
+export function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoot,imperia=false}){
  const {fields:f,prices,count}=draft;let at=0;
+ const priceText=(p,columns)=>{const value=formatPrice(p.amount);return <b style={imperia?{fontSize:ispPriceFontSize(value,columns,count===1?style.singlePrice:style.multiPrice)+'px'}:undefined}>{value}</b>};
  const css={'--isp-code-font':style.codeFont,'--isp-body-font':style.bodyFont,'--isp-code-size':style.codeSize+'px','--isp-fact-size':style.factSize+'px','--isp-view-size':style.viewSize+'px','--isp-single-price':style.singlePrice+'px','--isp-multi-price':style.multiPrice+'px'};
  const facts=[['LOẠI HÌNH',f.type],['DT TIM TƯỜNG',f.gross?f.gross+' m²':''],['DT THÔNG THỦY',f.net?f.net+' m²':''],['HƯỚNG VIEW',f.view]];
- return <article className="isp-poster is-wireframe-artwork" ref={posterRef} style={css} aria-label="Bản xem trước artboard">
+ return <article className={'isp-poster is-wireframe-artwork'+(imperia?' is-isp-branded':'')} ref={posterRef} style={css} aria-label="Bản xem trước artboard">
   <Asset id="header" assets={assets} extra="isp-poster-header"/>
   <div className="isp-hero" style={{height:heroFrameHeight(assets.hero)}}><Asset key={assets.hero?.url||'blank'} id="hero" assets={assets}/>{f.discount!==''&&<div className={'isp-ribbon'+(assets.tag?' has-art':'')}>
    {assets.tag&&<img alt="" src={assets.tag.url}/>}
-   <span>CHIẾT KHẤU</span><b style={{fontSize:Math.min(60,214/(f.discount.length+1))+'px'}}>{f.discount}%</b>
+   <span>CHIẾT KHẤU</span><b style={{fontSize:Math.min(imperia?68:60,214/(f.discount.length+1))+'px'}}>{f.discount}%</b>
   </div>}</div>
   <section className="isp-info"><div className="isp-code">{f.code||'—'}</div>{facts.map(([label,value],i)=><div className={'isp-fact '+(i===3?'view':'')} key={label}><span>{label}</span><b>{value||'—'}</b></div>)}</section>
-  <section className="isp-poster-body"><div className={'isp-price-grid '+(count===1?'single':'')}>{PRICE_ROWS[count].map((n,i)=><div className="isp-price-row" key={i}>{prices.slice(at,at+=n).map((p,j)=><div className="isp-price" key={j}>{count===1?<><div className="isp-price-heading"><span>{p.label||'GIÁ'}</span>{p.note&&<small>{p.note}</small>}</div><b>{formatPrice(p.amount)}</b></>:<><span>{p.label||'GIÁ'}</span><b>{formatPrice(p.amount)}</b>{p.note&&<small>{p.note}</small>}</>}</div>)}</div>)}</div>
+  <section className="isp-poster-body"><div className={'isp-price-grid '+(count===1?'single':'')}>{PRICE_ROWS[count].map((n,i)=><div className="isp-price-row" data-columns={n} key={i}>{prices.slice(at,at+=n).map((p,j)=><div className="isp-price" key={j}>{count===1?<><div className="isp-price-heading"><span>{p.label||'GIÁ'}</span>{p.note&&<small>{p.note}</small>}</div>{priceText(p,n)}</>:<><span>{p.label||'GIÁ'}</span>{priceText(p,n)}{p.note&&<small>{p.note}</small>}</>}</div>)}</div>)}</div>
   <div className="isp-art-media">{masterUnit?<Floorplan key={masterUnit.floor_asset} unit={masterUnit} assets={master.assets} root={masterRoot}/>:<Asset id="floor" assets={assets}/>}<Asset id="layout" assets={assets}/><div className="isp-interior-col"><Asset id="interior1" assets={assets}/><Asset id="interior2" assets={assets}/></div></div></section>
   <Asset id="amenities" assets={assets} extra="isp-amenities"/><Asset id="policy" assets={assets} extra="isp-policy"/>
  </article>
 }
 export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileName,onImport,onDownload,fileError,storageError,embedded=false,selectedId,onSelect,master,masterRoot,inventoryControls,status,inventoryId,design}){
- const [chosen,setChosen]=useState(''),[panel,setPanel]=useState('content'),[style,setStyle]=useState(initialStyle),[assets,setAssets]=useState({}),[zoom,setZoom]=useState('fit'),[scale,setScale]=useState(.42),[height,setHeight]=useState(2048),[assetError,setAssetError]=useState('');
+ const artwork=projectPosterArt(model),imperia=!!artwork.header,defaultStyle=imperia?imperiaStyle:initialStyle;
+ const [styleEdit,setStyleEdit]=useState(null);
+ const style=styleEdit?.projectId===model.id?styleEdit.value:defaultStyle;
+ const setStyle=fn=>setStyleEdit({projectId:model.id,value:typeof fn==='function'?fn(style):fn});
+ const [chosen,setChosen]=useState(''),[panel,setPanel]=useState('content'),[assets,setAssets]=useState({}),[zoom,setZoom]=useState('fit'),[scale,setScale]=useState(.42),[height,setHeight]=useState(2048),[assetError,setAssetError]=useState('');
  const files=useRef({}),posterRef=useRef(null),canvasRef=useRef(null);
  const unit=rows.find(r=>r.id===(embedded?selectedId:chosen))??rows[0]??null;
  const code=unit?.values.unit_code;
@@ -42,7 +49,6 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
  const adjusted=row=>patches?.[row?.values.unit_code]?.points&&row.master?
   {...row.master,points_combined_normalized:patches[row.values.unit_code].points}:row?.master;
  const masterUnit=adjusted(unit);
- const artwork=projectPosterArt(model);
  const mediaPath=heroCatalogPath(model);
  const [catalog,setCatalog]=useState(null),[catalogRetry,setCatalogRetry]=useState(0);
  const [heroSelections,setHeroSelections]=useState(()=>new Map());
@@ -69,7 +75,7 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
  const posterFor=row=>{
   const source=adjusted(row),value=applyDesign(draftForUnit(model,row),patches?.[row.values.unit_code]);
   if(value.prices.slice(0,value.count).some(p=>formatPrice(p.amount)==='Không hợp lệ'))throw Error('Giá không hợp lệ · '+row.values.unit_code);
-  return <Poster draft={value} style={style} assets={assetsFor(row,source)} masterUnit={source} master={master} masterRoot={masterRoot}/>;
+  return <Poster imperia={imperia} draft={value} style={style} assets={assetsFor(row,source)} masterUnit={source} master={master} masterRoot={masterRoot}/>;
  };
  const update=fn=>design?design.change(data=>updatePoster(data,code,base,fn(applyDesign(base,data.units[code])))):setEdit({key:selection,value:fn(draft)});
  const changeField=(k,v)=>update(d=>({...d,fields:{...d.fields,[k]:v}}));
@@ -125,7 +131,7 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
      <div className="layout-studio pf-workspace-artwork">
       <div className="pf-workspace-artwork-scroll" ref={canvasRef} {...pan.bindings}>
        <div className="pf-workspace-artboard-paper" style={{width:1152*activeScale,height:height*activeScale}}>
-        <div className="pf-workspace-artboard-scale" style={{transform:'scale('+activeScale+')'}}><Poster draft={draft} assets={effectiveAssets} style={style} posterRef={posterRef} masterUnit={masterUnit} master={master} masterRoot={masterRoot}/></div>
+        <div className="pf-workspace-artboard-scale" style={{transform:'scale('+activeScale+')'}}><Poster imperia={imperia} draft={draft} assets={effectiveAssets} style={style} posterRef={posterRef} masterUnit={masterUnit} master={master} masterRoot={masterRoot}/></div>
        </div>
       </div>
      </div>
@@ -145,7 +151,7 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
     {panel==='content'&&<><h3>Thông tin căn hộ</h3>{Object.entries(valueLabels).map(([k,label])=><Input key={k} name={label} readOnly={!!design&&k==='code'} value={draft.fields[k]} onChange={v=>changeField(k,v)} maxLength={k==='view'?100:40}/>)}{masterUnit&&<><p className="pf-workspace-note">Ban công: {masterUnit.balcony} · Layout: {masterUnit.layout_code}</p>{!masterUnit.layout_asset&&<p className="pf-workspace-note">Chủ đầu tư chưa cung cấp ảnh layout của căn này.</p>}{masterUnit.floor_label_status!=='explicit'&&<p className="pf-workspace-note">Nhãn tầng cần đối chiếu với bảng hàng.</p>}</>}<p className="pf-workspace-note">Tên view độc lập với hướng la bàn. Chưa tự suy đoán từ mã căn.</p></>}
     {panel==='prices'&&<><h3>Bố cục giá</h3>{!design&&<div className="pf-workspace-price-count" aria-label="Số giá">{[1,2,3,4,5,6].map(n=><button key={n} aria-pressed={draft.count===n} onClick={()=>update(d=>({...d,count:n}))}>{n}</button>)}</div>}{draft.prices.slice(0,draft.count).map((p,i)=><fieldset key={i}><legend>Giá {i+1}</legend><Input name="Tên giá" value={p.label} maxLength={50} onChange={v=>changePrice(i,'label',v)}/><Input name="Số tiền (VNĐ)" value={p.amount} maxLength={23} inputMode="numeric" onChange={v=>changePrice(i,'amount',v)}/><Input name="Ghi chú" value={p.note} maxLength={100} onChange={v=>changePrice(i,'note',v)}/>{p.amount&&formatPrice(p.amount)==='Không hợp lệ'&&<p className="pf-workspace-error">Số tiền không hợp lệ.</p>}</fieldset>)}</>}
     {panel==='media'&&<><h3>Tài nguyên PNG</h3><p className="pf-workspace-note">Chọn ảnh gốc cho từng vùng, không tải lên server. Vị trí highlight chưa tự động.</p>{assetError&&<p role="alert" className="pf-workspace-error">{assetError}</p>}{Object.entries(SLOT_LABELS).map(([k,label])=><div className="pf-workspace-asset-control" key={k}><label className="pf-workspace-field">{label}<input type="file" accept="image/png,image/webp,image/jpeg" onChange={e=>{upload(k,e.target.files?.[0]);e.target.value=''}}/></label>{assets[k]&&<div className="pf-workspace-file"><span>{assets[k].name}</span><button aria-label={'Xóa '+label} onClick={()=>remove(k)}>×</button></div>}</div>)}</>}
-    {panel==='style'&&<><h3>Typography</h3>{[['codeFont','Font mã căn'],['bodyFont','Font nội dung']].map(([k,label])=><Input key={k} name={label} value={style[k]} maxLength={120} onChange={v=>setStyle(s=>({...s,[k]:v}))}/>)}{[['codeSize','Mã căn',20,100],['factSize','Thông tin',12,45],['viewSize','Hướng view',12,35],['singlePrice','Một giá',20,100],['multiPrice','Nhiều giá',18,60]].map(([k,label,min,max])=><Input key={k} name={label+' (px)'} type="number" min={min} max={max} value={style[k]} onChange={v=>{const x=Number(v);if(Number.isFinite(x)&&x>=min&&x<=max)setStyle(s=>({...s,[k]:x}))}}/>)}<PFButton onClick={()=>setStyle(initialStyle)}>Đặt lại kiểu chữ</PFButton><p className="pf-workspace-note">Font mặc định tạm thời cho đến khi nhận font gốc.</p></>}
+    {panel==='style'&&<><h3>Typography</h3>{[['codeFont','Font mã căn'],['bodyFont','Font nội dung']].map(([k,label])=><Input key={k} name={label} value={style[k]} maxLength={120} onChange={v=>setStyle(s=>({...s,[k]:v}))}/>)}{[['codeSize','Mã căn',20,100],['factSize','Thông tin',12,45],['viewSize','Hướng view',12,35],['singlePrice','Một giá',20,100],['multiPrice','Nhiều giá',18,60]].map(([k,label,min,max])=><Input key={k} name={label+' (px)'} type="number" min={min} max={max} value={style[k]} onChange={v=>{const x=Number(v);if(Number.isFinite(x)&&x>=min&&x<=max)setStyle(s=>({...s,[k]:x}))}}/>)}<PFButton onClick={()=>setStyle(defaultStyle)}>Đặt lại kiểu chữ</PFButton><p className="pf-workspace-note">Font mặc định của mẫu poster; có thể đặt lại bất cứ lúc nào.</p></>}
      </fieldset>
      <div className="pf-workspace-inspector-footer"><span>{design?code:"Bản xem trước · chưa lưu"}</span><PFButton disabled={!!design&&!design.editable} onClick={()=>design?design.change(data=>updatePoster(data,code,base,null)):setEdit(null)}>Đặt lại nội dung</PFButton></div>
     </DetailWorkspaceInspector>

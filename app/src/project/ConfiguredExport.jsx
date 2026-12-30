@@ -4,7 +4,7 @@ import DetailUnitSelection from '../components/DetailUnitSelection.jsx';
 import {PosterExportControls} from '../components/PosterExportControls.jsx';
 import {runPosterBatch} from '../product/posterBatch.js';
 
-async function capture(artwork,scale,resources){
+export async function captureConfiguredPoster(artwork,scale,resources){
  const {toCanvas,getFontEmbedCSS}=await import('html-to-image');
  const host=document.createElement('div');
  Object.assign(host.style,{position:'fixed',left:'-100000px',top:'0',width:'1152px',pointerEvents:'none'});
@@ -38,7 +38,7 @@ export default function ConfiguredExport({rows,unit,onOpen,ready,poster}){
   setBusy(true);setMessage('');setProgress({});
   const cache={};
   try{
-   await runPosterBatch({targets,signal,onProgress:setProgress,onMessage:setMessage,render:u=>capture(poster(u.row),scale,cache)});
+   await runPosterBatch({targets,signal,onProgress:setProgress,onMessage:setMessage,render:u=>captureConfiguredPoster(poster(u.row),scale,cache)});
   }catch(e){setMessage(signal.aborted?'Đã dừng xuất ảnh.':e.message||'Không thể xuất ảnh.')}
   finally{setBusy(false)}
  }
