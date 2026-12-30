@@ -1,5 +1,6 @@
 import React,{forwardRef} from "react";
-import {ViewportTools} from "./ViewportTools.jsx";
+import {t} from "../i18n/language.js";
+import {ViewportTools,useViewportPan} from "./ViewportTools.jsx";
 import DetailUnitSelection from "../components/DetailUnitSelection.jsx";
 
 const join=(base,extra="")=>[base,extra].filter(Boolean).join(" ");
@@ -65,4 +66,39 @@ export function WorkspaceUnitPicker({rows,model,selected,onOpen}){
   <div className="detail-workspace-summary"><strong>{units.length} căn</strong></div>
   <DetailUnitSelection units={units} currentCode={selected} onOpen={onOpen} showHandover={false}/>
  </div>;
+}
+
+export function WorkspaceInspectorHeading({code}){
+ return <div className="dock-heading"><span>{t("DESIGN ASSIGNMENT")}</span><strong>{code}</strong></div>;
+}
+
+export function WireframeDetail({name,sidebar,code,children}){
+ const pan=useViewportPan();
+ const viewport=React.useRef(null);
+ const [scale,setScale]=React.useState(1);
+ const fit=()=>{setScale(1);viewport.current?.scrollTo(0,0)};
+ return <DetailWorkspaceFrame data-workspace-adapter="configured">
+  <DetailWorkspaceSidebar>
+   <div><h1>PlotFlow</h1><p>{name}</p></div>
+   {sidebar||<p>{name}</p>}
+  </DetailWorkspaceSidebar>
+  <DetailWorkspaceStage className="detail-preview-stage">
+   <DetailWorkspaceToolbar><div/><div className="stage-actions">
+    <strong>{code||name}</strong>
+    <WorkspaceZoomControls pan={pan} scale={scale} onFit={fit} onScale={v=>setScale(Math.max(.12,Math.min(2.5,v)))}/>
+   </div></DetailWorkspaceToolbar>
+   <DetailWorkspaceCanvas>
+    <div className="pf-workspace-artwork">
+     <div ref={viewport} className="pf-workspace-artwork-scroll" {...pan.bindings}>
+      <div className="pf-workspace-artboard-paper pf-empty-poster" style={{height:scale*100+'%'}} aria-label={name}>
+       <span>{code||name}</span><span>{t("Detail chưa được cấu hình")}</span>
+      </div>
+     </div>
+    </div>
+    <DetailWorkspaceInspector><WorkspaceInspectorHeading code={code}/>
+     {children||<p>{t("Dự án này cần bộ dữ liệu, sơ đồ và mẫu thiết kế riêng.")}</p>}
+    </DetailWorkspaceInspector>
+   </DetailWorkspaceCanvas>
+  </DetailWorkspaceStage>
+ </DetailWorkspaceFrame>;
 }

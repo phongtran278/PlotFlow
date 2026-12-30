@@ -1,7 +1,7 @@
 import {useViewportPan} from '../product/ViewportTools.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {PFButton,PFTextField} from '../design-system/PlotFlowControls.jsx';
-import {DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector,WorkspaceUnitPicker,WorkspaceZoomControls} from '../product/WorkspaceFrames.jsx';
+import {WorkspaceInspectorHeading,DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector,WorkspaceUnitPicker,WorkspaceZoomControls} from '../product/WorkspaceFrames.jsx';
 import {PRICE_ROWS,SLOT_LABELS,FIXED_SLOTS,formatPrice,draftForUnit} from './detail-design.mjs';
 import './HighRiseDetailStudio.css';
 import {Floorplan} from './MasterFloorplan.jsx';
@@ -85,7 +85,7 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
      </div>
     </div>
     <DetailWorkspaceInspector aria-label="Thiết kế">
-     <div className="dock-heading"><span>Thiết lập thiết kế</span><strong>{unit?.values.unit_code||'Wireframe'}</strong></div>
+     <WorkspaceInspectorHeading code={unit?.values.unit_code||'Wireframe'}/>
      <nav className="pf-workspace-inspector-tabs" aria-label="Điều chỉnh artboard">{panels.filter(([id])=>!embedded||id==='content'||id==='prices').map(([id,label])=><PFButton key={id} aria-pressed={panel===id} onClick={()=>setPanel(id)}>{label}</PFButton>)}</nav>
      <div className="pf-workspace-inspector-content">
     {panel==='content'&&<><h3>Thông tin căn hộ</h3>{Object.entries(valueLabels).map(([k,label])=><Input key={k} name={label} value={draft.fields[k]} onChange={v=>changeField(k,v)} maxLength={k==='view'?100:40}/>)}{masterUnit&&<><p className="pf-workspace-note">Ban công: {masterUnit.balcony} · Layout: {masterUnit.layout_code}</p>{!masterUnit.layout_asset&&<p className="pf-workspace-note">Chủ đầu tư chưa cung cấp ảnh layout của căn này.</p>}{masterUnit.floor_label_status!=='explicit'&&<p className="pf-workspace-note">Nhãn tầng cần đối chiếu với bảng hàng.</p>}</>}<p className="pf-workspace-note">Tên view độc lập với hướng la bàn. Chưa tự suy đoán từ mã căn.</p></>}

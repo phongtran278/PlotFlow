@@ -33,3 +33,16 @@ test('configured high-rise artwork consumes verified scoped data without using t
  assert.doesNotMatch(artwork,/\.plotflow-shell|\.unit-sidebar|\.component-stage|\.design-assignment-dock|\.isp-studio-grid/);
  assert.doesNotMatch(artwork,/#[\da-f]{3,8}\b|!important/i);
 });
+
+test("live project adapters share controls without hidden legacy placeholders",()=>{
+ const controller=read("components/WorkspaceController.jsx");
+ assert.match(controller,/<ViewportTools\b/);
+ assert.match(frames,/<ViewportTools\b/);
+ assert.match(frames,/<DetailUnitSelection\b/);
+ for(const source of [tower,legacy])assert.match(source,/<WorkspaceInspectorHeading\b/);
+ for(const source of [tower,floor])assert.match(source,/<WorkspaceZoomControls\b/);
+ assert.doesNotMatch(tower,/className="unit-selector"/);
+ assert.doesNotMatch(frames,/className="preview-zoom-controls"/);
+ assert.match(configured,/<WireframeDetail\b/);
+ assert.match(read('product/ProductShell.jsx'),/<WireframeDetail\b/);
+});

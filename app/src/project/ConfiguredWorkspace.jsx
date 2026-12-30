@@ -12,7 +12,7 @@ import HighRiseDetailStudio from './HighRiseDetailStudio.jsx';
 import {InventorySourceButton,InventorySourceDialog} from '../product/InventorySourceDialog.jsx';
 import {t as uiText} from '../i18n/language.js';
 import ProjectScopeControls from '../product/ProjectScopeControls.jsx';
-import {OverviewWorkspaceFrame,OverviewWorkspaceHeader,OverviewWireframe,DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector,WorkspaceUnitPicker} from '../product/WorkspaceFrames.jsx';
+import {OverviewWorkspaceFrame,OverviewWorkspaceHeader,OverviewWireframe,WireframeDetail,WorkspaceUnitPicker} from '../product/WorkspaceFrames.jsx';
 
 const ROOT='/configuration/teams';
 const errors={
@@ -159,23 +159,13 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
    })}</>;
  if(embedded&&mode==='detail'&&hasDetail){
   const current=unit??filtered[0];
-  return <DetailWorkspaceFrame data-workspace-adapter="configured">
-   <DetailWorkspaceSidebar>
-    <div><h1>PlotFlow</h1><p>{model.name}</p></div>
+  return <WireframeDetail name={model.name} code={current?.values.unit_code} sidebar={<>
     {inventorySelector}<div className="pf-detail-source-entry">{sourceControls}</div>
     {hierarchyControls}
     <WorkspaceUnitPicker key={inventoryId} rows={filtered} model={model} selected={current?.id} onOpen={setSelected}/>
-   </DetailWorkspaceSidebar>
-   <DetailWorkspaceStage className="detail-preview-stage">
-    <DetailWorkspaceToolbar><div/><div className="stage-actions"><strong>{current?.values.unit_code||'—'}</strong></div></DetailWorkspaceToolbar>
-    <DetailWorkspaceCanvas>
-     <div className="pf-workspace-artwork"><OverviewWireframe label="ARTWORK" title={model.name} description={t('No artwork template connected.','Chưa kết nối mẫu thiết kế.')} ariaLabel={model.name}/></div>
-     <DetailWorkspaceInspector><div className="dock-heading"><span>{t('Detail','Chi tiết')}</span><strong>{current?.values.unit_code}</strong></div>
-      {current?<dl className="pf-cw-detail">{model.detailFields.map(id=><React.Fragment key={id}><dt>{fields.get(id).label}</dt><dd>{label(id,current.values[id])}</dd></React.Fragment>)}</dl>:<p role="status">{inventoryBusy?t('Loading inventory…','Đang tải giỏ hàng…'):t('No matching units.','Không có căn phù hợp.')}</p>}
-     </DetailWorkspaceInspector>
-    </DetailWorkspaceCanvas>
-   </DetailWorkspaceStage>
-  </DetailWorkspaceFrame>;
+   </>}>
+    {current?<dl className="pf-cw-detail">{model.detailFields.map(id=><React.Fragment key={id}><dt>{fields.get(id).label}</dt><dd>{label(id,current.values[id])}</dd></React.Fragment>)}</dl>:<p role="status">{inventoryBusy?t('Loading inventory…','Đang tải giỏ hàng…'):t('No matching units.','Không có căn phù hợp.')}</p>}
+     </WireframeDetail>;
  }
  const overviewPanel=hasOverview&&view?<PFPanel title={t('Overview','Tổng thể')} subtitle={filtered.length+' '+t('matching units','căn phù hợp')}>
      <PFSelect label={t('Configured view','Giao diện đã cấu hình')} aria-label={t('Configured view','Giao diện đã cấu hình')} value={view.id} onChange={e=>{setView(e.target.value);setPage(0);}}>{model.views.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</PFSelect>
