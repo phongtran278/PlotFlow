@@ -1,6 +1,7 @@
+import {useViewportPan} from '../product/ViewportTools.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {PFButton,PFTextField} from '../design-system/PlotFlowControls.jsx';
-import {DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector,WorkspaceZoomControls} from '../product/WorkspaceFrames.jsx';
+import {DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector,WorkspaceUnitPicker,WorkspaceZoomControls} from '../product/WorkspaceFrames.jsx';
 import {PRICE_ROWS,SLOT_LABELS,FIXED_SLOTS,formatPrice,draftForUnit} from './detail-design.mjs';
 import './HighRiseDetailStudio.css';
 import {Floorplan} from './MasterFloorplan.jsx';
@@ -25,7 +26,7 @@ function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoot}){
  </article>
 }
 export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,onImport,onDownload,fileError,storageError,embedded=false,selectedId,onSelect,master,masterRoot,inventoryControls,status,inventoryId}){
- const [chosen,setChosen]=useState(''),[search,setSearch]=useState(''),[panel,setPanel]=useState('content'),[style,setStyle]=useState(initialStyle),[assets,setAssets]=useState({}),[zoom,setZoom]=useState('fit'),[scale,setScale]=useState(.42),[height,setHeight]=useState(2048),[assetError,setAssetError]=useState('');
+ const [chosen,setChosen]=useState(''),[panel,setPanel]=useState('content'),[style,setStyle]=useState(initialStyle),[assets,setAssets]=useState({}),[zoom,setZoom]=useState('fit'),[scale,setScale]=useState(.42),[height,setHeight]=useState(2048),[assetError,setAssetError]=useState('');
  const files=useRef({}),posterRef=useRef(null),canvasRef=useRef(null);
  const unit=rows.find(r=>r.id===(embedded?selectedId:chosen))??rows[0]??null;
  const masterUnit=unit?.master;
@@ -55,7 +56,7 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
   const next={...files.current,[key]:{url:URL.createObjectURL(file),name:file.name}};files.current=next;setAssets(next);
  };
  const remove=key=>{const next={...files.current};if(next[key])URL.revokeObjectURL(next[key].url);delete next[key];files.current=next;setAssets(next)};
- const visible=rows.filter(r=>String(r.values.unit_code??'').toLowerCase().includes(search.toLowerCase()));
+ const pan=useViewportPan();
  const boundedZoom=value=>Math.min(2.5,Math.max(.12,value));
  const missing=Object.keys(SLOT_LABELS).filter(k=>!effectiveAssets[k]&&!(k==='floor'&&masterUnit)).length;
  const normalUrl='/admin?'+new URLSearchParams({workspace:model.id,team:model.teamId,lang:'vi'});
@@ -63,27 +64,20 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
   <DetailWorkspaceSidebar aria-label="Danh sách căn">
    <div><h1>PlotFlow</h1><p>{model.name}</p></div>
    {!embedded&&<a className="pf-ds-button is-secondary" href={normalUrl}>Giỏ hàng & mặt bằng</a>}
-   {inventoryControls}{status}
+   {inventoryControls}<div className="pf-detail-source-entry">{status}</div>
    {!embedded&&<><label className="pf-workspace-field">Nhập giỏ hàng CSV<input type="file" accept=".csv,text/csv" disabled={inventoryBusy} onChange={onImport}/></label><PFButton onClick={onDownload}>Tải mẫu CSV</PFButton></>}
    {fileError&&<p role="alert" className="pf-workspace-error">{fileError}</p>}{storageError&&<p role="alert" className="pf-workspace-error">{storageError}</p>}{fileName&&<p className="pf-workspace-note">{fileName}</p>}
-   <div className="unit-list-header"><span>Căn hộ</span><strong>{rows.length} căn</strong></div>
-   <PFTextField className="pf-workspace-field" label="Tìm mã căn" placeholder="Tìm mã căn…" value={search} onChange={event=>setSearch(event.target.value)}/>
-   <div className="unit-selector">
-    {visible.map(row=><button type="button" key={row.id} className={'unit-select '+(unit?.id===row.id?'active':'')} aria-pressed={unit?.id===row.id} onClick={()=>embedded?onSelect?.(row.id):setChosen(row.id)}>
-      <strong>{row.values.unit_code}</strong><span>{row.master?'Tòa '+row.master.tower+' · Tầng '+row.master.floor:model.hierarchy.map(level=>row.values[level.fieldId]).filter(Boolean).join(' · ')}</span>
-    </button>)}
-    {!rows.length&&<p className="pf-workspace-note">Chưa có dữ liệu căn. Artboard đang ở chế độ wireframe.</p>}
-    {!!rows.length&&!visible.length&&<p className="pf-workspace-note">Không tìm thấy căn.</p>}
-   </div>
+   <WorkspaceUnitPicker key={inventoryId} rows={rows} model={model} selected={unit?.id} onOpen={id=>embedded?onSelect?.(id):setChosen(id)}/>
+   {!rows.length&&!inventoryBusy&&<p className="pf-workspace-note">Chưa có dữ liệu căn. Artboard đang ở chế độ wireframe.</p>}
   </DetailWorkspaceSidebar>
   <DetailWorkspaceStage className="detail-preview-stage">
    <DetailWorkspaceToolbar><div><span>COMPONENT PREVIEW</span><h2>PlotFlow Preview</h2></div>
-    <div className="stage-actions"><strong>{draft.fields.code||'Wireframe'}</strong><WorkspaceZoomControls scale={activeScale} onFit={()=>{setZoom('fit');if(canvasRef.current){canvasRef.current.scrollLeft=0;canvasRef.current.scrollTop=0;}}} onStep={delta=>setZoom(boundedZoom(activeScale+delta))} onActual={()=>setZoom(1)}/></div>
+    <div className="stage-actions"><strong>{draft.fields.code||'Wireframe'}</strong><WorkspaceZoomControls scale={activeScale} onFit={()=>{setZoom('fit');if(canvasRef.current){canvasRef.current.scrollLeft=0;canvasRef.current.scrollTop=0;}}} pan={pan} onScale={value=>setZoom(boundedZoom(value))}/></div>
    </DetailWorkspaceToolbar>
    <DetailWorkspaceCanvas>
     <div className="plotflow-poster-host" style={{display:'contents'}}>
      <div className="layout-studio pf-workspace-artwork">
-      <div className="pf-workspace-artwork-scroll" ref={canvasRef}>
+      <div className="pf-workspace-artwork-scroll" ref={canvasRef} {...pan.bindings}>
        <div className="pf-workspace-artboard-paper" style={{width:1152*activeScale,height:height*activeScale}}>
         <div className="pf-workspace-artboard-scale" style={{transform:'scale('+activeScale+')'}}><Poster draft={draft} assets={effectiveAssets} style={style} posterRef={posterRef} masterUnit={masterUnit} master={master} masterRoot={masterRoot}/></div>
        </div>
@@ -91,7 +85,7 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
      </div>
     </div>
     <DetailWorkspaceInspector aria-label="Thiết kế">
-     <div className="dock-heading"><span>DESIGN ASSIGNMENT</span><strong>{unit?.values.unit_code||'Wireframe'}</strong></div>
+     <div className="dock-heading"><span>Thiết lập thiết kế</span><strong>{unit?.values.unit_code||'Wireframe'}</strong></div>
      <nav className="pf-workspace-inspector-tabs" aria-label="Điều chỉnh artboard">{panels.filter(([id])=>!embedded||id==='content'||id==='prices').map(([id,label])=><PFButton key={id} aria-pressed={panel===id} onClick={()=>setPanel(id)}>{label}</PFButton>)}</nav>
      <div className="pf-workspace-inspector-content">
     {panel==='content'&&<><h3>Thông tin căn hộ</h3>{Object.entries(valueLabels).map(([k,label])=><Input key={k} name={label} value={draft.fields[k]} onChange={v=>changeField(k,v)} maxLength={k==='view'?100:40}/>)}{masterUnit&&<><p className="pf-workspace-note">Ban công: {masterUnit.balcony} · Layout: {masterUnit.layout_code}</p>{!masterUnit.layout_asset&&<p className="pf-workspace-note">Chủ đầu tư chưa cung cấp ảnh layout của căn này.</p>}{masterUnit.floor_label_status!=='explicit'&&<p className="pf-workspace-note">Nhãn tầng cần đối chiếu với bảng hàng.</p>}</>}<p className="pf-workspace-note">Tên view độc lập với hướng la bàn. Chưa tự suy đoán từ mã căn.</p></>}

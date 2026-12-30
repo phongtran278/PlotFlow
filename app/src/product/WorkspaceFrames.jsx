@@ -1,5 +1,6 @@
 import React,{forwardRef} from "react";
-import {PFButton} from "../design-system/PlotFlowControls.jsx";
+import {ViewportTools} from "./ViewportTools.jsx";
+import DetailUnitSelection from "../components/DetailUnitSelection.jsx";
 
 const join=(base,extra="")=>[base,extra].filter(Boolean).join(" ");
 
@@ -47,12 +48,21 @@ export const DetailWorkspaceCanvas=forwardRef(function DetailWorkspaceCanvas({cl
 export function DetailWorkspaceInspector({className,children,...props}){
  return <aside {...props} className={join("design-assignment-dock",className)}>{children}</aside>;
 }
-export function WorkspaceZoomControls({scale,onFit,onStep,onActual,disabled=false}){
- return <div className="preview-zoom-controls" role="group" aria-label="Zoom">
-  <PFButton disabled={disabled} onClick={onFit}>Vừa khung</PFButton>
-  <PFButton disabled={disabled} aria-label="Thu nhỏ" onClick={()=>onStep(-.1)}>−</PFButton>
-  <output aria-live="polite">{Math.round(scale*100)}%</output>
-  <PFButton disabled={disabled} aria-label="Phóng to" onClick={()=>onStep(.1)}>+</PFButton>
-  <PFButton disabled={disabled} onClick={onActual}>100%</PFButton>
+export function WorkspaceZoomControls({scale,onFit,onScale,pan}){
+ return <div className="workspace-controls pf-glass-control pf-viewport-tools" role="group" aria-label="Zoom">
+  <ViewportTools tool={pan.tool} setTool={pan.setTool} fitArtwork={onFit}
+   zoom={Math.round(scale*100)} applyZoom={value=>onScale(Number(value)/100)} />
+ </div>;
+}
+
+export function WorkspaceUnitPicker({rows,model,selected,onOpen}){
+ const units=React.useMemo(()=>rows.map(({id,values,master})=>({
+   rowId:id,unitCode:String(values.unit_code??""),
+   context:master?"Tòa "+master.tower+" · Tầng "+master.floor:
+     model.hierarchy.map(level=>values[level.fieldId]).filter(Boolean).join(" · ")
+ })),[model,rows]);
+ return <div className="export-panel pf-unit-picker">
+  <div className="detail-workspace-summary"><strong>{units.length} căn</strong></div>
+  <DetailUnitSelection units={units} currentCode={selected} onOpen={onOpen} showHandover={false}/>
  </div>;
 }

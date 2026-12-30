@@ -13,7 +13,7 @@ function searchKey(value) {
 const MAIN_GROUPS = ["Xây thô", "Hoàn thiện", "Giãn xây"];
 
 export default function DetailUnitSelection({
-  units, currentCode, selectedCodes, onSelectionChange, onOpen, disabled, showHandover = true,
+  units, currentCode, selectedCodes = new Set(), onSelectionChange, onOpen, disabled, showHandover = true,
 }) {
   const [group, setGroup] = useState(ALL_UNITS);
   const [query, setQuery] = useState("");
@@ -46,11 +46,11 @@ export default function DetailUnitSelection({
   </>;
 
   return (
-    <section className="detail-unit-selection" aria-label={onOpen ? uiText("Chọn căn để xem và xuất") : uiText("Danh sách căn trong Sheet")}>
+    <section className="detail-unit-selection" aria-label={!onSelectionChange ? uiText("Tìm mã căn") : onOpen ? uiText("Chọn căn để xem và xuất") : uiText("Danh sách căn trong Sheet")}>
       <label className="detail-unit-group">
         <span>{uiText("Tìm mã căn")}</span>
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
-          placeholder={uiText("Ví dụ TL6-23")} disabled={disabled} />
+          placeholder={onSelectionChange ? uiText("Ví dụ TL6-23") : uiText("Tìm mã căn")} disabled={disabled} />
       </label>
       {showHandover && (workspaceDesignEnabled
         ? <PFSelect className="pf-animated-select" label={uiText("Handover group")} value={activeGroup}
@@ -61,18 +61,19 @@ export default function DetailUnitSelection({
             <span>{uiText("Handover group")}</span>
             <select value={activeGroup} onChange={event => setGroup(event.target.value)} disabled={disabled}>{groupOptions}</select>
           </label>)}
-      <div className="detail-unit-selection-actions">
+      {onSelectionChange && <div className="detail-unit-selection-actions">
         <button type="button" disabled={disabled || !visibleCodes.length}
           onClick={() => onSelectionChange(visibleCodes, !allVisibleSelected)}>
           {bulkLabel}
         </button>
         <button type="button" disabled={disabled || !selectedCodes.size}
           onClick={() => onSelectionChange([...selectedCodes], false)}>{uiText("Bỏ mọi lựa chọn")}</button>
-      </div>
+      </div>}
       {visibleUnits.length ? (
         <ul className="detail-unit-selection-list" aria-label={uiText("Căn trong nhóm")}>
           {visibleUnits.map((unit) => (
-            <li key={unit.unitCode}>
+            <li key={unit.rowId ?? unit.unitCode}>
+              {onSelectionChange ? <>
               <label>
                 <input type="checkbox" checked={selectedCodes.has(unit.unitCode)} disabled={disabled}
                   onChange={(event) => onSelectionChange([unit.unitCode], event.target.checked)} />
@@ -84,11 +85,17 @@ export default function DetailUnitSelection({
                   {unit.unitCode === currentCode ? uiText("Đang xem") : uiText("Mở")}
                 </button>
               )}
+              </> : <button type="button" className="pf-unit-open" disabled={disabled}
+                aria-current={unit.rowId === currentCode ? "true" : undefined}
+                onClick={() => onOpen(unit.rowId)}>
+                <strong>{unit.unitCode}</strong><span>{unit.context}</span>
+                {unit.rowId === currentCode && <small>{uiText("Đang xem")}</small>}
+              </button>}
             </li>
           ))}
         </ul>
       ) : <p>{search ? uiText("Không tìm thấy mã căn trong nhóm đang xem.") : uiText("Nhóm này chưa có căn.")}</p>}
-      <p role="status">{uiText("Đã chọn") + " "}{selectedCodes.size}/{units.length}{" " + uiText("căn") + " "}{onOpen ? uiText("để xuất") : uiText("để mở")}</p>
+      {onSelectionChange && <p role="status">{uiText("Đã chọn") + " "}{selectedCodes.size}/{units.length}{" " + uiText("căn") + " "}{onOpen ? uiText("để xuất") : uiText("để mở")}</p>}
     </section>
   );
 }

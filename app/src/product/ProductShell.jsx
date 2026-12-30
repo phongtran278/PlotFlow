@@ -138,7 +138,7 @@ function ProductShellContent({ projects, children, onExitWorkspace, exclusiveEdi
   const [query, setQuery] = useState("");
   const [requestedGroup, setRequestedGroup] = useState(initialRouteRef.current.handover);
   const configuredWorkspace = Boolean(!guest && screen === "project" && project.cmsWorkspace && mode !== "landing");
-  const configuredDetail = configuredWorkspace && mode === "detail" && project.cmsWorkspace.kind === "high-rise";
+  const configuredDetail = configuredWorkspace && mode === "detail";
   const sharedWorkspace = Boolean(!guest && screen === "project" && project.profile?.sharedWorkspace);
   const inventoryWorkspace = Boolean(!guest && screen === "project" && project.profile?.inventoryWorkspace && !sharedWorkspace && mode !== "landing");
   const [legacyInitialized, setLegacyInitialized] = useState(legacyReady);
