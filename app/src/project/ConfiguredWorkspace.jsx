@@ -1,3 +1,4 @@
+import {useWorkspaceDesign} from './WorkspaceDesign.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {PFButton,PFSelect,PFPanel,PFSegmentedControl,PFInspectorSection} from '../design-system/PlotFlowControls.jsx';
 import {isWorkspaceId,workspaceFromSavedProject,MAX_CSV_BYTES,inventoryTemplate,importInventoryCsv,filterUnits,groupUnits,displayField} from './configuredWorkspace.mjs';
@@ -73,6 +74,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
    catch(error){if(error.message!=='master_assets_incomplete')throw error;setImportStatus('Đã nhập '+done+' ảnh gốc đã xác minh; kho còn thiếu ảnh. Tải lại trang để xem ảnh đã nhập.');}
   }catch(error){setMasterError(error.message)}finally{setSyncProgress('')}
  };
+ const design=useWorkspaceDesign(api,embedded&&master&&inventoryId?ROOT+'/'+teamId+'/projects/'+projectId+'/design/'+inventoryId:null);
  const inventoryPath=ROOT+'/'+teamId+'/projects/'+projectId+'/inventory/'+inventoryId;
  useEffect(()=>{
   let live=true;importEpoch.current++;setBusy(true);setError('');setModel(null);setRows([]);setFileName('');setFileError('');setStored(null);setRawCsv(null);setStorageError('');setScope({});setSelected('');setPage(0);
@@ -140,7 +142,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
  const hasOverview=model.modules.includes('overview'),hasDetail=model.modules.includes('detail');
  const label=(id,value)=>displayField(fields.get(id),value,lang);
  const openUnit=id=>{if(hasDetail){setSelected(id);setMode('detail');}};
- const inventorySelector=embedded?<ProjectScopeControls inventories={model.inventories} inventoryId={inventoryId} onInventory={id=>{clearRows();setInventory(id);}} disabled={inventoryBusy} showSingle showInventoryLabel={mode==="overview"}/>:<PFSelect label={t('Inventory','Giỏ hàng')} aria-label={t('Inventory','Giỏ hàng')} value={inventoryId} disabled={inventoryBusy} onChange={e=>{clearRows();setInventory(e.target.value);}}>{model.inventories.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</PFSelect>;
+ const inventorySelector=embedded?<ProjectScopeControls inventories={model.inventories} inventoryId={inventoryId} onInventory={id=>{if(design?.dirty&&!window.confirm("Đổi giỏ và bỏ thay đổi chưa lưu?"))return;clearRows();setInventory(id);}} disabled={inventoryBusy||design?.saving} showSingle showInventoryLabel={mode==="overview"}/>:<PFSelect label={t('Inventory','Giỏ hàng')} aria-label={t('Inventory','Giỏ hàng')} value={inventoryId} disabled={inventoryBusy} onChange={e=>{clearRows();setInventory(e.target.value);}}>{model.inventories.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</PFSelect>;
  const sourceControls=embedded&&<><InventorySourceButton disabled={inventoryBusy}/><InventorySourceDialog scope={model.name+' · '+(model.inventories.find(i=>i.id===inventoryId)?.label||'')}>
    <p>{rows.length?rows.length+' '+t('saved units','căn đã lưu'):t('No saved inventory yet.','Chưa có giỏ hàng đã lưu.')}</p>
    <p>{t('Inventory sources are managed in project settings.','Nguồn dữ liệu được quản lý trong cấu hình dự án.')}</p>
@@ -148,8 +150,8 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
    {storageError&&<p role="alert">{message(storageError)}</p>}
  </InventorySourceDialog></>;
  const selectScope=(at,value)=>{const next={...scope,[model.hierarchy[at].fieldId]:value};for(const l of model.hierarchy.slice(at+1))delete next[l.fieldId];setScope(next);setSelected('');setPage(0);};
- if(embedded&&mode==='detail'&&canDesign)return <HighRiseDetailStudio model={model} rows={detailRows} master={master} masterRoot={masterPath} inventoryBusy={inventoryBusy} inventoryId={inventoryId} fileName={fileName} storageError={storageError?message(storageError):''} embedded selectedId={selected} onSelect={setSelected} inventoryControls={<>{inventorySelector}<div className="pf-detail-source-entry">{sourceControls}</div></>} status={<>{masterStatus}{inventoryBusy&&<span role="status">{t('Loading inventory…','Đang tải giỏ hàng…')}</span>}</>}/>;
- if(embedded&&mode==='overview'&&(master||masterBusy&&model.kind==='high-rise'))return <MasterFloorplan loading={masterBusy} projectName={model.name} master={master} root={masterPath} selected={selected} onSelect={setSelected} onDetail={hasDetail?openUnit:undefined} inventoryControls={<>{inventorySelector}{sourceControls}</>} status={masterStatus}/>;
+ if(embedded&&mode==='detail'&&canDesign)return <HighRiseDetailStudio key={inventoryId} design={design} model={model} rows={detailRows} master={master} masterRoot={masterPath} inventoryBusy={inventoryBusy} inventoryId={inventoryId} fileName={fileName} storageError={storageError?message(storageError):''} embedded selectedId={selected} onSelect={setSelected} inventoryControls={<>{inventorySelector}<div className="pf-detail-source-entry">{sourceControls}</div></>} status={<>{masterStatus}{inventoryBusy&&<span role="status">{t('Loading inventory…','Đang tải giỏ hàng…')}</span>}</>}/>;
+ if(embedded&&mode==='overview'&&(master||masterBusy&&model.kind==='high-rise'))return <MasterFloorplan design={design} loading={masterBusy} projectName={model.name} master={master} root={masterPath} selected={selected} onSelect={setSelected} onDetail={hasDetail?openUnit:undefined} inventoryControls={<>{inventorySelector}{sourceControls}</>} status={masterStatus}/>;
 
  const hierarchyControls=<>{model.hierarchy.map((level,index)=>{
     if(!level.fieldId)return null;

@@ -1,10 +1,12 @@
+import {DesignActions} from './WorkspaceDesign.jsx';
+import {useFloorTools} from './FloorTools.jsx';
 import {useViewportPan} from '../product/ViewportTools.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {polygonPoints,masterAssetUrl} from './master-data.mjs';
 import {PFSelect,PFButton,PFTextField,PFInspectorSection} from '../design-system/PlotFlowControls.jsx';
 import {OverviewWorkspaceHeader,OverviewWorkspaceFrame,OverviewWireframe,WorkspaceZoomControls} from '../product/WorkspaceFrames.jsx';
 import './MasterFloorplan.css';
-export function Floorplan({unit,assets,root,units=[],onSelect}){
+export function Floorplan({unit,assets,root,units=[],onSelect,overlay}){
  const descriptor=assets.find(a=>a.asset_id===unit?.floor_asset);
  const [failed,setFailed]=useState('');
  if(!descriptor)return <p>Chưa có mặt bằng tầng.</p>;
@@ -15,14 +17,17 @@ export function Floorplan({unit,assets,root,units=[],onSelect}){
    <svg viewBox={'0 0 '+width+' '+height} aria-label={'Vị trí căn '+unit.unit_code} className="pf-master-polygons">
     {units.filter(u=>u.unit_code!==unit.unit_code&&u.floor_asset===asset_id).map(u=><polygon key={u.unit_code} points={polygonPoints(u,width,height)} className="pf-master-pick" role="button" tabIndex={0} aria-label={u.unit_code} onClick={()=>onSelect?.(u.unit_code)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect?.(u.unit_code)}}}/>)}
     <polygon points={polygonPoints(unit,width,height)} className="pf-master-selected" data-position-id={unit.position_id}/>
-   </svg>
+   </svg>{overlay}
   </>}
  </div>
 }
 const NO_UNITS=[];
 const boundedZoom=value=>Math.min(2.5,Math.max(.12,value));
-export default function MasterFloorplan({projectName,master,root,selected,onSelect,onDetail,inventoryControls,status,loading=false,emptyRail}){
- const all=master?.units??NO_UNITS;
+export default function MasterFloorplan({design,projectName,master,root,selected,onSelect,onDetail,inventoryControls,status,loading=false,emptyRail}){
+ const all=React.useMemo(()=>(master?.units??NO_UNITS).map(u=>{
+  const points=design?.data?.units[u.unit_code]?.points;
+  return points?{...u,points_combined_normalized:points}:u;
+ }),[master,design?.data]);
  const initial=all.find(u=>'master:'+u.unit_code===selected);
  const [tower,setTower]=useState(initial?.tower||'A'),[floor,setFloor]=useState(initial?.floor||'07'),[search,setSearch]=useState('');
  const [zoom,setZoom]=useState('fit'),[fit,setFit]=useState(1);
@@ -34,6 +39,7 @@ export default function MasterFloorplan({projectName,master,root,selected,onSele
  const choices=all.filter(u=>u.tower===activeTower&&u.floor===activeFloor);
  const unit=choices.find(u=>'master:'+u.unit_code===selected)??choices[0];
  const descriptor=master?.assets.find(a=>a.asset_id===unit?.floor_asset);
+ const tools=useFloorTools(design,unit,choices.filter(u=>u.floor_asset===unit?.floor_asset),descriptor,pan);
  const results=search.trim()?all.filter(u=>u.unit_code.includes(search.trim().toUpperCase())).slice(0,15):[];
  const choose=u=>{if(!u)return;setTower(u.tower);setFloor(u.floor);onSelect('master:'+u.unit_code);setSearch('')};
  useEffect(()=>{
@@ -57,6 +63,7 @@ export default function MasterFloorplan({projectName,master,root,selected,onSele
   </div>
   <div className="pf-overview-header-actions" aria-label="Công cụ Tổng quan">
    <div className="pf-overview-header-commandbar">
+    {tools.toolbar}<DesignActions design={design}/>
     {descriptor&&<WorkspaceZoomControls scale={scale} pan={pan} onFit={fitView} onScale={value=>setZoom(boundedZoom(value))}/>}
     <PFButton variant="primary" disabled={!unit||!onDetail} onClick={()=>onDetail?.('master:'+unit.unit_code)}>Chấm chi tiết</PFButton>
    </div>
@@ -80,11 +87,11 @@ export default function MasterFloorplan({projectName,master,root,selected,onSele
    <div className="pf-workspace-layer-row"><span>Vị trí căn</span><span>{unit?'Đã xác định':'Chưa có'}</span></div>
    {unit&&<p className="pf-master-note">{choices.length} căn · Tầng {activeFloor}</p>}
   </PFInspectorSection>
-  {emptyRail}
+  {tools.inspector}{emptyRail}
  </>;
  const stage=descriptor?<div ref={viewport} className="pf-masterplan-stage pf-workspace-plan-viewport" data-overview-render-mode="floorplan" {...pan.bindings}>
   <div className="pf-workspace-plan-paper" style={{width:Math.round(descriptor.width*scale),height:Math.round(descriptor.height*scale)}}>
-   <Floorplan key={unit.floor_asset} unit={unit} assets={master.assets} root={root} units={all.filter(u=>u.floor===activeFloor)} onSelect={code=>choose(all.find(u=>u.unit_code===code))}/>
+   <Floorplan overlay={tools.overlay} key={unit.floor_asset} unit={unit} assets={master.assets} root={root} units={all.filter(u=>u.floor===activeFloor)} onSelect={code=>choose(all.find(u=>u.unit_code===code))}/>
   </div>
  </div>:<div className="pf-masterplan-stage is-project-wireframe" data-overview-render-mode="wireframe">
   <OverviewWireframe label="MẶT BẰNG / FLOORPLAN" title={loading?'Đang tải mặt bằng…':'Chưa kết nối mặt bằng'} description="Mặt bằng, danh sách căn và vị trí sẽ hiển thị khi có dữ liệu được xác minh."/>

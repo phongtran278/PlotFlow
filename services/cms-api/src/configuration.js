@@ -1,3 +1,4 @@
+import {handleDesign} from "./workspace-design.js";
 import {handleProjectMaster} from './project-master.js';
 import {createRequestKey} from './create-receipt.js';
 import {CmsError} from './api.js';
@@ -8,7 +9,7 @@ const fail=(status,code)=>{throw new CmsError(status,code);};
 const id='([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 export const CONFIG_ROOT='/v1/cms/admin/configuration/teams';
 const route=new RegExp('^'+CONFIG_ROOT+'/'+id+'/projects(?:/'+id+'(?:/(revisions|restore))?)?$');
-const inventoryRoute=new RegExp('^'+CONFIG_ROOT+'/'+id+'/projects/'+id+'/(inventory|plan)/([a-z][a-z0-9_]{0,47})$');
+const inventoryRoute=new RegExp('^'+CONFIG_ROOT+'/'+id+'/projects/'+id+'/(inventory|plan|design)/([a-z][a-z0-9_]{0,47})$');
 const masterRoute=new RegExp('^'+CONFIG_ROOT+'/'+id+'/projects/'+id+'/(master-data)(?:/([A-Za-z0-9_-]{1,100}))?$');
 export const configurationRoute=path=>path===CONFIG_ROOT?[]:route.exec(path)||inventoryRoute.exec(path)||masterRoute.exec(path);
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
@@ -32,6 +33,7 @@ export const starter=buildProjectBlueprint;
 export const configurationDto = row=>({...row,review:reviewProjectConfiguration(row.draft)});
 export async function handleConfiguration({request,match,repo,actor,reply,readJson,revision,etag,allowedMethod,env}){
  const [,team,project,action,inventory]=match;
+ if(action==='design')return handleDesign({request,env,repo,actor,team,project,inventory,reply,allowedMethod,readJson});
  if(action==='master-data')return handleProjectMaster({request,env,repo,actor,team,project,assetId:inventory,reply,allowedMethod});
  if(action==='plan'){
   allowedMethod(request,['GET','PUT']);

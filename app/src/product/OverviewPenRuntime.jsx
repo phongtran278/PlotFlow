@@ -1,3 +1,4 @@
+import {createPenPreset} from './penPreset.js';
 import { getDesignDraftStatus, usesManualDesignSave } from "../project/CloudProjectState.js";
 import { localizeRuntime, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
@@ -1057,13 +1058,7 @@ export default function OverviewPenRuntime() {
       }
 
       if (!presetSelect?.isConnected) {
-        presetSelect=document.createElement("select");
-        presetSelect.className="pf-pen-preset-select";
-        presetSelect.dataset.uiLabel="Highlight drawing tool";
-        presetSelect.dataset.uiTitle="Choose a shape, then drag on the map";
-        for(const [value,label] of [["pen","Pen Tool"],["rectangle","Rectangle (4 sides)"],["triangle","Triangle (3 sides)"],["pentagon","Pentagon (5 sides)"],["hexagon","Hexagon (6 sides)"],["octagon","Octagon (8 sides)"]]) {
-          const option=document.createElement("option"); option.value=value; option.dataset.uiText=label; presetSelect.appendChild(option);
-        }
+        presetSelect=createPenPreset();
         presetSelect.value=drawTool;
         presetSelect.addEventListener("change",()=>{
           if(presetDrag || draft.length || vertexDrag || transformDrag) {presetSelect.value=drawTool;return;}
