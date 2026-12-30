@@ -35,7 +35,10 @@ export function createAzureMediaStore(env,request=workerFetch){
   if(!data||typeof data.access_token!=='string'||!data.access_token||!Number.isFinite(Number(data.expires_in))||Number(data.expires_in)<60)throw unavailable('token_response');
   cached={env,value:data.access_token,until:now+Math.min(3600,Number(data.expires_in))*1000};return cached.value;
  };
+ const designKey=key=>/^tenants\/([0-9a-f-]{36})\/projects\/([0-9a-f-]{36})\/designs\/[a-z][a-z0-9_]{0,47}\/v[0-9]+-[0-9]+\.json$/.exec(key);
  const validKey=key=>{
+  const design=designKey(key);
+  if(design)return uuid.test(design[1])&&uuid.test(design[2]);
   const master=/^tenants\/([0-9a-f-]{36})\/projects\/([0-9a-f-]{36})\/master-data\/([a-z0-9-]{1,80})\/(?:master\.json|[A-Za-z0-9_-]{1,100}\.webp)$/.exec(key);
   if(master)return uuid.test(master[1])&&uuid.test(master[2]);
   if(/^images\/[0-9a-f-]{36}\.webp$/.test(key))return uuid.test(key.slice(7,-5));
@@ -50,9 +53,9 @@ export function createAzureMediaStore(env,request=workerFetch){
  return {
   async put(key,bytes,opts){
    if(bytes.length>maxBytes)throw unavailable();
-   const contentType=key.endsWith('/master.json')?'application/json':'image/webp';
+   const contentType=key.endsWith('.json')?'application/json':'image/webp';
    const md5=createHash('md5').update(bytes).digest('base64');
-   const res=await call(key,'PUT',{'x-ms-blob-type':'BlockBlob','x-ms-access-tier':'Hot','content-type':contentType,'content-md5':md5,'if-none-match':'*'},bytes);
+   const res=await call(key,'PUT',{'x-ms-blob-type':'BlockBlob','x-ms-access-tier':'Hot','content-type':contentType,'content-md5':md5,...(designKey(key)&&opts?.etag?{'if-match':opts.etag}:{'if-none-match':'*'})},bytes);
    if(res.status===409||res.status===412)return null;
    if(res.status!==201){const code=res.headers.get('x-ms-error-code');throw unavailable(res.status===401?'blob_auth':res.status===403?(code==='AuthorizationPermissionMismatch'?'blob_permission':code==='AuthorizationFailure'?'blob_access':'blob_forbidden'):'write');}
    if(res.headers.get('content-md5')!==md5)throw unavailable('integrity');
@@ -61,13 +64,13 @@ export function createAzureMediaStore(env,request=workerFetch){
   async get(key){
    const res=await call(key,'GET');
    if(res.status===404)return null;
-   if(!res.ok||!res.body||res.headers.get('content-type')!==(key.endsWith('/master.json')?'application/json':'image/webp'))throw unavailable();
+   if(!res.ok||!res.body||res.headers.get('content-type')!==(key.endsWith('.json')?'application/json':'image/webp'))throw unavailable();
    const length=Number(res.headers.get('content-length'));
    if(!Number.isInteger(length)||length<=0||length>maxBytes){await res.body.cancel();throw unavailable();}
    const bytes=new Uint8Array(length),reader=res.body.getReader();let offset=0;
    try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>length){await reader.cancel();throw unavailable();}bytes.set(value,offset);offset+=value.length;}}finally{reader.releaseLock();}
    if(offset!==length)throw unavailable();
-   return {body:bytes,size:length,checksums:{sha256:await crypto.subtle.digest('SHA-256',bytes)}};
+   return {body:bytes,size:length,...(designKey(key)?{etag:res.headers.get('etag')}:{}),checksums:{sha256:await crypto.subtle.digest('SHA-256',bytes)}};
   },
   async delete(key){const res=await call(key,'DELETE');if(res.status!==202&&res.status!==404)throw unavailable();}
  };

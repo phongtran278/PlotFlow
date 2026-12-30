@@ -1,3 +1,6 @@
+import ConfiguredExport from './ConfiguredExport.jsx';
+import PriceLayoutPreview from '../components/PriceLayoutPreview.jsx';
+import {DesignActions,applyDesign,updatePoster} from './WorkspaceDesign.jsx';
 import {useViewportPan} from '../product/ViewportTools.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {PFButton,PFTextField} from '../design-system/PlotFlowControls.jsx';
@@ -25,17 +28,27 @@ function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoot}){
   <Asset id="amenities" assets={assets} extra="isp-amenities"/><Asset id="policy" assets={assets} extra="isp-policy"/>
  </article>
 }
-export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,onImport,onDownload,fileError,storageError,embedded=false,selectedId,onSelect,master,masterRoot,inventoryControls,status,inventoryId}){
+export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,onImport,onDownload,fileError,storageError,embedded=false,selectedId,onSelect,master,masterRoot,inventoryControls,status,inventoryId,design}){
  const [chosen,setChosen]=useState(''),[panel,setPanel]=useState('content'),[style,setStyle]=useState(initialStyle),[assets,setAssets]=useState({}),[zoom,setZoom]=useState('fit'),[scale,setScale]=useState(.42),[height,setHeight]=useState(2048),[assetError,setAssetError]=useState('');
  const files=useRef({}),posterRef=useRef(null),canvasRef=useRef(null);
  const unit=rows.find(r=>r.id===(embedded?selectedId:chosen))??rows[0]??null;
- const masterUnit=unit?.master;
+ const code=unit?.values.unit_code;
+ const patches=design?.data?.units;
+ const adjusted=row=>patches?.[row?.values.unit_code]?.points&&row.master?
+  {...row.master,points_combined_normalized:patches[row.values.unit_code].points}:row?.master;
+ const masterUnit=adjusted(unit);
  const effectiveAssets={...assets,...(masterUnit?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,masterUnit.layout_asset)}}:{})};
  const base=useMemo(()=>draftForUnit(model,unit),[model,unit]);
  const selection=unit?.id??'wireframe';
  const [edit,setEdit]=useState(null);
- const draft=edit?.key===selection?edit.value:base;
- const update=fn=>setEdit({key:selection,value:fn(draft)});
+ const draft=design?applyDesign(base,patches?.[code]):edit?.key===selection?edit.value:base;
+ const posterFor=row=>{
+  const source=adjusted(row),value=applyDesign(draftForUnit(model,row),patches?.[row.values.unit_code]);
+  if(value.prices.slice(0,value.count).some(p=>formatPrice(p.amount)==='Không hợp lệ'))throw Error('Giá không hợp lệ · '+row.values.unit_code);
+  const images=source?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,source.layout_asset)}}:{};
+  return <Poster draft={value} style={style} assets={images} masterUnit={source} master={master} masterRoot={masterRoot}/>;
+ };
+ const update=fn=>design?design.change(data=>updatePoster(data,code,base,fn(applyDesign(base,data.units[code])))):setEdit({key:selection,value:fn(draft)});
  const changeField=(k,v)=>update(d=>({...d,fields:{...d.fields,[k]:v}}));
  const changePrice=(i,k,v)=>update(d=>({...d,prices:d.prices.map((p,j)=>i===j?{...p,[k]:v}:p)}));
  const clearUnitAssets=()=>{const next={...files.current};for(const k of Object.keys(next)){if(!FIXED_SLOTS.includes(k)){URL.revokeObjectURL(next[k].url);delete next[k];}}files.current=next;setAssets(next)};
@@ -67,12 +80,13 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
    {inventoryControls}<div className="pf-detail-source-entry">{status}</div>
    {!embedded&&<><label className="pf-workspace-field">Nhập giỏ hàng CSV<input type="file" accept=".csv,text/csv" disabled={inventoryBusy} onChange={onImport}/></label><PFButton onClick={onDownload}>Tải mẫu CSV</PFButton></>}
    {fileError&&<p role="alert" className="pf-workspace-error">{fileError}</p>}{storageError&&<p role="alert" className="pf-workspace-error">{storageError}</p>}{fileName&&<p className="pf-workspace-note">{fileName}</p>}
-   <WorkspaceUnitPicker key={inventoryId} rows={rows} model={model} selected={unit?.id} onOpen={id=>embedded?onSelect?.(id):setChosen(id)}/>
+   {design?<ConfiguredExport rows={rows} unit={unit} onOpen={onSelect} ready={!!design.data&&!inventoryBusy&&!storageError} poster={posterFor}/>:
+    <WorkspaceUnitPicker key={inventoryId} rows={rows} model={model} selected={unit?.id} onOpen={id=>embedded?onSelect?.(id):setChosen(id)}/>}
    {!rows.length&&!inventoryBusy&&<p className="pf-workspace-note">Chưa có dữ liệu căn. Artboard đang ở chế độ wireframe.</p>}
   </DetailWorkspaceSidebar>
   <DetailWorkspaceStage className="detail-preview-stage">
    <DetailWorkspaceToolbar><div><span>COMPONENT PREVIEW</span><h2>PlotFlow Preview</h2></div>
-    <div className="stage-actions"><strong>{draft.fields.code||'Wireframe'}</strong><WorkspaceZoomControls scale={activeScale} onFit={()=>{setZoom('fit');if(canvasRef.current){canvasRef.current.scrollLeft=0;canvasRef.current.scrollTop=0;}}} pan={pan} onScale={value=>setZoom(boundedZoom(value))}/></div>
+    <div className="stage-actions"><strong>{draft.fields.code||'Wireframe'}</strong><DesignActions design={design}/><WorkspaceZoomControls scale={activeScale} onFit={()=>{setZoom('fit');if(canvasRef.current){canvasRef.current.scrollLeft=0;canvasRef.current.scrollTop=0;}}} pan={pan} onScale={value=>setZoom(boundedZoom(value))}/></div>
    </DetailWorkspaceToolbar>
    <DetailWorkspaceCanvas>
     <div className="plotflow-poster-host" style={{display:'contents'}}>
@@ -86,14 +100,15 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
     </div>
     <DetailWorkspaceInspector aria-label="Thiết kế">
      <WorkspaceInspectorHeading code={unit?.values.unit_code||'Wireframe'}/>
-     <nav className="pf-workspace-inspector-tabs" aria-label="Điều chỉnh artboard">{panels.filter(([id])=>!embedded||id==='content'||id==='prices').map(([id,label])=><PFButton key={id} aria-pressed={panel===id} onClick={()=>setPanel(id)}>{label}</PFButton>)}</nav>
-     <div className="pf-workspace-inspector-content">
-    {panel==='content'&&<><h3>Thông tin căn hộ</h3>{Object.entries(valueLabels).map(([k,label])=><Input key={k} name={label} value={draft.fields[k]} onChange={v=>changeField(k,v)} maxLength={k==='view'?100:40}/>)}{masterUnit&&<><p className="pf-workspace-note">Ban công: {masterUnit.balcony} · Layout: {masterUnit.layout_code}</p>{!masterUnit.layout_asset&&<p className="pf-workspace-note">Chủ đầu tư chưa cung cấp ảnh layout của căn này.</p>}{masterUnit.floor_label_status!=='explicit'&&<p className="pf-workspace-note">Nhãn tầng cần đối chiếu với bảng hàng.</p>}</>}<p className="pf-workspace-note">Tên view độc lập với hướng la bàn. Chưa tự suy đoán từ mã căn.</p></>}
-    {panel==='prices'&&<><h3>Bố cục giá</h3><div className="pf-workspace-price-count" aria-label="Số giá">{[1,2,3,4,5,6].map(n=><button key={n} aria-pressed={draft.count===n} onClick={()=>update(d=>({...d,count:n}))}>{n}</button>)}</div>{draft.prices.slice(0,draft.count).map((p,i)=><fieldset key={i}><legend>Giá {i+1}</legend><Input name="Tên giá" value={p.label} maxLength={50} onChange={v=>changePrice(i,'label',v)}/><Input name="Số tiền (VNĐ)" value={p.amount} maxLength={23} inputMode="numeric" onChange={v=>changePrice(i,'amount',v)}/><Input name="Ghi chú" value={p.note} maxLength={100} onChange={v=>changePrice(i,'note',v)}/>{p.amount&&formatPrice(p.amount)==='Không hợp lệ'&&<p className="pf-workspace-error">Số tiền không hợp lệ.</p>}</fieldset>)}</>}
+     {design&&<PriceLayoutPreview custom count={draft.count} disabled={!design.editable} onChange={count=>update(d=>({...d,count}))}/>}
+     <nav className="pf-workspace-inspector-tabs"  aria-label="Điều chỉnh artboard">{panels.filter(([id])=>!embedded||id==='content'||id==='prices').map(([id,label])=><PFButton key={id} aria-pressed={panel===id} onClick={()=>setPanel(id)}>{label}</PFButton>)}</nav>
+     <fieldset className="pf-workspace-inspector-content" disabled={!!design&&!design.editable}>
+    {panel==='content'&&<><h3>Thông tin căn hộ</h3>{Object.entries(valueLabels).map(([k,label])=><Input key={k} name={label} readOnly={!!design&&k==='code'} value={draft.fields[k]} onChange={v=>changeField(k,v)} maxLength={k==='view'?100:40}/>)}{masterUnit&&<><p className="pf-workspace-note">Ban công: {masterUnit.balcony} · Layout: {masterUnit.layout_code}</p>{!masterUnit.layout_asset&&<p className="pf-workspace-note">Chủ đầu tư chưa cung cấp ảnh layout của căn này.</p>}{masterUnit.floor_label_status!=='explicit'&&<p className="pf-workspace-note">Nhãn tầng cần đối chiếu với bảng hàng.</p>}</>}<p className="pf-workspace-note">Tên view độc lập với hướng la bàn. Chưa tự suy đoán từ mã căn.</p></>}
+    {panel==='prices'&&<><h3>Bố cục giá</h3>{!design&&<div className="pf-workspace-price-count" aria-label="Số giá">{[1,2,3,4,5,6].map(n=><button key={n} aria-pressed={draft.count===n} onClick={()=>update(d=>({...d,count:n}))}>{n}</button>)}</div>}{draft.prices.slice(0,draft.count).map((p,i)=><fieldset key={i}><legend>Giá {i+1}</legend><Input name="Tên giá" value={p.label} maxLength={50} onChange={v=>changePrice(i,'label',v)}/><Input name="Số tiền (VNĐ)" value={p.amount} maxLength={23} inputMode="numeric" onChange={v=>changePrice(i,'amount',v)}/><Input name="Ghi chú" value={p.note} maxLength={100} onChange={v=>changePrice(i,'note',v)}/>{p.amount&&formatPrice(p.amount)==='Không hợp lệ'&&<p className="pf-workspace-error">Số tiền không hợp lệ.</p>}</fieldset>)}</>}
     {panel==='media'&&<><h3>Tài nguyên PNG</h3><p className="pf-workspace-note">Chọn ảnh gốc cho từng vùng, không tải lên server. Vị trí highlight chưa tự động.</p>{assetError&&<p role="alert" className="pf-workspace-error">{assetError}</p>}{Object.entries(SLOT_LABELS).map(([k,label])=><div className="pf-workspace-asset-control" key={k}><label className="pf-workspace-field">{label}<input type="file" accept="image/png,image/webp,image/jpeg" onChange={e=>{upload(k,e.target.files?.[0]);e.target.value=''}}/></label>{assets[k]&&<div className="pf-workspace-file"><span>{assets[k].name}</span><button aria-label={'Xóa '+label} onClick={()=>remove(k)}>×</button></div>}</div>)}</>}
     {panel==='style'&&<><h3>Typography</h3>{[['codeFont','Font mã căn'],['bodyFont','Font nội dung']].map(([k,label])=><Input key={k} name={label} value={style[k]} maxLength={120} onChange={v=>setStyle(s=>({...s,[k]:v}))}/>)}{[['codeSize','Mã căn',20,100],['factSize','Thông tin',12,45],['viewSize','Hướng view',12,35],['singlePrice','Một giá',20,100],['multiPrice','Nhiều giá',18,60]].map(([k,label,min,max])=><Input key={k} name={label+' (px)'} type="number" min={min} max={max} value={style[k]} onChange={v=>{const x=Number(v);if(Number.isFinite(x)&&x>=min&&x<=max)setStyle(s=>({...s,[k]:x}))}}/>)}<PFButton onClick={()=>setStyle(initialStyle)}>Đặt lại kiểu chữ</PFButton><p className="pf-workspace-note">Font mặc định tạm thời cho đến khi nhận font gốc.</p></>}
-     </div>
-     <div className="pf-workspace-inspector-footer"><span>Bản xem trước · chưa lưu</span><PFButton onClick={()=>setEdit(null)}>Đặt lại nội dung</PFButton></div>
+     </fieldset>
+     <div className="pf-workspace-inspector-footer"><span>{design?code:"Bản xem trước · chưa lưu"}</span><PFButton disabled={!!design&&!design.editable} onClick={()=>design?design.change(data=>updatePoster(data,code,base,null)):setEdit(null)}>Đặt lại nội dung</PFButton></div>
     </DetailWorkspaceInspector>
    </DetailWorkspaceCanvas>
    <div className="pf-workspace-canvas-status"><span>1152 × {height} px · chiều cao tự động</span><span>{missing} ảnh chưa nạp</span></div>

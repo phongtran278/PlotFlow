@@ -1,5 +1,4 @@
-import { PFButton } from "../design-system/PlotFlowControls.jsx";
-import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
+import {SaveDesignButton} from "../components/SaveDesignButton.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { designSaveNotice } from "./DesignSaveScope.js";
@@ -27,7 +26,7 @@ export default function DesignSaveControls() {
   const root = useRef(null);
   const popover = useRef(null);
   const trigger = useRef(null);
-  const SaveButton = workspaceDesignEnabled ? PFButton : "button";
+
   const save = useCallback(async () => {
     const current = getDesignDraftStatus();
     if (!current.dirty || current.requesting || current.saving || !current.writable || current.conflicts.some(item => !choices[item.id])) return;
@@ -102,15 +101,13 @@ export default function DesignSaveControls() {
   const label = t(state.saving ? "Saving…" : pending ? "Waiting for sync…" : !state.dirty && previous ? "Saved" : state.conflicts.length ? "Review changes" : "Save");
   return (
     <div className="pf-design-save" ref={root} data-dirty={state.dirty ? "true" : "false"}>
-      <SaveButton {...(workspaceDesignEnabled ? { variant: state.dirty ? "primary" : "secondary" } : {})}
-        type="button" className="pf-design-save-primary" aria-keyshortcuts="Control+S Meta+S"
-        title={t("Save design (Ctrl/Cmd+S)")} onClick={() => {
+      <SaveDesignButton dirty={state.dirty} onClick={() => {
           if (state.conflicts.length && state.conflicts.some(item => !choices[item.id])) {
             if (popover.current) popover.current.open = true;
           } else void save();
         }} disabled={state.conflicts.length ? pending || !state.dirty || !state.writable : disabled}>
         {label}
-      </SaveButton>
+      </SaveDesignButton>
       <details className="pf-design-save-details" ref={popover}>
         <summary ref={trigger} className="pf-design-save-trigger" aria-label={t("Save details")} title={t("Save details")}>
           <span aria-hidden="true">⌄</span>
