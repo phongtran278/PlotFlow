@@ -49,7 +49,7 @@ import {
 import { matchSaigonParkAmenities, resolveAmenitySlots } from "./data/saigonParkAmenities.js";
 import { brandFont, buildBrandFontCss } from "./data/brandConfig";
 import ProjectScopeControls from "./product/ProjectScopeControls.jsx";
-import {DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector} from "./product/WorkspaceFrames.jsx";
+import {WorkspaceInspectorHeading,DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector} from "./product/WorkspaceFrames.jsx";
 import { useProjectContext } from "./project/ProjectContext.jsx";
 import { getActiveProjectStorage } from "./project/ProjectStorage.js";
 import { confirmLeaveDesignDraft } from "./project/DesignSaveNavigation.js";
@@ -1056,7 +1056,7 @@ function InventoryWorkspace() {
 
               {selectedUnit && !isLayoutEditing && (
                 <DetailWorkspaceInspector>
-                  <div className="dock-heading"><span>{uiText("DESIGN ASSIGNMENT")}</span><strong>{selectedUnit.unitCode}</strong></div>
+                  <WorkspaceInspectorHeading code={selectedUnit.unitCode}/>
                   {!isVgpDetail && <PriceLayoutPreview count={pricePreviewCount} onChange={setPricePreviewCount} />}
                   <p className="dock-profile-status">{profileStatus}</p>
                   <details className="dock-unit-profile" key={selectedCode} onToggle={(event) => {

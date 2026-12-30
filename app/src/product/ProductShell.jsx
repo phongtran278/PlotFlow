@@ -1,3 +1,4 @@
+import {WireframeDetail} from "./WorkspaceFrames.jsx";
 import { readFreestyleUnits } from "../core/sales/freestyleUnits.js";
 import { confirmLeaveDesignDraft } from "../project/DesignSaveNavigation.js";
 import { setDesignDraftView } from "../project/CloudProjectState.js";
@@ -138,7 +139,7 @@ function ProductShellContent({ projects, children, onExitWorkspace, exclusiveEdi
   const [query, setQuery] = useState("");
   const [requestedGroup, setRequestedGroup] = useState(initialRouteRef.current.handover);
   const configuredWorkspace = Boolean(!guest && screen === "project" && project.cmsWorkspace && mode !== "landing");
-  const configuredDetail = configuredWorkspace && mode === "detail" && project.cmsWorkspace.kind === "high-rise";
+  const configuredDetail = configuredWorkspace && mode === "detail";
   const sharedWorkspace = Boolean(!guest && screen === "project" && project.profile?.sharedWorkspace);
   const inventoryWorkspace = Boolean(!guest && screen === "project" && project.profile?.inventoryWorkspace && !sharedWorkspace && mode !== "landing");
   const [legacyInitialized, setLegacyInitialized] = useState(legacyReady);
@@ -451,10 +452,9 @@ function ProductShellContent({ projects, children, onExitWorkspace, exclusiveEdi
       )}
       {legacyLoading && <main className="pf-overview"><p role="status">Đang mở dữ liệu dự án…</p></main>}
       {!guest && !legacyProject && !sharedWorkspace && !inventoryWorkspace && !configuredWorkspace && screen === "project" && mode === "detail" && (
-        <main className="pf-overview" data-project-detail-unconfigured="true">
-          <header className="pf-overview-intro"><div className="pf-overview-intro-copy"><h1>{project.name}</h1></div></header>
-          <div className="pf-overview-coming"><strong>{t("Detail chưa được cấu hình")}</strong><span>{t("Dự án này cần bộ dữ liệu, sơ đồ và mẫu thiết kế riêng.")}</span></div>
-        </main>
+        <div className="pf-product-workspace is-visible" data-project-detail-unconfigured="true">
+          <WireframeDetail name={project.name}/>
+        </div>
       )}
 
       {!exclusiveEditor && screen === "home" && (

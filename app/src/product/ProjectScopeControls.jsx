@@ -5,7 +5,7 @@ import InventoryTabs from "./InventoryTabs.jsx";
 // Presentational only. Callers own the active project, data scope, permissions,
 // persistence and route changes. Keep existing layout hooks and DOM order.
 export default function ProjectScopeControls({
-  zones = [], zoneId = "", onZone,
+  showSingle = false, zones = [], zoneId = "", onZone,
   inventories = [], inventoryId, onInventory,
   disabled = false, showInventoryLabel = false, inventoryFirst = false, inventoryMode = 'tabs',
 }) {
@@ -15,7 +15,7 @@ export default function ProjectScopeControls({
       {zones.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
     </PFSelect>
   ) : null;
-  const tabs = <InventoryTabs inventories={inventories} inventoryId={inventoryId}
+  const tabs = <InventoryTabs showSingle={showSingle} inventories={inventories} inventoryId={inventoryId}
     onInventory={onInventory} disabled={disabled} />;
   const inventoryControl = inventoryMode === 'select' ? <PFSelect className="pf-animated-select" label={t("Giỏ hàng")} aria-label={t("Giỏ hàng")} value={inventoryId} onChange={event=>onInventory?.(event.target.value)} disabled={disabled}>
     {inventories.map(({id,label})=><option key={id} value={id}>{label}</option>)}

@@ -1,3 +1,4 @@
+import {useViewportPan} from '../product/ViewportTools.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {polygonPoints,masterAssetUrl} from './master-data.mjs';
 import {PFSelect,PFButton,PFTextField,PFInspectorSection} from '../design-system/PlotFlowControls.jsx';
@@ -24,8 +25,9 @@ export default function MasterFloorplan({projectName,master,root,selected,onSele
  const all=master?.units??NO_UNITS;
  const initial=all.find(u=>'master:'+u.unit_code===selected);
  const [tower,setTower]=useState(initial?.tower||'A'),[floor,setFloor]=useState(initial?.floor||'07'),[search,setSearch]=useState('');
- const [zoom,setZoom]=useState('fit'),[fit,setFit]=useState(1),[tool,setTool]=useState('select');
- const viewport=useRef(null),drag=useRef(null);
+ const [zoom,setZoom]=useState('fit'),[fit,setFit]=useState(1);
+ const viewport=useRef(null);
+ const pan=useViewportPan();
  const towers=[...new Set(all.map(u=>u.tower))],activeTower=towers.includes(tower)?tower:towers[0]??'';
  const floors=[...new Set(all.filter(u=>u.tower===activeTower).map(u=>u.floor))];
  const activeFloor=floors.includes(floor)?floor:floors[0]??'';
@@ -44,7 +46,6 @@ export default function MasterFloorplan({projectName,master,root,selected,onSele
  },[descriptor?.asset_id,descriptor?.width,descriptor?.height]);
  const scale=zoom==='fit'?fit:zoom;
  const fitView=()=>{setZoom('fit');if(viewport.current){viewport.current.scrollLeft=0;viewport.current.scrollTop=0;}};
- const stopPan=event=>{if(drag.current?.id===event.pointerId)drag.current=null;};
  const header=<OverviewWorkspaceHeader title={projectName} className="pf-overview-hierarchy">
   <div className="pf-overview-inventory-context">{inventoryControls}
    <PFSelect className="pf-animated-select" label="Tòa" value={activeTower} disabled={!all.length} onChange={event=>choose(all.find(u=>u.tower===event.target.value&&u.floor===activeFloor)??all.find(u=>u.tower===event.target.value))}>
@@ -56,11 +57,7 @@ export default function MasterFloorplan({projectName,master,root,selected,onSele
   </div>
   <div className="pf-overview-header-actions" aria-label="Công cụ Tổng quan">
    <div className="pf-overview-header-commandbar">
-    <div className="pf-editor-tools" role="group" aria-label="Công cụ mặt bằng">
-     <PFButton aria-pressed={tool==='select'} disabled={!descriptor} onClick={()=>setTool('select')}>Chọn</PFButton>
-     <PFButton aria-pressed={tool==='pan'} disabled={!descriptor} onClick={()=>setTool('pan')}>Di chuyển</PFButton>
-    </div>
-    <WorkspaceZoomControls scale={scale} disabled={!descriptor} onFit={fitView} onStep={delta=>setZoom(boundedZoom(scale+delta))} onActual={()=>setZoom(1)}/>
+    {descriptor&&<WorkspaceZoomControls scale={scale} pan={pan} onFit={fitView} onScale={value=>setZoom(boundedZoom(value))}/>}
     <PFButton variant="primary" disabled={!unit||!onDetail} onClick={()=>onDetail?.('master:'+unit.unit_code)}>Chấm chi tiết</PFButton>
    </div>
   </div>
@@ -85,11 +82,7 @@ export default function MasterFloorplan({projectName,master,root,selected,onSele
   </PFInspectorSection>
   {emptyRail}
  </>;
- const stage=descriptor?<div ref={viewport} className="pf-masterplan-stage pf-workspace-plan-viewport" data-overview-render-mode="floorplan" data-plan-tool={tool}
-  onPointerDown={event=>{if(tool!=='pan'||event.button!==0)return;const node=event.currentTarget;drag.current={id:event.pointerId,x:event.clientX,y:event.clientY,left:node.scrollLeft,top:node.scrollTop};node.setPointerCapture(event.pointerId);event.preventDefault();}}
-  onPointerMove={event=>{const start=drag.current;if(!start||start.id!==event.pointerId)return;event.currentTarget.scrollLeft=start.left+start.x-event.clientX;event.currentTarget.scrollTop=start.top+start.y-event.clientY;}}
-  onPointerUp={stopPan} onPointerCancel={stopPan} onLostPointerCapture={stopPan}
-  onClickCapture={event=>{if(tool==='pan'){event.stopPropagation();event.preventDefault();}}}>
+ const stage=descriptor?<div ref={viewport} className="pf-masterplan-stage pf-workspace-plan-viewport" data-overview-render-mode="floorplan" {...pan.bindings}>
   <div className="pf-workspace-plan-paper" style={{width:Math.round(descriptor.width*scale),height:Math.round(descriptor.height*scale)}}>
    <Floorplan key={unit.floor_asset} unit={unit} assets={master.assets} root={root} units={all.filter(u=>u.floor===activeFloor)} onSelect={code=>choose(all.find(u=>u.unit_code===code))}/>
   </div>

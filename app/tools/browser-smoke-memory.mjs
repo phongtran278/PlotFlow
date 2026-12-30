@@ -930,6 +930,21 @@ try {
   await drawAudit.locator("[data-layer-toggle]").click();
   const before = await detail.locator('.pf-pen-shape[data-unit-code="AS83-32"]').evaluateAll(ps=>ps.map(p=>p.dataset.penShapeId));
   await detail.locator(".pf-pen-preset-select").selectOption("pentagon");
+  // Points below are percentages of the *current* raster viewport. Keep the
+  // same coordinate frame for exact undo/redo comparisons even if the
+  // handover toolbar wraps while the gesture runs. Resize is tested below.
+  await detail.locator(".pf-masterplan-stage").evaluate(async stage=>{
+    await document.fonts.ready;
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    await frame();
+    const rect=stage.getBoundingClientRect();
+    for(const axis of ["width","height"]){
+      if(!rect[axis])throw Error("Missing raster viewport: "+axis);
+      for(const prefix of ["","min-","max-"])stage.style.setProperty(prefix+axis,rect[axis]+"px","important");
+    }
+    await frame();
+    await frame();
+  });
   const drawPoint = await detail.evaluate(()=>{
     const stage=document.querySelector(".pf-masterplan-stage");
     if(stage?.dataset.pfActiveAnchor!=="AS83-32") throw Error("Selected lot lost before drawing");
@@ -956,6 +971,8 @@ try {
     const drawnShape=detail.locator('.pf-pen-shape[data-unit-code="AS83-32"]');
   const drawnId=await drawnShape.getAttribute("data-pen-shape-id");
   const drawnPoints=await drawnShape.getAttribute("points");
+  const readFrame=()=>detail.locator(".pf-masterplan-stage").evaluate(s=>[s.clientWidth,s.clientHeight].join("x"));
+  const drawnFrame=await readFrame();
   if(!await detail.locator(".pf-auto-reset-tool").isVisible()||!await detail.locator(".pf-auto-reset-tool").isEnabled()) throw Error("Reset to Auto Shape must be accessible from toolbar after manual drawing");
   const aligned=await detail.evaluate(()=>{
     const stage=document.querySelector(".pf-masterplan-stage"),layer=stage.querySelector(".pf-overview-pen-layer");
@@ -992,6 +1009,7 @@ try {
     console.error("Redo diagnostic",JSON.stringify(await detail.evaluate(({id,points})=>({expected:{id,points},actual:Array.from(document.querySelectorAll('.pf-pen-shape[data-unit-code="AS83-32"]')).map(p=>({id:p.dataset.penShapeId,points:p.getAttribute('points')})),historyOwner:document.querySelector('.pf-masterplan-stage')?.dataset.pfHistoryOwner,activeElement:document.activeElement?.tagName,stageSize:[document.querySelector('.pf-masterplan-stage')?.clientWidth,document.querySelector('.pf-masterplan-stage')?.clientHeight]}),{id:drawnId,points:drawnPoints})));
     throw error;
   }
+  if(await readFrame()!==drawnFrame)throw Error("Raster frame changed during exact history comparison");
   // Force Linux/Chromium to reproduce the fractional viewport found on live staging.
   await detail.locator(".pf-masterplan-stage").evaluate(stage => {
     const width = stage.clientWidth - .25, height = stage.clientHeight - .25;

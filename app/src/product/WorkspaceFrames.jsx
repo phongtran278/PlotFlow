@@ -1,5 +1,7 @@
 import React,{forwardRef} from "react";
-import {PFButton} from "../design-system/PlotFlowControls.jsx";
+import {t} from "../i18n/language.js";
+import {ViewportTools,useViewportPan} from "./ViewportTools.jsx";
+import DetailUnitSelection from "../components/DetailUnitSelection.jsx";
 
 const join=(base,extra="")=>[base,extra].filter(Boolean).join(" ");
 
@@ -47,12 +49,56 @@ export const DetailWorkspaceCanvas=forwardRef(function DetailWorkspaceCanvas({cl
 export function DetailWorkspaceInspector({className,children,...props}){
  return <aside {...props} className={join("design-assignment-dock",className)}>{children}</aside>;
 }
-export function WorkspaceZoomControls({scale,onFit,onStep,onActual,disabled=false}){
- return <div className="preview-zoom-controls" role="group" aria-label="Zoom">
-  <PFButton disabled={disabled} onClick={onFit}>Vừa khung</PFButton>
-  <PFButton disabled={disabled} aria-label="Thu nhỏ" onClick={()=>onStep(-.1)}>−</PFButton>
-  <output aria-live="polite">{Math.round(scale*100)}%</output>
-  <PFButton disabled={disabled} aria-label="Phóng to" onClick={()=>onStep(.1)}>+</PFButton>
-  <PFButton disabled={disabled} onClick={onActual}>100%</PFButton>
+export function WorkspaceZoomControls({scale,onFit,onScale,pan}){
+ return <div className="workspace-controls pf-glass-control pf-viewport-tools" role="group" aria-label="Zoom">
+  <ViewportTools tool={pan.tool} setTool={pan.setTool} fitArtwork={onFit}
+   zoom={Math.round(scale*100)} applyZoom={value=>onScale(Number(value)/100)} />
  </div>;
+}
+
+export function WorkspaceUnitPicker({rows,model,selected,onOpen}){
+ const units=React.useMemo(()=>rows.map(({id,values,master})=>({
+   rowId:id,unitCode:String(values.unit_code??""),
+   context:master?"Tòa "+master.tower+" · Tầng "+master.floor:
+     model.hierarchy.map(level=>values[level.fieldId]).filter(Boolean).join(" · ")
+ })),[model,rows]);
+ return <div className="export-panel pf-unit-picker">
+  <div className="detail-workspace-summary"><strong>{units.length} căn</strong></div>
+  <DetailUnitSelection units={units} currentCode={selected} onOpen={onOpen} showHandover={false}/>
+ </div>;
+}
+
+export function WorkspaceInspectorHeading({code}){
+ return <div className="dock-heading"><span>{t("DESIGN ASSIGNMENT")}</span><strong>{code}</strong></div>;
+}
+
+export function WireframeDetail({name,sidebar,code,children}){
+ const pan=useViewportPan();
+ const viewport=React.useRef(null);
+ const [scale,setScale]=React.useState(1);
+ const fit=()=>{setScale(1);viewport.current?.scrollTo(0,0)};
+ return <DetailWorkspaceFrame data-workspace-adapter="configured">
+  <DetailWorkspaceSidebar>
+   <div><h1>PlotFlow</h1><p>{name}</p></div>
+   {sidebar||<p>{name}</p>}
+  </DetailWorkspaceSidebar>
+  <DetailWorkspaceStage className="detail-preview-stage">
+   <DetailWorkspaceToolbar><div/><div className="stage-actions">
+    <strong>{code||name}</strong>
+    <WorkspaceZoomControls pan={pan} scale={scale} onFit={fit} onScale={v=>setScale(Math.max(.12,Math.min(2.5,v)))}/>
+   </div></DetailWorkspaceToolbar>
+   <DetailWorkspaceCanvas>
+    <div className="pf-workspace-artwork">
+     <div ref={viewport} className="pf-workspace-artwork-scroll" {...pan.bindings}>
+      <div className="pf-workspace-artboard-paper pf-empty-poster" style={{height:scale*100+'%'}} aria-label={name}>
+       <span>{code||name}</span><span>{t("Detail chưa được cấu hình")}</span>
+      </div>
+     </div>
+    </div>
+    <DetailWorkspaceInspector><WorkspaceInspectorHeading code={code}/>
+     {children||<p>{t("Dự án này cần bộ dữ liệu, sơ đồ và mẫu thiết kế riêng.")}</p>}
+    </DetailWorkspaceInspector>
+   </DetailWorkspaceCanvas>
+  </DetailWorkspaceStage>
+ </DetailWorkspaceFrame>;
 }

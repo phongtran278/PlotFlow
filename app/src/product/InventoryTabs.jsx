@@ -1,8 +1,8 @@
 import { t } from "../i18n/language.js";
 import "./InventoryTabs.css";
 
-export default function InventoryTabs({ inventories, inventoryId, onInventory, disabled = false }) {
-  if (inventories.length < 2) return null;
+export default function InventoryTabs({ inventories, inventoryId, onInventory, disabled = false, showSingle = false }) {
+  if (!inventories.length || (!showSingle && inventories.length < 2)) return null;
   return (
     <nav className="pf-inventory-tabs" aria-label={t("Giỏ hàng")}>
       {inventories.map(({ id, label }) => (
@@ -10,7 +10,7 @@ export default function InventoryTabs({ inventories, inventoryId, onInventory, d
           key={id}
           type="button"
           aria-pressed={id === inventoryId}
-          onClick={() => onInventory(id)}
+          onClick={() => { if (!showSingle || id !== inventoryId) onInventory(id); }}
           disabled={disabled}
         >
           {t(label)}
