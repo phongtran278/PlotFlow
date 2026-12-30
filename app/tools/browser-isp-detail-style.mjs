@@ -31,7 +31,7 @@ try{
     await document.fonts.ready;
     await Promise.all([...document.querySelectorAll('.isp-poster img')].map(i=>i.decode()));
     const q=s=>document.querySelector(s),rect=s=>q(s).getBoundingClientRect();
-    return {width:rect('.isp-poster').width,height:rect('.isp-poster').height,header:rect('.isp-poster-header').height,hero:rect('.isp-hero').height,
+    return {width:rect('.isp-poster').width,height:rect('.isp-poster').height,pixelHeight:q('.isp-poster').offsetHeight,header:rect('.isp-poster-header').height,hero:rect('.isp-hero').height,
      policy:rect('.isp-policy').height,media:rect('.isp-art-media').height,rows:[...document.querySelectorAll('.isp-price-row')].map(r=>r.children.length),
      priceBackground:getComputedStyle(q('.isp-price')).backgroundColor,codeColor:getComputedStyle(q('.isp-code')).color,
      fonts:[...document.fonts].filter(f=>f.family.replaceAll('"','')==='PlotFlowBrand'&&f.status==='loaded').length,
@@ -39,6 +39,7 @@ try{
      missing:document.querySelectorAll('.isp-interior-col .isp-asset:not(.loaded)').length,ribbon:!!q('.isp-ribbon'),
      clipped:[...document.querySelectorAll('.isp-price b,.isp-price span,.isp-code,.isp-fact b')].filter(e=>e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1).map(e=>e.textContent)};
    });
+   console.log('Imperia layout case',JSON.stringify({count,variant,height:result.height,pixelHeight:result.pixelHeight,rows:result.rows,clipped:result.clipped}));
    assert.equal(result.width,1152);assert.equal(result.header,174);assert.equal(result.hero,648);assert.equal(result.policy,162);assert.equal(result.media,403);
    assert.deepEqual(result.rows,PRICE_ROWS[count]);assert.equal(result.priceBackground,'rgb(56, 77, 59)');assert.equal(result.codeColor,'rgb(203, 125, 44)');assert.ok(result.fonts>0);
    assert.deepEqual(result.clipped,[]);assert.ok(result.amounts.every(v=>v===formatPrice(variant==='missing'?'':variant==='long'?'12345678901234567890123':'8123456789')));
@@ -55,7 +56,7 @@ try{
      const result={width:decoded.width,height:decoded.height,bytes:blob.size,type:blob.type,pixel,data};decoded.close();return result;
     });
     const {data,...pngInfo}=png;
-    assert.equal(pngInfo.width,result.width);assert.equal(pngInfo.height,result.height);assert.equal(pngInfo.type,'image/png');assert.ok(pngInfo.bytes>5000);
+    assert.equal(pngInfo.width,result.width);assert.equal(pngInfo.height,result.pixelHeight);assert.ok(Math.abs(pngInfo.height-result.height)<1);assert.equal(pngInfo.type,'image/png');assert.ok(pngInfo.bytes>5000);
     assert.deepEqual(pngInfo.pixel,[56,77,59,255]);
     await writeFile(resolve(out,'isp-detail-'+count+'-price.png'),Buffer.from(data,'base64'));
     result.png=pngInfo;
