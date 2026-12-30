@@ -57,9 +57,9 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
  },[api,mediaPath,model,catalogRetry]);
  const heroCatalog=catalog?.path===mediaPath?catalog:null;
  const heroViews=heroCatalog?.views??[];
- const assetsFor=(row,source,local={})=>{
+ const assetsFor=(row,masterUnit,local={})=>{
   const hero=selectedHeroAsset(heroViews,heroSelections,row?.id??'wireframe');
-  return {...artwork,...(hero?{hero}:{}),...local,...(source?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,source.layout_asset)}}:{})};
+  return {...artwork,...(hero?{hero}:{}),...local,...(masterUnit?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,masterUnit.layout_asset)}}:{})};
  };
  const effectiveAssets=assetsFor(unit,masterUnit,assets);
  const base=useMemo(()=>draftForUnit(model,unit),[model,unit]);
