@@ -1,6 +1,8 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import '../../src/index.css';
+import '../../src/styles/plotflow-tokens.css';
+import {captureConfiguredPoster} from '../../src/project/ConfiguredExport.jsx';
 import {Poster,imperiaStyle} from '../../src/project/HighRiseDetailStudio.jsx';
 import header from '../../src/project/isp-art/header.webp';
 import amenities from '../../src/project/isp-art/amenities.webp';
@@ -19,4 +21,6 @@ const assets={
 };
 const draft={fields:{code:'QA.00.01',type:'2PN',gross:'70.4',net:'63.8',view:'Công viên nội khu',discount:query.has('missing')?'':'6'},count,
  prices:Array.from({length:6},(_,i)=>({label:i===0?'GIÁ NIÊM YẾT':'PHƯƠNG ÁN '+(i+1),amount:query.has('missing')?'':value,note:'(CHÚ THÍCH KIỂM THỬ)'}))};
-createRoot(document.getElementById('root')).render(<Poster draft={draft} assets={assets} style={imperiaStyle} imperia/>);
+const poster=()=> <Poster draft={draft} assets={assets} style={imperiaStyle} imperia/>;
+createRoot(document.getElementById('root')).render(poster());
+window.ispQaExport=()=>captureConfiguredPoster(poster(),1,{});

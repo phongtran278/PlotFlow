@@ -43,7 +43,23 @@ try{
    assert.deepEqual(result.rows,PRICE_ROWS[count]);assert.equal(result.priceBackground,'rgb(56, 77, 59)');assert.equal(result.codeColor,'rgb(203, 125, 44)');assert.ok(result.fonts>0);
    assert.deepEqual(result.clipped,[]);assert.ok(result.amounts.every(v=>v===formatPrice(variant==='missing'?'':variant==='long'?'12345678901234567890123':'8123456789')));
    assert.equal(result.missing,variant==='missing'?2:0);assert.equal(result.ribbon,variant!=='missing');
-   if(variant==='normal'&&(count===1||count===6))await page.locator('.isp-poster').screenshot({path:resolve(out,'isp-detail-'+count+'-price.png')});
+   if(variant==='normal'){
+    const png=await page.evaluate(async()=>{
+     const poster=document.querySelector('.isp-poster'),price=poster.querySelector('.isp-price');
+     const box=poster.getBoundingClientRect(),card=price.getBoundingClientRect();
+     const canvas=await window.ispQaExport();
+     const pixel=Array.from(canvas.getContext('2d').getImageData(Math.floor(card.left-box.left+22),Math.floor(card.top-box.top+22),1,1).data);
+     const blob=await new Promise((done,reject)=>canvas.toBlob(b=>b?done(b):reject(Error('PNG encode failed')),'image/png'));
+     const decoded=await createImageBitmap(blob);
+     const data=canvas.toDataURL('image/png').split(',')[1];
+     const result={width:decoded.width,height:decoded.height,bytes:blob.size,type:blob.type,pixel,data};decoded.close();return result;
+    });
+    const {data,...pngInfo}=png;
+    assert.equal(pngInfo.width,result.width);assert.equal(pngInfo.height,result.height);assert.equal(pngInfo.type,'image/png');assert.ok(pngInfo.bytes>5000);
+    assert.deepEqual(pngInfo.pixel,[56,77,59,255]);
+    await writeFile(resolve(out,'isp-detail-'+count+'-price.png'),Buffer.from(data,'base64'));
+    result.png=pngInfo;
+   }
    report.cases.push({count,variant,...result});
   }
  }

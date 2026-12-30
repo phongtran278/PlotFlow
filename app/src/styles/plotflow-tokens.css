@@ -126,4 +126,18 @@
   --pf-leading-heading: 1.08;
   --pf-tracking-heading: -0.016em;
   --pf-tracking-display: -0.024em;
+
+  /* Imperia artwork palette: consumed only by its project-scoped poster, never shell controls. */
+  --pf-isp-poster-olive-left: #b5c184;
+  --pf-isp-poster-olive-right: #c7d195;
+  --pf-isp-poster-cream: #eef5c9;
+  --pf-isp-poster-ink: #414b43;
+  --pf-isp-poster-fact-head: #4c5539;
+  --pf-isp-poster-price-bg: #384d3b;
+  --pf-isp-poster-code-ink: #cb7d2c;
+  --pf-isp-poster-paper: #fff;
+  --pf-isp-poster-discount: #ff8119;
+  --pf-isp-poster-cream-mid: #e8efbf;
+  --pf-isp-poster-price-text: #f9fff1;
+  --pf-isp-poster-policy-bg: #f3f1d6;
 }
