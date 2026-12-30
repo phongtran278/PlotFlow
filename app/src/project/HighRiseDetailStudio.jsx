@@ -1,4 +1,4 @@
-import {usePosterArt,PosterArtPanel} from './PosterArt.jsx';
+import {projectPosterArt} from './PosterArt.jsx';
 import ConfiguredExport from './ConfiguredExport.jsx';
 import PriceLayoutPreview from '../components/PriceLayoutPreview.jsx';
 import {DesignActions,applyDesign,updatePoster} from './WorkspaceDesign.jsx';
@@ -41,7 +41,7 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
  const adjusted=row=>patches?.[row?.values.unit_code]?.points&&row.master?
   {...row.master,points_combined_normalized:patches[row.values.unit_code].points}:row?.master;
  const masterUnit=adjusted(unit);
- const art=usePosterArt(model,masterRoot),artwork=art.artwork;
+ const artwork=projectPosterArt(model);
  const effectiveAssets={...artwork,...assets,...(masterUnit?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,masterUnit.layout_asset)}}:{})};
  const base=useMemo(()=>draftForUnit(model,unit),[model,unit]);
  const selection=unit?.id??'wireframe';
@@ -85,7 +85,7 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
    {inventoryControls}<div className="pf-detail-source-entry">{status}</div>
    {!embedded&&<><label className="pf-workspace-field">Nhập giỏ hàng CSV<input type="file" accept=".csv,text/csv" disabled={inventoryBusy} onChange={onImport}/></label><PFButton onClick={onDownload}>Tải mẫu CSV</PFButton></>}
    {fileError&&<p role="alert" className="pf-workspace-error">{fileError}</p>}{storageError&&<p role="alert" className="pf-workspace-error">{storageError}</p>}{fileName&&<p className="pf-workspace-note">{fileName}</p>}
-   {design?<ConfiguredExport rows={rows} unit={unit} onOpen={onSelect} ready={!art.loading&&!art.error&&!!design.data&&!inventoryBusy&&!storageError} poster={posterFor}/>:
+   {design?<ConfiguredExport rows={rows} unit={unit} onOpen={onSelect} ready={!!design.data&&!inventoryBusy&&!storageError} poster={posterFor}/>:
     <WorkspaceUnitPicker key={inventoryId} rows={rows} model={model} selected={unit?.id} onOpen={id=>embedded?onSelect?.(id):setChosen(id)}/>}
    {!rows.length&&!inventoryBusy&&<p className="pf-workspace-note">Chưa có dữ liệu căn. Artboard đang ở chế độ wireframe.</p>}
   </DetailWorkspaceSidebar>
@@ -104,7 +104,6 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
      </div>
     </div>
     <DetailWorkspaceInspector aria-label="Thiết kế">
-     <PosterArtPanel art={art}/>
      <WorkspaceInspectorHeading code={unit?.values.unit_code||'Wireframe'}/>
      {design&&<PriceLayoutPreview custom count={draft.count} disabled={!design.editable} onChange={count=>update(d=>({...d,count}))}/>}
      <nav className="pf-workspace-inspector-tabs"  aria-label="Điều chỉnh artboard">{panels.filter(([id])=>!embedded||id==='content'||id==='prices').map(([id,label])=><PFButton key={id} aria-pressed={panel===id} onClick={()=>setPanel(id)}>{label}</PFButton>)}</nav>

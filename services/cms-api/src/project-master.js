@@ -6,32 +6,6 @@ import {CmsError} from './api.js';
 const ISP='1913626a-9827-4f0e-bf36-53c54033b24b';
 const TEAM='b568beb3-7c11-4ae2-8abf-46325270ac38';
 const fail=(status,code)=>{throw new CmsError(status,code)};
-const posterArt=[
- {
-  "slot": "header",
-  "asset_id": "art_header_d89a1f6bb868",
-  "bytes": 21354,
-  "sha256": "d89a1f6bb868f250ba3b4764c7d7251fc742063e875dea1510bf9aab11eff4b4"
- },
- {
-  "slot": "amenities",
-  "asset_id": "art_amenities_c985cd027c59",
-  "bytes": 116978,
-  "sha256": "c985cd027c590e921297598d40f4bc015d77b4cb927ce4e80671bb925dd3511a"
- },
- {
-  "slot": "policy",
-  "asset_id": "art_policy_a0c10f3578b6",
-  "bytes": 21676,
-  "sha256": "a0c10f3578b62c381a653ad393093c18f32e4f500bae4e4e7be10bd04eb5f214"
- },
- {
-  "slot": "tag",
-  "asset_id": "art_tag_95ba38135b69",
-  "bytes": 16522,
-  "sha256": "95ba38135b691e546c57944a65f9b2a60eaf0ab021f9e97f114ea20195fe88d2"
- }
-];
 const bytes=new TextEncoder().encode(JSON.stringify(seed));
 const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
 const sameAsset=async (file,asset)=>file?.size===asset.bytes&&await hash(file.body)===asset.sha256;
@@ -120,24 +94,6 @@ export async function handleProjectMaster({request,env,repo,actor,team,project,a
   if(store)await persistOriginal(asset,body);
   return body;
  };
- if(assetId==='poster_art'){
-  allowedMethod(request,['GET']);
-  const files=await Promise.all(posterArt.map(async a=>({...a,ready:await sameAsset(await get(key(a.asset_id)),a)})));
-  return reply({files,canUpload:!!store&&canEdit});
- }
- const art=posterArt.find(a=>a.asset_id===assetId);
- if(art){
-  allowedMethod(request,['GET','POST']);
-  if(request.method==='POST'){
-   if(!canEdit)fail(403,'project_admin_required');
-   if(!store)fail(503,'master_storage_unavailable');
-   await persistOriginal(art,await readVerifiedOriginal(request,art));
-   return reply({ok:true,assetId});
-  }
-  const file=await get(key(assetId));
-  if(!await sameAsset(file,art))fail(404,'not_found');
-  return new Response(file.body,{headers:{'content-type':'image/webp','cache-control':'private, max-age=86400','x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin'}});
- }
  if(assetId){
   const asset=seed.assets.find(a=>a.asset_id===assetId);if(!asset)fail(404,'not_found');
   allowedMethod(request,['GET','POST']);
