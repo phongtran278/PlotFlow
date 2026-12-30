@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ISP — Bản khung chấm chi tiết</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef0ee;color:#202b24;font:14px Arial,sans-serif}
+.shell{display:grid;grid-template-columns:320px minmax(0,1fr);min-height:100vh}
+.panel{background:white;border-right:1px solid #dce1d9;padding:20px;overflow:auto;max-height:100vh;position:sticky;top:0}
+.panel h1{font-size:22px;margin:0 0 5px}.panel p{color:#667269;line-height:1.45}.panel h2{font-size:15px;margin:24px 0 10px}
+label{display:block;font-size:12px;color:#48594b;margin:9px 0}input,select{width:100%;display:block;margin-top:5px;padding:8px;border:1px solid #c4cec5;border-radius:5px;background:white;color:#202b24;font:14px Arial,sans-serif}input[type=file]{font-size:11px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.price-inputs fieldset{border:1px solid #dce1d9;border-radius:6px;margin:10px 0;padding:8px 10px}.price-inputs legend{color:#566459;font-size:12px}
+.viewport{padding:26px;overflow:hidden;min-width:0}.viewport h2{font-size:15px;margin:0 0 12px}.frame{position:relative;margin:auto;overflow:hidden;box-shadow:0 5px 20px #1f39242b}.art{width:1152px;transform-origin:top left;background:#f0f4d0;position:absolute;left:0;top:0;font-family:var(--body-font,Arial,sans-serif);color:#344435}
+.slot{display:flex;align-items:center;justify-content:center;flex-direction:column;position:relative;overflow:hidden;background:#e3e9e2;border:1px dashed #9cae9c;color:#526858;font-size:24px;font-weight:600;text-align:center}
+.slot small{font-size:18px;font-weight:400;margin-top:8px;color:#6c7d6d}.slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none;background:transparent}.slot.has-image{border:none;background:transparent}.slot.has-image img{display:block}.slot.has-image span,.slot.has-image small{visibility:hidden}
+.header{height:174px;background:white}.hero{height:669px;position:relative;background:#d6e2ce}.hero>.slot{height:100%;width:100%}.hero>.slot img{object-fit:cover}.ribbon{position:absolute;left:48px;top:0;width:146px;height:172px;background:linear-gradient(#ff8529,#ff9c33);clip-path:polygon(0 0,100% 0,100% 100%,50% 81%,0 100%);color:white;text-align:center;padding:28px 5px 0;filter:drop-shadow(0 2px 3px #b36934);font-weight:800}.ribbon .discount-label{font-size:20px}.ribbon .discount-value{font-size:68px;line-height:1.05}.ribbon[hidden]{display:none}
+.info{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:12px;padding:34px 39px 27px;background:linear-gradient(110deg,#b5bf86,#ccd49e);align-items:stretch}
+.code,.fact{border-radius:5px;overflow:hidden;background:white;min-height:111px;display:flex;flex-direction:column;justify-content:center;text-align:center;min-width:0}
+.code{font-family:var(--code-font,Georgia,serif);font-weight:bold;font-size:var(--code-size,79px);color:#c77d2f;white-space:nowrap;letter-spacing:-.035em;line-height:1.1}
+.fact .label{background:#485336;color:white;font-size:18px;font-weight:500;padding:12px 3px;line-height:19px}
+.fact .value{flex:1;display:flex;align-items:center;justify-content:center;font-size:var(--fact-size,36px);font-weight:700;padding:5px 4px;text-align:center;line-height:1.13;overflow-wrap:anywhere}
+.fact.view .value{font-size:var(--view-size,24px);font-weight:600}
+.middle{background:linear-gradient(#f0f6d1,#c9d49d);padding:35px 29px 31px}
+.price-grid{display:flex;flex-direction:column;gap:14px;margin:0 0 25px}.price-row{display:flex;gap:14px}.price{flex:1;min-width:0;padding:18px 12px;background:#344b3b;border-radius:20px;display:flex;flex-direction:column;justify-content:center;text-align:center;align-items:center;color:white;gap:7px}
+.price-name{font-size:26px;font-weight:600;line-height:1.12;overflow-wrap:anywhere}.price-amount{min-width:0;max-width:100%;font-size:var(--grid-price-size,38px);font-weight:700;white-space:nowrap;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.025em}.price-note{font-size:16px;line-height:1.2;text-align:center;overflow-wrap:anywhere}
+.price-grid.one .price{flex-direction:row;min-height:123px;gap:26px}.price-grid.one .price-heading{display:flex;flex-direction:column;gap:6px}.price-grid.one .price-name{font-size:42px}.price-grid.one .price-amount{min-width:0;max-width:100%;font-size:var(--single-price-size,78px)}.price-grid.one .price-note{font-size:17px}
+.media{display:grid;grid-template-columns:493fr 235fr 313fr;gap:15px;height:403px;margin:0 10px}.media>.slot,.media-col .slot{border-radius:12px}.media-col{display:grid;grid-template-rows:1fr 1fr;gap:14px;min-width:0}
+.floor{background:#d8e2d1}.layout{background:white}.amenities{height:250px}.policy{height:163px;background:#f4efda}.preview-note{font-size:12px;color:#69766a;margin-top:12px;text-align:center}
+@media(max-width:800px){.shell{grid-template-columns:1fr}.panel{position:relative;max-height:none;border-right:0}.viewport{padding:12px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="panel">
+<h1>Imperia Sensa Park</h1><p>Khung thử nghiệm • Các tài sản PNG chưa nạp chỉ là ô giữ chỗ. Dữ liệu căn từ mẫu A.07.01, không phải giỏ hàng trực tiếp.</p>
+<h2>Thông tin căn</h2>
+<div class="fields">
+<label>Mã căn<input data-field="code" value="A.07.01"></label>
+<label>Loại hình<input data-field="type" value="2PN"></label>
+<label>DT tim tường (m²)<input data-field="gross" value="70.4"></label>
+<label>DT thông thủy (m²)<input data-field="net" value="63.8"></label>
+</div>
+<label>Hướng view<input data-field="view" value="CÔNG VIÊN NỘI KHU"></label>
+<label>Chiết khấu (%)<input data-field="discount" value="6" type="number" min="0" max="100"></label>
+<h2>Giá</h2>
+<label>Số giá<select id="priceCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+<div id="priceInputs" class="price-inputs"></div>
+<h2>Typography tạm</h2>
+<div class="fields">
+<label>Font mã căn<input data-style="code-font" value="Georgia, serif"></label>
+<label>Font nội dung<input data-style="body-font" value="Arial, sans-serif"></label>
+<label>Size mã căn (px)<input type="number" min="20" max="100" data-size="code-size" value="79"></label>
+<label>Size thông tin (px)<input type="number" min="12" max="45" data-size="fact-size" value="36"></label>
+<label>Size 1 giá (px)<input type="number" min="20" max="100" data-size="single-price-size" value="78"></label>
+<label>Size nhiều giá (px)<input type="number" min="18" max="60" data-size="grid-price-size" value="38"></label>
+<label>Size hướng view (px)<input type="number" min="12" max="35" data-size="view-size" value="24"></label>
+</div>
+<h2>Tài nguyên</h2><p>Ảnh chỉ dùng trong phiên xem trước, không tự tải lên máy chủ.</p>
+<div id="assetInputs"></div>
+</aside>
+<main class="viewport" id="viewport">
+<h2>Xem trước artboard <span id="dimensions"></span></h2>
+<div class="frame" id="frame"><article id="art" class="art">
+<div class="slot header" data-slot="header"><span>HEADER · LOGO + HEADLINE</span><small>PNG 1152 × 174</small><img alt="Header dự án"></div>
+<div class="hero"><div class="slot" data-slot="hero"><span>PHỐI CẢNH TÒA / TỔNG THỂ</span><small>PNG 1152 × 669</small><img alt="Phối cảnh"></div><div class="ribbon" id="ribbon"><div class="discount-label">CHIẾT KHẤU</div><div class="discount-value" id="discount"></div></div></div>
+<section class="info"><div class="code" data-output="code"></div>
+<div class="fact"><div class="label">LOẠI HÌNH</div><div class="value" data-output="type"></div></div>
+<div class="fact"><div class="label">DT TIM TƯỜNG</div><div class="value" data-output="gross"></div></div>
+<div class="fact"><div class="label">DT THÔNG THỦY</div><div class="value" data-output="net"></div></div>
+<div class="fact view"><div class="label">HƯỚNG VIEW</div><div class="value" data-output="view"></div></div>
+</section>
+<section class="middle"><div id="priceGrid" class="price-grid"></div><div class="media">
+<div class="slot floor" data-slot="floor"><span>MẶT BẰNG TẦNG</span><small>Vùng highlight sẽ kết nối sau</small><img alt="Mặt bằng tầng"></div>
+<div class="slot layout" data-slot="layout"><span>LAYOUT CĂN</span><img alt="Layout căn"></div>
+<div class="media-col"><div class="slot" data-slot="interior1"><span>CĂN HỘ MẪU 1</span><img alt="Căn hộ mẫu 1"></div><div class="slot" data-slot="interior2"><span>CĂN HỘ MẪU 2</span><img alt="Căn hộ mẫu 2"></div></div>
+</div></section>
+<div class="slot amenities" data-slot="amenities"><span>TIỆN ÍCH</span><small>PNG nguyên bản</small><img alt="Tiện ích dự án"></div>
+<div class="slot policy" data-slot="policy"><span>CHÍNH SÁCH BÁN HÀNG</span><small>PNG nguyên bản</small><img alt="Chính sách bán hàng"></div>
+</article></div><p class="preview-note">Kích thước tạm 1152 px chiều rộng theo ảnh tham chiếu, chiều cao thay đổi theo giá; không phải kích thước in/ xuất chính thức.</p>
+</main></div>
+<script>
+const art=document.querySelector('#art'), frame=document.querySelector('#frame'), count=document.querySelector('#priceCount');
+const fields=Object.fromEntries([...document.querySelectorAll('[data-field]')].map(e=>[e.dataset.field,e]));
+const priceData=Array.from({length:6},(_,i)=>({label:i===0?'GIÁ NIÊM YẾT':'GIÁ '+(i+1),amount:i===0?'6921758999':'',note:i===0?'(CHƯA BAO GỒM VAT & KPBT)':''}));
+const rows={1:[1],2:[2],3:[3],4:[2,2],5:[3,2],6:[3,3]};
+function element(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e}
+function money(v){const raw=v.trim();if(!raw)return '—';const digits=raw.replace(/[.,\s]/g,'');return /^\d+$/.test(digits)?digits.replace(/\B(?=(\d{3})+(?!\d))/g,','):'DỮ LIỆU LỖI'}
+function fitWidth(e,min){e.style.fontSize='';const style=getComputedStyle(e),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return;let size=parseFloat(style.fontSize);const width=e.clientWidth;if(!width)return;const text=e.textContent;const spacing=parseFloat(style.letterSpacing)||0;while(size>min){ctx.font=style.fontWeight+' '+size+'px '+style.fontFamily;if(ctx.measureText(text).width+spacing*(text.length-1)<=width)break;size--}e.style.fontSize=size+'px'}
+function sizeFrame(){const width=Math.min(1152,document.querySelector('#viewport').clientWidth-52);const scale=Math.max(.05,width/1152);frame.style.width=1152*scale+'px';frame.style.height=art.offsetHeight*scale+'px';art.style.transform='scale('+scale+')';document.querySelector('#dimensions').textContent='· 1152 × '+art.offsetHeight+' px'}
+function render(){for(const key of ['code','type','gross','net','view']){const v=fields[key].value.trim();document.querySelector('[data-output="'+key+'"]').textContent=v?(['gross','net'].includes(key)?v+' m²':v):'—'}const discount=fields.discount.value.trim();document.querySelector('#ribbon').hidden=!discount;document.querySelector('#discount').textContent=discount+'%';
+const n=Number(count.value),g=document.querySelector('#priceGrid');g.className='price-grid'+(n===1?' one':'');g.replaceChildren();let i=0;
+for(const total of rows[n]){const r=element('div','price-row');for(let j=0;j<total;j++){const data=priceData[i++],p=element('div','price'),head=element('div','price-heading');head.append(element('div','price-name',data.label||'GIÁ'));if(data.note)head.append(element('div','price-note',data.note));const amount=element('div','price-amount',money(data.amount));if(n===1){p.append(head,amount)}else{p.append(element('div','price-name',data.label||'GIÁ'),amount);if(data.note)p.append(element('div','price-note',data.note))}r.append(p)}g.append(r)}
+document.querySelectorAll('.price-amount').forEach(e=>fitWidth(e,18));fitWidth(document.querySelector('.code'),29);sizeFrame()}
+function controls(){const host=document.querySelector('#priceInputs');host.replaceChildren();for(let i=0;i<Number(count.value);i++){const group=element('fieldset','');group.append(element('legend','','Giá '+(i+1)));for(const [k,title] of [['label','Tên giá'],['amount','Số tiền'],['note','Ghi chú']]){const label=element('label','',title),input=document.createElement('input');input.value=priceData[i][k];input.addEventListener('input',()=>{priceData[i][k]=input.value;render()});label.append(input);group.append(label)}host.append(group)}render()}
+for(const e of Object.values(fields))e.addEventListener('input',render);
+for(const e of document.querySelectorAll('[data-style],[data-size]'))e.addEventListener('input',()=>{if(e.dataset.size){const x=Number(e.value);if(Number.isFinite(x)&&x>=Number(e.min)&&x<=Number(e.max))art.style.setProperty('--'+e.dataset.size,x+'px')}else art.style.setProperty('--'+e.dataset.style,e.value);render()});
+count.addEventListener('change',controls);
+const labels={header:'Header',hero:'Phối cảnh',floor:'Mặt bằng tầng',layout:'Layout căn',interior1:'Căn hộ mẫu 1',interior2:'Căn hộ mẫu 2',amenities:'Tiện ích',policy:'Chính sách bán hàng'};
+for(const [key,title] of Object.entries(labels)){const label=element('label','',title),input=document.createElement('input');input.type='file';input.accept='image/png,image/webp,image/jpeg';const slot=document.querySelector('[data-slot="'+key+'"]'),img=slot.querySelector('img');let url=null;input.addEventListener('change',()=>{if(url)URL.revokeObjectURL(url);const file=input.files[0];if(!file){img.removeAttribute('src');slot.classList.remove('has-image');return}url=URL.createObjectURL(file);img.onload=()=>{slot.classList.add('has-image');sizeFrame()};img.onerror=()=>{slot.classList.remove('has-image');input.value=''};img.src=url});label.append(input);document.querySelector('#assetInputs').append(label)}
+new ResizeObserver(sizeFrame).observe(document.querySelector('#viewport'));controls();
+</script>
+</body></html>

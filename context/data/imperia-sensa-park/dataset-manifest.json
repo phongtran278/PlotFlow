@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "project": {
+    "slug": "imperia-sensa-park",
+    "name": "Imperia Sensa Park",
+    "environment": "staging",
+    "team_id": "b568beb3-7c11-4ae2-8abf-46325270ac38",
+    "project_id": "1913626a-9827-4f0e-bf36-53c54033b24b"
+  },
+  "snapshot": {
+    "id": "isp-official-floorplan-2026-12-29-v1",
+    "source_url": "https://imperiasensapark.vn/the-sensa",
+    "collected_at": "2026-12-29",
+    "git_source": "context/data/imperia-sensa-park/official-floorplan-source.json",
+    "git_source_blob_sha": "8230a4c97983ca57aa846102f80da9ac84335ff8",
+    "archive": {
+      "library_file_id": "libfile_4fdcc9be52ec81918ad1e5117ce02c17",
+      "file_name": "ISP_Master_Data_2026-12-29.zip",
+      "sha256": "958609ec7680f85008bd0baa08e35ffa1d0672876b503a139eb8ae0a181be3a4",
+      "bytes": 5875949
+    },
+    "csv": {
+      "library_file_id": "libfile_68312e34c9888191baab834e93007a18",
+      "file_name": "ISP_Master_Units_2026-12-29.csv",
+      "sha256": "ac1e4d40f070b5a22d811f8e4d1c73dcdc041a5cdc7038970537c62ab8c46957",
+      "bytes": 505066
+    },
+    "counts": {
+      "source_units": 220,
+      "derived_units": 702,
+      "total_units": 922,
+      "tower_a": 468,
+      "tower_b": 454,
+      "floor_groups": 6,
+      "original_assets": 30,
+      "original_asset_bytes": 5786900,
+      "units_with_layout": 593,
+      "units_missing_layout": 329
+    },
+    "qa": {
+      "unique_unit_codes": true,
+      "zip_crc_verified": true,
+      "original_sha256_verified": 30,
+      "csv_matches_zip": true,
+      "referenced_assets_present": true,
+      "visual_overlay_verified": false
+    },
+    "review_required": [
+      "G03 03A–09 floor expansion assumed 03A instead of 04",
+      "B.07.07 view discrepancy with user sample",
+      "329 units missing source layout images"
+    ]
+  },
+  "publication": {
+    "status": "archived_not_imported",
+    "postgres_imported": false,
+    "azure_originals_uploaded": false,
+    "azure_runtime_uploaded": false,
+    "production_changed": false
+  }
+}
