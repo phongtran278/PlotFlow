@@ -3,6 +3,34 @@
 > Read this file first when continuing PlotFlow in a new ChatGPT conversation or a new coding session.
 > This is the project memory: product intent, visual rules, architecture principles, fragile areas, and the current working state.
 
+## Start here · Imperia Sensa Park · 2026-12-30
+
+**GitHub first.** This file on [qa/direct-staging-deploy](https://github.com/phongtran278/PlotFlow/tree/qa/direct-staging-deploy) is the handoff. Check its current HEAD and any later changes before editing. Branch from that HEAD, open a PR back to staging, check CI and verify the deployed UI. Keep production untouched. Preserve later work and synced data. Section 18 records an older Home checkpoint.
+
+**Next task.** Continue assembling the Detail poster (Chấm chi tiết) as the designer sends artwork. Three slots remain open — main perspective (`hero`) and two model apartment photos (`interior1`, `interior2`). Keep wireframes until supplied. Confirm whether photos apply project-wide, by layout or by unit before reusing them. The owner approved public GitHub storage for the four existing WebPs only. Check permission for new files before publishing them.
+
+### Staging baseline
+
+- [Imperia Overview](https://plotflow-ui-staging.phongtran7076.workers.dev/projects/cms-1913626a-9827-4f0e-bf36-53c54033b24b/overview) · [Imperia Detail](https://plotflow-ui-staging.phongtran7076.workers.dev/projects/cms-1913626a-9827-4f0e-bf36-53c54033b24b/detail) · [Vinhomes Saigon Park Detail](https://plotflow-ui-staging.phongtran7076.workers.dev/projects/vinhomes-saigon-park/detail).
+- PRs #424–425 introduced shared workspace frames and controls. [#426](https://github.com/phongtran278/PlotFlow/pull/426) added design tools, persistence and export. [#427](https://github.com/phongtran278/PlotFlow/pull/427) added poster art. Last verified UI deployment was [abc6935](https://github.com/phongtran278/PlotFlow/commit/abc6935149150a0a4f079c2cdd2645beffb1b5e3).
+- Vinhomes Saigon Park sets the interaction and visual reference. Reuse the shared frame, controls and design tokens across projects. Keep high-rise data and artwork in the adapter. Full interaction parity remains unverified.
+- Preserve the 922 synced units and 30 floor/layout assets. Avoid reimporting inventory or overwriting originals. Keep missing prices blank and view names independent of compass direction. Never derive a unit discount from the payment-policy image.
+
+### Where to edit
+
+Paths below are relative to `app/src/` unless stated otherwise.
+
+- `product/WorkspaceFrames.jsx` and `product/WorkspaceDesignSystem.css` own shared presentation. `project/ConfiguredWorkspace.jsx` connects inventory, master data and design state.
+- `project/PosterArt.jsx` scopes the four original WebPs by team and project. Under `project/isp-art/`, header.webp is 2048×568, amenities.webp 2048×441, policy.webp 2048×344 and tag.webp 2048×2048. Preserve the three strips' full width, margins and aspect ratios. CSS clips the orange tag over the upper left of the hero. Show it only when a discount is present.
+- In `project/HighRiseDetailStudio.jsx` and its CSS, keep preview (`effectiveAssets`) and batch output (`posterFor(row)`) consistent. Check `project/detail-design.mjs` for slots and fields. Export flows through `project/ConfiguredExport.jsx`, `components/PosterExportControls.jsx` and `product/posterBatch.js`.
+- For Pen and layout see `project/FloorTools.jsx`, `project/MasterFloorplan.jsx` and `product/penPreset.js`. The embedded workspace uses `project/WorkspaceDesign.jsx` and repository file `services/cms-api/src/workspace-design.js` for separate, versioned design saves. Respect edit permissions and ETag conflicts. Stop on conflict and reconcile before retrying.
+
+### Verification and open checks
+
+- #426 on staging passed Pen close, undo and redo, price layout changes, and Auto Layout with 20 labels on tower A floor 07. Save and reload persisted all 20. The original layout was restored and verified after another reload.
+- #427 on staging showed 922 units and a 1152×2219 preview for A.02.01 with the three strips, floor plan and apartment layout. The temporary 12% tag test was undone without saving.
+- **Still open.** The #426 batch for A.02.01 and A.02.02 at 1× reported two PNGs. ZIP contents were never inspected. Repeat after the artwork changes, unzip and compare each PNG with its preview. Also switch between two different layouts, check for photo leakage, clipping, empty prices and fit-to-frame behavior, and verify Vinhomes remains free of Imperia artwork.
+
 ## 1. What PlotFlow is
 
 PlotFlow is a focused real-estate design operations tool.
@@ -353,13 +381,13 @@ macOS previously had local modifications to:
 
 Do not delete / restore a local file automatically unless its purpose is understood.
 
-## 18. Working branch / checkpoint
+## 18. Historical Home branch / checkpoint
 
 Repository:
 
 `https://github.com/phongtran278/PlotFlow`
 
-Current working branch at the time this handoff was created:
+Original Home branch at the earlier checkpoint:
 
 `agent/fix-preview-pan-tabs-memory`
 
@@ -408,4 +436,4 @@ Do not fill this file with every temporary experiment. It should preserve decisi
 
 ## 22. Canonical cross-project workspace frames (2026-12-29)
 
-Use `app/src/product/WorkspaceFrames.jsx` as the presentation owner. Both legacy/Vinhomes and configured high-rise projects render the same Overview and Detail frame components; the adapters supply their own project data and renderer. Desktop Overview is 3 + 9 columns; Detail is 3 + 6 + 3, using the canonical 12/8/4 grid tokens and responsive behavior. Do not create an Imperia-specific editor shell. Keep empty artwork as neutral wireframe slots with no invented prices, codes or imagery. The floorplan image/polygon adapter must never mount legacy raster or inventory editing runtimes. Asset geometry, project-scoped source paths, inventory versions, configuration permissions and sync/upload persistence remain owned by the existing adapters. The configured Detail edit fields remain a temporary preview, not an additional persistence store. Validate both configured and legacy views before promoting staging.
+Use `app/src/product/WorkspaceFrames.jsx` as the presentation owner. Both legacy/Vinhomes and configured high-rise projects render the same Overview and Detail frame components; the adapters supply their own project data and renderer. Desktop Overview is 3 + 9 columns; Detail is 3 + 6 + 3, using the canonical 12/8/4 grid tokens and responsive behavior. Do not create an Imperia-specific editor shell. Keep empty artwork as neutral wireframe slots with no invented prices, codes or imagery. The floorplan image/polygon adapter must never mount legacy raster or inventory editing runtimes. Asset geometry, project-scoped source paths, inventory versions, configuration permissions and sync/upload persistence remain owned by the existing adapters. The standalone design preview keeps temporary edits. Embedded Imperia Detail supports explicit saves through the versioned design service described above. Validate both configured and legacy views before promoting staging.
