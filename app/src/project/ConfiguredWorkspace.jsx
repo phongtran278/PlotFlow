@@ -1,6 +1,9 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {PFButton,PFSelect,PFPanel,PFSegmentedControl,PFInspectorSection} from '../design-system/PlotFlowControls.jsx';
 import {isWorkspaceId,workspaceFromSavedProject,MAX_CSV_BYTES,inventoryTemplate,importInventoryCsv,filterUnits,groupUnits,displayField} from './configuredWorkspace.mjs';
+// Standalone CMS build does not load ProductShell's canonical stylesheet entry.
+import '../product/WorkspaceDesignSystem.css';
+import '../product/OverviewWorkspace.css';
 import './ConfiguredWorkspace.css';
 import ConfiguredPlanPreview from './ConfiguredPlanPreview.jsx';
 import MasterFloorplan from './MasterFloorplan.jsx';
@@ -8,6 +11,8 @@ import {masterRows,matchMasterOriginals,uploadMasterOriginal,syncMasterOriginal}
 import HighRiseDetailStudio from './HighRiseDetailStudio.jsx';
 import {InventorySourceButton,InventorySourceDialog} from '../product/InventorySourceDialog.jsx';
 import {t as uiText} from '../i18n/language.js';
+import ProjectScopeControls from '../product/ProjectScopeControls.jsx';
+import {OverviewWorkspaceFrame,OverviewWorkspaceHeader,OverviewWireframe} from '../product/WorkspaceFrames.jsx';
 
 const ROOT='/configuration/teams';
 const errors={
@@ -135,7 +140,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
  const hasOverview=model.modules.includes('overview'),hasDetail=model.modules.includes('detail');
  const label=(id,value)=>displayField(fields.get(id),value,lang);
  const openUnit=id=>{if(hasDetail){setSelected(id);setMode('detail');}};
- const inventorySelector=<PFSelect label={t('Inventory','Giỏ hàng')} aria-label={t('Inventory','Giỏ hàng')} value={inventoryId} disabled={inventoryBusy} onChange={e=>{clearRows();setInventory(e.target.value);}}>{model.inventories.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</PFSelect>;
+ const inventorySelector=embedded?<ProjectScopeControls inventories={model.inventories} inventoryId={inventoryId} onInventory={id=>{clearRows();setInventory(id);}} disabled={inventoryBusy} inventoryMode="select"/>:<PFSelect label={t('Inventory','Giỏ hàng')} aria-label={t('Inventory','Giỏ hàng')} value={inventoryId} disabled={inventoryBusy} onChange={e=>{clearRows();setInventory(e.target.value);}}>{model.inventories.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</PFSelect>;
  const sourceControls=embedded&&<><InventorySourceButton disabled={inventoryBusy}/><InventorySourceDialog scope={model.name+' · '+(model.inventories.find(i=>i.id===inventoryId)?.label||'')}>
    <p>{rows.length?rows.length+' '+t('saved units','căn đã lưu'):t('No saved inventory yet.','Chưa có giỏ hàng đã lưu.')}</p>
    <p>{t('Inventory sources are managed in project settings.','Nguồn dữ liệu được quản lý trong cấu hình dự án.')}</p>
@@ -143,11 +148,32 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
    {storageError&&<p role="alert">{message(storageError)}</p>}
  </InventorySourceDialog></>;
  const selectScope=(at,value)=>{const next={...scope,[model.hierarchy[at].fieldId]:value};for(const l of model.hierarchy.slice(at+1))delete next[l.fieldId];setScope(next);setSelected('');setPage(0);};
- if(embedded&&mode==='detail'&&canDesign)return <div className="pf-cw-product-detail">
-  <div className="pf-cw-toolbar pf-cw-product-tools">{inventorySelector}{sourceControls}{masterStatus}{inventoryBusy&&<span role="status">{t('Loading inventory…','Đang tải giỏ hàng…')}</span>}</div>
-  <HighRiseDetailStudio model={model} rows={detailRows} master={master} masterRoot={masterPath} inventoryBusy={inventoryBusy} fileName={fileName} storageError={storageError?message(storageError):''} embedded selectedId={selected} onSelect={setSelected}/>
- </div>;
- if(embedded&&mode==='overview'&&master)return <main className="pf-configured-workspace pf-cw-product"><header className="pf-overview-intro"><div className="pf-overview-intro-copy"><h1>{uiText('Overview')}</h1><p>{model.name}</p></div></header><div className="pf-cw-toolbar">{inventorySelector}{sourceControls}{masterStatus}</div><MasterFloorplan master={master} root={masterPath} selected={selected} onSelect={setSelected} onDetail={openUnit}/></main>;
+ if(embedded&&mode==='detail'&&canDesign)return <HighRiseDetailStudio model={model} rows={detailRows} master={master} masterRoot={masterPath} inventoryBusy={inventoryBusy} inventoryId={inventoryId} fileName={fileName} storageError={storageError?message(storageError):''} embedded selectedId={selected} onSelect={setSelected} inventoryControls={<>{inventorySelector}{sourceControls}</>} status={<>{masterStatus}{inventoryBusy&&<span role="status">{t('Loading inventory…','Đang tải giỏ hàng…')}</span>}</>}/>;
+ if(embedded&&mode==='overview'&&master)return <MasterFloorplan projectName={model.name} master={master} root={masterPath} selected={selected} onSelect={setSelected} onDetail={hasDetail?openUnit:undefined} inventoryControls={<>{inventorySelector}{sourceControls}</>} status={masterStatus}/>;
+
+ const hierarchyControls=<>{model.hierarchy.map((level,index)=>{
+    if(!level.fieldId)return null;
+    const prior=Object.fromEntries(model.hierarchy.slice(0,index).map(l=>[l.fieldId,scope[l.fieldId]??'']));
+    const options=[...new Set(filterUnits(rows,prior).map(r=>String(r.values[level.fieldId]??'')).filter(Boolean))];
+    return <PFSelect key={level.id} label={level.label} aria-label={level.label} value={scope[level.fieldId]??''} onChange={e=>selectScope(index,e.target.value)}><option value="">{t('All','Tất cả')}</option>{options.map(v=><option key={v} value={v}>{v}</option>)}</PFSelect>;
+   })}</>;
+ const overviewPanel=hasOverview&&view?<PFPanel title={t('Overview','Tổng thể')} subtitle={filtered.length+' '+t('matching units','căn phù hợp')}>
+     <PFSelect label={t('Configured view','Giao diện đã cấu hình')} aria-label={t('Configured view','Giao diện đã cấu hình')} value={view.id} onChange={e=>{setView(e.target.value);setPage(0);}}>{model.views.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</PFSelect>
+     {view.layout==='map'?<p>{embedded?t('Floorplan is not connected yet.','Chưa kết nối mặt bằng tầng.'):t('This map view needs a verified plan binding; no map is fabricated.','Giao diện bản đồ cần kết nối mặt bằng đã kiểm tra; không tự tạo bản đồ giả.')}</p>:!rows.length?<p>{embedded?t('No saved inventory yet.','Chưa có giỏ hàng đã lưu.'):t('Import a CSV to view your actual units.','Nhập CSV để xem các căn thật của bạn.')}</p>:!filtered.length?<p>{t('No matching units.','Không có căn phù hợp.')}</p>:
+      view.layout==='table'?<div className="pf-cw-table"><table><thead><tr>{view.fieldIds.map(id=><th key={id}>{fields.get(id).label}</th>)}</tr></thead><tbody>{visible.map(r=><tr key={r.id}>{view.fieldIds.map(id=><td key={id}>{id==='unit_code'&&hasDetail?<PFButton onClick={()=>openUnit(r.id)}>{label(id,r.values[id])}</PFButton>:label(id,r.values[id])}</td>)}</tr>)}</tbody></table></div>:
+      <div className="pf-cw-groups">{groupUnits(visible,view).map(g=><section key={g.key}><h3>{g.values.map((v,i)=>label(view.groupBy[i],v)).join(' / ')}</h3><div className="pf-cw-units">{g.rows.map(r=><article key={r.id}>{hasDetail?<PFButton onClick={()=>openUnit(r.id)}>{r.values.unit_code}</PFButton>:<strong>{r.values.unit_code}</strong>}<dl>{view.fieldIds.filter(id=>id!=='unit_code').map(id=><React.Fragment key={id}><dt>{fields.get(id).label}</dt><dd>{label(id,r.values[id])}</dd></React.Fragment>)}</dl></article>)}</div></section>)}</div>}
+     {view.layout!=='map'&&filtered.length>PAGE_SIZE&&<div className="pf-cw-toolbar"><PFButton disabled={!page} onClick={()=>setPage(p=>p-1)}>{t('Previous','Trước')}</PFButton><span>{page+1} / {Math.ceil(filtered.length/PAGE_SIZE)}</span><PFButton disabled={(page+1)*PAGE_SIZE>=filtered.length} onClick={()=>setPage(p=>p+1)}>{t('Next','Sau')}</PFButton></div>}
+    </PFPanel>:null;
+ const planPreview=<>{hasOverview&&model.plans.length>0&&mode==='overview'&&<ConfiguredPlanPreview key={JSON.stringify([model.id,model.version,inventoryId,stored?.version,rawCsv!==null,scope])} api={api} model={model} scope={scope} rows={filtered} inventoryId={inventoryId} inventoryVersion={rawCsv===null&&stored?.storedConfigurationVersion===model.version?stored.version:0} lang={lang} openUnit={hasDetail?openUnit:undefined}/>}</>;
+ const structureRail=<><PFInspectorSection title={t('Project structure','Cấu trúc dự án')} meta={model.kind==='high-rise'?t('High-rise','Cao tầng'):t('Low-rise','Thấp tầng')}><ol>{model.hierarchy.map(l=><li key={l.id}>{l.label}</li>)}<li>{model.fields.find(f=>f.id==='unit_code').label}</li></ol></PFInspectorSection>
+    <PFInspectorSection title={t('Plan declarations','Khai báo mặt bằng')}>{model.plans.length?<ul>{model.plans.map(p=><li key={p.id}>{p.label}</li>)}</ul>:<p>{t('No plan declared.','Chưa khai báo mặt bằng.')}</p>}{!embedded&&<p>{t('Verified vector processing and design export are not enabled.','Chưa bật xử lý vector và xuất file thiết kế.')}</p>}</PFInspectorSection></>;
+ if(embedded&&mode==='overview'&&hasOverview)return <OverviewWorkspaceFrame adapter="configured"
+  header={<OverviewWorkspaceHeader title={model.name} className="pf-overview-hierarchy"><div className="pf-overview-inventory-context">{inventorySelector}{sourceControls}{hierarchyControls}</div></OverviewWorkspaceHeader>}
+  rail={<>{masterStatus}{structureRail}{inventoryBusy&&<span role="status">{t('Loading inventory…','Đang tải giỏ hàng…')}</span>}</>}
+  stage={<div className="pf-masterplan-stage pf-workspace-plan-viewport pf-workspace-configured-content" data-overview-render-mode="floorplan">
+    {!rows.length&&<div className="pf-workspace-empty-plan"><OverviewWireframe label="MẶT BẰNG / FLOORPLAN" title={t('Workspace wireframe','Bản khung workspace')} description={t('Connect verified project data to fill this workspace.','Kết nối dữ liệu dự án đã xác minh để điền nội dung.')}/></div>}
+    {overviewPanel}{planPreview}
+  </div>}/>;
  return <main className={'pf-configured-workspace'+(embedded?' pf-cw-product':'')}>
   {embedded?<header className="pf-overview-intro"><div className="pf-overview-intro-copy"><h1>{uiText(mode==='overview'?'Overview':'Detail')}</h1><p>{model.name}</p></div></header>:<header className="pf-cw-header">
    <div><a href="/admin">{t('Back to CMS','Về CMS')}</a><h1>{model.name}</h1><p>{t('Private configuration preview','Workspace xem thử riêng tư')} · v{model.version}</p></div>
@@ -172,32 +198,20 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
   {storageError&&<p role="alert">{storageError==='stored_configuration_stale'?t('Saved inventory belongs to an older configuration. Re-import a compatible CSV before saving.','Giỏ hàng đã lưu thuộc cấu hình cũ. Hãy nhập lại CSV tương thích trước khi lưu.'):storageError==='revision_conflict'||storageError==='configuration_changed'?t('Another version exists. Reload before saving again.','Đã có phiên bản khác. Tải lại trước khi lưu.'):message(storageError)}</p>}
 
   <div className="pf-cw-toolbar">
-   {model.hierarchy.map((level,index)=>{
-    if(!level.fieldId)return null;
-    const prior=Object.fromEntries(model.hierarchy.slice(0,index).map(l=>[l.fieldId,scope[l.fieldId]??'']));
-    const options=[...new Set(filterUnits(rows,prior).map(r=>String(r.values[level.fieldId]??'')).filter(Boolean))];
-    return <PFSelect key={level.id} label={level.label} aria-label={level.label} value={scope[level.fieldId]??''} onChange={e=>selectScope(index,e.target.value)}><option value="">{t('All','Tất cả')}</option>{options.map(v=><option key={v} value={v}>{v}</option>)}</PFSelect>;
-   })}
+   {hierarchyControls}
    {!embedded&&hasOverview&&hasDetail&&<PFSegmentedControl label={t('Workspace section','Màn làm việc')} value={mode} onChange={setMode} options={[{value:'overview',label:t('Overview','Tổng thể')},{value:'detail',label:t('Detail','Chi tiết')}]}/>}
   </div>
   <div className="pf-cw-grid">
    <section className="pf-cw-stage">
     {!hasOverview&&!hasDetail?<PFPanel title={t('No enabled workspace module','Chưa bật mô-đun workspace')}>{t('Enable Overview or Detail in CMS.','Hãy bật Tổng thể hoặc Chi tiết trong CMS.')}</PFPanel>:
-    mode==='overview'&&hasOverview?<PFPanel title={t('Overview','Tổng thể')} subtitle={filtered.length+' '+t('matching units','căn phù hợp')}>
-     <PFSelect label={t('Configured view','Giao diện đã cấu hình')} aria-label={t('Configured view','Giao diện đã cấu hình')} value={view.id} onChange={e=>{setView(e.target.value);setPage(0);}}>{model.views.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</PFSelect>
-     {view.layout==='map'?<p>{embedded?t('Floorplan is not connected yet.','Chưa kết nối mặt bằng tầng.'):t('This map view needs a verified plan binding; no map is fabricated.','Giao diện bản đồ cần kết nối mặt bằng đã kiểm tra; không tự tạo bản đồ giả.')}</p>:!rows.length?<p>{embedded?t('No saved inventory yet.','Chưa có giỏ hàng đã lưu.'):t('Import a CSV to view your actual units.','Nhập CSV để xem các căn thật của bạn.')}</p>:!filtered.length?<p>{t('No matching units.','Không có căn phù hợp.')}</p>:
-      view.layout==='table'?<div className="pf-cw-table"><table><thead><tr>{view.fieldIds.map(id=><th key={id}>{fields.get(id).label}</th>)}</tr></thead><tbody>{visible.map(r=><tr key={r.id}>{view.fieldIds.map(id=><td key={id}>{id==='unit_code'&&hasDetail?<PFButton onClick={()=>openUnit(r.id)}>{label(id,r.values[id])}</PFButton>:label(id,r.values[id])}</td>)}</tr>)}</tbody></table></div>:
-      <div className="pf-cw-groups">{groupUnits(visible,view).map(g=><section key={g.key}><h3>{g.values.map((v,i)=>label(view.groupBy[i],v)).join(' / ')}</h3><div className="pf-cw-units">{g.rows.map(r=><article key={r.id}>{hasDetail?<PFButton onClick={()=>openUnit(r.id)}>{r.values.unit_code}</PFButton>:<strong>{r.values.unit_code}</strong>}<dl>{view.fieldIds.filter(id=>id!=='unit_code').map(id=><React.Fragment key={id}><dt>{fields.get(id).label}</dt><dd>{label(id,r.values[id])}</dd></React.Fragment>)}</dl></article>)}</div></section>)}</div>}
-     {view.layout!=='map'&&filtered.length>PAGE_SIZE&&<div className="pf-cw-toolbar"><PFButton disabled={!page} onClick={()=>setPage(p=>p-1)}>{t('Previous','Trước')}</PFButton><span>{page+1} / {Math.ceil(filtered.length/PAGE_SIZE)}</span><PFButton disabled={(page+1)*PAGE_SIZE>=filtered.length} onClick={()=>setPage(p=>p+1)}>{t('Next','Sau')}</PFButton></div>}
-    </PFPanel>:hasDetail?<PFPanel title={t('Detail','Chi tiết')} subtitle={unit?.values.unit_code??t('Select a unit','Chọn căn')}>
+    mode==='overview'&&hasOverview?overviewPanel:hasDetail?<PFPanel title={t('Detail','Chi tiết')} subtitle={unit?.values.unit_code??t('Select a unit','Chọn căn')}>
      <PFSelect label={t('Unit','Căn')} aria-label={t('Unit','Căn')} value={selected} onChange={e=>setSelected(e.target.value)}><option value="">{t('Select unit','Chọn căn')}</option>{filtered.map(r=><option key={r.id} value={r.id}>{model.hierarchy.map(l=>r.values[l.fieldId]).join(' / ')} / {r.values.unit_code}</option>)}</PFSelect>
      {unit?<dl className="pf-cw-detail">{model.detailFields.map(id=><React.Fragment key={id}><dt>{fields.get(id).label}</dt><dd>{label(id,unit.values[id])}</dd></React.Fragment>)}</dl>:<p>{embedded?t('No unit selected.','Chưa chọn căn.'):t('Choose a unit after importing a CSV.','Chọn căn sau khi nhập CSV.')}</p>}
     </PFPanel>:null}
-    {hasOverview&&model.plans.length>0&&mode==='overview'&&<ConfiguredPlanPreview key={JSON.stringify([model.id,model.version,inventoryId,stored?.version,rawCsv!==null,scope])} api={api} model={model} scope={scope} rows={filtered} inventoryId={inventoryId} inventoryVersion={rawCsv===null&&stored?.storedConfigurationVersion===model.version?stored.version:0} lang={lang} openUnit={hasDetail?openUnit:undefined}/>}
+    {planPreview}
    </section>
    <aside className="pf-cw-rail">
-    <PFInspectorSection title={t('Project structure','Cấu trúc dự án')} meta={model.kind==='high-rise'?t('High-rise','Cao tầng'):t('Low-rise','Thấp tầng')}><ol>{model.hierarchy.map(l=><li key={l.id}>{l.label}</li>)}<li>{model.fields.find(f=>f.id==='unit_code').label}</li></ol></PFInspectorSection>
-    <PFInspectorSection title={t('Plan declarations','Khai báo mặt bằng')}>{model.plans.length?<ul>{model.plans.map(p=><li key={p.id}>{p.label}</li>)}</ul>:<p>{t('No plan declared.','Chưa khai báo mặt bằng.')}</p>}{!embedded&&<p>{t('Verified vector processing and design export are not enabled.','Chưa bật xử lý vector và xuất file thiết kế.')}</p>}</PFInspectorSection>
+    {structureRail}
    </aside>
   </div>
  </main>;

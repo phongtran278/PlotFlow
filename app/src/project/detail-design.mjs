@@ -10,9 +10,8 @@ export function formatPrice(value){
 }
 export function draftForUnit(model,unit){
  const v=unit?.values??{};
- const sample=!unit&&model.id===ISP_PROJECT;
  const choice=model.fields.find(f=>f.id==='unit_type')?.options?.find(o=>o.id===v.unit_type)?.label;
- const fields={code:sample?'A.07.01':String(v.unit_code??''),type:sample?'2PN':String(choice??v.unit_type??''),gross:sample?'70.4':String(v.gross_area??''),net:sample?'63.8':String(v.net_area??''),view:sample?'CÔNG VIÊN NỘI KHU':String(v.view_name??''),discount:sample?'6':String(v.discount??'')};
- const prices=Array.from({length:6},(_,i)=>({label:i===0?'GIÁ NIÊM YẾT':'GIÁ '+(i+1),amount:i===0?(sample?'6921758999':String(v.price??'')):'',note:i===0&&sample?'(CHƯA BAO GỒM VAT & KPBT)':''}));
+ const fields={code:String(v.unit_code??''),type:String(choice??v.unit_type??''),gross:String(v.gross_area??''),net:String(v.net_area??''),view:String(v.view_name??''),discount:String(v.discount??'')};
+ const prices=Array.from({length:6},(_,i)=>({label:i===0?'GIÁ NIÊM YẾT':'GIÁ '+(i+1),amount:i===0?(String(v.price??'')):'',note:''}));
  return {fields,prices,count:1};
 }

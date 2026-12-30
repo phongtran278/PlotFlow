@@ -405,3 +405,7 @@ Update `PROJECT_CONTEXT.md` whenever there is a major durable decision such as:
 - major feature considered "do not touch"
 
 Do not fill this file with every temporary experiment. It should preserve decisions, not noise.
+
+## 22. Canonical cross-project workspace frames (2026-12-29)
+
+Use `app/src/product/WorkspaceFrames.jsx` as the presentation owner. Both legacy/Vinhomes and configured high-rise projects render the same Overview and Detail frame components; the adapters supply their own project data and renderer. Desktop Overview is 3 + 9 columns; Detail is 3 + 6 + 3, using the canonical 12/8/4 grid tokens and responsive behavior. Do not create an Imperia-specific editor shell. Keep empty artwork as neutral wireframe slots with no invented prices, codes or imagery. The floorplan image/polygon adapter must never mount legacy raster or inventory editing runtimes. Asset geometry, project-scoped source paths, inventory versions, configuration permissions and sync/upload persistence remain owned by the existing adapters. The configured Detail edit fields remain a temporary preview, not an additional persistence store. Validate both configured and legacy views before promoting staging.

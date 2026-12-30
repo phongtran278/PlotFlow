@@ -986,7 +986,12 @@ try {
   await detail.keyboard.press("Control+z");
   await detail.waitForFunction(points=>!Array.from(document.querySelectorAll('.pf-pen-shape[data-unit-code="AS83-32"]')).some(p=>p.getAttribute("points")===points),drawnPoints,{timeout:10000});
   await detail.keyboard.press("Control+Shift+z");
+  try {
   await detail.waitForFunction(({id,points})=>Array.from(document.querySelectorAll('.pf-pen-shape[data-unit-code="AS83-32"]')).some(p=>p.dataset.penShapeId===id&&p.getAttribute("points")===points),{id:drawnId,points:drawnPoints},{timeout:10000});
+  } catch(error) {
+    console.error("Redo diagnostic",JSON.stringify(await detail.evaluate(({id,points})=>({expected:{id,points},actual:Array.from(document.querySelectorAll('.pf-pen-shape[data-unit-code="AS83-32"]')).map(p=>({id:p.dataset.penShapeId,points:p.getAttribute('points')})),historyOwner:document.querySelector('.pf-masterplan-stage')?.dataset.pfHistoryOwner,activeElement:document.activeElement?.tagName,stageSize:[document.querySelector('.pf-masterplan-stage')?.clientWidth,document.querySelector('.pf-masterplan-stage')?.clientHeight]}),{id:drawnId,points:drawnPoints})));
+    throw error;
+  }
   // Force Linux/Chromium to reproduce the fractional viewport found on live staging.
   await detail.locator(".pf-masterplan-stage").evaluate(stage => {
     const width = stage.clientWidth - .25, height = stage.clientHeight - .25;

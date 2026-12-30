@@ -8,6 +8,7 @@ import { overviewUnitsForGroup } from "./overviewHandoverGroups.js";
 import { t } from "../i18n/language.js";
 import ProjectScopeControls from "./ProjectScopeControls.jsx";
 import GuestOverviewPreview from "./GuestOverviewPreview.jsx";
+import {OverviewWorkspaceFrame,OverviewWorkspaceHeader,OverviewWireframe} from "./WorkspaceFrames.jsx";
 import "./OverviewWorkspace.css";
 import "./OverviewHandoverTabs.css";
 
@@ -51,17 +52,16 @@ export default function OverviewWorkspace({
   const inventoryLabel = inventories.find(item => item.id === inventoryId)?.label;
 
   return (
-    <main className={guest ? "pf-overview pf-guest-overview" : "pf-overview"}>
-      <header className={hierarchical ? "pf-overview-intro pf-overview-hierarchy" : inventories.length > 1 ? "pf-overview-intro has-inventories" : "pf-overview-intro"}>
-        <div className="pf-overview-intro-copy">
-          <h1>{project.name}</h1>
-          {salesSource && sellUnits.length > 0 && (
-            <small className="pf-overview-source" role="status">
-              {salesStatus === "error" && "Đang dùng bản đã lưu · "}
-              {salesSource === "sheet" ? "Google Sheet" : "Excel"}
-            </small>
-          )}
-        </div>
+    <OverviewWorkspaceFrame
+      guestContent={guest ? <GuestOverviewPreview onManageSource={onManageSource} /> : null}
+      header={<OverviewWorkspaceHeader title={project.name}
+        className={hierarchical ? "pf-overview-hierarchy" : inventories.length > 1 ? "has-inventories" : ""}
+        status={salesSource && sellUnits.length > 0 && (
+          <small className="pf-overview-source" role="status">
+            {salesStatus === "error" && "Đang dùng bản đã lưu · "}
+            {salesSource === "sheet" ? "Google Sheet" : "Excel"}
+          </small>
+        )}>
 
         {hierarchical ? <>
           <div className="pf-overview-inventory-context">
@@ -103,12 +103,8 @@ export default function OverviewWorkspace({
           </div>
         )}
         </>}
-      </header>
-
-      {guest ? <GuestOverviewPreview onManageSource={onManageSource} /> : (
-      <div className={`pf-overview-editor-shell ${showControlRail ? "" : "is-wireframe"}`}>
-        {showControlRail && (
-          <aside className="pf-overview-control-rail" aria-label="Overview editor controls">
+      </OverviewWorkspaceHeader>}
+      rail={showControlRail ? <>
             <div className="pf-overview-control-row pf-overview-control-row-primary" data-overview-control-row="primary">
               <div className="pf-overview-primary-tools" data-overview-primary-tools />
             </div>
@@ -118,12 +114,8 @@ export default function OverviewWorkspace({
             <OverviewArtworkCoverage key={`${project.id}:${inventoryId}:${overviewGroup}`}
               stageRef={stageRef} units={visibleSellUnits} />
             <div className="pf-overview-side" aria-label="Overview layers" />
-          </aside>
-        )}
-
-        <div className="pf-overview-layout pf-overview-layout-wide">
-          <section className="pf-masterplan-card pf-masterplan-card-compact">
-            <div
+        </> : null}
+      stage={<div
               ref={stageRef}
               className={`pf-masterplan-stage ${hasRaster ? "has-real-pdf has-callouts" : showControlRail ? "has-real-pdf has-callouts is-project-wireframe" : "is-project-wireframe"}`}
               style={zoneMasterplan?.baseWidth && zoneMasterplan?.baseHeight ? { aspectRatio: `${zoneMasterplan.baseWidth} / ${zoneMasterplan.baseHeight}` } : undefined}
@@ -146,16 +138,7 @@ export default function OverviewWorkspace({
               data-overview-sold-mode={inventories.find((item) => item.id === inventoryId)?.soldMode ? "true" : ""}
             >
               {!hasRaster && (
-                <div className="pf-overview-wireframe" aria-label="Overview chưa được cấu hình cho dự án này">
-                  <div className="pf-overview-wireframe-plan" aria-hidden="true">
-                    <span className="pf-overview-wireframe-x" />
-                    <b>MASTERPLAN / SITE PLAN</b>
-                  </div>
-                  <div className="pf-overview-wireframe-caption">
-                    <strong>Overview structure</strong>
-                    <span>Project-specific masterplan, groups, units and interactions will be configured here.</span>
-                  </div>
-                </div>
+                <OverviewWireframe/>
               )}
 
               {hasRaster && sellUnits.length > 0 && visibleSellUnits.length === 0 && (
@@ -164,11 +147,7 @@ export default function OverviewWorkspace({
               {hasRaster && sellUnits.length === 0 && (
                 <div className="pf-overview-coming"><strong>{t(salesStatus === "loading" ? "Đang tải danh sách căn…" : "Chưa có danh sách căn")}</strong>{salesStatus !== "loading" && <span>{t("Kết nối Google Sheet của giỏ này để xem danh sách căn.")}</span>}{salesStatus !== "loading" && onManageSource && <button type="button" onClick={onManageSource}>{t("Quản lý nguồn dữ liệu")}</button>}</div>
               )}
-            </div>
-          </section>
-        </div>
-      </div>
-      )}
-    </main>
+            </div>}
+    />
   );
 }

@@ -25,7 +25,8 @@ body.pf-product-detail{overflow:hidden!important}
 body.pf-product-detail .plotflow-shell{min-width:0!important;overflow:clip!important}
 body.pf-product-detail .unit-sidebar{min-width:0!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain!important;scroll-behavior:auto!important;scrollbar-gutter:stable!important;padding-top:18px!important}
 body.pf-product-detail .component-stage{min-width:0!important;min-height:0!important;overflow:clip!important}
-body.pf-product-detail .component-canvas{min-width:0!important;min-height:0!important;overflow:hidden!important}
+body.pf-product-detail .component-canvas{min-width:0!important;min-height:0!important}
+body.pf-product-detail .plotflow-shell:not([data-workspace-adapter="configured"]) .component-canvas{overflow:hidden!important}
 body.pf-product-detail .studio-canvas-scroll,body.pf-product-detail .lot-canvas-wrap{overscroll-behavior:contain!important;scroll-behavior:auto!important;scrollbar-gutter:stable both-edges!important}
 
 /* The Detail command bar is a true sticky owner and never scrolls away with artwork. */
@@ -101,7 +102,7 @@ body.pf-product-detail .workspace-controls .workspace-map-toggle { display: inli
   }
 
   body.pf-product-detail:not(.workspace-panel-collapsed):not(.plotflow-zen-mode)
-    .component-stage:not(.layout-studio-mode):not(.finetune-mode) .design-assignment-dock {
+    .plotflow-shell:not([data-workspace-adapter="configured"]) .component-stage:not(.layout-studio-mode):not(.finetune-mode) .design-assignment-dock {
     display: block!important;
     position: absolute!important;
     grid-column: auto;
@@ -166,7 +167,7 @@ body.pf-product-detail .stage-header .workspace-zoom-field:focus-within {
 
 
 @media (max-width: 860px) {
-  body.pf-product-detail .component-stage:not(.layout-studio-mode):not(.finetune-mode) .round1-canvas {
+  body.pf-product-detail .plotflow-shell:not([data-workspace-adapter="configured"]) .component-stage:not(.layout-studio-mode):not(.finetune-mode) .round1-canvas {
     min-height: min(520px, 65dvh) !important;
   }
 }
@@ -177,12 +178,12 @@ body.pf-product-detail .stage-header .workspace-zoom-field:focus-within {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
-  body.pf-product-detail .component-stage.detail-preview-stage .round1-canvas {
+  body.pf-product-detail .plotflow-shell:not([data-workspace-adapter="configured"]) .component-stage.detail-preview-stage .round1-canvas {
     height: auto;
     min-height: 0;
     grid-template-rows: minmax(0, 1fr);
   }
-  body.pf-product-detail .component-stage.detail-preview-stage .design-assignment-dock {
+  body.pf-product-detail .plotflow-shell:not([data-workspace-adapter="configured"]) .component-stage.detail-preview-stage .design-assignment-dock {
     min-height: 0;
     max-height: 100% !important;
   }

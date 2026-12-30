@@ -7,7 +7,7 @@ import InventoryTabs from "./InventoryTabs.jsx";
 export default function ProjectScopeControls({
   zones = [], zoneId = "", onZone,
   inventories = [], inventoryId, onInventory,
-  disabled = false, showInventoryLabel = false, inventoryFirst = false,
+  disabled = false, showInventoryLabel = false, inventoryFirst = false, inventoryMode = 'tabs',
 }) {
   const zoneControl = zones.length > 0 ? (
     <PFSelect className="pf-animated-select" label={t("Phân khu / Vịnh")}
@@ -17,7 +17,9 @@ export default function ProjectScopeControls({
   ) : null;
   const tabs = <InventoryTabs inventories={inventories} inventoryId={inventoryId}
     onInventory={onInventory} disabled={disabled} />;
-  const inventoryControl = showInventoryLabel ? (
+  const inventoryControl = inventoryMode === 'select' ? <PFSelect className="pf-animated-select" label={t("Giỏ hàng")} aria-label={t("Giỏ hàng")} value={inventoryId} onChange={event=>onInventory?.(event.target.value)} disabled={disabled}>
+    {inventories.map(({id,label})=><option key={id} value={id}>{label}</option>)}
+  </PFSelect> : showInventoryLabel ? (
     <div className="pf-overview-inventory-parent">
       <span>{t("Giỏ hàng")}</span>
       {tabs}

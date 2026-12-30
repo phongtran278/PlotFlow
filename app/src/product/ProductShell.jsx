@@ -138,6 +138,7 @@ function ProductShellContent({ projects, children, onExitWorkspace, exclusiveEdi
   const [query, setQuery] = useState("");
   const [requestedGroup, setRequestedGroup] = useState(initialRouteRef.current.handover);
   const configuredWorkspace = Boolean(!guest && screen === "project" && project.cmsWorkspace && mode !== "landing");
+  const configuredDetail = configuredWorkspace && mode === "detail" && project.cmsWorkspace.kind === "high-rise";
   const sharedWorkspace = Boolean(!guest && screen === "project" && project.profile?.sharedWorkspace);
   const inventoryWorkspace = Boolean(!guest && screen === "project" && project.profile?.inventoryWorkspace && !sharedWorkspace && mode !== "landing");
   const [legacyInitialized, setLegacyInitialized] = useState(legacyReady);
@@ -261,10 +262,10 @@ function ProductShellContent({ projects, children, onExitWorkspace, exclusiveEdi
     document.body.classList.toggle("pf-product-home", screen === "home");
     document.body.classList.toggle("pf-product-project", screen === "project" && mode === "landing");
     document.body.classList.toggle("pf-product-overview", screen === "project" && mode === "overview");
-    document.body.classList.toggle("pf-product-detail", screen === "project" && mode === "detail" && !inventoryWorkspace && !configuredWorkspace);
+    document.body.classList.toggle("pf-product-detail", screen === "project" && mode === "detail" && !inventoryWorkspace && (!configuredWorkspace || configuredDetail));
     document.body.classList.toggle("pf-workspace-design", workspaceDesignEnabled && !guest && screen === "project");
     return () => document.body.classList.remove("pf-product-home", "pf-product-project", "pf-product-overview", "pf-product-detail", "pf-workspace-design");
-  }, [screen, mode, exclusiveEditor, project.id, inventoryWorkspace, configuredWorkspace, guest]);
+  }, [screen, mode, exclusiveEditor, project.id, inventoryWorkspace, configuredWorkspace, configuredDetail, guest]);
   useEffect(() => {
     if (exclusiveEditor) return;
     window.dispatchEvent(new CustomEvent("plotflow-product-view-changed", {
@@ -440,9 +441,9 @@ function ProductShellContent({ projects, children, onExitWorkspace, exclusiveEdi
 
       {guest && screen === "project" && mode === "detail" &&
         <GuestDetail onConnect={canMountLegacyWorkspace(project, screen) || project.profile?.inventoryWorkspace ? () => onConnect(project) : undefined} />}
-      {configuredWorkspace && <Suspense fallback={<p role="status">Đang mở dự án…</p>}>
+      {configuredWorkspace && <div className={configuredDetail ? "pf-product-workspace is-visible" : "pf-cms-workspace"} data-cms-workspace><Suspense fallback={<p role="status">Đang mở dự án…</p>}>
         <ConfiguredWorkspace key={project.id} api={cmsProjectApi} teamId={project.cmsWorkspace.teamId} projectId={project.cmsWorkspace.projectId} lang={document.documentElement.lang==='en'?'en':'vi'} productMode={mode} onProductMode={openMode}/>
-      </Suspense>}
+      </Suspense></div>}
       {inventoryWorkspace && (
         <Suspense fallback={<p role="status">Đang mở giỏ hàng…</p>}>
           <ProjectInventoryWorkspace key={project.id} project={project} mode={mode} onMode={openMode} />

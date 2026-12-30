@@ -49,6 +49,7 @@ import {
 import { matchSaigonParkAmenities, resolveAmenitySlots } from "./data/saigonParkAmenities.js";
 import { brandFont, buildBrandFontCss } from "./data/brandConfig";
 import ProjectScopeControls from "./product/ProjectScopeControls.jsx";
+import {DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector} from "./product/WorkspaceFrames.jsx";
 import { useProjectContext } from "./project/ProjectContext.jsx";
 import { getActiveProjectStorage } from "./project/ProjectStorage.js";
 import { confirmLeaveDesignDraft } from "./project/DesignSaveNavigation.js";
@@ -825,7 +826,7 @@ function InventoryWorkspace() {
   );
 
   return (
-    <div className="plotflow-shell" data-detail-inventory={inventoryId} ref={collaborationWorkspaceRef}>
+    <DetailWorkspaceFrame data-detail-inventory={inventoryId} ref={collaborationWorkspaceRef}>
       {freestyleAllowed && <FreestyleUnitDialog units={sheetUnits} houses={houseCatalog} amenities={amenityCatalog} onSave={saveFreestyleUnit} onRemove={removeFreestyleUnit} />}
       <CollaboratorCursors connection={cursorConnection} surface="workspace" surfaceRef={collaborationWorkspaceRef}
         localSurfaces={[assetPickerType || cursorSurface]} participants={participants} />
@@ -848,7 +849,7 @@ function InventoryWorkspace() {
             </ul>
           </section>
       </dialog>
-      <aside className="unit-sidebar">
+      <DetailWorkspaceSidebar>
         <div><h1>PlotFlow</h1><p>{uiText("Đời lắm Phong Trần · Plot smarter.")}</p></div>
 
         <ProjectScopeControls zones={zones} zoneId={zoneId} onZone={onZone}
@@ -945,9 +946,9 @@ function InventoryWorkspace() {
             );
           })}
         </div>
-      </aside>
+      </DetailWorkspaceSidebar>
 
-      <main ref={collaborationSurfaceRef} data-collaboration-surface className={`component-stage pf-cursor-surface ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""} ${!choosingWorkspace && !isLayoutEditing && !fineTuneUnitCode ? "detail-preview-stage" : ""}`}>
+      <DetailWorkspaceStage ref={collaborationSurfaceRef} data-collaboration-surface className={`pf-cursor-surface ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""} ${!choosingWorkspace && !isLayoutEditing && !fineTuneUnitCode ? "detail-preview-stage" : ""}`}>
         <CollaboratorCursors connection={cursorConnection} surface={cursorSurface} surfaceRef={collaborationSurfaceRef} hidden={Boolean(assetPickerType)} participants={participants} />
         {choosingWorkspace ? (
           <section className="detail-workspace-setup" aria-labelledby="detail-workspace-setup-title">
@@ -994,7 +995,7 @@ function InventoryWorkspace() {
           )
         ) : (
           <>
-            <header className="stage-header">
+            <DetailWorkspaceToolbar>
               <div><span>{isLayoutEditing ? "LAYOUT CALIBRATION" : "COMPONENT PREVIEW"}</span><h2>{isLayoutEditing ? "Edit Layout" : "PlotFlow Preview"}</h2></div>
               <div className="stage-actions">
                 <strong>{selectedUnit?.unitCode || "NO DATA"}</strong>
@@ -1014,10 +1015,9 @@ function InventoryWorkspace() {
                 {!isLayoutEditing && <div ref={setCompassControlsTarget} className="pf-compass-control-slot" />}
                 {selectedLocator?.matches?.length > 0 && !isLayoutEditing && <button className="edit-floorplan-top lot-button" onClick={() => openFineTune()}>{uiText("Mở bản đồ lô")}</button>}
               </div>
-            </header>
-            <div
+            </DetailWorkspaceToolbar>
+            <DetailWorkspaceCanvas
               ref={componentCanvasRef}
-              className="component-canvas round1-canvas"
               style={{ "--detail-preview-zoom": previewZoomRef.current }}
             >
               <PosterCanvas
@@ -1055,7 +1055,7 @@ function InventoryWorkspace() {
                       />
 
               {selectedUnit && !isLayoutEditing && (
-                <aside className="design-assignment-dock">
+                <DetailWorkspaceInspector>
                   <div className="dock-heading"><span>{uiText("DESIGN ASSIGNMENT")}</span><strong>{selectedUnit.unitCode}</strong></div>
                   {!isVgpDetail && <PriceLayoutPreview count={pricePreviewCount} onChange={setPricePreviewCount} />}
                   <p className="dock-profile-status">{profileStatus}</p>
@@ -1177,13 +1177,13 @@ function InventoryWorkspace() {
                     </>
                   )}
                   {selectedLotOverlay?.stale && <div className="dock-warning">{uiText("△ Floorplan view đã đổi · highlight cần review lại.")}</div>}
-                </aside>
+                </DetailWorkspaceInspector>
               )}
-            </div>
+            </DetailWorkspaceCanvas>
             {!!selectedUnit && !isLayoutEditing && <UnitReviewBar />}
           </>
         )}
-      </main>
+      </DetailWorkspaceStage>
 
 
       {isVgpDetail ? (
@@ -1256,7 +1256,7 @@ function InventoryWorkspace() {
           <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title={uiText("Choose Project Logo")} subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id, logoOverride: true }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
         </>
       )}
-    </div>
+    </DetailWorkspaceFrame>
   );
 }
 
