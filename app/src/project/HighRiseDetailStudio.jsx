@@ -1,3 +1,4 @@
+import {usePosterArt,PosterArtPanel} from './PosterArt.jsx';
 import ConfiguredExport from './ConfiguredExport.jsx';
 import PriceLayoutPreview from '../components/PriceLayoutPreview.jsx';
 import {DesignActions,applyDesign,updatePoster} from './WorkspaceDesign.jsx';
@@ -21,7 +22,10 @@ function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoot}){
  const facts=[['LOẠI HÌNH',f.type],['DT TIM TƯỜNG',f.gross?f.gross+' m²':''],['DT THÔNG THỦY',f.net?f.net+' m²':''],['HƯỚNG VIEW',f.view]];
  return <article className="isp-poster is-wireframe-artwork" ref={posterRef} style={css} aria-label="Bản xem trước artboard">
   <Asset id="header" assets={assets} extra="isp-poster-header"/>
-  <div className="isp-hero"><Asset id="hero" assets={assets}/>{f.discount!==''&&<div className="isp-ribbon"><span>CHIẾT KHẤU</span><b>{f.discount}%</b></div>}</div>
+  <div className="isp-hero"><Asset id="hero" assets={assets}/>{f.discount!==''&&<div className={'isp-ribbon'+(assets.tag?' has-art':'')}>
+   {assets.tag&&<img alt="" src={assets.tag.url}/>}
+   <span>CHIẾT KHẤU</span><b style={{fontSize:Math.min(60,214/(f.discount.length+1))+'px'}}>{f.discount}%</b>
+  </div>}</div>
   <section className="isp-info"><div className="isp-code">{f.code||'—'}</div>{facts.map(([label,value],i)=><div className={'isp-fact '+(i===3?'view':'')} key={label}><span>{label}</span><b>{value||'—'}</b></div>)}</section>
   <section className="isp-poster-body"><div className={'isp-price-grid '+(count===1?'single':'')}>{PRICE_ROWS[count].map((n,i)=><div className="isp-price-row" key={i}>{prices.slice(at,at+=n).map((p,j)=><div className="isp-price" key={j}>{count===1?<><div className="isp-price-heading"><span>{p.label||'GIÁ'}</span>{p.note&&<small>{p.note}</small>}</div><b>{formatPrice(p.amount)}</b></>:<><span>{p.label||'GIÁ'}</span><b>{formatPrice(p.amount)}</b>{p.note&&<small>{p.note}</small>}</>}</div>)}</div>)}</div>
   <div className="isp-art-media">{masterUnit?<Floorplan key={masterUnit.floor_asset} unit={masterUnit} assets={master.assets} root={masterRoot}/>:<Asset id="floor" assets={assets}/>}<Asset id="layout" assets={assets}/><div className="isp-interior-col"><Asset id="interior1" assets={assets}/><Asset id="interior2" assets={assets}/></div></div></section>
@@ -37,7 +41,8 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
  const adjusted=row=>patches?.[row?.values.unit_code]?.points&&row.master?
   {...row.master,points_combined_normalized:patches[row.values.unit_code].points}:row?.master;
  const masterUnit=adjusted(unit);
- const effectiveAssets={...assets,...(masterUnit?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,masterUnit.layout_asset)}}:{})};
+ const art=usePosterArt(model,masterRoot),artwork=art.artwork;
+ const effectiveAssets={...artwork,...assets,...(masterUnit?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,masterUnit.layout_asset)}}:{})};
  const base=useMemo(()=>draftForUnit(model,unit),[model,unit]);
  const selection=unit?.id??'wireframe';
  const [edit,setEdit]=useState(null);
@@ -46,7 +51,7 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
   const source=adjusted(row),value=applyDesign(draftForUnit(model,row),patches?.[row.values.unit_code]);
   if(value.prices.slice(0,value.count).some(p=>formatPrice(p.amount)==='Không hợp lệ'))throw Error('Giá không hợp lệ · '+row.values.unit_code);
   const images=source?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,source.layout_asset)}}:{};
-  return <Poster draft={value} style={style} assets={images} masterUnit={source} master={master} masterRoot={masterRoot}/>;
+  return <Poster draft={value} style={style} assets={{...artwork,...images}} masterUnit={source} master={master} masterRoot={masterRoot}/>;
  };
  const update=fn=>design?design.change(data=>updatePoster(data,code,base,fn(applyDesign(base,data.units[code])))):setEdit({key:selection,value:fn(draft)});
  const changeField=(k,v)=>update(d=>({...d,fields:{...d.fields,[k]:v}}));
@@ -80,7 +85,7 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
    {inventoryControls}<div className="pf-detail-source-entry">{status}</div>
    {!embedded&&<><label className="pf-workspace-field">Nhập giỏ hàng CSV<input type="file" accept=".csv,text/csv" disabled={inventoryBusy} onChange={onImport}/></label><PFButton onClick={onDownload}>Tải mẫu CSV</PFButton></>}
    {fileError&&<p role="alert" className="pf-workspace-error">{fileError}</p>}{storageError&&<p role="alert" className="pf-workspace-error">{storageError}</p>}{fileName&&<p className="pf-workspace-note">{fileName}</p>}
-   {design?<ConfiguredExport rows={rows} unit={unit} onOpen={onSelect} ready={!!design.data&&!inventoryBusy&&!storageError} poster={posterFor}/>:
+   {design?<ConfiguredExport rows={rows} unit={unit} onOpen={onSelect} ready={!art.loading&&!art.error&&!!design.data&&!inventoryBusy&&!storageError} poster={posterFor}/>:
     <WorkspaceUnitPicker key={inventoryId} rows={rows} model={model} selected={unit?.id} onOpen={id=>embedded?onSelect?.(id):setChosen(id)}/>}
    {!rows.length&&!inventoryBusy&&<p className="pf-workspace-note">Chưa có dữ liệu căn. Artboard đang ở chế độ wireframe.</p>}
   </DetailWorkspaceSidebar>
@@ -99,6 +104,7 @@ export default function HighRiseDetailStudio({model,rows,inventoryBusy,fileName,
      </div>
     </div>
     <DetailWorkspaceInspector aria-label="Thiết kế">
+     <PosterArtPanel art={art}/>
      <WorkspaceInspectorHeading code={unit?.values.unit_code||'Wireframe'}/>
      {design&&<PriceLayoutPreview custom count={draft.count} disabled={!design.editable} onChange={count=>update(d=>({...d,count}))}/>}
      <nav className="pf-workspace-inspector-tabs"  aria-label="Điều chỉnh artboard">{panels.filter(([id])=>!embedded||id==='content'||id==='prices').map(([id,label])=><PFButton key={id} aria-pressed={panel===id} onClick={()=>setPanel(id)}>{label}</PFButton>)}</nav>

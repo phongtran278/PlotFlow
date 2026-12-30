@@ -5,3 +5,17 @@
 .isp-placeholder-icon::before{transform:translate(-50%,-50%) rotate(28deg)}
 .isp-placeholder-icon::after{transform:translate(-50%,-50%) rotate(-28deg)}
 .isp-ribbon{padding-top:24px}.isp-ribbon span{font-size:18px;display:block;white-space:nowrap;line-height:1.25}.isp-ribbon b{font-size:60px;line-height:1.05;white-space:nowrap}
+
+/* Full-width strips follow the supplied artwork, including its original margins. */
+.isp-poster .isp-asset.loaded:is(.isp-poster-header,.isp-amenities,.isp-policy),
+.isp-poster .isp-asset.loaded:is(.isp-poster-header,.isp-amenities,.isp-policy)>img {
+ display:block;width:100%;height:auto;
+}
+.isp-poster .isp-ribbon.has-art {
+ background:transparent;clip-path:none;color:#302916;padding-top:27px;
+}
+.isp-ribbon.has-art>img {
+ position:absolute;left:-13.94%;top:-4.6%;width:127.88%;max-width:none;height:auto;
+ clip-path:polygon(10.95% 4.3%,89.05% 4.3%,89.05% 95.65%,50% 76.65%,10.95% 95.65%);
+}
+.isp-ribbon.has-art :is(span,b){position:relative}
