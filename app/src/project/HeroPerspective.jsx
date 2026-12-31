@@ -28,6 +28,7 @@ export default function HeroPerspective({
      />
      {svgPolygons.length > 0 && (
       <svg
+       xmlns="http://www.w3.org/2000/svg"
        className="pf-hero-highlight-overlay"
        viewBox={`0 0 ${asset.width} ${asset.height}`}
        preserveAspectRatio="xMidYMid meet"

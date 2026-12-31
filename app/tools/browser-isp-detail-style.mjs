@@ -82,6 +82,7 @@ try{
   const data=canvas.toDataURL('image/png').split(',')[1];
   return {polyCount,insidePixel,outsidePixel,width:canvas.width,height:canvas.height,data};
  });
+ console.log('Imperia hero highlight case',JSON.stringify({polyCount:highlightPng.polyCount,insidePixel:highlightPng.insidePixel,outsidePixel:highlightPng.outsidePixel,width:highlightPng.width,height:highlightPng.height}));
  assert.equal(highlightPng.polyCount,1);
  assert.ok(highlightPng.insidePixel[0]>highlightPng.outsidePixel[0]+35,'Expected red highlight tint inside polygon in exported PNG');
  await writeFile(resolve(out,'isp-detail-hero-highlight.png'),Buffer.from(highlightPng.data,'base64'));

@@ -176,6 +176,5 @@
  stroke:var(--pf-hero-highlight-stroke);
  stroke-linejoin:round;
  stroke-linecap:round;
- filter:drop-shadow(0 0 4px var(--pf-hero-highlight-glow));
 }
 
