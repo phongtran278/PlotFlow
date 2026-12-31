@@ -2,6 +2,7 @@ import {PosterExportControls} from "./components/PosterExportControls.jsx";
 import { FreestyleUnitButton, FreestyleUnitDialog } from "./product/FreestyleUnitDialog.jsx";
 import { mergeFreestyleUnits, readFreestyleUnits, writeFreestyleUnits } from "./core/sales/freestyleUnits.js";
 import { InventorySourceButton, InventorySourceDialog } from "./product/InventorySourceDialog.jsx";
+import GoogleSheetLinkForm from "./product/GoogleSheetLinkForm.jsx";
 import { workspaceDesignEnabled } from "./design-system/workspaceDesign.js";
 import { googleSheetTabUrl } from "./core/sales/googleSheetTabs.js";
 import { resolvePosterSalesDefaults } from "./data/posterSalesDefaults.js";
@@ -755,16 +756,13 @@ function InventoryWorkspace() {
   const inventoryLabel = uiText(profile?.sales?.inventories?.find(item => item.id === inventoryId)?.label || "Giỏ hàng");
   const sheetConnection = (
     <div className="sheet-connect">
-      <form className="sheet-connect-form" onSubmit={submitSheetConnection}>
-        <label htmlFor="detail-sheet-url">{uiText("Link Google Sheet")}</label>
-        <div className="sheet-connect-row">
-          <input id="detail-sheet-url" ref={sheetInputRef} type="url" value={sheetUrl}
-            onChange={(event) => updateSheetUrl(event.target.value)} placeholder={uiText("Dán link Google Sheet")}
-            disabled={sourceClass === "loading" || isExporting} required />
-          <button type="submit" disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting
-            || tabLookup === "loading" || (sheetInputSelection?.gid === null && tabLookup === "unavailable" && !selectedSheetTab)
-            || (tabPickerOpen && sheetInputSelection?.gid === null && !selectedSheetTab)}>{uiText("Kết nối")}</button>
-        </div>
+      <GoogleSheetLinkForm id="detail-sheet-url" inputRef={sheetInputRef} value={sheetUrl}
+        onChange={updateSheetUrl} onSubmit={submitSheetConnection}
+        inputDisabled={sourceClass === "loading" || isExporting}
+        submitDisabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting
+          || tabLookup === "loading" || (sheetInputSelection?.gid === null && tabLookup === "unavailable" && !selectedSheetTab)
+          || (tabPickerOpen && sheetInputSelection?.gid === null && !selectedSheetTab)}
+        label={uiText("Link Google Sheet")} placeholder={uiText("Dán link Google Sheet")} submitLabel={uiText("Kết nối")}>
         <div className="sheet-connect-actions">
           <button type="button" className="refresh-button" onClick={() => openSheetTabPicker()}
             disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting || tabLookup === "loading"}>{uiText("Chọn tab Google Sheet")}</button>
@@ -786,7 +784,7 @@ function InventoryWorkspace() {
         {tabLookup === "unavailable" && <small role="status">{uiText(pickerTabs.length
           ? "Đang hiện các tab đã dùng. Để thêm tab khác, hãy mở tab đó trong Google Sheets và sao chép link."
           : "Không đọc được danh sách tab. Mở tab cần dùng trong Google Sheets rồi sao chép link.")}</small>}
-      </form>
+      </GoogleSheetLinkForm>
       {connectedSheetUrl && (
         <p className="sheet-active-tab"><span>{uiText(connectedTabLabel ? "Tab đang dùng" : "Nguồn đang dùng")}</span>
           {connectedSheetSelection
@@ -1265,4 +1263,5 @@ function AssetChip({ label, asset, onClick, expanded, emptyLabel = "Choose" }) {
 }
 
 export default App;
+
 
