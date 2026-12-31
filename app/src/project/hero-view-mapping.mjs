@@ -372,3 +372,18 @@ export function auditHeroMapping(units, mapping, availableViews = null) {
   byView
  };
 }
+
+export function mappedUnitsForHeroView(mapping, viewKey) {
+ if (!viewKey || !mapping || !validateHeroViewMapping(mapping).valid) return [];
+ const results = [];
+ for (const [unitCode, entry] of Object.entries(mapping.units ?? {})) {
+  const placement = entry?.views?.[viewKey];
+  if (!isValidPolygonList(placement?.polygons)) continue;
+  results.push({
+   unitCode,
+   polygons: placement.polygons,
+   geometryKind: placement.geometryKind ?? entry.geometryKind ?? 'standard'
+  });
+ }
+ return results;
+}

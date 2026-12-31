@@ -10,6 +10,7 @@ import {
  resolveUnitHeroView,
  normalizedPolygonsToSvgStrings,
  auditHeroMapping,
+ mappedUnitsForHeroView,
  projectHeroMapping
 } from '../src/project/hero-view-mapping.mjs';
 import ispMasterSeed from '../../services/cms-api/src/master-data/isp-2026-12-29.js';
@@ -300,6 +301,10 @@ test('audits all 922 Imperia Sensa Park master units against verified View 1 Dis
  assert.equal(a0717Manual.mode, 'manual-unmapped');
  assert.equal(a0717Manual.asset.key, 'view-2');
  assert.deepEqual(a0717Manual.polygons, []);
+
+ // Preview-only interactive axis guide lists all 221 mapped units on view-1 and none on unmapped views
+ assert.equal(mappedUnitsForHeroView(ISP_HERO_VIEW_MAPPING, 'view-1').length, 221);
+ assert.equal(mappedUnitsForHeroView(ISP_HERO_VIEW_MAPPING, 'view-2').length, 0);
 
  // Project resolver returns Imperia mapping for Imperia and empty for unrelated projects
  assert.equal(projectHeroMapping({id: ISP_PROJECT}), ISP_HERO_VIEW_MAPPING);
