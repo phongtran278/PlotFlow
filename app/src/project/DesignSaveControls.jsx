@@ -90,10 +90,11 @@ export default function DesignSaveControls() {
   const scopeKind = state.context?.mode === "overview" ? t("Tổng thể") : t("Chi tiết");
   const scopeLabel = [scopeKind, scopeText].filter(Boolean).join(" · ");
   const previous = state.lastSaved;
-  const timestamp = previous && new Date(previous.at);
-  const lastSaved = previous?.by && Number.isFinite(timestamp?.getTime()) && t(
+  const latestMeta = previous || state.projectLastSaved;
+  const timestamp = latestMeta && new Date(latestMeta.at);
+  const lastSaved = latestMeta?.by && Number.isFinite(timestamp?.getTime()) && t(
     "Last saved by {{1}} · {{2}}",
-    previous.by, timestamp.toLocaleString(getLanguage() === "vi" ? "vi-VN" : "en-GB"),
+    latestMeta.by, timestamp.toLocaleString(getLanguage() === "vi" ? "vi-VN" : "en-GB"),
   );
   const pending = state.requesting || state.saving;
   const status = state.saving ? "Saving…" : state.waiting || state.requesting ? "Waiting for sync…"

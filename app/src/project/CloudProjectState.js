@@ -120,8 +120,7 @@ function notifyDesignDraft() {
   window.dispatchEvent(new Event("plotflow-design-draft"));
 }
 
-function readStoredSaveMeta(scopeKey) {
-  if (savedByScope.has(scopeKey)) return savedByScope.get(scopeKey);
+function readProjectSaveMeta() {
   const raw = remoteStorage?.[DESIGN_SAVE_META]
     || (typeof window !== "undefined" ? window.localStorage?.getItem(DESIGN_SAVE_META) : null);
   if (!raw) return null;
@@ -144,7 +143,8 @@ export function getDesignDraftStatus() {
     otherDirty: context.mode === "overview"
       ? designDraft.dirty(key => !isOverviewDesignKey(key)) || posters.dirty()
       : designDraft.dirty(isOverviewDesignKey) || (posters.dirty() && !batch.size),
-    lastSaved: readStoredSaveMeta(designScopeKey(context)),
+    lastSaved: savedByScope.get(designScopeKey(context)) || null,
+    projectLastSaved: readProjectSaveMeta(),
     writable: context.projectId === CLOUD_PROJECT_ID && Boolean(designScopeKey(context)) && bootstrapComplete && manualSaveAllowed() && cloudRole !== null && cloudRole !== "viewer" };
 }
 // Only expose bounded, non-sensitive diagnostic codes, never response bodies or URLs.
