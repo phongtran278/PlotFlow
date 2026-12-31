@@ -64,7 +64,29 @@ try{
    report.cases.push({count,variant,...result});
   }
  }
+ // Verify 3D hero normalized polygon highlight renders in preview and exports identically to PNG.
+ await page.goto(base+'/__isp_style_qa?count=1&highlight=1');
+ await page.locator('.pf-hero-highlight-polygon').waitFor();
+ const highlightPng=await page.evaluate(async()=>{
+  await document.fonts.ready;
+  await Promise.all([...document.querySelectorAll('.isp-poster img')].map(i=>i.decode()));
+  const poster=document.querySelector('.isp-poster'),hero=poster.querySelector('.isp-hero');
+  const box=poster.getBoundingClientRect(),hBox=hero.getBoundingClientRect();
+  const polyCount=hero.querySelectorAll('.pf-hero-highlight-polygon').length;
+  const canvas=await window.ispQaExport();
+  const ctx=canvas.getContext('2d');
+  const cx=Math.floor(hBox.left-box.left+hBox.width*0.475);
+  const cy=Math.floor(hBox.top-box.top+hBox.height*0.45);
+  const insidePixel=Array.from(ctx.getImageData(cx,cy,1,1).data);
+  const outsidePixel=Array.from(ctx.getImageData(Math.floor(hBox.left-box.left+40),Math.floor(hBox.top-box.top+40),1,1).data);
+  const data=canvas.toDataURL('image/png').split(',')[1];
+  return {polyCount,insidePixel,outsidePixel,width:canvas.width,height:canvas.height,data};
+ });
+ assert.equal(highlightPng.polyCount,1);
+ assert.ok(highlightPng.insidePixel[0]>highlightPng.outsidePixel[0]+35,'Expected red highlight tint inside polygon in exported PNG');
+ await writeFile(resolve(out,'isp-detail-hero-highlight.png'),Buffer.from(highlightPng.data,'base64'));
+ report.heroHighlight={polyCount:highlightPng.polyCount,insidePixel:highlightPng.insidePixel,outsidePixel:highlightPng.outsidePixel,width:highlightPng.width,height:highlightPng.height};
  await context.close();
- console.log('Imperia Detail CSS QA passed: '+report.cases.length+' cases');
+ console.log('Imperia Detail CSS QA passed: '+report.cases.length+' cases + hero highlight PNG parity');
 }catch(error){report.error=String(error.stack||error);console.error(report.error);process.exitCode=1;}
 finally{await mkdir(resolve(app,'browser-check-output'),{recursive:true});await writeFile(resolve(app,'browser-check-output/isp-detail-style.json'),JSON.stringify(report,null,2));await browser?.close();await server?.close();}

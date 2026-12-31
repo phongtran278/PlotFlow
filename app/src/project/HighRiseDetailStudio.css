@@ -158,3 +158,24 @@
  height:auto;
  mix-blend-mode:multiply;
 }
+
+/* Canonical 3D perspective highlight overlay (preview + PNG export). */
+.pf-hero-perspective {
+ position:relative;
+}
+.pf-hero-highlight-overlay {
+ position:absolute;
+ inset:0;
+ width:100%;
+ height:100%;
+ display:block;
+ pointer-events:none;
+}
+.pf-hero-highlight-polygon {
+ fill:var(--pf-hero-highlight-fill);
+ stroke:var(--pf-hero-highlight-stroke);
+ stroke-linejoin:round;
+ stroke-linecap:round;
+ filter:drop-shadow(0 0 4px var(--pf-hero-highlight-glow));
+}
+

@@ -5,7 +5,9 @@ import {DesignActions,applyDesign,updatePoster} from './WorkspaceDesign.jsx';
 import {useViewportPan} from '../product/ViewportTools.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {PFButton,PFSelect,PFTextField} from '../design-system/PlotFlowControls.jsx';
-import {HERO_VIEWS,heroCatalogPath,heroViewsFromCatalog,selectedHeroAsset,heroFrameHeight} from './hero-views.mjs';
+import {HERO_VIEWS,heroCatalogPath,heroViewsFromCatalog,heroFrameHeight} from './hero-views.mjs';
+import {projectHeroMapping,resolveUnitHeroView} from './hero-view-mapping.mjs';
+import HeroPerspective from './HeroPerspective.jsx';
 import {WorkspaceInspectorHeading,DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector,WorkspaceUnitPicker,WorkspaceZoomControls} from '../product/WorkspaceFrames.jsx';
 import {PRICE_ROWS,SLOT_LABELS,FIXED_SLOTS,formatPrice,draftForUnit,ispPriceFontSize} from './detail-design.mjs';
 import './HighRiseDetailStudio.css';
@@ -26,7 +28,7 @@ export function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoo
  const facts=[['LOẠI HÌNH',f.type],['DT TIM TƯỜNG',f.gross?f.gross+' m²':''],['DT THÔNG THỦY',f.net?f.net+' m²':''],['HƯỚNG VIEW',f.view]];
  return <article className={'isp-poster is-wireframe-artwork'+(imperia?' is-isp-branded':'')} ref={posterRef} style={css} aria-label="Bản xem trước artboard">
   <Asset id="header" assets={assets} extra="isp-poster-header"/>
-  <div className="isp-hero" style={{height:heroFrameHeight(assets.hero)}}><Asset key={assets.hero?.url||'blank'} id="hero" assets={assets}/>{f.discount!==''&&<div className={'isp-ribbon'+(assets.tag?' has-art':'')}>
+  <div className="isp-hero" style={{height:heroFrameHeight(assets.hero)}}><HeroPerspective key={assets.hero?.url||'blank'} asset={assets.hero} polygons={assets.hero?.polygons} geometryKind={assets.hero?.geometryKind} unitCode={f.code} slotLabel={SLOT_LABELS.hero}/>{f.discount!==''&&<div className={'isp-ribbon'+(assets.tag?' has-art':'')}>
    {assets.tag&&<img alt="" src={assets.tag.url}/>}
    <span>CHIẾT KHẤU</span><b style={{fontSize:Math.min(imperia?68:60,214/(f.discount.length+1))+'px'}}>{f.discount}%</b>
   </div>}</div>
@@ -36,7 +38,7 @@ export function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoo
   <Asset id="amenities" assets={assets} extra="isp-amenities"/><Asset id="policy" assets={assets} extra="isp-policy"/>
  </article>
 }
-export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileName,onImport,onDownload,fileError,storageError,embedded=false,selectedId,onSelect,master,masterRoot,inventoryControls,status,inventoryId,design}){
+export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileName,onImport,onDownload,fileError,storageError,embedded=false,selectedId,onSelect,master,masterRoot,inventoryControls,status,inventoryId,design,heroMapping}){
  const artwork=projectPosterArt(model),imperia=!!artwork.header,defaultStyle=imperia?imperiaStyle:initialStyle;
  const [styleEdit,setStyleEdit]=useState(null);
  const style=styleEdit?.projectId===model.id?styleEdit.value:defaultStyle;
@@ -63,10 +65,20 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
  },[api,mediaPath,model,catalogRetry]);
  const heroCatalog=catalog?.path===mediaPath?catalog:null;
  const heroViews=heroCatalog?.views??[];
+ const activeHeroMapping=useMemo(()=>projectHeroMapping(model,heroMapping),[model,heroMapping]);
+ const resolveHero=(row,rowMaster)=>resolveUnitHeroView({
+  unitCode:row?.values?.unit_code,
+  masterUnit:rowMaster,
+  availableViews:heroViews,
+  mapping:activeHeroMapping,
+  manualViewKey:heroSelections.get(row?.id??'wireframe')??''
+ });
  const assetsFor=(row,masterUnit,local={})=>{
-  const hero=selectedHeroAsset(heroViews,heroSelections,row?.id??'wireframe');
+  const resolved=resolveHero(row,masterUnit);
+  const hero=resolved.asset?{...resolved.asset,polygons:resolved.polygons,geometryKind:resolved.geometryKind}:null;
   return {...artwork,...(hero?{hero}:{}),...local,...(masterUnit?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,masterUnit.layout_asset)}}:{})};
  };
+ const currentHero=resolveHero(unit,masterUnit);
  const effectiveAssets=assetsFor(unit,masterUnit,assets);
  const base=useMemo(()=>draftForUnit(model,unit),[model,unit]);
  const selection=unit?.id??'wireframe';
@@ -139,11 +151,15 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
     <DetailWorkspaceInspector aria-label="Thiết kế">
      <WorkspaceInspectorHeading code={unit?.values.unit_code||'Wireframe'}/>
      {mediaPath&&<div className="pf-workspace-inspector-content">
-      <PFSelect label="Phối cảnh hero" value={selectedHeroAsset(heroViews,heroSelections,selection)?.key??''} onChange={e=>selectHero(e.target.value)} disabled={!heroViews.length} aria-label="Phối cảnh hero">
-       <option value="">Chưa chọn phối cảnh</option>
-       {HERO_VIEWS.map(view=><option key={view.key} value={view.key} disabled={!heroViews.some(asset=>asset.key===view.key)}>{view.label}</option>)}
+      <PFSelect label="Phối cảnh hero" value={heroSelections.get(selection)??''} onChange={e=>selectHero(e.target.value)} disabled={!heroViews.length} aria-label="Phối cảnh hero">
+       <option value="">{currentHero.autoViewKey?'Tự động ('+(heroViews.find(v=>v.key===currentHero.autoViewKey)?.label??currentHero.autoViewKey)+')':'Tự động · chưa mapping'}</option>
+       {HERO_VIEWS.map(view=>{
+        const loaded=heroViews.some(asset=>asset.key===view.key);
+        const mapped=currentHero.matchedViews.some(match=>match.viewKey===view.key);
+        return <option key={view.key} value={view.key} disabled={!loaded}>{view.label}{mapped?' · có vị trí':''}</option>;
+       })}
       </PFSelect>
-      {!heroCatalog||heroCatalog.state==='loading'?<p className="pf-workspace-note" role="status">Đang tải kho phối cảnh…</p>:heroCatalog.state==='error'||heroViews.length!==HERO_VIEWS.length?<><p className="pf-workspace-note" role="status">Đã tải {heroViews.length}/3 phối cảnh. Kiểm tra kho ảnh dự án.</p><PFButton onClick={()=>setCatalogRetry(n=>n+1)}>Tải lại phối cảnh</PFButton></>:<p className="pf-workspace-note">Xem thử cho căn này · không lưu, chưa có rule trục căn.</p>}
+      {!heroCatalog||heroCatalog.state==='loading'?<p className="pf-workspace-note" role="status">Đang tải kho phối cảnh…</p>:heroCatalog.state==='error'||heroViews.length!==HERO_VIEWS.length?<><p className="pf-workspace-note" role="status">Đã tải {heroViews.length}/3 phối cảnh. Kiểm tra kho ảnh dự án.</p><PFButton onClick={()=>setCatalogRetry(n=>n+1)}>Tải lại phối cảnh</PFButton></>:<p className="pf-workspace-note">{currentHero.mode==='auto-mapped'?`Tự động · ${currentHero.asset.label}`+(currentHero.matchedViews.length>1?` · có trên ${currentHero.matchedViews.length} góc nhìn`:'')+(currentHero.geometryKind==='duplex'?' · Duplex':currentHero.geometryKind==='corner'?' · Căn góc':''):currentHero.mode==='manual-mapped'?`Thủ công · ${currentHero.asset.label} · đang hiện vị trí`:currentHero.mode==='manual-unmapped'?`Thủ công · ${currentHero.asset.label} · chưa có tọa độ trên góc này`:currentHero.mode==='overview-fallback'?`Phối cảnh tổng thể (${currentHero.asset.label}) · chưa có tọa độ highlight`:'Chưa có mapping phối cảnh cho căn này · chờ dữ liệu xác minh.'}</p>}
      </div>}
      {design&&<PriceLayoutPreview custom count={draft.count} disabled={!design.editable} onChange={count=>update(d=>({...d,count}))}/>}
      <nav className="pf-workspace-inspector-tabs"  aria-label="Điều chỉnh artboard">{panels.filter(([id])=>!embedded||id==='content'||id==='prices').map(([id,label])=><PFButton key={id} aria-pressed={panel===id} onClick={()=>setPanel(id)}>{label}</PFButton>)}</nav>

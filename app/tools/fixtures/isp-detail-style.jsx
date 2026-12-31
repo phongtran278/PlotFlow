@@ -15,7 +15,8 @@ const query=new URLSearchParams(location.search),count=Number(query.get('count')
 const value=query.has('long')?'12345678901234567890123':'8123456789';
 const assets={
  header:{url:header,referenceStrip:true},amenities:{url:amenities},policy:{url:policy,referenceStrip:true},tag:{url:tag},
- hero:{key:'view-1',url:img(1920,1080,'#577050'),width:1920,height:1080},
+ hero:{key:'view-1',url:img(1920,1080,'#577050'),width:1920,height:1080,
+  ...(query.has('highlight')?{polygons:[[[0.4,0.35],[0.55,0.35],[0.55,0.55],[0.4,0.55]]],geometryKind:'standard'}:{})},
  floor:{url:img(2000,1363,'#91a77f')},layout:{url:img(2000,1921,'#ddd8c4')},
  ...(query.has('missing')?{}:{interior1:{url:img(960,600,'#a58872')},interior2:{url:img(960,600,'#b8a08b')}})
 };

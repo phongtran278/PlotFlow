@@ -32,6 +32,8 @@ export function selectedHeroAsset(views,selections,unitId){
  return views.find(view=>view.key===selections.get(unitId));
 }
 export function heroFrameHeight(asset){
- if(!HERO_VIEWS.some(view=>view.key===asset?.key&&view.width===asset.width&&view.height===asset.height))return undefined;
+ if(!asset||typeof asset.key!=='string'||!asset.key)return undefined;
+ if(String(asset.url??'').startsWith('blob:'))return undefined;
+ if(!Number.isFinite(asset.width)||!Number.isFinite(asset.height)||asset.width<=0||asset.height<=0)return undefined;
  return Math.round(1152*asset.height/asset.width);
 }

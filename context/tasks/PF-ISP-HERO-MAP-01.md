@@ -1,0 +1,37 @@
+# PF-ISP-HERO-MAP-01 — Imperia Sensa Park Automatic 3D Apartment Position Mapping
+
+- Status: VERIFY
+- Updated: 2026-12-31
+- Branch: task/PF-ISP-HERO-MAP-01
+- Source commit: Pending commit on task/PF-ISP-HERO-MAP-01 (base: qa/direct-staging-deploy @ 119aebdc)
+- PR: Pending (target: qa/direct-staging-deploy)
+- Goal: Build the reusable, CMS-ready automatic 3D apartment position mapping system (unit code parser, multi-view priority resolver, overview fallback, normalized red polygon highlight renderer for standard/corner/duplex units) shared across Detail Poster preview and PNG/ZIP export, without guessing unverified Imperia coordinates or modifying production.
+- Completed:
+  - Implemented canonical, project-agnostic, CMS-ready `app/src/project/hero-view-mapping.mjs` (`parseApartmentCode`, `validateHeroViewMapping`, `resolveUnitHeroView`, `normalizedPolygonsToSvgStrings`, `auditHeroMapping`, `projectHeroMapping`, `ISP_HERO_VIEW_MAPPING`).
+  - Implemented canonical `app/src/project/HeroPerspective.jsx` + tokenized styles (`--pf-hero-highlight-fill`, `--pf-hero-highlight-stroke`, `--pf-hero-highlight-glow` in `app/src/styles/plotflow-tokens.css` and `.pf-hero-perspective` / `.pf-hero-highlight-*` in `app/src/project/HighRiseDetailStudio.css`).
+  - Wired `HighRiseDetailStudio.jsx` so preview (`effectiveAssets`) and single/batch PNG export (`posterFor(row)`) share the exact same resolver and highlight renderer, with per-unit manual view override and Auto mode.
+  - Updated `heroFrameHeight` in `app/src/project/hero-views.mjs` to support future CMS-added keyed views without code changes while keeping unkeyed/blob uploads returning `undefined`.
+  - Added comprehensive unit and 922-unit Imperia master-data audit tests in `app/tests/hero-view-mapping.test.mjs`.
+  - Extended `app/tools/fixtures/isp-detail-style.jsx` and `app/tools/browser-isp-detail-style.mjs` with a synthetic `?highlight=1` preview + PNG export pixel parity test (`isp-detail-hero-highlight.png`).
+  - Updated `PROJECT_CONTEXT.md` (Section 24).
+- Remaining:
+  - Verify GitHub Actions CI (full unit suite, build, and headless Chromium browser + PNG highlight parity test) on the staging PR.
+  - Owner verification of which private Azure Blob perspective (`View 1` 1920×1080, `View 2` 1920×1080, `View 3` 1920×1341) corresponds to Discovery, which view serves as the confirmed generic overview fallback, and authorized Discovery polygon coordinates to populate `ISP_HERO_VIEW_MAPPING` (zero coordinates inferred).
+- Changed files:
+  - `app/src/project/hero-view-mapping.mjs`
+  - `app/src/project/HeroPerspective.jsx`
+  - `app/src/project/hero-views.mjs`
+  - `app/src/project/HighRiseDetailStudio.jsx`
+  - `app/src/project/HighRiseDetailStudio.css`
+  - `app/src/styles/plotflow-tokens.css`
+  - `app/tests/hero-view-mapping.test.mjs`
+  - `app/tools/fixtures/isp-detail-style.jsx`
+  - `app/tools/browser-isp-detail-style.mjs`
+  - `PROJECT_CONTEXT.md`
+  - `context/tasks/PF-ISP-HERO-MAP-01.md`
+- Tests: Local Node tests passed: 24/24 focused + contract + token tests (`hero-views`, `hero-view-mapping`, `detail-design`, `workspace-frame-contract`, all CSS token contracts), 11/11 CMS API tests (`project-master`, `workspace-design`), secret scan passed (342 text files), JS syntax check passed. Full `npm ci` + Chromium browser/PNG test runs in GitHub Actions CI.
+- Staging: Based on `qa/direct-staging-deploy` (`119aebdc`); staging PR pending CI.
+- Production: No changes; untouched.
+- Blockers: Remote VM cannot access authenticated private Azure Blob perspectives (`View 1`/`View 2`/`View 3`) or authenticated Discovery 3D floor-plan data (and DevTools protection must not be bypassed). Actual Imperia Discovery mapping data and overview fallback remain owner-verified inputs; all 922 units safely stay unmapped until supplied.
+- Dependencies: Existing private hero catalog (`hero-views.mjs`), Imperia 922-unit master data (`isp-2026-12-29.js`), canonical `HighRiseDetailStudio` + `ConfiguredExport` pipeline.
+- Next action: Open staging PR to `qa/direct-staging-deploy`, verify green CI (including browser highlight PNG parity), and hand over mapping schema + audit summary for owner-verified Discovery coordinates.
