@@ -1,0 +1,40 @@
+# PF-ISP-HERO-MAP-01 — Imperia Sensa Park Automatic 3D Apartment Position Mapping
+
+- Status: VERIFY
+- Updated: 2026-12-31
+- Branch: task/PF-ISP-HERO-MAP-01
+- PR: #433 (target: qa/direct-staging-deploy)
+- Goal: Complete automatic 3D apartment position mapping for Imperia Sensa Park starting with View 1 (Discovery perspective) on a reusable, CMS-ready architecture shared across Detail Poster preview and single/batch PNG export.
+- Completed:
+  - Implemented canonical, project-agnostic, CMS-ready `app/src/project/hero-view-mapping.mjs` (`parseApartmentCode`, `validateHeroViewMapping`, `resolveUnitHeroView`, `normalizedPolygonsToSvgStrings`, `auditHeroMapping`, `projectHeroMapping`).
+  - Implemented canonical `app/src/project/HeroPerspective.jsx` + tokenized highlight colors (`plotflow-tokens.css` `--pf-hero-highlight-*`), resolving tokens onto SVG polygon attributes so `html-to-image` PNG exports match live preview pixel-for-pixel.
+  - Wired `HighRiseDetailStudio.jsx` so preview and single/batch PNG export (`posterFor`) share the exact same resolver and highlight renderer, with Auto mode and per-unit manual override.
+  - Owner confirmed **View 1 (1920×1080)** as both the Discovery 3D perspective and the default overview fallback (`defaultOverviewViewKey: 'view-1'`).
+  - Built verified View 1 normalized polygon dataset (`app/src/project/hero-mappings/isp-view-1.mjs`) from official Discovery 4096×2304 floor slices & facade stacks cross-verified by `position_id` against all 922 master units:
+    - **221/922 visible units mapped on View 1** (134 Tower A, 87 Tower B), including:
+      - 16 Duplex units spanning 2 floors (`A.10.18..A.24.18` × 8, `B.10.03..B.24.03` × 8)
+      - Courtyard-visible units (`B.xx.02`, `Công viên nội khu, kênh 1 tấn`)
+      - Odd-floor shifted `position_id` units (`B.11.03`, `B.11.03A`, etc.)
+      - Special floors/axes (`03A`, `12A`, `12B`) and Floor 25 merged 3PN units (`A.25.12`, `A.25.12A`, `A.25.11`, `B.25.03`)
+    - **701/922 unmapped units** safely fall back to View 1 overview with **no red highlight** pending View 2 and View 3 mapping.
+  - Visually verified 6 rendered sample PNGs on View 1 (standard, courtyard-visible, Tower A/B Duplexes, Floor 25 merged 3PN, full multi-stack grid).
+  - Updated `app/tests/hero-view-mapping.test.mjs`, `app/tools/fixtures/isp-detail-style.jsx`, `app/tools/browser-isp-detail-style.mjs`, and `PROJECT_CONTEXT.md` (Section 24).
+- Remaining:
+  - Confirm green GitHub Actions CI on PR #433 with the 221-unit View 1 dataset.
+  - Owner review of PR #433 and sample PNGs before merging to `qa/direct-staging-deploy`.
+  - Future wave: map View 2 (1920×1080) and View 3 (1920×1341) using the exact same schema.
+- Changed files:
+  - `app/src/project/hero-view-mapping.mjs`
+  - `app/src/project/hero-mappings/isp-view-1.mjs`
+  - `app/src/project/HeroPerspective.jsx`
+  - `app/src/project/hero-views.mjs`
+  - `app/src/project/HighRiseDetailStudio.jsx`
+  - `app/src/project/HighRiseDetailStudio.css`
+  - `app/src/styles/plotflow-tokens.css`
+  - `app/tests/hero-view-mapping.test.mjs`
+  - `app/tools/fixtures/isp-detail-style.jsx`
+  - `app/tools/browser-isp-detail-style.mjs`
+  - `PROJECT_CONTEXT.md`
+  - `context/tasks/PF-ISP-HERO-MAP-01.md`
+- Staging: PR #433 targeting `qa/direct-staging-deploy`; no production changes.
+- Production: Untouched.

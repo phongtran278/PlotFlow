@@ -158,3 +158,40 @@
  height:auto;
  mix-blend-mode:multiply;
 }
+
+/* Canonical 3D perspective highlight overlay (preview + PNG export). */
+.pf-hero-perspective {
+ position:relative;
+}
+.pf-hero-highlight-overlay {
+ position:absolute;
+ inset:0;
+ width:100%;
+ height:100%;
+ display:block;
+ pointer-events:none;
+}
+.pf-hero-highlight-overlay.is-interactive {
+ pointer-events:auto;
+}
+.pf-hero-guide-unit {
+ cursor:pointer;
+ outline:0;
+}
+.pf-hero-guide-polygon {
+ fill:var(--pf-hero-guide-fill);
+ stroke:var(--pf-hero-guide-stroke);
+ stroke-linejoin:round;
+ transition:fill 120ms ease;
+}
+.pf-hero-guide-unit:hover .pf-hero-guide-polygon,
+.pf-hero-guide-unit:focus-visible .pf-hero-guide-polygon {
+ fill:var(--pf-hero-guide-hover-fill);
+ stroke:var(--pf-isp-poster-paper);
+}
+.pf-hero-highlight-polygon {
+ stroke-linejoin:round;
+ stroke-linecap:round;
+ pointer-events:none;
+}
+
