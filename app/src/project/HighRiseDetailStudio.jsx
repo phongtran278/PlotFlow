@@ -195,17 +195,15 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
       {guideUnits.length>0&&<>
        <PFButton aria-pressed={showSpotlight} onClick={()=>setSpotlightConfig(c=>({...c,enabled:!c.enabled}))}>{showSpotlight?'Tia sáng chỉ vị trí: Đang bật':'Tia sáng chỉ vị trí: Đang tắt'}</PFButton>
        {showSpotlight&&<>
-        <PFSelect label="Hướng tia sáng" value={spotlightConfig.direction} onChange={e=>setSpotlightConfig(c=>({...c,direction:e.target.value}))} aria-label="Hướng tia sáng">
-         <option value="auto">Tự động (ngang song song mặt đất)</option>
+        <PFSelect label="Kiểu tia sáng" value={spotlightConfig.direction} onChange={e=>setSpotlightConfig(c=>({...c,direction:e.target.value}))} aria-label="Kiểu tia sáng">
+         <option value="fan">Quạt sáng 2 bên (song song mặt đất)</option>
          <option value="left">Tỏa ngang sang trái</option>
          <option value="right">Tỏa ngang sang phải</option>
-         <option value="up-left">Chéo lên trái</option>
-         <option value="up-right">Chéo lên phải</option>
         </PFSelect>
         <PFSelect label="Độ mở tia sáng" value={String(spotlightConfig.spread)} onChange={e=>setSpotlightConfig(c=>({...c,spread:Number(e.target.value)}))} aria-label="Độ mở tia sáng">
          <option value="0.45">Bóp gọn (khe nhỏ)</option>
-         <option value="0.75">Vừa (mặc định)</option>
-         <option value="1.15">Tỏa rộng</option>
+         <option value="0.85">Vừa (mặc định)</option>
+         <option value="1.25">Tỏa rộng</option>
         </PFSelect>
        </>}
        <PFButton aria-pressed={showAxisGuide} onClick={()=>{setShowAxisGuide(v=>!v);setHoveredHeroUnit('')}}>{showAxisGuide?'Ẩn lưới phân loại căn 3D':'Hiện lưới phân loại căn 3D ('+guideUnits.length+' căn)'}</PFButton>

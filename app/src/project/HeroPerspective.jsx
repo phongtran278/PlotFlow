@@ -3,9 +3,9 @@ import {normalizedPolygonsToSvgStrings} from './hero-view-mapping.mjs';
 
 export const DEFAULT_SPOTLIGHT_CONFIG = Object.freeze({
  enabled: true,
- direction: 'auto', // 'auto' | 'left' | 'right' | 'up-left' | 'up-right'
- spread: 0.75,      // 0.35 (narrow/squeezed) .. 1.4 (wide)
- length: 1.0        // 0.5 (short) .. 1.5 (long)
+ direction: 'fan', // 'fan' (horizontal 3D perspective fan like reference) | 'left' | 'right'
+ spread: 0.85,     // 0.45 (squeezed for tight gaps) .. 1.25 (wide)
+ length: 1.0
 });
 
 function computeSpotlightGeometry(polygons, width, height, config = DEFAULT_SPOTLIGHT_CONFIG) {
@@ -24,64 +24,55 @@ function computeSpotlightGeometry(polygons, width, height, config = DEFAULT_SPOT
  const cx = (minX + maxX) / 2;
  const cy = (minY + maxY) / 2;
  const unitSpan = Math.max(maxX - minX, maxY - minY);
-
- // Default: horizontal beam parallel to the ground, flaring outward from building center.
- // Avoids top-left discount ribbon when unit is high and near left edge.
- const dir = config?.direction || 'auto';
- let dx, dy;
- if (dir === 'left') {
-  dx = -1; dy = 0;
- } else if (dir === 'right') {
-  dx = 1; dy = 0;
- } else if (dir === 'up-left') {
-  dx = -0.82; dy = -0.57;
- } else if (dir === 'up-right') {
-  dx = 0.82; dy = -0.57;
- } else {
-  const avoidLeftRibbon = cx < width * 0.28 && cy < height * 0.32;
-  const goRight = avoidLeftRibbon || cx >= width * 0.48;
-  dx = goRight ? 1 : -1;
-  dy = 0;
- }
- const norm = Math.hypot(dx, dy);
- const ux = dx / norm, uy = dy / norm;
- const px = -uy, py = ux;
-
- // Auto-tighten beam slightly for small/narrow units (e.g. courtyard gap units) so it stays refined.
  const minDim = Math.min(width, height);
- const sizeFactor = Math.min(1, Math.max(0.58, unitSpan / (minDim * 0.055)));
- const spreadScale = Number.isFinite(config?.spread) ? Math.min(1.5, Math.max(0.3, config.spread)) : 0.75;
- const lengthScale = Number.isFinite(config?.length) ? Math.min(1.6, Math.max(0.4, config.length)) : 1.0;
 
- const len = minDim * 0.22 * sizeFactor * lengthScale;
- const halfBase = len * 0.22 * spreadScale;
- const coreHalfBase = halfBase * 0.36;
- const bx = cx + ux * len;
- const by = cy + uy * len;
+ // Auto-tighten slightly for very narrow/small units (e.g. courtyard gap units)
+ const sizeFactor = Math.min(1, Math.max(0.55, unitSpan / (minDim * 0.05)));
+ const spread = Number.isFinite(config?.spread) ? Math.min(1.4, Math.max(0.35, config.spread)) : 0.85;
+ const lenScale = Number.isFinite(config?.length) ? Math.min(1.5, Math.max(0.4, config.length)) : 1.0;
+ const radius = minDim * 0.34 * sizeFactor * lenScale;
+ const dir = config?.direction || 'fan';
+
+ // Build a horizontal 3D-perspective light fan (parallel to the ground plane)
+ // with apex at (cx, cy), two crisp glowing edge rays, and seamless radial fade-out.
+ let x1, y1, x2, y2, midX, midY;
+ if (dir === 'left') {
+  const reachX = radius * 1.15;
+  const fanY = radius * 0.28 * spread;
+  x1 = cx - reachX; y1 = cy - fanY * 0.35;
+  x2 = cx - reachX; y2 = cy + fanY * 0.95;
+  midX = cx - reachX * 1.08; midY = cy + fanY * 0.3;
+ } else if (dir === 'right') {
+  const reachX = radius * 1.15;
+  const fanY = radius * 0.28 * spread;
+  x1 = cx + reachX; y1 = cy - fanY * 0.35;
+  x2 = cx + reachX; y2 = cy + fanY * 0.95;
+  midX = cx + reachX * 1.08; midY = cy + fanY * 0.3;
+ } else {
+  // 'fan' — wide 3D perspective horizontal light-fan radiating left & right parallel to the ground
+  const reachX = radius * 1.15 * spread;
+  const dropY = radius * 0.22;
+  const frontY = radius * 0.68;
+  x1 = cx - reachX; y1 = cy + dropY;
+  x2 = cx + reachX; y2 = cy + dropY;
+  midX = cx; midY = cy + frontY;
+ }
 
  const fmt = (x, y) => `${x.toFixed(1)},${y.toFixed(1)}`;
- const outerPoints = [
-  fmt(cx, cy),
-  fmt(bx + px * halfBase, by + py * halfBase),
-  fmt(bx - px * halfBase, by - py * halfBase)
- ].join(' ');
- const corePoints = [
-  fmt(cx, cy),
-  fmt(bx + px * coreHalfBase, by + py * coreHalfBase),
-  fmt(bx - px * coreHalfBase, by - py * coreHalfBase)
- ].join(' ');
+ const fanPath = `M ${fmt(cx, cy)} L ${fmt(x1, y1)} Q ${fmt(midX, midY)} ${fmt(x2, y2)} Z`;
 
  return {
-  cx, cy, bx, by,
-  outerPoints,
-  corePoints,
-  pinRadius: Math.max(2.2, minDim * 0.0028 * sizeFactor)
+  cx, cy,
+  x1, y1, x2, y2,
+  radius: Math.max(Math.hypot(x1 - cx, y1 - cy), Math.hypot(x2 - cx, y2 - cy), Math.hypot(midX - cx, midY - cy)),
+  fanPath,
+  rayWidth: Math.max(1.2, +(minDim * 0.0018).toFixed(1))
  };
 }
 
 // Canonical 3D perspective highlight renderer.
-// Renders the unmodified original perspective image plus crisp normalized SVG red polygon(s)
-// and an adjustable horizontal gradient spotlight beam pointing directly into the selected apartment.
+// Renders the unmodified original perspective image plus crisp thin normalized SVG red polygon(s)
+// and a horizontal 3D-perspective golden-white gradient light fan radiating from the selected apartment.
 // Optional preview-only interactiveUnits enable hovering/clicking mapped units on the 3D facade;
 // exports never pass interactiveUnits so exported PNGs stay clean.
 export default function HeroPerspective({
@@ -125,12 +116,13 @@ export default function HeroPerspective({
  const token = (name, fallback) => rootStyle?.getPropertyValue(name).trim() || fallback;
  const highlightFill = token('--pf-hero-highlight-fill', 'rgba(224, 0, 0, 0.28)');
  const highlightStroke = token('--pf-hero-highlight-stroke', 'rgb(224, 0, 0)');
- const beamStart = token('--pf-hero-beam-start', '#ff2e2e');
- const beamMid = token('--pf-hero-beam-mid', '#ff6b4a');
+ const beamStart = token('--pf-hero-beam-start', '#ffe45e');
+ const beamMid = token('--pf-hero-beam-mid', '#f7c948');
  const beamEnd = token('--pf-hero-beam-end', '#ffd166');
  const beamCore = token('--pf-hero-beam-core', '#ffffff');
- const outerGradId = 'pf-beam-outer-' + uid;
- const coreGradId = 'pf-beam-core-' + uid;
+ const fanGradId = 'pf-fan-grad-' + uid;
+ const ray1GradId = 'pf-ray1-grad-' + uid;
+ const ray2GradId = 'pf-ray2-grad-' + uid;
 
  return (
   <div className={'isp-asset pf-hero-perspective' + (loaded ? ' loaded' : '')} data-hero-view={asset?.key || ''} data-hero-highlight-count={svgPolygons.length}>
@@ -154,16 +146,22 @@ export default function HeroPerspective({
       >
        {spotlight && (
         <defs>
-         <linearGradient id={outerGradId} gradientUnits="userSpaceOnUse" x1={spotlight.cx} y1={spotlight.cy} x2={spotlight.bx} y2={spotlight.by}>
-          <stop offset="0%" stopColor={beamStart} stopOpacity="0.86" />
-          <stop offset="34%" stopColor={beamMid} stopOpacity="0.44" />
-          <stop offset="74%" stopColor={beamEnd} stopOpacity="0.14" />
+         <radialGradient id={fanGradId} gradientUnits="userSpaceOnUse" cx={spotlight.cx} cy={spotlight.cy} r={spotlight.radius}>
+          <stop offset="0%" stopColor={beamCore} stopOpacity="0.62" />
+          <stop offset="18%" stopColor={beamStart} stopOpacity="0.52" />
+          <stop offset="55%" stopColor={beamMid} stopOpacity="0.24" />
+          <stop offset="85%" stopColor={beamEnd} stopOpacity="0.06" />
+          <stop offset="100%" stopColor={beamEnd} stopOpacity="0" />
+         </radialGradient>
+         <linearGradient id={ray1GradId} gradientUnits="userSpaceOnUse" x1={spotlight.cx} y1={spotlight.cy} x2={spotlight.x1} y2={spotlight.y1}>
+          <stop offset="0%" stopColor={beamCore} stopOpacity="0.9" />
+          <stop offset="45%" stopColor={beamStart} stopOpacity="0.55" />
           <stop offset="100%" stopColor={beamEnd} stopOpacity="0" />
          </linearGradient>
-         <linearGradient id={coreGradId} gradientUnits="userSpaceOnUse" x1={spotlight.cx} y1={spotlight.cy} x2={spotlight.bx} y2={spotlight.by}>
-          <stop offset="0%" stopColor={beamCore} stopOpacity="0.72" />
-          <stop offset="45%" stopColor={beamEnd} stopOpacity="0.22" />
-          <stop offset="100%" stopColor={beamCore} stopOpacity="0" />
+         <linearGradient id={ray2GradId} gradientUnits="userSpaceOnUse" x1={spotlight.cx} y1={spotlight.cy} x2={spotlight.x2} y2={spotlight.y2}>
+          <stop offset="0%" stopColor={beamCore} stopOpacity="0.9" />
+          <stop offset="45%" stopColor={beamStart} stopOpacity="0.55" />
+          <stop offset="100%" stopColor={beamEnd} stopOpacity="0" />
          </linearGradient>
         </defs>
        )}
@@ -195,6 +193,13 @@ export default function HeroPerspective({
          ))}
         </g>
        ))}
+       {spotlight && (
+        <g className="pf-hero-spotlight" style={{pointerEvents: 'none'}}>
+         <path d={spotlight.fanPath} fill={`url(#${fanGradId})`} />
+         <line x1={spotlight.cx} y1={spotlight.cy} x2={spotlight.x1} y2={spotlight.y1} stroke={`url(#${ray1GradId})`} strokeWidth={spotlight.rayWidth} strokeLinecap="round" />
+         <line x1={spotlight.cx} y1={spotlight.cy} x2={spotlight.x2} y2={spotlight.y2} stroke={`url(#${ray2GradId})`} strokeWidth={spotlight.rayWidth} strokeLinecap="round" />
+        </g>
+       )}
        {svgPolygons.map((points, index) => (
         <polygon
          key={index}
@@ -206,14 +211,6 @@ export default function HeroPerspective({
          data-geometry-kind={geometryKind || 'standard'}
         />
        ))}
-       {spotlight && (
-        <g className="pf-hero-spotlight" style={{pointerEvents: 'none'}}>
-         <polygon points={spotlight.outerPoints} fill={`url(#${outerGradId})`} />
-         <polygon points={spotlight.corePoints} fill={`url(#${coreGradId})`} />
-         <circle cx={spotlight.cx} cy={spotlight.cy} r={spotlight.pinRadius * 1.8} fill={beamStart} fillOpacity="0.32" />
-         <circle cx={spotlight.cx} cy={spotlight.cy} r={spotlight.pinRadius} fill={beamCore} stroke={highlightStroke} strokeWidth={Math.max(1, strokeWidth * 0.7)} />
-        </g>
-       )}
       </svg>
      )}
     </>
