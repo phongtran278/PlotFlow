@@ -10,6 +10,7 @@ import {PAGE_ROOT,PAGE_ITEM,PAGE_PREVIEW,isLandingRoute,landingResponse,landingP
 import {PROJECT_ROOT,PROJECT_ITEM,validateProject} from './projects.js';
 import {parseMeta,parseLink,parseImage,mediaIds} from './blog-content.js';
 export const STAGING_ORIGIN = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
+export const PRODUCTION_ORIGIN = 'https://plotflow.phongtran.tech';
 const ROOT = '/v1/cms/admin';
 const ENTRY = /^\/v1\/cms\/admin\/entries\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(publish|unpublish|revisions|restore))?$/;
 const MAX_BODY = MAX_JSON_BODY_BYTES;
@@ -51,14 +52,15 @@ async function readJson(request,limit=MAX_BODY){
 }
 function revision(request){const h=request.headers.get('if-match'); if(!h)fail(428,'version_required'); const m=/^"([1-9][0-9]{0,9})"$/.exec(h); if(!m||!Number.isSafeInteger(Number(m[1]))||Number(m[1])>2147483647)fail(400,'invalid_version');return Number(m[1]);}
 function etag(entry){return {'etag':`"${entry.lock_version}"`};}
-function assertOrigin(request){ if(request.headers.get('origin')!==STAGING_ORIGIN || request.headers.get('sec-fetch-site')==='cross-site')fail(403,'origin_not_allowed'); }
+function isAllowedCmsOrigin(origin, env){ return origin===STAGING_ORIGIN || (env?.CMS_PRODUCTION_ENABLED==='1' && origin===PRODUCTION_ORIGIN); }
+function assertOrigin(request, env){ if(!isAllowedCmsOrigin(request.headers.get('origin'), env) || request.headers.get('sec-fetch-site')==='cross-site')fail(403,'origin_not_allowed'); }
 function allowedMethod(request,methods){if(!methods.includes(request.method))fail(405,'method_not_allowed');}
 function safeAsset(path){return /^\/admin\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path);}
 export function createCms({authenticate,repositoryFactory,decodeMedia}){
   return {async fetch(request,env){
     try {
       const url=new URL(request.url),path=url.pathname;
-      if(url.origin!==STAGING_ORIGIN||env.CMS_ENV!=='staging'||env.CMS_ENABLED!=='1')return reply({error:'not_found'},404);
+      if(!isAllowedCmsOrigin(url.origin, env)||env.CMS_ENV!=='staging'||env.CMS_ENABLED!=='1')return reply({error:'not_found'},404);
       if(publicMediaRoute(path))return await handleMedia(request,env,await repositoryFactory(env),null,false,true);
       if(isLandingRoute(path))return await landingResponse(request,await repositoryFactory(env));
       if(isBlogRoute(path))return await blogResponse(request,await repositoryFactory(env));
@@ -71,7 +73,7 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
       const teamMediaMatch=teamMediaRoute(path);
       const known = teamMediaMatch||accessMatch||configMatch||isPage||isProject||isShell||isAsset||[ROOT+'/me',ROOT+'/bootstrap',ROOT+'/entries'].includes(path)||isEntry||preview||mediaRoute(path);
       if(!known)return reply({error:'not_found'},404);
-      if(!['GET','HEAD'].includes(request.method))assertOrigin(request);
+      if(!['GET','HEAD'].includes(request.method))assertOrigin(request, env);
       const identity=await authenticate(request,env);
       if(!identity?.id||typeof identity.id!=='string'||typeof identity.email!=='string')fail(401,'unauthorized');
       const issuer=String(env.ACCESS_TEAM_DOMAIN||'').replace(/\/$/,'');

@@ -174,7 +174,7 @@ jobs:
           node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc", "utf8")); if (c.name !== "plotflow-workspace-production" || c.workers_dev !== false || c.preview_urls !== false || c.assets?.directory !== "./dist" || c.main !== "workers/production.mjs" || c.services?.length !== 1 || c.services[0]?.binding !== "STATE_API" || c.services[0]?.service !== "plotflow-state-api-staging") process.exit(1)'
           test -f dist/site/index.html
           node -e 'require("fs").writeFileSync("dist/site/plotflow-release.json", JSON.stringify({environment:"production",commit:process.env.GITHUB_SHA}))'
-          tar -czf "$payload/production.tar.gz" -C "$GITHUB_WORKSPACE" app/dist app/wrangler.production.jsonc app/workers/production.mjs app/workers/sheet-tabs.mjs app/src/product/projectCatalog.js app/src/product/featureFlags.js app/src/project/ProjectProfile.js app/src/projects services/state-api/src/auth.js
+          tar -czf "$payload/production.tar.gz" -C "$GITHUB_WORKSPACE" app/dist app/wrangler.production.jsonc app/workers/production.mjs app/workers/cms-gateway.mjs app/workers/sheet-tabs.mjs app/src/product/projectCatalog.js app/src/product/featureFlags.js app/src/project/ProjectProfile.js app/src/projects services/state-api/src/auth.js
           printf '%s\n' "$GITHUB_SHA" > "$payload/source-commit.txt"
           cd "$payload"
           sha256sum production.tar.gz > production.tar.gz.sha256
@@ -316,6 +316,7 @@ jobs:
           CMS_STAGING_HYPERDRIVE_ID: ${{ vars.CMS_STAGING_HYPERDRIVE_ID }}
           CMS_STAGING_ACCESS_TEAM_DOMAIN: ${{ vars.CMS_STAGING_ACCESS_TEAM_DOMAIN }}
           CMS_STAGING_ACCESS_AUD: ${{ vars.CMS_STAGING_ACCESS_AUD }}
+          CMS_PRODUCTION_ACCESS_AUD: ${{ vars.CMS_PRODUCTION_ACCESS_AUD }}
           CMS_BOOTSTRAP_OWNER_EMAIL: ${{ secrets.CMS_BOOTSTRAP_OWNER_EMAIL }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -425,10 +426,12 @@ jobs:
       - name: Deploy the approved production UI (never the staging State API)
         working-directory: release-build/app
         env:
+          PLOTFLOW_CMS_PRODUCTION_ENABLED: ${{ vars.PLOTFLOW_CMS_PRODUCTION_ENABLED }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
         run: |
           : "${CLOUDFLARE_API_TOKEN:?Missing production token}"
           : "${CLOUDFLARE_ACCOUNT_ID:?Missing production account}"
+          node -e 'const fs=require("node:fs");const c=JSON.parse(fs.readFileSync("wrangler.production.jsonc","utf8"));if(process.env.PLOTFLOW_CMS_PRODUCTION_ENABLED==="1"){c.services.push({binding:"CMS_API",service:"plotflow-cms-api-staging"});c.vars={...c.vars,PLOTFLOW_CMS_PRODUCTION_ENABLED:"1"};fs.writeFileSync("wrangler.production.jsonc",JSON.stringify(c,null,2));}'
           "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.production.jsonc --message "PlotFlow production CI $GITHUB_SHA"

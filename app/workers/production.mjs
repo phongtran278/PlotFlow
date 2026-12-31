@@ -1,4 +1,5 @@
 import { FEATURE_FLAGS_PATH, RELEASE_METADATA_PATH, featureFlagsResponse, releaseMetadataResponse } from "../src/product/featureFlags.js";
+import { cmsGateway } from "./cms-gateway.mjs";
 import { sheetTabsResponse } from "./sheet-tabs.mjs";
 import { verifyAccessJwt } from "../../services/state-api/src/auth.js";
 
@@ -74,6 +75,8 @@ export default {
         || await verifyWorkspaceSessionCookie(request, env);
       return sheetTabsResponse(request, identity);
     }
+    const cmsResponse = await cmsGateway(request, env);
+    if (cmsResponse) return cmsResponse;
     const entry = await publicEntry(request, env);
     if (entry) return entry;
     if (url.pathname.startsWith("/v1/")) {

@@ -15,8 +15,8 @@ export async function verifyAccessJwt(request, env, fetcher = fetch) {
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
   if (!token) return null;
   const team = String(env.ACCESS_TEAM_DOMAIN || '').trim().replace(/\/$/, '');
-  const audience = String(env.ACCESS_AUD || '').trim();
-  if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/i.test(team) || !audience) {
+  const audiences = String(env.ACCESS_AUD || '').split(',').map((item) => item.trim()).filter(Boolean);
+  if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/i.test(team) || !audiences.length) {
     throw new AccessConfigError();
   }
   const sections = token.split('.');
@@ -26,7 +26,8 @@ export async function verifyAccessJwt(request, env, fetcher = fetch) {
     const claims = JSON.parse(decoder.decode(decodeBase64Url(sections[1])));
     if (header.alg !== 'RS256' || !header.kid || typeof header.kid !== 'string') return null;
     const now = Math.floor(Date.now() / 1000);
-    if (claims.iss !== team || !(Array.isArray(claims.aud) ? claims.aud.includes(audience) : claims.aud === audience) || typeof claims.exp !== 'number'
+    const audList = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (claims.iss !== team || !audiences.some((aud) => audList.includes(aud)) || typeof claims.exp !== 'number'
         || now >= claims.exp || (claims.nbf !== undefined && now < claims.nbf)
         || !claims.sub || typeof claims.email !== 'string') return null;
     const keyResponse = await fetcher(team + '/cdn-cgi/access/certs');
