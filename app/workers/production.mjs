@@ -37,13 +37,26 @@ async function publicEntry(request, env) {
   return response;
 }
 
-function verifyWorkspaceSessionCookie(request, env) {
+function extractAccessCookieToken(request) {
   const cookie = request.headers.get("Cookie") || "";
-  const token = cookie.split(";").map(pair => pair.trim()).find(pair => pair.startsWith("CF_Authorization="))
-    ?.slice("CF_Authorization=".length);
+  return cookie.split(";").map(pair => pair.trim()).find(pair => pair.startsWith("CF_Authorization="))
+    ?.slice("CF_Authorization=".length) || "";
+}
+
+function verifyWorkspaceSessionCookie(request, env) {
+  const token = extractAccessCookieToken(request);
   return token ? verifyAccessJwt(new Request(request.url, {
     headers: { "Cf-Access-Jwt-Assertion": token },
   }), env).catch(() => null) : null;
+}
+
+function withAccessAssertion(request) {
+  if (request.headers.get("Cf-Access-Jwt-Assertion")) return request;
+  const token = extractAccessCookieToken(request);
+  if (!token) return request;
+  const headers = new Headers(request.headers);
+  headers.set("Cf-Access-Jwt-Assertion", token);
+  return new Request(request, { headers });
 }
 
 async function workspaceSession(request, env) {
@@ -75,7 +88,7 @@ export default {
         || await verifyWorkspaceSessionCookie(request, env);
       return sheetTabsResponse(request, identity);
     }
-    const cmsResponse = await cmsGateway(request, env);
+    const cmsResponse = await cmsGateway(withAccessAssertion(request), env);
     if (cmsResponse) return cmsResponse;
     const entry = await publicEntry(request, env);
     if (entry) return entry;
