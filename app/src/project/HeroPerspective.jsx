@@ -25,6 +25,8 @@ export default function HeroPerspective({
    .filter(item => item.unitCode !== unitCode)
    .map(item => ({
     unitCode: item.unitCode,
+    unitType: item.unitType || '',
+    unitTypeKey: item.unitTypeKey || '',
     geometryKind: item.geometryKind || 'standard',
     svgList: normalizedPolygonsToSvgStrings(item.polygons, asset.width, asset.height)
    }))
@@ -63,7 +65,7 @@ export default function HeroPerspective({
          className="pf-hero-guide-unit"
          role={onSelectUnit ? 'button' : undefined}
          tabIndex={onSelectUnit ? 0 : undefined}
-         aria-label={'Chọn căn ' + item.unitCode}
+         aria-label={'Chọn căn ' + item.unitCode + (item.unitType ? ' · ' + item.unitType : '')}
          onMouseEnter={() => onHoverUnit?.(item.unitCode)}
          onClick={() => onSelectUnit?.(item.unitCode)}
          onKeyDown={e => {
@@ -73,12 +75,13 @@ export default function HeroPerspective({
           }
          }}
         >
-         <title>{item.unitCode}</title>
+         <title>{item.unitType ? `${item.unitCode} · ${item.unitType}` : item.unitCode}</title>
          {item.svgList.map((points, idx) => (
           <polygon
            key={idx}
            points={points}
            className="pf-hero-guide-polygon"
+           data-unit-type={item.unitTypeKey || undefined}
            strokeWidth={guideStrokeWidth}
           />
          ))}

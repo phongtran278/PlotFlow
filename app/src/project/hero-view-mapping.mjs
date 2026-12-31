@@ -1,5 +1,6 @@
 import {ISP_PROJECT} from './detail-design.mjs';
 import {HERO_VIEWS} from './hero-views.mjs';
+import {ISP_VIEW_1_UNITS} from './hero-mappings/isp-view-1.mjs';
 import {ISP_VIEW_2_UNITS} from './hero-mappings/isp-view-2.mjs';
 import {ISP_VIEW_3_UNITS} from './hero-mappings/isp-view-3.mjs';
 
@@ -154,22 +155,23 @@ export function mergeUnitViewMaps(...unitMaps) {
  return Object.freeze(merged);
 }
 
-// Verified mapping for Imperia Sensa Park:
+// Verified mapping for Imperia Sensa Park across all 3 private Azure Blob perspectives:
+// - View 1 (1920x1080): Wide aerial overview (212 visible units: 38 brand-new Sensa B courtyard units peeking through
+//   the gap/above roof + 174 multi-view units across Sensa A & Sensa B).
 // - View 2 (1920x1080): Discovery 3D perspective (221 visible units) + default overview fallback (no red highlight).
-// - View 3 (1920x1341): North elevation of Sensa A facing Sông Rạch Chiếc (137 clearly visible units; 23 corner units
-//   in pos_a_13 appear on both View 2 and View 3, prioritizing View 3 for clarity while allowing manual switching to View 2).
-// - Total: 335/922 units mapped (312 single-view, 23 multi-view); 587 remaining units safely fall back to View 2 overview.
+// - View 3 (1920x1341): Straight-on North elevation of Sensa A (137 visible units).
+// - Total: 373/922 units mapped across View 1 + View 2 + View 3; 549 occluded units safely fall back to View 2 overview.
 export const ISP_HERO_VIEW_MAPPING = Object.freeze({
  schemaVersion: HERO_MAPPING_SCHEMA_VERSION,
  projectId: ISP_PROJECT,
  defaultOverviewViewKey: 'view-2',
- views: Object.freeze(HERO_VIEWS.map((view, index) => Object.freeze({
+ views: Object.freeze(HERO_VIEWS.map(view => Object.freeze({
   key: view.key,
   label: view.label,
-  priority: view.key === 'view-2' ? 2 : view.key === 'view-3' ? 1 : index + 3,
+  priority: view.key === 'view-3' ? 1 : view.key === 'view-2' ? 2 : 3,
   isOverviewFallback: view.key === 'view-2'
  }))),
- units: mergeUnitViewMaps(ISP_VIEW_2_UNITS, ISP_VIEW_3_UNITS),
+ units: mergeUnitViewMaps(ISP_VIEW_1_UNITS, ISP_VIEW_2_UNITS, ISP_VIEW_3_UNITS),
  rules: Object.freeze([])
 });
 

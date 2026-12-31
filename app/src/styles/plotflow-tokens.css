@@ -148,4 +148,10 @@
   --pf-hero-guide-fill: rgba(255, 255, 255, 0.12);
   --pf-hero-guide-stroke: rgba(255, 255, 255, 0.62);
   --pf-hero-guide-hover-fill: rgba(255, 255, 255, 0.38);
+  --pf-hero-type-studio: #06b6d4;
+  --pf-hero-type-1pn: #84cc16;
+  --pf-hero-type-2pn: #3b82f6;
+  --pf-hero-type-2pn-plus: #a855f7;
+  --pf-hero-type-3pn: #f59e0b;
+  --pf-hero-type-duplex: #ec4899;
 }

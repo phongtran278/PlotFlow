@@ -82,9 +82,30 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
  const effectiveAssets=assetsFor(unit,masterUnit,assets);
  const [showAxisGuide,setShowAxisGuide]=useState(false);
  const [hoveredHeroUnit,setHoveredHeroUnit]=useState('');
- const guideUnits=useMemo(()=>mappedUnitsForHeroView(activeHeroMapping,effectiveAssets.hero?.key),[activeHeroMapping,effectiveAssets.hero?.key]);
+ const unitTypeKey=type=>{
+  const t=String(type??'').trim().toLowerCase();
+  if(t.includes('duplex'))return 'duplex';
+  if(t.includes('studio'))return 'studio';
+  if(t.startsWith('1pn'))return '1pn';
+  if(t.startsWith('2pn+'))return '2pn+';
+  if(t.startsWith('2pn'))return '2pn';
+  if(t.startsWith('3pn'))return '3pn';
+  return '';
+ };
+ const rowByCode=useMemo(()=>new Map(rows.map(r=>[r.values.unit_code,r])),[rows]);
+ const guideUnits=useMemo(()=>mappedUnitsForHeroView(activeHeroMapping,effectiveAssets.hero?.key).map(item=>{
+  const row=rowByCode.get(item.unitCode);
+  const unitType=row?.master?.unit_type??row?.values?.unit_type??'';
+  return {...item,unitType,unitTypeKey:unitTypeKey(unitType)};
+ }),[activeHeroMapping,effectiveAssets.hero?.key,rowByCode]);
+ const guideLegend=useMemo(()=>{
+  const labels={studio:'Studio','1pn':'1PN+','2pn':'2PN','2pn+':'2PN+','3pn':'3PN',duplex:'Duplex'};
+  const present=new Set(guideUnits.map(u=>u.unitTypeKey).filter(Boolean));
+  return Object.entries(labels).filter(([key])=>present.has(key));
+ },[guideUnits]);
+ const hoveredRow=hoveredHeroUnit?rowByCode.get(hoveredHeroUnit):null;
  const openUnitByCode=unitCode=>{
-  const target=rows.find(r=>r.values.unit_code===unitCode);
+  const target=rowByCode.get(unitCode);
   if(!target)return;
   if(embedded)onSelect?.(target.id);else setChosen(target.id);
  };
@@ -170,8 +191,13 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
       </PFSelect>
       {!heroCatalog||heroCatalog.state==='loading'?<p className="pf-workspace-note" role="status">Đang tải kho phối cảnh…</p>:heroCatalog.state==='error'||heroViews.length!==HERO_VIEWS.length?<><p className="pf-workspace-note" role="status">Đã tải {heroViews.length}/3 phối cảnh. Kiểm tra kho ảnh dự án.</p><PFButton onClick={()=>setCatalogRetry(n=>n+1)}>Tải lại phối cảnh</PFButton></>:<p className="pf-workspace-note">{currentHero.mode==='auto-mapped'?`Tự động · ${currentHero.asset.label}`+(currentHero.matchedViews.length>1?` · có trên ${currentHero.matchedViews.length} góc nhìn`:'')+(currentHero.geometryKind==='duplex'?' · Duplex':currentHero.geometryKind==='corner'?' · Căn góc':''):currentHero.mode==='manual-mapped'?`Thủ công · ${currentHero.asset.label} · đang hiện vị trí`:currentHero.mode==='manual-unmapped'?`Thủ công · ${currentHero.asset.label} · chưa có tọa độ trên góc này`:currentHero.mode==='overview-fallback'?`Phối cảnh tổng thể (${currentHero.asset.label}) · chưa có tọa độ highlight`:'Chưa có mapping phối cảnh cho căn này · chờ dữ liệu xác minh.'}</p>}
       {guideUnits.length>0&&<>
-       <PFButton aria-pressed={showAxisGuide} onClick={()=>{setShowAxisGuide(v=>!v);setHoveredHeroUnit('')}}>{showAxisGuide?'Ẩn lưới đối chiếu trục căn':'Hiện lưới đối chiếu trục căn ('+guideUnits.length+' căn)'}</PFButton>
-       {showAxisGuide&&<p className="pf-workspace-note">{hoveredHeroUnit?`Đang trỏ: ${hoveredHeroUnit} · bấm để chuyển nhanh`:'Chỉ hiện khi xem trước (không xuất vào PNG). Bấm trực tiếp lên tòa nhà để chọn căn.'}</p>}
+       <PFButton aria-pressed={showAxisGuide} onClick={()=>{setShowAxisGuide(v=>!v);setHoveredHeroUnit('')}}>{showAxisGuide?'Ẩn lưới phân loại căn 3D':'Hiện lưới phân loại căn 3D ('+guideUnits.length+' căn)'}</PFButton>
+       {showAxisGuide&&<>
+        <div className="pf-hero-legend" aria-label="Chú thích màu loại căn">
+         {guideLegend.map(([key,label])=><span className="pf-hero-legend-item" key={key}><span className="pf-hero-legend-dot" data-unit-type={key}/>{label}</span>)}
+        </div>
+        <p className="pf-workspace-note">{hoveredHeroUnit?`Đang trỏ: ${hoveredHeroUnit}`+(hoveredRow?.master?.unit_type?` · ${hoveredRow.master.unit_type}`:'')+(hoveredRow?.master?.view?` · ${hoveredRow.master.view}`:'')+' · bấm để chọn':'Chỉ hiện khi xem trước (không xuất vào PNG). Bấm trực tiếp lên tòa nhà để chọn căn.'}</p>
+       </>}
       </>}
      </div>}
      {design&&<PriceLayoutPreview custom count={draft.count} disabled={!design.editable} onChange={count=>update(d=>({...d,count}))}/>}
