@@ -87,6 +87,8 @@ export default function DesignSaveControls() {
 
   const noticeText = notice && designSaveNotice(notice, t);
   const scopeText = designSaveNotice(state.context, t).subtitle;
+  const scopeKind = state.context?.mode === "overview" ? t("Tổng thể") : t("Chi tiết");
+  const scopeLabel = [scopeKind, scopeText].filter(Boolean).join(" · ");
   const previous = state.lastSaved;
   const timestamp = previous && new Date(previous.at);
   const lastSaved = previous?.by && Number.isFinite(timestamp?.getTime()) && t(
@@ -99,9 +101,10 @@ export default function DesignSaveControls() {
   const error = state.dirty && (state.conflicts.length ? errors.conflict : result !== "conflict" && errors[result]);
   const disabled = !state.dirty || pending || !state.writable || state.conflicts.some(item => !choices[item.id]);
   const label = t(state.saving ? "Saving…" : pending ? "Waiting for sync…" : !state.dirty && previous ? "Saved" : state.conflicts.length ? "Review changes" : "Save");
+  const buttonTitle = [t("Save design (Ctrl/Cmd+S)"), scopeLabel, lastSaved].filter(Boolean).join("\n");
   return (
     <div className="pf-design-save" ref={root} data-dirty={state.dirty ? "true" : "false"}>
-      <SaveDesignButton dirty={state.dirty} onClick={() => {
+      <SaveDesignButton dirty={state.dirty} title={buttonTitle} onClick={() => {
           if (state.conflicts.length && state.conflicts.some(item => !choices[item.id])) {
             if (popover.current) popover.current.open = true;
           } else void save();
@@ -109,13 +112,13 @@ export default function DesignSaveControls() {
         {label}
       </SaveDesignButton>
       <details className="pf-design-save-details" ref={popover}>
-        <summary ref={trigger} className="pf-design-save-trigger" aria-label={t("Save details")} title={t("Save details")}>
+        <summary ref={trigger} className="pf-design-save-trigger" aria-label={t("Save details")} title={lastSaved || t("Save details")}>
           <span aria-hidden="true">⌄</span>
           {state.dirty && <span className="pf-design-save-dot" aria-hidden="true" />}
         </summary>
         <div className="pf-design-save-panel">
           <strong>{t("Design save")}</strong>
-          {scopeText && <p className="pf-design-save-meta">{scopeText}</p>}
+          {scopeLabel && <p className="pf-design-save-meta">{scopeLabel}</p>}
           {lastSaved && <p className="pf-design-save-meta">{lastSaved}</p>}
           <p role="status">{t(error || status)}</p>
           {state.conflicts.length > 0 && <section className="pf-design-conflict">

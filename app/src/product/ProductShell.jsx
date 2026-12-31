@@ -221,8 +221,8 @@ function ProductShellContent({ projects, children, onExitWorkspace, exclusiveEdi
       const sameProject = screen === "project" && next.screen === "project" && next.project.id === project.id;
       const switchingView = sameProject && isWorkspaceViewSwitch(mode, next.mode);
       const changingGroup = sameProject && mode === "overview" && next.mode === "overview" && next.handover !== requestedGroup;
-      if (!switchingView && (!sameProject || mode !== next.mode || changingGroup)
-          && !confirmLeaveDesignDraft({ all: !changingGroup, overview: changingGroup })) {
+      if (!switchingView && !changingGroup && (!sameProject || mode !== next.mode)
+          && !confirmLeaveDesignDraft({ all: true })) {
         writeProductRoute(screen, project, mode, { replace: true, basePath, handover: requestedGroup });
         return;
       }
@@ -410,7 +410,6 @@ function ProductShellContent({ projects, children, onExitWorkspace, exclusiveEdi
   }
 
   function selectOverviewGroup(group) {
-    if (mode === "overview" && group !== overviewGroup && !confirmLeaveDesignDraft({ overview: true })) return;
     writeProductRoute("project", project, "overview", { basePath, handover: group });
     setRequestedGroup(group);
   }
