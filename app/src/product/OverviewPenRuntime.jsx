@@ -1,10 +1,11 @@
-import { usesManualDesignSave } from "../project/CloudProjectState.js";
+import {createPenPreset} from './penPreset.js';
+import { getDesignDraftStatus, usesManualDesignSave } from "../project/CloudProjectState.js";
 import { localizeRuntime, t as uiText } from "../i18n/language.js";
 import { useEffect } from "react";
 import { useProjectContext } from "../project/ProjectContext.jsx";
 import "./OverviewPenRuntime.css";
 import { detectOverviewShape } from "./overviewAutoShape.js";
-import { pageToStage, stageToPage, addAutoShape } from "./overviewAutoShapeGeometry.js";
+import { pageToStage, stageToPage, addAutoShape, highlightSource, editedHighlight, replaceAutomaticHighlight, highlightPresetPoints, highlightHistoryChange, applyHighlightHistory, NATIVE_AUTO_GEOMETRY_VERSION, needsNativeAutoUpgrade } from "./overviewAutoShapeGeometry.js";
 import { normalizeUnitCode } from "../floorplan/unitCodeCompat.js";
 
 const SHAPES_DOMAIN = "overview-highlight-shapes";
@@ -62,7 +63,9 @@ function readShapes(storage) {
       style: normalizeStyle(shape.style),
       ...(shape.unitCode ? { unitCode: normalizeUnitCode(shape.unitCode) } : {}),
       ...(shape.autoSource === "native-masterplan" ? { autoSource: shape.autoSource } : {}),
+      ...(shape.shapeSource === "manual" || shape.shapeSource === "auto" ? { shapeSource: shape.shapeSource } : {}),
       ...(Array.isArray(shape.pagePoints) ? { pagePoints: shape.pagePoints } : {}),
+      ...(Number.isInteger(shape.autoGeometryVersion) ? { autoGeometryVersion: shape.autoGeometryVersion } : {}),
     }));
 }
 
@@ -101,6 +104,12 @@ export default function OverviewPenRuntime() {
     let anchorLayer = null;
     let button = null;
     let autoButton = null;
+    let resetButton = null;
+    const histories=new Map();
+    let draftFuture=[];
+    let presetSelect = null;
+    let drawTool = "pen";
+    let presetDrag = null;
     let autoStatus = null;
     let doneButton = null;
     let styleMenu = null;
@@ -118,9 +127,18 @@ export default function OverviewPenRuntime() {
     let autoBusy = false;
     let autoBatchTimer = 0;
     const attemptedAutoShapes = new Set();
+    const autoFailures = new Set();
+    const migrationFailures = new Set();
+    const migrationStarted = new Set();
+    const nativeUpgradeEnabled = () => stage?.dataset.overviewProjectId === "vinhomes-saigon-park" && !stage.dataset.overviewManifestUrl;
+    const upgradeScope = () => JSON.stringify([stage?.dataset.overviewProjectId,stage?.dataset.overviewInventory,stage?.dataset.overviewGroup]);
+    let detectingKey = null;
+    const lotKey = code => JSON.stringify([stage?.dataset.overviewProjectId, stage?.dataset.overviewInventory, stage?.dataset.overviewManifestUrl, stage?.dataset.overviewTileBase, stage?.dataset.overviewTileVersion, stage?.dataset.overviewGroup, code]);
     let retryRaf = 0;
     let retryCount = 0;
     let domObserver = null;
+    let activeAnchorObserver = null;
+    let stageResizeObserver = null;
 
     const manualSave = usesManualDesignSave();
     if (!manualSave) {
@@ -129,7 +147,7 @@ export default function OverviewPenRuntime() {
     }
 
     const escapeAttr = (value) => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-    const pointsAttr = (points) => points.map((point) => `${point.x.toFixed(4)},${point.y.toFixed(4)}`).join(" ");
+    const pointsAttr = (points) => points.map((point) => `${point.x.toFixed(8)},${point.y.toFixed(8)}`).join(" ");
     const pointDistance = (a, b) => (!a || !b) ? Number.POSITIVE_INFINITY : Math.hypot(a.x - b.x, a.y - b.y);
 
     function emitHighlightsChanged(automatic = false) {
@@ -252,8 +270,10 @@ export default function OverviewPenRuntime() {
         start,
         bounds,
         points: shape.points.map((point) => ({ ...point })),
+        before:shapes,
       };
       stage?.classList.add("pf-highlight-transforming");
+      syncResetButton();
       window.addEventListener("pointermove", onTransformPointerMove, true);
       window.addEventListener("pointerup", onTransformPointerUp, true);
       window.addEventListener("pointercancel", onTransformPointerUp, true);
@@ -296,7 +316,9 @@ export default function OverviewPenRuntime() {
     function onTransformPointerUp(event) {
       if (!transformDrag || event.pointerId !== transformDrag.pointerId) return;
       event.preventDefault();
+      const before=transformDrag.before;
       transformDrag = null;
+      recordHistory(before);
       stage?.classList.remove("pf-highlight-transforming");
       window.removeEventListener("pointermove", onTransformPointerMove, true);
       window.removeEventListener("pointerup", onTransformPointerUp, true);
@@ -307,8 +329,26 @@ export default function OverviewPenRuntime() {
     }
 
     function renderAnchors() {
+      syncResetButton();
       if (!anchorLayer) return;
       anchorLayer.innerHTML = "";
+      if (presetDrag) {
+        if (draft.length >= 3) {
+          const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          svg.classList.add("pf-pen-preset-preview");
+          svg.setAttribute("viewBox", `0 0 ${stage.clientWidth} ${stage.clientHeight}`);
+          svg.setAttribute("preserveAspectRatio", "none");
+          svg.style.width=`${stage.clientWidth}px`; svg.style.height=`${stage.clientHeight}px`;
+          const polygon = document.createElementNS(svg.namespaceURI, "polygon");
+          polygon.setAttribute("points", draft.map(p=>{const q=screenPoint(p);return `${q.x},${q.y}`;}).join(" "));
+          polygon.setAttribute("fill", currentStyle.fill);
+          polygon.setAttribute("fill-opacity", String(currentStyle.fillOpacity));
+          polygon.setAttribute("stroke", "#ffffff");
+          polygon.setAttribute("stroke-width", "1.5");
+          svg.appendChild(polygon); anchorLayer.appendChild(svg);
+        }
+        return;
+      }
       if (draft.length) {
         draft.forEach((point, index) => {
           const pos = screenPoint(point);
@@ -376,9 +416,10 @@ export default function OverviewPenRuntime() {
           event.preventDefault();
           event.stopPropagation();
           event.stopImmediatePropagation?.();
-          vertexDrag = { index, pointerId: event.pointerId, node };
+          vertexDrag = { index, pointerId: event.pointerId, node, before:shapes };
+          syncResetButton();
           node.classList.add("is-dragging");
-          node.setPointerCapture?.(event.pointerId);
+          stage.setPointerCapture?.(event.pointerId);
         });
         anchorLayer.appendChild(node);
       });
@@ -397,44 +438,74 @@ export default function OverviewPenRuntime() {
     }
     function updateGeometry(shape,points) {
       const b=overviewBounds();
-      return {...shape,points,...(shape.pagePoints && b ? {pagePoints:points.map(q=>stageToPage(q,b))}: {})};
+      return editedHighlight(shape, points, shape.pagePoints && b ? points.map(q=>stageToPage(q,b)) : null);
     }
     async function onAutoShape(event) {
-      const {code:rawCode,stage:requestedStage,status,automatic=false}=event.detail||{};
+      const {code:rawCode,stage:requestedStage,status,automatic=false,retryExisting=false,resetManualToAuto=false,upgradeLegacy=false}=event.detail||{};
       const code=normalizeUnitCode(rawCode);
       if (!code||!stage||stage!==requestedStage||!stage.isConnected) return;
-      if (stage.dataset.overviewAutoShape!=="true" || stage.dataset.overviewRenderMode!=="raster") {status?.("Native Masterplan required");return;}
-      if (draft.length||vertexDrag||transformDrag) {status?.("Finish current highlight edit first");return;}
-      if (autoBusy) {status?.("Auto Shape already running");return;}
-      const existing=shapes.find(s=>s.unitCode===code && s.autoSource==="native-masterplan");
-      if (existing) {
-        if (!automatic) {
-          if (manualSave) saveShapes(storage, shapes);
-          selectShape(existing.id);
-        }
+      if (presetDrag||draft.length||vertexDrag||transformDrag) {status?.("Finish current highlight edit first");return;}
+      const owners=highlightOwners();
+      const owned=shapes.filter(s=>normalizeUnitCode(s.unitCode || owners[s.id])===code);
+      const existing=owned[0];
+      const canRetry=retryExisting && !automatic && owned.length===1 && highlightSource(existing)==="auto";
+      const canReset=resetManualToAuto && !automatic && owned.length===1 && highlightSource(existing)==="manual";
+      const canUpgrade=automatic && upgradeLegacy && nativeUpgradeEnabled() && needsNativeAutoUpgrade(owned);
+      if (upgradeLegacy && (!canUpgrade || (manualSave && !getDesignDraftStatus().writable))) return;
+      if (resetManualToAuto && !canReset) {status?.("Reset requires exactly one manual highlight for this lot");return;}
+      if (existing && !canRetry && !canReset && !canUpgrade) {
+        if (!automatic) selectShape(existing.id);
         status?.("Existing highlight selected");
         return;
       }
+      if (autoBusy) {status?.("Auto Shape already running");return;}
+      if (stage.dataset.overviewAutoShape!=="true" || stage.dataset.overviewRenderMode!=="raster") {status?.("Native Masterplan required");return;}
       const group=stage.dataset.overviewGroup;
+      const sourceKey=()=>JSON.stringify([stage.dataset.overviewProjectId,stage.dataset.overviewInventory,stage.dataset.overviewManifestUrl,stage.dataset.overviewTileBase,stage.dataset.overviewTileVersion,stage.dataset.overviewRasterSource]);
+      const source=sourceKey();
       const ticket=++autoSequence;
-      const current=()=>!disposed && ticket===autoSequence && stage===requestedStage && stage.isConnected && stage.dataset.overviewGroup===group && (automatic || normalizeUnitCode(stage.dataset.pfActiveAnchor)===code);
+      const current=()=>!disposed && ticket===autoSequence && stage===requestedStage && stage.isConnected && stage.dataset.overviewGroup===group && sourceKey()===source && (automatic || normalizeUnitCode(stage.dataset.pfActiveAnchor)===code);
       autoBusy=true;
+      const key = lotKey(code);
+      detectingKey = key;
+      autoFailures.delete(key);
+      if (canUpgrade) migrationFailures.delete(key);
+      render();
       if (autoButton) autoButton.disabled = true;
       status?.("Detecting shape…");
       try {
-        const pagePoints=await detectOverviewShape(code,current,stage.dataset.overviewInventory);
-        if(!pagePoints||!current()) return;
+        const pagePoints=await detectOverviewShape(code,current,stage.dataset.overviewInventory,requestedStage);
+        if(!pagePoints||!current()) { attemptedAutoShapes.delete(key); if(canReset && current()) status?.("Reset failed; manual highlight kept"); return; }
+        if (canUpgrade && manualSave && !getDesignDraftStatus().writable) { attemptedAutoShapes.delete(key); return; }
         const b=overviewBounds();
-        if(!b || draft.length || vertexDrag || transformDrag) throw Error("Overview changed; retry Auto Shape");
-        const shape={id:`auto-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,unitCode:code,autoSource:"native-masterplan",pagePoints,points:pagePoints.map(q=>pageToStage(q,b)),style:{...currentStyle}};
-        const next=addAutoShape(shapes,shape);
+        if(!b || (automatic && active) || presetDrag || draft.length || vertexDrag || transformDrag) { attemptedAutoShapes.delete(key); status?.("Overview changed; retry Auto Shape"); return; }
+        const shape={id:`auto-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,unitCode:code,autoSource:"native-masterplan",shapeSource:"auto",pagePoints,points:pagePoints.map(q=>pageToStage(q,b)),style:{...currentStyle},...(nativeUpgradeEnabled()?{autoGeometryVersion:NATIVE_AUTO_GEOMETRY_VERSION}:{})};
+        let next;
+        if (canRetry || canReset || canUpgrade) {
+          // A user edit or duplicate while detection was running must always win.
+          if (canUpgrade && !needsNativeAutoUpgrade(shapes.filter(s=>normalizeUnitCode(s.unitCode || highlightOwners()[s.id])===code))) return;
+          const replaced=replaceAutomaticHighlight(shapes,existing,shape,{allowManualReset:canReset});
+          if (!replaced) {if(canUpgrade)attemptedAutoShapes.delete(key);status?.("Overview changed; retry Auto Shape");return;}
+          next={shapes:replaced,id:existing.id};
+        } else {
+          if (shapes.some(s=>normalizeUnitCode(s.unitCode || highlightOwners()[s.id])===code)) return;
+          next=addAutoShape(shapes,shape);
+        }
+        const before=shapes;
         shapes=next.shapes;
-        if (!automatic || !manualSave) saveShapes(storage, shapes);
+        if (!automatic) recordHistory(before);
+        if (!manualSave || getDesignDraftStatus().writable) saveShapes(storage, shapes);
         if (automatic) { render(); emitHighlightsChanged(true); }
         else selectShape(next.id);
         status?.("Auto Shape ready · drag corners to refine");
-      } catch(error) {if(current()) status?.(error.message||"Auto Shape failed");}
-      finally {autoBusy=false; if (autoButton) autoButton.disabled = false;}
+      } catch(error) {
+        if(current()) { autoFailures.add(key); if(canUpgrade)migrationFailures.add(key); status?.(canReset?"Reset failed; manual highlight kept":error.message||"Auto Shape failed"); }
+      }
+      finally {
+        autoBusy=false; detectingKey=null;
+        if (autoButton) autoButton.disabled = false;
+        if (!disposed && stage?.isConnected) render();
+      }
     }
 
     function scheduleDefaultAutoShapes(delay = 140) {
@@ -442,27 +513,84 @@ export default function OverviewPenRuntime() {
       autoBatchTimer = window.setTimeout(async () => {
         if (disposed || !stage?.isConnected || stage.dataset.overviewAutoShape !== "true" ||
             stage.dataset.overviewRenderMode !== "raster") return;
-        if (autoBusy || draft.length || vertexDrag || transformDrag || !overviewBounds()) {
+        if (autoBusy || active || draft.length || vertexDrag || transformDrag || !overviewBounds()) {
           scheduleDefaultAutoShapes(300);
           return;
         }
         const group = stage.dataset.overviewGroup;
-        const active = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
-        if (!active || active.dataset.overviewGroup !== group) return;
+        const activeLayer = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
+        if (!activeLayer || activeLayer.dataset.overviewGroup !== group) return;
         const owners = highlightOwners();
-        const next = Array.from(active.querySelectorAll(".pf-live-sales-callout"), card => normalizeUnitCode(card.dataset.unitCode))
-          .find(code => code && !attemptedAutoShapes.has(`${group}:${code}`) &&
-            !shapes.some(shape => normalizeUnitCode(shape.unitCode || owners[shape.id]) === code));
-        if (!next) return;
-        attemptedAutoShapes.add(`${group}:${next}`);
-        await onAutoShape({ detail: { code: next, stage, automatic: true } });
-        if (!stage?.isConnected || stage.dataset.overviewGroup !== group) attemptedAutoShapes.delete(`${group}:${next}`);
+        const candidates=Array.from(activeLayer.querySelectorAll(".pf-live-sales-callout"), card => normalizeUnitCode(card.dataset.unitCode));
+        const matching=code=>shapes.filter(shape=>normalizeUnitCode(shape.unitCode || owners[shape.id])===code);
+        const eligible=code=>code && !attemptedAutoShapes.has(lotKey(code));
+        // Prioritize versioned upgrades of existing native Auto records. Manual and duplicates never enter this queue.
+        const legacy=nativeUpgradeEnabled()?candidates.find(code=>eligible(code)&&needsNativeAutoUpgrade(matching(code))):null;
+        if (legacy && manualSave && !getDesignDraftStatus().writable) {scheduleDefaultAutoShapes(1000);return;}
+        const next=legacy || candidates.find(code=>eligible(code)&&!matching(code).length);
+        if (!next) {renderMigrationProgress();return;}
+        const key = lotKey(next);
+        if (legacy) migrationStarted.add(upgradeScope());
+        attemptedAutoShapes.add(key);
+        await onAutoShape({ detail: { code: next, stage, automatic: true, upgradeLegacy:Boolean(legacy) } });
+        renderMigrationProgress();
+        if (!stage?.isConnected || lotKey(next) !== key) attemptedAutoShapes.delete(key);
         if (!disposed) scheduleDefaultAutoShapes(40);
       }, delay);
     }
 
+    function autoMigrationCounts(activeCards, owners) {
+      const counts={current:0,legacy:0,manual:0,failed:0,other:0};
+      if (!nativeUpgradeEnabled()) return counts;
+      for (const card of activeCards?.querySelectorAll(".pf-live-sales-callout") || []) {
+        const code=normalizeUnitCode(card.dataset.unitCode);
+        const matching=shapes.filter(s=>normalizeUnitCode(s.unitCode||owners[s.id])===code);
+        if(matching.some(s=>highlightSource(s)==="manual"))counts.manual++;
+        else if(needsNativeAutoUpgrade(matching)){counts.legacy++;if(migrationFailures.has(lotKey(code)))counts.failed++;}
+        else if(matching.length===1 && highlightSource(matching[0])==="auto")counts.current++;
+        else counts.other++;
+      }
+      return counts;
+    }
+    function renderMigrationProgress() {
+      if (!stage?.isConnected || !nativeUpgradeEnabled() || !migrationStarted.has(upgradeScope()) || !autoStatus) return;
+      const counts=autoMigrationCounts(stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)"),highlightOwners());
+      delete autoStatus.dataset.uiText;
+      autoStatus.textContent=`${uiText("Auto geometry updated")} ${counts.current}/${counts.current+counts.legacy} · ${uiText("Manual unchanged")} ${counts.manual}${counts.failed ? ` · ${uiText("Kept old Auto")} ${counts.failed}` : ""}`;
+    }
+    function renderLotSources(activeCards, owners) {
+      const statuses = {};
+      for (const card of activeCards?.querySelectorAll(".pf-live-sales-callout") || []) {
+        const code = normalizeUnitCode(card.dataset.unitCode);
+        if (!code) continue;
+        const matching = shapes.filter(shape => normalizeUnitCode(shape.unitCode || owners[shape.id]) === code);
+        const key = lotKey(code);
+        statuses[code] = detectingKey === key ? "pending"
+          : matching.length ? (matching.some(shape => highlightSource(shape) === "manual") ? "manual" : "auto")
+          : autoFailures.has(key) || attemptedAutoShapes.has(key) || stage.dataset.overviewAutoShape !== "true" || stage.dataset.overviewRenderMode !== "raster" ? "missing" : "waiting";
+      }
+      if(nativeUpgradeEnabled()) stage.dataset.pfAutoUpgrade=JSON.stringify(autoMigrationCounts(activeCards,owners));
+      else delete stage.dataset.pfAutoUpgrade;
+      const encoded = JSON.stringify(statuses);
+      if (stage.dataset.pfLotSources !== encoded) {
+        stage.dataset.pfLotSources = encoded;
+        window.dispatchEvent(new CustomEvent("pf-overview-lot-sources-changed"));
+      }
+    }
+
+    function syncLayerFrame() {
+      if (!stage?.isConnected || !layer?.isConnected) return false;
+      // Use the same integer client frame as raster fit, not fractional CSS percentages.
+      const width=`${stage.clientWidth}px`,height=`${stage.clientHeight}px`;
+      if(layer.style.width===width&&layer.style.height===height)return false;
+      layer.style.width=width;layer.style.height=height;
+      return true;
+    }
+
     function render() {
       if (!layer) return;
+      syncLayerFrame();
+      syncResetButton();
       const activeCards = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
       const codes = new Set(Array.from(activeCards?.querySelectorAll(".pf-live-sales-callout") || [],
         card => normalizeUnitCode(card.dataset.unitCode)));
@@ -472,8 +600,9 @@ export default function OverviewPenRuntime() {
         if (code && !codes.has(code)) return "";
         const style = normalizeStyle(shape.style);
         const selected = String(shape.id) === String(selectedId) ? " is-selected" : "";
-        return `<polygon class="pf-pen-shape${selected}" data-pen-shape-id="${escapeAttr(shape.id)}" data-unit-code="${escapeAttr(code)}" points="${pointsAttr(shape.points)}" fill="${style.fill}" fill-opacity="${style.fillOpacity}" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-opacity="${style.outline ? style.strokeOpacity : 0}" vector-effect="non-scaling-stroke" />`;
+        return `<polygon class="pf-pen-shape${selected}" data-pen-shape-id="${escapeAttr(shape.id)}" data-unit-code="${escapeAttr(code)}" data-highlight-source="${highlightSource(shape)}" data-auto-geometry-version="${Number.isInteger(shape.autoGeometryVersion)?shape.autoGeometryVersion:""}" points="${pointsAttr(shape.points)}" fill="${style.fill}" fill-opacity="${style.fillOpacity}" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-opacity="${style.outline ? style.strokeOpacity : 0}" vector-effect="non-scaling-stroke" />`;
       }).join("");
+      renderLotSources(activeCards, owners);
       renderAnchors();
     }
 
@@ -484,10 +613,11 @@ export default function OverviewPenRuntime() {
       renderAnchors();
     }
 
-    function finish() {
+    function finish({replacePreset=false,unitCode=null}={}) {
       const points = cleanedDraft();
       if (points.length >= 3) {
-        const selectedCode = normalizeUnitCode(stage?.dataset.pfActiveAnchor);
+        const before=shapes;
+        const selectedCode = normalizeUnitCode(unitCode ?? stage?.dataset.pfActiveAnchor);
         const hasSelectedUnit = Array.from(stage?.querySelectorAll(".pf-live-overview-callouts:not(.pf-callouts-leaving) .pf-live-sales-callout") || [])
           .some(card => normalizeUnitCode(card.dataset.unitCode) === selectedCode);
         const bounds = overviewBounds();
@@ -495,22 +625,35 @@ export default function OverviewPenRuntime() {
         const shape = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           points: points.map((point) => ({ ...point })),
+          shapeSource: "manual",
           ...(hasSelectedUnit && selectedCode ? { unitCode: selectedCode } : {}),
           ...(pagePoints.length && pagePoints.every(({ x, y }) => x >= 0 && x <= 1 && y >= 0 && y <= 1) ? { pagePoints } : {}),
           style: { ...currentStyle, outline: false },
         };
-        shapes = [...shapes, shape];
+        if (replacePreset && hasSelectedUnit && selectedCode) {
+          const owners=highlightOwners();
+          const owned=shapes.filter(item=>normalizeUnitCode(item.unitCode || owners[item.id])===selectedCode);
+          if (owned.length===1) {
+            if(!window.confirm(uiText("Replace existing highlight with this manual shape?"))) {draft=[]; render(); return;}
+            const original=owned[0];
+            shape.id=original.id; shape.style=original.style;
+            shapes=shapes.map(item=>item===original?shape:item);
+          } else shapes=[...shapes,shape];
+        } else shapes = [...shapes, shape];
         selectedId = shape.id;
+        recordHistory(before);
         saveShapes(storage, shapes);
         emitHighlightsChanged();
       }
-      draft = [];
+      draft = []; draftFuture=[];
       render();
       syncStyleControls();
     }
 
     function cancelDraft() {
-      draft = [];
+      const drag=presetDrag; presetDrag=null;
+      if (drag && stage?.hasPointerCapture?.(drag.pointerId)) stage.releasePointerCapture(drag.pointerId);
+      draft = []; draftFuture=[];
       render();
     }
 
@@ -524,7 +667,7 @@ export default function OverviewPenRuntime() {
     }
 
     function completeAndExit() {
-      if (draft.length >= 3) finish();
+      if (!presetDrag && draft.length >= 3) finish();
       setActive(false);
     }
 
@@ -534,14 +677,14 @@ export default function OverviewPenRuntime() {
       stage?.classList.toggle("pf-pen-active", active);
       cursor?.classList.toggle("active", active);
       styleMenu?.classList.toggle("is-contextual", active || Boolean(selectedShape()));
-      if (!active) cancelDraft();
+      if (!active) { cancelDraft(); scheduleDefaultAutoShapes(); }
       else renderAnchors();
       syncDoneButton();
     }
 
     function onStartDrawing(event) {
       if (!stage?.isConnected) return;
-      if (draft.length || vertexDrag || transformDrag) {
+      if (presetDrag || draft.length || vertexDrag || transformDrag) {
         event.detail?.status?.("Finish current highlight edit first");
         return;
       }
@@ -562,9 +705,10 @@ export default function OverviewPenRuntime() {
 
     function deleteShape(id) {
       if (!id) return;
-      const before = shapes.length;
+      const before = shapes;
       shapes = shapes.filter((shape) => String(shape.id) !== String(id));
-      if (shapes.length === before) return;
+      if (shapes.length === before.length) return;
+      recordHistory(before);
       if (String(selectedId) === String(id)) selectedId = null;
       saveShapes(storage, shapes);
       render();
@@ -577,7 +721,9 @@ export default function OverviewPenRuntime() {
       const next = normalizeStyle({ ...(selectedShape()?.style || currentStyle), ...patch });
       const index = shapes.findIndex((shape) => String(shape.id) === String(selectedId));
       if (index >= 0) {
+        const before=shapes;
         shapes = shapes.map((shape, shapeIndex) => shapeIndex === index ? { ...shape, style: next } : shape);
+        recordHistory(before);
         saveShapes(storage, shapes);
       } else {
         currentStyle = next;
@@ -592,7 +738,9 @@ export default function OverviewPenRuntime() {
       const next = normalizeStyle(selectedShape()?.style || currentStyle);
       currentStyle = next;
       saveStyle(storage, currentStyle);
+      const before=shapes;
       shapes = shapes.map((shape) => ({ ...shape, style: { ...next } }));
+      recordHistory(before);
       saveShapes(storage, shapes);
       render();
       syncStyleControls();
@@ -602,6 +750,14 @@ export default function OverviewPenRuntime() {
     function onPointerDown(event) {
       if (event.button !== 0 || !stage?.contains(event.target)) return;
       if (event.target.closest?.(".pf-overview-control-rail,.pf-overview-zoom-toolbar,.pf-unit-navigator,.pf-overview-v2-controls,.pf-pen-style-menu,.pf-pen-screen-anchor-layer")) return;
+
+      if (active && drawTool !== "pen") {
+        if (presetDrag || vertexDrag || transformDrag) return;
+        const start=worldPoint(event); if (!start) return;
+        event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
+        presetDrag={pointerId:event.pointerId,start,clientX:event.clientX,clientY:event.clientY,kind:drawTool,unitCode:normalizeUnitCode(stage.dataset.pfActiveAnchor),group:stage.dataset.overviewGroup};
+        stage.setPointerCapture?.(event.pointerId); draft=[]; renderAnchors(); return;
+      }
 
       const shapeNode = event.target.closest?.("[data-pen-shape-id]");
       if (shapeNode && !draft.length) {
@@ -622,13 +778,13 @@ export default function OverviewPenRuntime() {
       event.stopImmediatePropagation?.();
       const point = worldPoint(event);
       if (!point) return;
-      draft.push(point);
+      draft.push(point); draftFuture=[];
       renderAnchors();
       syncDoneButton();
     }
 
     function onDoubleClick(event) {
-      if (!active || draft.length < 3) return;
+      if (!active || drawTool !== "pen" || draft.length < 3) return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation?.();
@@ -637,6 +793,10 @@ export default function OverviewPenRuntime() {
     }
 
     function onPointerMove(event) {
+      if (presetDrag && event.pointerId===presetDrag.pointerId) {
+        event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
+        draft=highlightPresetPoints(presetDrag.kind,presetDrag.start,worldPoint(event)); renderAnchors(); return;
+      }
       if (vertexDrag && event.pointerId === vertexDrag.pointerId) {
         event.preventDefault();
         updateSelectedVertex(vertexDrag.index, worldPoint(event));
@@ -650,13 +810,86 @@ export default function OverviewPenRuntime() {
     }
 
     function onPointerUp(event) {
+      if (presetDrag && event.pointerId===presetDrag.pointerId) {
+        event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
+        const drag=presetDrag; presetDrag=null;
+        if(stage.hasPointerCapture?.(event.pointerId)) stage.releasePointerCapture(event.pointerId);
+        draft=event.type==="pointercancel" || drag.group!==stage.dataset.overviewGroup || drag.unitCode!==normalizeUnitCode(stage.dataset.pfActiveAnchor) || Math.abs(event.clientX-drag.clientX)<4 || Math.abs(event.clientY-drag.clientY)<4 ? [] : highlightPresetPoints(drag.kind,drag.start,worldPoint(event));
+        if(draft.length>=3) {finish({replacePreset:true,unitCode:drag.unitCode});setActive(false);} else {draft=[];renderAnchors();}
+        return;
+      }
       if (!vertexDrag || event.pointerId !== vertexDrag.pointerId) return;
       vertexDrag.node?.classList.remove("is-dragging");
-      vertexDrag.node?.releasePointerCapture?.(event.pointerId);
+      if(stage.hasPointerCapture?.(event.pointerId)) stage.releasePointerCapture(event.pointerId);
+      const before=vertexDrag.before;
       vertexDrag = null;
+      recordHistory(before);
       saveShapes(storage, shapes);
+      render();
       emitHighlightsChanged();
     }
+
+    function historyState() {
+      const key=JSON.stringify([stage?.dataset.overviewProjectId,stage?.dataset.overviewInventory,stage?.dataset.overviewGroup]);
+      if(!histories.has(key))histories.set(key,{past:[],future:[]});
+      return histories.get(key);
+    }
+    function recordHistory(before) {
+      if(!before)return;
+      const change=highlightHistoryChange(before,shapes);
+      if(!change.length)return;
+      const h=historyState();h.past.push(change);if(h.past.length>60)h.past.shift();h.future=[];
+      if(stage)stage.dataset.pfHistoryOwner="highlight";
+    }
+    function onHighlightHistory(event) {
+      if(!stage?.isConnected||hasBlockingDialog())return;
+      const direction=event.detail?.direction;
+      if(direction!=="undo"&&direction!=="redo")return;
+      if(!active&&stage.dataset.pfHistoryOwner==="card"&&stage.querySelector(".pf-card-selected"))return;
+      const contextual=active||Boolean(selectedShape());
+      if(!contextual&&stage.dataset.pfHistoryOwner!=="highlight")return;
+      if(presetDrag||vertexDrag||transformDrag||autoBusy){event.preventDefault();return;}
+      if(active&&(draft.length||draftFuture.length)){
+        if(direction==="undo"&&draft.length)draftFuture.push(draft.pop());
+        if(direction==="redo"&&draftFuture.length)draft.push(draftFuture.pop());
+        renderAnchors();syncDoneButton();event.preventDefault();return;
+      }
+      const h=historyState(),from=direction==="undo"?h.past:h.future,to=direction==="undo"?h.future:h.past;
+      const change=from.at(-1);
+      if(!change){if(contextual)event.preventDefault();return;}
+      const result=applyHighlightHistory(shapes,change,direction);
+      event.preventDefault();if(!result)return;
+      from.pop();to.push(change);
+      const retained=new Set(result.map(s=>String(s.id)));
+      const owners=highlightOwners();
+      for(const s of shapes){if(!retained.has(String(s.id))){const code=normalizeUnitCode(s.unitCode||owners[s.id]);if(code)attemptedAutoShapes.add(lotKey(code));}}
+      shapes=result;
+      const b=overviewBounds();if(b)shapes=shapes.map(s=>s.pagePoints?{...s,points:s.pagePoints.map(q=>pageToStage(q,b))}:s);
+      if(!selectedShape())selectedId=null;
+      stage.dataset.pfHistoryOwner="highlight";
+      saveShapes(storage,shapes);render();syncStyleControls();emitHighlightsChanged();
+    }
+    function resetTarget() {
+      if(!stage)return null;
+      const owners=highlightOwners();
+      const selected=selectedShape();
+      const code=normalizeUnitCode(selected?.unitCode||owners[selectedId]||stage.dataset.pfActiveAnchor);
+      if(!code)return null;
+      const own=shapes.filter(s=>normalizeUnitCode(s.unitCode||owners[s.id])===code);
+      return own.length===1?{code,source:highlightSource(own[0])}:null;
+    }
+    function syncResetButton() {
+      if(!resetButton)return;
+      resetButton.hidden=stage?.dataset.overviewAutoShape!=="true";
+      resetButton.disabled=autoBusy||!resetTarget()||Boolean(presetDrag||draft.length||vertexDrag||transformDrag);
+    }
+    function syncResetAfterSelection(event){requestAnimationFrame(()=>{
+      if(!stage?.isConnected)return;
+      const code=normalizeUnitCode(event.detail?.code||event.detail?.key||stage.dataset.pfActiveAnchor);
+      const selected=selectedShape();
+      if(code&&selected&&!active&&!vertexDrag&&!transformDrag&&normalizeUnitCode(selected.unitCode||highlightOwners()[selected.id])!==code)selectShape(null);
+      syncResetButton();
+    });}
 
     function onKeyDown(event) {
       if (!stage?.isConnected || isProtectedKeyboardTarget(event.target) || hasBlockingDialog()) return;
@@ -670,7 +903,7 @@ export default function OverviewPenRuntime() {
       if (key === "p") {
         event.preventDefault();
         event.stopPropagation();
-        setActive(!active);
+        if (active) setActive(false); else {drawTool="pen";if(presetSelect) presetSelect.value="pen";setActive(true);}
         return;
       }
       if (event.key === "Escape") {
@@ -681,7 +914,7 @@ export default function OverviewPenRuntime() {
         if (selectedShape()) selectShape(null);
         return;
       }
-      if ((event.key === "Backspace" || event.key === "Delete") && !draft.length && selectedShape()) {
+      if ((event.key === "Backspace" || event.key === "Delete") && !presetDrag && !draft.length && selectedShape()) {
         event.preventDefault();
         deleteShape(selectedId);
         return;
@@ -691,7 +924,7 @@ export default function OverviewPenRuntime() {
         event.preventDefault();
         completeAndExit();
       }
-      if ((event.key === "Backspace" || event.key === "Delete") && draft.length) {
+      if ((event.key === "Backspace" || event.key === "Delete") && !presetDrag && draft.length) {
         event.preventDefault();
         draft.pop();
         renderAnchors();
@@ -707,8 +940,11 @@ export default function OverviewPenRuntime() {
     }
 
     function onClearHighlights() {
+      if(presetDrag) cancelDraft();
       autoSequence += 1;
+      const before=shapes;
       shapes = [];
+      recordHistory(before);
       draft = [];
       selectedId = null;
       saveShapes(storage, shapes);
@@ -719,6 +955,8 @@ export default function OverviewPenRuntime() {
     }
 
     function onSelectHighlight(event) {
+      if(presetDrag || draft.length) return;
+      drawTool="pen"; if(presetSelect) presetSelect.value=drawTool;
       const id = event.detail?.id;
       if (!id) return;
       selectShape(id);
@@ -731,6 +969,11 @@ export default function OverviewPenRuntime() {
     }
 
     function detachStage() {
+      activeAnchorObserver?.disconnect();
+      activeAnchorObserver = null;
+      stageResizeObserver?.disconnect();
+      stageResizeObserver = null;
+      if(presetDrag){const drag=presetDrag; presetDrag=null;draft=[];if(stage?.hasPointerCapture?.(drag.pointerId))stage.releasePointerCapture(drag.pointerId);}
       stage?.removeEventListener("pointerdown", onPointerDown, true);
       stage?.removeEventListener("dblclick", onDoubleClick, true);
       stage?.removeEventListener("pointermove", onPointerMove, true);
@@ -742,6 +985,16 @@ export default function OverviewPenRuntime() {
       if (!nextStage || nextStage === stage) return;
       detachStage();
       stage = nextStage;
+      // Navigator focus updates this attribute even when no selection event is emitted.
+      activeAnchorObserver = new MutationObserver(records => {
+        const code = normalizeUnitCode(stage?.dataset.pfActiveAnchor);
+        if (!records.some(record => normalizeUnitCode(record.oldValue) !== code)) return;
+        const selected = selectedShape();
+        if (selected && !draft.length && !presetDrag && !vertexDrag && !transformDrag &&
+            normalizeUnitCode(selected.unitCode || highlightOwners()[selected.id]) !== code) selectShape(null);
+        syncResetButton();
+      });
+      activeAnchorObserver.observe(stage, {attributes:true,attributeFilter:["data-pf-active-anchor"],attributeOldValue:true});
       autoSequence += 1;
       layer?.remove();
       anchorLayer?.remove();
@@ -758,6 +1011,12 @@ export default function OverviewPenRuntime() {
       anchorLayer.className = "pf-pen-screen-anchor-layer";
       stage.appendChild(anchorLayer);
 
+      // A layout-only resize can occur without selection, camera, or raster
+      // events. Keep the integer overlay frame aligned without rewriting shapes.
+      stageResizeObserver = new ResizeObserver(() => {
+        if (!disposed && stage === nextStage && syncLayerFrame()) renderAnchors();
+      });
+      stageResizeObserver.observe(stage);
       applyCamera();
       reprojectAutoShapes();
       scheduleDefaultAutoShapes();
@@ -798,6 +1057,16 @@ export default function OverviewPenRuntime() {
         if (!divider) tools.appendChild(button);
       }
 
+      if (!presetSelect?.isConnected) {
+        presetSelect=createPenPreset();
+        presetSelect.value=drawTool;
+        presetSelect.addEventListener("change",()=>{
+          if(presetDrag || draft.length || vertexDrag || transformDrag) {presetSelect.value=drawTool;return;}
+          drawTool=presetSelect.value; selectShape(null); setActive(true);
+          if(stage){if(!stage.hasAttribute("tabindex"))stage.tabIndex=-1;stage.focus({preventScroll:true});}
+        });
+      }
+      if(presetSelect.nextElementSibling!==button) button.before(presetSelect);
       if (!autoButton?.isConnected) {
         autoButton = document.createElement("button");
         autoButton.type = "button";
@@ -813,7 +1082,7 @@ export default function OverviewPenRuntime() {
             if (autoButton) autoButton.dataset.uiTitle = message || "Automatically detect the selected lot boundary";
             localizeRuntime(tools);
           };
-          if (draft.length || vertexDrag || transformDrag) {
+          if (presetDrag || draft.length || vertexDrag || transformDrag) {
             status("Finish current highlight edit first");
             return;
           }
@@ -828,9 +1097,22 @@ export default function OverviewPenRuntime() {
         autoStatus.className = "pf-auto-shape-status";
         autoStatus.setAttribute("role", "status");
         autoStatus.setAttribute("aria-live", "polite");
-        autoStatus.style.cssText = "font-size:9px;max-width:170px;overflow-wrap:anywhere;color:var(--pf-muted)";
       }
-      if (autoStatus.previousElementSibling !== autoButton) autoButton.after(autoStatus);
+      if (!resetButton?.isConnected) {
+        resetButton=document.createElement("button");resetButton.type="button";resetButton.className="pf-auto-reset-tool";
+        resetButton.dataset.uiTitle="Reset to Auto Shape";resetButton.dataset.uiLabel="Reset to Auto Shape";
+        resetButton.innerHTML='<span aria-hidden="true">↺</span><b data-ui-text="Reset to Auto Shape"></b>';
+        resetButton.addEventListener("click",event=>{
+          event.preventDefault();event.stopPropagation();
+          const target=resetTarget();if(!target||autoBusy||presetDrag||draft.length||vertexDrag||transformDrag)return;
+          if(target.source==="manual"&&!window.confirm(uiText("Replace manual highlight with Auto Shape if detection succeeds?")))return;
+          const status=message=>{if(autoStatus)autoStatus.dataset.uiText=message;localizeRuntime(tools);};
+          window.dispatchEvent(new CustomEvent("pf-overview-auto-shape-request",{detail:{code:target.code,retryExisting:target.source==="auto",resetManualToAuto:target.source==="manual",status}}));
+        });
+      }
+      if(resetButton.previousElementSibling!==autoButton)autoButton.after(resetButton);
+      if(autoStatus.previousElementSibling!==resetButton)resetButton.after(autoStatus);
+      syncResetButton();localizeRuntime(tools);
       autoButton.hidden = stage?.dataset?.overviewAutoShape !== "true";
       if (!doneButton?.isConnected) {
         doneButton = document.createElement("button");
@@ -914,7 +1196,7 @@ export default function OverviewPenRuntime() {
     function onSelectionCleared() { if (selectedId && !active && !vertexDrag && !transformDrag) selectShape(null); }
     function onAutoBatch() { if (layer?.isConnected) render(); scheduleDefaultAutoShapes(); }
     domObserver = new MutationObserver(() => {
-      if (!button?.isConnected || !autoButton?.isConnected || !autoStatus?.isConnected || !styleMenu?.isConnected || !layer?.isConnected) syncWithRetry();
+      if (!button?.isConnected || !presetSelect?.isConnected || !resetButton?.isConnected || !autoButton?.isConnected || !autoStatus?.isConnected || !styleMenu?.isConnected || !layer?.isConnected) syncWithRetry();
     });
     domObserver.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("pf-overview-live-units-ready", syncWithRetry);
@@ -930,6 +1212,10 @@ export default function OverviewPenRuntime() {
     window.addEventListener("pf-overview-selection-cleared", onSelectionCleared);
     window.addEventListener("pf-overview-delete-highlight", onDeleteHighlight);
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("pf-overview-highlight-history",onHighlightHistory);
+    window.addEventListener("pf-overview-select-unit-request",syncResetAfterSelection);
+    window.addEventListener("pf-overview-card-selection-changed",syncResetAfterSelection);
+    window.addEventListener("pf-overview-selection-cleared",syncResetAfterSelection);
 
     return () => {
       disposed = true;
@@ -949,16 +1235,23 @@ export default function OverviewPenRuntime() {
       window.removeEventListener("pf-overview-selection-cleared", onSelectionCleared);
       window.removeEventListener("pf-overview-delete-highlight", onDeleteHighlight);
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("pf-overview-highlight-history",onHighlightHistory);
+      window.removeEventListener("pf-overview-select-unit-request",syncResetAfterSelection);
+      window.removeEventListener("pf-overview-card-selection-changed",syncResetAfterSelection);
+      window.removeEventListener("pf-overview-selection-cleared",syncResetAfterSelection);
       window.removeEventListener("pointermove", onTransformPointerMove, true);
       window.removeEventListener("pointerup", onTransformPointerUp, true);
       window.removeEventListener("pointercancel", onTransformPointerUp, true);
       stage?.classList.remove("pf-highlight-transforming");
       detachStage();
+      if (stage) delete stage.dataset.pfLotSources;
       layer?.remove();
       anchorLayer?.remove();
       cursor?.remove();
       button?.remove();
+      presetSelect?.remove();
       autoButton?.remove();
+      resetButton?.remove();
       autoStatus?.remove();
       doneButton?.remove();
       styleMenu?.remove();
@@ -967,3 +1260,4 @@ export default function OverviewPenRuntime() {
 
   return null;
 }
+

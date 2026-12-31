@@ -1,0 +1,3 @@
+# Imperia Detail reference-style checkpoint — 2026-12-30
+
+Task [PF-ISP-DETAIL-STYLE-01](../tasks/PF-ISP-DETAIL-STYLE-01.md), source `502fc8f1c1db1d6a3d81f3dd2caa2aaae4b5b1c8`, based on staging `658fdd6`. Implemented a project-specific visual variant in the canonical shared configured artboard, SVN Gilroy reuse, 1–6 price hierarchy and adaptive numeric sizing, source-preserving strip margin crop, and isolated CI browser fixtures. Focused Node tests 4 passed; local Chromium unavailable. CI/live staging/PNG visual acceptance pending. Continue from task branch, keep production and user data unchanged. Prior sample ZIP evidence is in #431.

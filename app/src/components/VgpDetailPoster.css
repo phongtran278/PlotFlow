@@ -1,0 +1,415 @@
+.pf-vgp-detail-poster {
+  position: relative;
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+  background: #0069b4;
+  font-family: "PlotFlowBrand", "SVN-Gilroy", Gilroy, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: geometricPrecision;
+  color: #ffffff;
+  user-select: none;
+}
+
+.pf-vgp-detail-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.pf-vgp-detail-tag-img {
+  position: absolute;
+  top: 0;
+  left: 20px;
+  width: 174px;
+  height: auto;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.3));
+}
+
+.pf-vgp-detail-row-top {
+  position: absolute;
+  top: var(--vgp-top-image-height, 590px);
+  left: 36px;
+  right: 36px;
+  height: 256px;
+  z-index: 3;
+  display: flex;
+  gap: 12px;
+}
+
+.pf-vgp-detail-info-card {
+  position: relative;
+  width: 422px;
+  flex: 0 0 422px;
+  height: 100%;
+  border-radius: 12px;
+  border: 1.25px solid rgba(255, 255, 255, 0.78);
+  background: linear-gradient(180deg, rgba(16, 134, 212, 0.5) 0%, rgba(0, 84, 166, 0.76) 100%);
+  padding: 58px 20px 14px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 10px 24px rgba(0, 32, 72, 0.24);
+}
+
+.pf-vgp-detail-code-pill {
+  position: absolute;
+  top: -36px;
+  left: 48px;
+  right: 48px;
+  height: 76px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  background: linear-gradient(180deg, #1aa3e6 0%, #0580cc 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 50px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  color: #ffdd57;
+  text-shadow: 0 2px 5px rgba(0, 44, 92, 0.34);
+  box-shadow: 0 6px 16px rgba(0, 32, 72, 0.26);
+}
+
+.pf-vgp-detail-spec-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.26);
+}
+
+.pf-vgp-detail-spec-row:last-child {
+  border-bottom: 0;
+}
+
+.pf-vgp-detail-spec-label {
+  font-size: 16px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.95);
+  white-space: nowrap;
+}
+
+.pf-vgp-detail-spec-value {
+  font-size: 17.5px;
+  font-weight: 700;
+  color: #ffffff;
+  text-align: right;
+  letter-spacing: 0.01em;
+}
+
+.pf-vgp-detail-price-card {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border-radius: 12px;
+  border: 1.25px solid rgba(255, 255, 255, 0.78);
+  background: linear-gradient(180deg, rgba(16, 134, 212, 0.5) 0%, rgba(0, 80, 160, 0.78) 100%);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 10px 24px rgba(0, 32, 72, 0.24);
+}
+
+.pf-vgp-detail-price-primary {
+  flex: 1 1 60%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.pf-vgp-detail-price-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 8px 8px;
+  text-align: center;
+}
+
+.pf-vgp-detail-price-primary .pf-vgp-detail-price-cell + .pf-vgp-detail-price-cell {
+  border-left: 1px solid rgba(255, 255, 255, 0.36);
+}
+
+.pf-vgp-detail-price-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+  color: #ffffff;
+}
+
+.pf-vgp-detail-price-note {
+  font-size: 10px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.9);
+  margin-top: 2px;
+}
+
+.pf-vgp-detail-price-big {
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 1.06;
+  margin-top: 6px;
+  color: #ffdd57;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 5px rgba(0, 36, 76, 0.34);
+}
+
+.pf-vgp-detail-price-secondary {
+  flex: 0 0 98px;
+  border-top: 1px solid rgba(255, 255, 255, 0.36);
+  background: rgba(0, 58, 122, 0.28);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 8px 4px;
+}
+
+.pf-vgp-detail-price-subgrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+}
+
+.pf-vgp-detail-price-subcell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0 6px;
+}
+
+.pf-vgp-detail-price-subcell + .pf-vgp-detail-price-subcell {
+  border-left: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.pf-vgp-detail-price-sublabel {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  line-height: 1.15;
+}
+
+.pf-vgp-detail-type { color: #ffdd57; }
+
+.pf-vgp-detail-price-subval {
+  font-size: 24px;
+  font-weight: 700;
+  color: #ffdd57;
+  margin-top: 2px;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+}
+
+.pf-vgp-detail-price-foot {
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.86);
+  margin-top: 4px;
+}
+
+.pf-vgp-detail-row-mid {
+  position: absolute;
+  top: 862px;
+  left: 36px;
+  right: 36px;
+  height: 414px;
+  z-index: 3;
+  display: flex;
+  gap: 12px;
+}
+
+.pf-vgp-detail-amenities {
+  width: 422px;
+  flex: 0 0 422px;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.pf-vgp-detail-amenity-card {
+  position: relative;
+  border-radius: 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  overflow: hidden;
+  background: #0a5f9e;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-shadow: 0 6px 16px rgba(0, 32, 72, 0.24);
+}
+
+.pf-vgp-detail-amenity-img {
+  position: absolute;
+  inset: 0 0 24px 0;
+  width: 100%;
+  height: calc(100% - 24px);
+  object-fit: cover;
+}
+
+.pf-vgp-detail-amenity-metric {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 2;
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+  text-shadow: 0 2px 6px rgba(0, 20, 48, 0.72), 0 0 2px rgba(0, 0, 0, 0.65);
+  line-height: 1;
+}
+
+.pf-vgp-detail-amenity-label {
+  position: relative;
+  z-index: 2;
+  height: 25px;
+  background: #032c5c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pf-vgp-detail-map-card {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  overflow: hidden;
+  background: #eaf4fb;
+  box-shadow: 0 8px 22px rgba(0, 32, 72, 0.28);
+}
+
+.pf-vgp-detail-map-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pf-vgp-detail-map-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px;
+  text-align: center;
+  color: #0b4a78;
+  background: linear-gradient(135deg, #e6f4fc 0%, #d3eaf8 100%);
+}
+
+.pf-vgp-detail-map-edit-btn {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 6;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(15, 28, 26, 0.84);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.pf-vgp-detail-map-card:hover .pf-vgp-detail-map-edit-btn,
+.pf-vgp-detail-map-edit-btn:focus-visible {
+  opacity: 1;
+}
+
+.pf-vgp-detail-house-band {
+  position: absolute;
+  top: 1190px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  overflow: hidden;
+}
+
+.pf-vgp-detail-house-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: translateY(var(--house-offset)) scale(var(--house-scale));
+  transform-origin: center;
+}
+
+.pf-vgp-detail-house-band {
+  mask-image: linear-gradient(to bottom, transparent, rgba(0,0,0,.12) 8%, #000 28%);
+}
+
+.pf-vgp-detail-policy {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  height: auto;
+  max-width: none;
+  z-index: 18;
+  pointer-events: none;
+}
+
+.pf-vgp-detail-map-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.pf-vgp-amenity-edit {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.pf-vgp-amenity-edit span {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: white;
+  background: rgba(0,36,66,.82);
+  font: 700 16px/1.2 sans-serif;
+}
+.pf-vgp-promotions button[aria-pressed="true"] {
+  background: #154d42;
+  color: white;
+}

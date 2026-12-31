@@ -1,0 +1,51 @@
+/* Shares the existing fixed navigation height; never part of the artwork. */
+.pf-shell-nav-middle {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.pf-shell-nav-middle:has(.pf-daily-insight) { gap: 9px; }
+.pf-daily-insight {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  contain: inline-size;
+  height: 20px;
+  font: 500 10px/1.25 var(--pf-font-ui, system-ui, sans-serif);
+  color: var(--pf-muted, #596760);
+}
+.pf-daily-insight-icon {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  color: var(--pf-brand-accent, #0f7a64);
+}
+.pf-daily-insight-quote { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pf-daily-insight-dismiss {
+  color: inherit;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+  padding: 0;
+  cursor: pointer;
+}
+.pf-daily-insight-dismiss svg { width: 14px; height: 14px; }
+.pf-daily-insight-dismiss:hover { background: var(--pf-state-hover, #e9efeb); }
+.pf-daily-insight-dismiss:focus-visible { outline: 2px solid var(--pf-brand-accent, #0f7a64); outline-offset: 1px; }
+@media (max-width: 680px) {
+  .pf-shell-nav-middle:has(.pf-daily-insight) { gap: 7px; }
+  .pf-daily-insight { font-size: 9px; gap: 3px; }
+}
+@media print { .pf-daily-insight { display: none !important; } }

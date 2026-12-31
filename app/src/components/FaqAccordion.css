@@ -1,3 +1,4 @@
+.pf-faq-accordion__heading { margin: 0; }
 .pf-home-faq{display:grid;grid-template-columns:minmax(300px,.82fr) minmax(0,1.18fr);column-gap:clamp(56px,6vw,104px);align-items:start}
 .pf-home-faq>.pf-home-section-head{max-width:560px}
 .pf-faq-accordion{margin-top:0;border-top:1px solid var(--pf-line)}

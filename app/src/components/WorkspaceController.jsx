@@ -1,4 +1,6 @@
-import { FIT_FRAME_PATH } from "./viewportControlIcons.js";
+import {ViewportTools} from "../product/ViewportTools.jsx";
+import { PlotFlowIcon } from "../design-system/PlotFlowIcon.jsx";
+import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -299,6 +301,7 @@ export default function WorkspaceController() {
       setTool("select");
     }
     function keydown(event) {
+      if (!document.body.classList.contains("pf-product-detail")) return;
       if (event.key === "Escape") endHandMode();
       if (editableTarget(event.target)) return;
       if (event.code === "Space") {
@@ -384,7 +387,7 @@ export default function WorkspaceController() {
         wheelFrame = 0;
         const direction = wheelDirection;
         wheelDirection = 0;
-        applyZoom(zoomRef.current + direction * 10);
+        if (document.body.classList.contains("pf-product-detail")) applyZoom(zoomRef.current + direction * 10);
       });
     }
 
@@ -422,26 +425,12 @@ export default function WorkspaceController() {
 
   return <>
     {createPortal(
-      <div className="workspace-controls" aria-label={uiText("Công cụ xem poster")}>
-        <div className="workspace-tool-toggle">
-          <button type="button" className={tool === "select" ? "active" : ""} onClick={() => setTool("select")} title={uiText("Select tool")}>↖</button>
-          <button type="button" className={`workspace-hand-toggle ${tool === "hand" ? "active" : ""}`} onClick={() => setTool((current) => current === "hand" ? "select" : "hand")} aria-label={uiText("Kéo poster")} aria-pressed={tool === "hand"} title={uiText("Kéo poster · Giữ Space để kéo tạm")}>✋</button>
-        </div>
-        <button type="button" className="workspace-fit" onClick={fitArtwork} aria-label={uiText("Vừa khung")} title={uiText("Vừa khung")}>
-          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d={FIT_FRAME_PATH}/>
-          </svg>
-        </button>
-        <button type="button" className="workspace-zoom-step" aria-label={uiText("Thu nhỏ poster")} onClick={() => applyZoom(zoom - 10)}>−</button>
-        <label className="workspace-zoom-field" title={uiText("Nhập tỷ lệ thu phóng poster")}>
-          <input aria-label={uiText("Thu phóng poster (%)")} type="number" min={MIN_ZOOM} max={MAX_ZOOM} value={zoom} onChange={(event) => applyZoom(event.target.value)} />
-          <span>%</span>
-        </label>
-        <button type="button" className="workspace-zoom-step" aria-label={uiText("Phóng to poster")} onClick={() => applyZoom(zoom + 10)}>+</button>
+      <div className={workspaceDesignEnabled ? "workspace-controls pf-glass-control" : "workspace-controls"} aria-label={uiText("Công cụ xem poster")}>
+        <ViewportTools {...{tool,setTool,fitArtwork,zoom,applyZoom}} min={MIN_ZOOM} max={MAX_ZOOM} />
         <button ref={navigatorButtonRef} type="button" className={`workspace-map-toggle ${navigatorOpen ? "active" : ""}`}
           onClick={() => setNavigatorOpen((value) => !value)} aria-expanded={navigatorOpen}
           aria-controls={navigatorOpen ? navigatorId : undefined} aria-label={uiText("Sơ đồ poster")} title={uiText("Xem vị trí hiện tại trên toàn poster")}><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><rect x="9" y="7" width="5" height="4" rx="1"/></svg></button>
-        <button type="button" className={`workspace-panel-toggle ${panelCollapsed ? "active" : ""}`} onClick={() => setPanelCollapsed((value) => !value)} aria-expanded={!panelCollapsed} aria-label={panelCollapsed ? uiText("Mở công cụ thiết kế") : uiText("Ẩn công cụ thiết kế")}>{uiText("Thiết kế") + " "}</button>
+        <button type="button" className={`workspace-panel-toggle ${panelCollapsed ? "active" : ""}`} onClick={() => setPanelCollapsed((value) => !value)} aria-expanded={!panelCollapsed} aria-label={panelCollapsed ? uiText("Mở công cụ thiết kế") : uiText("Ẩn công cụ thiết kế")}>{workspaceDesignEnabled && <PlotFlowIcon name="inspector" />}{uiText("Thiết kế") + " "}</button>
       </div>,
       target
     )}
@@ -474,3 +463,4 @@ export default function WorkspaceController() {
     )}
   </>;
 }
+

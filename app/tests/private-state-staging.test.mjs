@@ -3,15 +3,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createDesignDraft } from '../src/project/DesignDraft.js';
+import { captureDesignScope, designScopeKey, discardDesignScope, isOverviewDesignKey } from '../src/project/DesignSaveScope.js';
+import { runQueuedDesignSave } from '../src/project/DesignSaveRequest.js';
 import { isDesignStorageKey } from '../../services/state-api/src/design-storage.js';
-import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges } from '../src/project/ProjectCloudScope.js';
+import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges, recoverMissingProjectDraft } from '../src/project/ProjectCloudScope.js';
 
 const source = readFileSync(new URL('../src/project/CloudProjectState.js', import.meta.url), 'utf8');
 const ui = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
-const api = 'https://plotflow-state-api-staging.phongtran7076.workers.dev';
 const key = 'plotflow-design-assignments-r1';
 function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
-  const calls=[], events={}, mutations=[], data=new Map(Object.entries(local));
+  const calls=[], events={}, mutations=[], statuses=[], emitted=[], retryDelays=[], data=new Map(Object.entries(local));
   class Storage {
     get length(){return data.size}
     key(i){return [...data.keys()][i]}
@@ -20,17 +21,23 @@ function harness({origin=ui, env={}, local={}, responses=[], server}={}) {
     removeItem(k){mutations.push(k);data.delete(k)}
     clear(){data.clear()}
   }
-  const window={location:new URL(origin),localStorage:new Storage(),dispatchEvent(){},addEventListener(n,f){events[n]=f},clearTimeout(){},setTimeout(){return 1}};
-  const context={window,Storage,Event,createDesignDraft,isDesignStorageKey,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,collectVspUnitChanges,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{},URLSearchParams,AbortSignal,
+  const window={location:new URL(origin),localStorage:new Storage(),dispatchEvent(event){emitted.push(event.type);if(window.__plotflowCloudStateStatus)statuses.push(window.__plotflowCloudStateStatus.status)},addEventListener(n,f){events[n]=f},clearTimeout(){},setTimeout(fn,delay){if(delay===750||delay===1750){retryDelays.push(delay);Promise.resolve().then(fn)}return 1}};
+  const context={window,Storage,Event,createDesignDraft,captureDesignScope,designScopeKey,discardDesignScope,isOverviewDesignKey,runQueuedDesignSave,recoverMissingProjectDraft,isDesignStorageKey,canUseLegacyProjectStorage,isProjectCloudKey,validateCloudSnapshot,mergeProjectCloudStorage,reconcileProjectStorage,collectVspUnitChanges,document:{addEventListener(){}},console:{info(){},warn(){}},CustomEvent:class{constructor(type,init){this.type=type;this.detail=init?.detail}},URLSearchParams,AbortSignal,
     fetch:async(url,opts)=>{calls.push({url,opts});if(server)return server(opts);assert.ok(responses.length,'unexpected network call');const next=responses.shift();if(next instanceof Error)throw next;return next}};
-  const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:api,...env};
+  const input={VITE_PLOTFLOW_PRIVATE_STAGING:'1',VITE_STATE_API_BASE_URL:ui,...env};
   const code=source.replace(/^import .*\n/gm, '').replaceAll('import.meta.env', JSON.stringify(input)).replaceAll('export async function','async function').replaceAll('export function','function');
   vm.runInNewContext(code,context);
-  return {window,data,calls,events,mutations,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict,useLatest:context.useLatestCloudVersion,drafts:context.readCloudRecoveryDrafts,saveDesign:context.saveDesignDraft,designStatus:context.getDesignDraftStatus};
+  return {window,data,calls,events,mutations,statuses,emitted,retryDelays,bootstrap:context.bootstrapCloudProjectState,flush:context.flushCloudProjectState,review:context.getCloudConflictReview,reset:context.resetLocalCloudConflict,useLatest:context.useLatestCloudVersion,drafts:context.readCloudRecoveryDrafts,saveDesign:context.saveDesignDraft,designStatus:context.getDesignDraftStatus,setPoster:context.setDesignDraftPoster,setView:context.setDesignDraftView,discardCurrent:context.discardCurrentDesignDraft,refresh:context.refreshCloudProjectState};
 }
 const state={version:1,projectId:'vinhomes-saigon-park',storage:{[key]:'{}',untracked:'preserve'}};
 const get=()=>new Response(JSON.stringify(state),{headers:{'x-plotflow-state-etag':'"old"'}});
 test('preview cannot contact staging state API',async()=>{const h=harness({origin:'https://preview-plotflow-ui-staging.phongtran7076.workers.dev'});await h.bootstrap();assert.equal(await h.flush(),false);assert.equal(h.calls.length,0)});
+test('stable staging rejects the old API Worker used by production', async () => {
+  const h = harness({ env: { VITE_STATE_API_BASE_URL: 'https://plotflow-state-api-staging.phongtran7076.workers.dev' } });
+  await h.bootstrap();
+  assert.equal(h.calls.length, 0);
+  assert.equal(await h.flush(), false);
+});
 test('legacy credential disables stable staging transport',async()=>{const h=harness({env:{VITE_PROJECT_STATE_URL:'https://example.invalid/state.json'}});await h.bootstrap();assert.equal(await h.flush(),false);assert.equal(h.calls.length,0)});
 test('differing local cache is preserved and writes blocked',async()=>{const h=harness({local:{[key]:'{"local":true}'},responses:[get()]});await h.bootstrap();assert.equal(h.data.get(key),'{"local":true}');assert.equal(await h.flush(),false);assert.equal(h.window.__plotflowCloudStateStatus.status,'manual_migration_required');assert.equal(h.calls.length,1)});
 test('credentialed writes preserve unrelated keys and stop after stale ETag',async()=>{const h=harness({responses:[get(),new Response('{}',{headers:{'x-plotflow-state-etag':'"new"'}}),new Response('{}',{status:412})]});await h.bootstrap();h.window.localStorage.setItem(key,'{"edited":true}');assert.equal(await h.flush(),true);assert.equal(h.calls[1].opts.credentials,'include');assert.equal(h.calls[1].opts.headers['If-Match'],'"old"');assert.equal(JSON.parse(h.calls[1].opts.body).storage.untracked,'preserve');assert.equal(await h.flush(),false);assert.equal(h.calls[2].opts.headers['If-Match'],'"new"');assert.equal(h.window.__plotflowCloudStateStatus.status,'version_conflict');assert.equal(await h.flush(),false);assert.equal(h.calls.length,3)});
@@ -52,14 +59,16 @@ test('load failure diagnostic is bounded and never enables writes or clears loca
     [new Response(JSON.stringify(state)),'missing_read_version'],
   ];
   for(const [response,diagnostic] of cases){
-    const h=harness({local:{[key]:'{"local":true}'},responses:[response]});
+    const transient = ['storage_unavailable','service_unavailable','http_error','network_or_access','timeout'].includes(diagnostic);
+    const h=harness({local:{[key]:'{"local":true}'},responses:Array.from({length:transient?3:1},()=>response instanceof Response?response.clone():response)});
     await h.bootstrap();
     assert.equal(h.window.__plotflowCloudStateStatus.status,'load_error');
     assert.equal(h.window.__plotflowCloudStateStatus.diagnostic,diagnostic);
     assert.equal(h.data.get(key),'{"local":true}');
     assert.equal(await h.flush(),false);
-    assert.equal(h.calls.length,1);
-    assert.equal(h.calls[0].opts.method,'GET');
+    assert.equal(h.calls.length,transient?3:1);
+    assert.ok(h.calls.every(call=>call.opts.method==='GET'));
+    assert.deepEqual(h.retryDelays,transient?[750,1750]:[]);
   }
 });
 test('staging transport mismatch reports configuration without any network request',async()=>{
@@ -96,7 +105,7 @@ test('conflict review preserves both scoped snapshots without writes or unrelate
   assert.equal(h.calls.length,1);
 });
 test('conflict review is unavailable without verified staging snapshot or a mismatch',async()=>{
-  const failed=harness({responses:[new Response('{}',{status:503})]});
+  const failed=harness({responses:Array.from({length:3},()=>new Response('{}',{status:503}))});
   await failed.bootstrap();assert.equal(failed.review(),null);
   const synced=harness({responses:[get()]});
   await synced.bootstrap();assert.equal(synced.review(),null);
@@ -449,6 +458,7 @@ for (const [origin, env] of [[ui, {}], [productionOrigin, {
       new Response(JSON.stringify(confirmed), { headers: { 'x-plotflow-state-etag': '"design-saved"' } }),
     ] });
     await h.bootstrap();
+    h.setPoster('TL6-23');
     h.window.localStorage.setItem(key, updated);
     assert.equal(h.window.localStorage.getItem(key), updated);
     assert.equal(h.data.get(key), '{}');
@@ -463,4 +473,215 @@ for (const [origin, env] of [[ui, {}], [productionOrigin, {
     assert.equal(h.designStatus().dirty, false);
     assert.equal(h.designStatus().lastSaved.by, 'Editor');
   });
+}
+
+test('initial transient read errors are retried with bounded backoff, then cloud becomes writable without any PUT', async () => {
+  const headers = {'x-plotflow-state-etag':'"latest"', 'x-plotflow-state-role':'editor', 'x-plotflow-design-save':'1'};
+  const h = harness({responses:[new Response('{}',{status:503}),new TypeError('network'),new Response(JSON.stringify(state),{headers})]});
+  await h.bootstrap();
+  assert.deepEqual(h.calls.map(call=>call.opts.method),['GET','GET','GET']);
+  assert.deepEqual(h.retryDelays,[750,1750]);
+  assert.equal(h.window.__plotflowCloudStateStatus.status,'connected');
+  assert.equal(h.data.get(key),'{}');
+  h.setPoster('TL6-23');
+  assert.equal(h.designStatus().writable,true);
+  assert.ok(h.statuses.includes('reconnecting'));
+  const changed='{"TL6-23":{"houseId":"draft"}}';
+  h.window.localStorage.setItem(key,changed);
+  assert.equal(h.window.localStorage.getItem(key),changed);
+  assert.equal(h.data.get(key),'{}');
+  assert.equal(h.designStatus().dirty,true);
+  assert.equal(h.calls.length,3);
+});
+test('successful retry still protects local versus cloud conflicts and does not automatically write', async () => {
+  const h = harness({local:{[key]:'local'},responses:[new Response('{}',{status:502}),get()]});
+  await h.bootstrap();
+  assert.equal(h.window.__plotflowCloudStateStatus.status,'manual_migration_required');
+  assert.equal(h.review().local.storage[key],'local');
+  assert.equal(h.review().remote.storage[key],'{}');
+  assert.equal(await h.flush(),false);
+  assert.deepEqual(h.calls.map(call=>call.opts.method),['GET','GET']);
+});
+test('retry stops immediately if a subsequent request is denied', async () => {
+  const h = harness({responses:[new Response('{}',{status:503}),new Response('{}',{status:403})]});
+  await h.bootstrap();
+  assert.equal(h.window.__plotflowCloudStateStatus.diagnostic,'access_denied');
+  assert.equal(h.window.__plotflowCloudStateStatus.status,'load_error');
+  assert.equal(await h.flush(),false);
+  assert.deepEqual(h.calls.map(call=>call.opts.method),['GET','GET']);
+  assert.deepEqual(h.retryDelays,[750]);
+});
+test('GET retries do not apply to unrelated HTTP errors', async () => {
+  const h = harness({responses:[new Response('{}',{status:400})]});
+  await h.bootstrap();
+  assert.equal(h.window.__plotflowCloudStateStatus.diagnostic,'http_error');
+  assert.equal(h.calls.length,1);
+  assert.deepEqual(h.retryDelays,[]);
+});
+
+function designServer(initial = {}) {
+  let revision = 1, storage = {[key]: JSON.stringify(initial)}, fail = false;
+  const headers = () => ({'x-plotflow-state-etag': '"'+revision+'"', 'x-plotflow-state-role':'editor', 'x-plotflow-design-save':'1'});
+  const response = () => new Response(JSON.stringify({...state,storage}), {headers:headers()});
+  return {
+    read: () => JSON.parse(storage[key]), fail: value => {fail=value;},
+    change: (code, value) => {storage[key]=JSON.stringify({...JSON.parse(storage[key]), [code]:value});revision++;},
+    handle(opts) {
+      if (!opts.method || opts.method === "GET") return response();
+      if (fail) return new Response('{}',{status:503});
+      if (opts.headers['If-Match'] !== headers()['x-plotflow-state-etag']) return new Response('{}',{status:412});
+      Object.assign(storage, JSON.parse(opts.body).changes);
+      storage['plotflow-design-save-meta-v1'] = JSON.stringify({by:'Editor',at:'2026-12-18T00:00:00Z'});
+      revision++;
+      return response();
+    }
+  };
+}
+function editPoster(h, code, value) {
+  h.setPoster(code);
+  const map = JSON.parse(h.window.localStorage.getItem(key) || '{}');
+  map[code] = {...map[code],...value};
+  h.window.localStorage.setItem(key, JSON.stringify(map));
+}
+const unitA='AS55-26', unitB='AS62-18';
+test('manual design: two isolated sessions save different units without losing either',async()=>{
+  const server=designServer(), a=harness({server:server.handle}), b=harness({server:server.handle});
+  await Promise.all([a.bootstrap(),b.bootstrap()]);
+  editPoster(a,unitA,{houseId:'A'}); editPoster(b,unitB,{houseId:'B'});
+  assert.equal(await a.saveDesign(),'saved'); assert.equal(await b.saveDesign(),'saved');
+  assert.deepEqual(server.read(),{[unitA]:{houseId:'A'},[unitB]:{houseId:'B'}});
+  const fresh=harness({server:server.handle}); await fresh.bootstrap();
+  assert.deepEqual(JSON.parse(fresh.window.localStorage.getItem(key)),server.read());
+});
+test('manual design: two sessions merge independent attributes on one unit',async()=>{
+  const server=designServer({[unitA]:{houseId:'old',amenity1Id:'old'}}), a=harness({server:server.handle}), b=harness({server:server.handle});
+  await Promise.all([a.bootstrap(),b.bootstrap()]);
+  editPoster(a,unitA,{houseId:'new-house'}); editPoster(b,unitA,{amenity1Id:'new-park'});
+  assert.equal(await a.saveDesign(),'saved'); assert.equal(await b.saveDesign(),'saved');
+  assert.deepEqual(server.read()[unitA],{houseId:'new-house',amenity1Id:'new-park'});
+});
+test('manual design: overlapping edits are not overwritten and explicit field choice is version-bound',async()=>{
+  const server=designServer({[unitA]:{houseId:'old'}}), a=harness({server:server.handle}), b=harness({server:server.handle});
+  await Promise.all([a.bootstrap(),b.bootstrap()]);
+  editPoster(a,unitA,{houseId:'A'}); editPoster(b,unitA,{houseId:'B',amenity1Id:'park'});
+  assert.equal(await a.saveDesign(),'saved'); assert.equal(await b.saveDesign(),'conflict');
+  assert.equal(server.read()[unitA].houseId,'A');
+  const first=b.designStatus().conflicts[0]; assert.equal(first.field,'houseId'); assert.equal(first.cloud,'A'); assert.equal(first.mine,'B');
+  server.change(unitA,{houseId:'C'});
+  assert.equal(await b.saveDesign({[first.id]:'mine'}),'conflict');
+  assert.equal(server.read()[unitA].houseId,'C');
+  const second=b.designStatus().conflicts[0]; assert.notEqual(first.id,second.id);
+  assert.equal(await b.saveDesign({[second.id]:'cloud'}),'saved');
+  assert.deepEqual(server.read()[unitA],{houseId:'C',amenity1Id:'park'});
+});
+test('manual design: F5 discards ordinary trial edits; failed Save archives a retryable draft without publishing',async()=>{
+  const server=designServer({[unitA]:{houseId:'old'}}), a=harness({server:server.handle});
+  await a.bootstrap(); editPoster(a,unitA,{houseId:'trial'});
+  const fresh=harness({server:server.handle,local:Object.fromEntries(a.data)}); await fresh.bootstrap();
+  assert.equal(JSON.parse(fresh.window.localStorage.getItem(key))[unitA].houseId,'old');
+  assert.equal(fresh.designStatus().dirty,false);
+  server.fail(true); assert.equal(await a.saveDesign(),'failed');
+  assert.equal(a.designStatus().dirty,true); assert.equal(a.designStatus().failedDraftArchive,true);
+  assert.equal(JSON.parse(a.drafts().at(-1).storage[key])[unitA].houseId,'trial');
+  assert.equal(server.read()[unitA].houseId,'old');
+  server.fail(false); assert.equal(await a.saveDesign(),'saved');
+  assert.equal(server.read()[unitA].houseId,'trial');
+});
+test('manual design: explicit discard on navigation does not publish and clears only current poster',async()=>{
+  const server=designServer(), h=harness({server:server.handle});await h.bootstrap();
+  editPoster(h,unitA,{houseId:'A'});editPoster(h,unitB,{houseId:'B'});
+  assert.equal(h.discardCurrent(),true);assert.equal(h.designStatus().dirty,false);
+  h.setPoster(unitA);assert.equal(h.designStatus().dirty,true);assert.equal(await h.saveDesign(),'saved');
+  assert.deepEqual(server.read(),{[unitA]:{houseId:'A'}});
+});
+test('manual design: unrelated cross-tab cache event cannot stop a properly versioned poster save',async()=>{
+  const server=designServer(), h=harness({server:server.handle});await h.bootstrap();
+  editPoster(h,unitA,{houseId:'A'});
+  h.events.storage({storageArea:h.window.localStorage,key:'plotflow-sheet-history-r1',newValue:'[]'});
+  assert.equal(h.window.__plotflowCloudStateStatus.status,'version_conflict');
+  assert.equal(h.designStatus().writable,true);
+  assert.equal(await h.saveDesign(),'saved');assert.deepEqual(server.read(),{[unitA]:{houseId:'A'}});
+  assert.equal(h.designStatus().writable,true);assert.equal(h.designStatus().dirty,false);
+});
+
+test('manual design: visible refresh detects overlap before save and preserves local preview',async()=>{
+  const server=designServer({[unitA]:{houseId:'old'}}), a=harness({server:server.handle}), b=harness({server:server.handle});
+  await Promise.all([a.bootstrap(),b.bootstrap()]);
+  editPoster(a,unitA,{houseId:'A'});editPoster(b,unitA,{houseId:'B'});
+  assert.equal(await a.saveDesign(),'saved');
+  await b.refresh(state.projectId);
+  assert.equal(b.designStatus().dirty,true);
+  const conflict=b.designStatus().conflicts[0];
+  assert.equal(conflict.cloud,'A');assert.equal(conflict.mine,'B');
+  assert.equal(JSON.parse(b.window.localStorage.getItem(key))[unitA].houseId,'B');
+  assert.equal(await b.saveDesign({[conflict.id]:'mine'}),'saved');
+  await a.refresh(state.projectId);
+  assert.equal(JSON.parse(a.window.localStorage.getItem(key))[unitA].houseId,'B');
+  assert.equal(a.designStatus().dirty,false);
+});
+test('manual design: refresh emits reconciliation even when another tab already updated native cache',async()=>{
+  const server=designServer({[unitA]:{houseId:'old'}}), a=harness({server:server.handle});
+  await a.bootstrap();a.setPoster(unitA);a.emitted.length=0;
+  server.change(unitA,{houseId:'new'});
+  a.data.set(key,JSON.stringify(server.read()));
+  await a.refresh(state.projectId);
+  assert.ok(a.emitted.includes('plotflow-unit-settings-reconciled'));
+  assert.equal(JSON.parse(a.window.localStorage.getItem(key))[unitA].houseId,'new');
+  assert.equal(a.designStatus().dirty,false);
+});
+test('manual design: incoming independent changes compose with draft and subsequent editing',async()=>{
+  const server=designServer({[unitA]:{houseId:'old',amenity1Id:'old'}}),a=harness({server:server.handle}),b=harness({server:server.handle});
+  await Promise.all([a.bootstrap(),b.bootstrap()]);
+  editPoster(a,unitA,{houseId:'A'});editPoster(b,unitA,{amenity1Id:'park'});
+  assert.equal(await a.saveDesign(),'saved');await b.refresh(state.projectId);
+  assert.equal(b.designStatus().conflicts.length,0);
+  assert.deepEqual(JSON.parse(b.window.localStorage.getItem(key))[unitA],{houseId:'A',amenity1Id:'park'});
+  editPoster(b,unitA,{amenity2Id:'lake'});
+  assert.equal(await b.saveDesign(),'saved');
+  assert.deepEqual(server.read()[unitA],{houseId:'A',amenity1Id:'park',amenity2Id:'lake'});
+});
+test('manual design: a newer incoming cloud version invalidates old conflict selection',async()=>{
+  const server=designServer({[unitA]:{houseId:'old'}}),a=harness({server:server.handle});
+  await a.bootstrap();editPoster(a,unitA,{houseId:'mine'});
+  server.change(unitA,{houseId:'first'});await a.refresh(state.projectId);
+  const first=a.designStatus().conflicts[0];
+  server.change(unitA,{houseId:'second'});await a.refresh(state.projectId);
+  assert.notEqual(a.designStatus().conflicts[0].id,first.id);
+  assert.equal(await a.saveDesign({[first.id]:'mine'}),'conflict');
+  assert.equal(server.read()[unitA].houseId,'second');
+  server.change(unitA,{houseId:'mine'});await a.refresh(state.projectId);
+  assert.equal(a.designStatus().conflicts.length,0);
+});
+
+
+for (const [origin, env] of [[ui, {}], [productionOrigin, {VITE_PLOTFLOW_PRIVATE_STAGING:'', VITE_PLOTFLOW_PRIVATE_PRODUCTION:'1', VITE_STATE_API_BASE_URL:productionOrigin}]]) {
+ test(origin+' manual design: view switching retains independent drafts and publishes only captured save scope', async () => {
+  const overviewKey = 'phongflow-overview-card-layout-v2';
+  const server = designServer({[unitA]: {houseId:'old'}, [unitB]: {houseId:'other'}});
+  const h = harness({origin,env,server:server.handle});
+  await h.bootstrap();
+  const overview = {mode:'overview',projectId:state.projectId,inventoryId:'common',inventoryLabel:'Giỏ hàng chung',group:'Giãn xây'};
+  const detail = {...overview, mode:'detail'};
+  h.setView(detail);
+  editPoster(h, unitA, {houseId:'draft'});
+  assert.equal(h.designStatus().dirty,true);
+  h.setView(overview);
+  assert.equal(h.designStatus().dirty,false);
+  assert.equal(h.designStatus().allDirty,true);
+  h.window.localStorage.setItem(overviewKey, '{"AS55-26":{"left":100}}');
+  assert.equal(h.designStatus().dirty,true);
+  assert.equal(await h.saveDesign(),'saved');
+  assert.deepEqual(Object.keys(JSON.parse(h.calls.at(-1).opts.body).changes),[overviewKey]);
+  assert.equal(server.read()[unitA].houseId,'old');
+  assert.equal(h.designStatus().dirty,false);
+  assert.equal(h.designStatus().lastSaved.by,'Editor');
+  h.setView(detail);
+  assert.equal(h.designStatus().dirty,true);
+  assert.equal(h.designStatus().lastSaved,null);
+  assert.equal(JSON.parse(h.window.localStorage.getItem(key))[unitA].houseId,'draft');
+  assert.equal(await h.saveDesign(),'saved');
+  assert.deepEqual(Object.keys(JSON.parse(h.calls.at(-1).opts.body).changes),[key]);
+  assert.deepEqual(server.read(),{[unitA]:{houseId:'draft'},[unitB]:{houseId:'other'}});
+  assert.equal(h.designStatus().allDirty,false);
+});
 }

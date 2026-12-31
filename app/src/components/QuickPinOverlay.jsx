@@ -1,5 +1,6 @@
 import { readPosterValue } from "../project/InventoryPoster.js";
 import { getActiveProjectStorage } from "../project/ProjectStorage.js";
+import { pinTipOffsetInBox, resolveAutoUnitPin, scalePinAroundTip } from "../data/pin3dAutoLookup.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 
@@ -37,8 +38,18 @@ export function readSavedUnitPin(unitCode) {
   }
 }
 
-function readPinLayout(unitCode) {
-  return { ...readTemplatePin(unitCode), ...readSavedUnitPin(unitCode) };
+function readPinLayout(unitCode, placementHeight, tipRatio, projectId) {
+  const saved = readSavedUnitPin(unitCode);
+  if (!placementHeight) {
+    const templatePin = readTemplatePin(unitCode);
+    if (saved) return { ...templatePin, ...saved };
+    const activeProjectId = projectId || getActiveProjectStorage().projectId;
+    return resolveAutoUnitPin(unitCode, templatePin, activeProjectId) || templatePin;
+  }
+  if (saved && saved.y + saved.h * tipRatio >= 0 && saved.y + saved.h * tipRatio <= placementHeight) {
+    return { ...DEFAULT_PIN, ...saved, placed: true };
+  }
+  return { ...DEFAULT_PIN, y: (placementHeight - DEFAULT_PIN.h) / 2, placed: false };
 }
 
 function persistPin(unitCode, pin) {
@@ -54,19 +65,20 @@ function persistPin(unitCode, pin) {
   }
 }
 
-export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitCode }) {
-  const [pin, setPin] = useState(() => readPinLayout(unitCode));
+export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitCode, placementHeight = 0, tipRatio = 1, projectId }) {
+  const [pin, setPin] = useState(() => readPinLayout(unitCode, placementHeight, tipRatio, projectId));
   const gestureRef = useRef(null);
 
   useEffect(() => {
-    setPin(readPinLayout(unitCode));
-  }, [unitCode]);
+    setPin(readPinLayout(unitCode, placementHeight, tipRatio, projectId));
+  }, [unitCode, placementHeight, tipRatio, projectId]);
 
   useEffect(() => {
     function sync(event) {
       const eventCode = normalizeCode(event?.detail?.unitCode);
       if (eventCode && eventCode !== normalizeCode(unitCode)) return;
-      setPin(event?.detail?.pin ? { ...readTemplatePin(unitCode), ...event.detail.pin } : readPinLayout(unitCode));
+      const incoming = event?.detail?.pin;
+      setPin(incoming && !placementHeight ? { ...readTemplatePin(unitCode), ...incoming } : readPinLayout(unitCode, placementHeight, tipRatio, projectId));
     }
     window.addEventListener("plotflow-unit-pin-updated", sync);
     window.addEventListener("storage", sync);
@@ -74,7 +86,7 @@ export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitC
       window.removeEventListener("plotflow-unit-pin-updated", sync);
       window.removeEventListener("storage", sync);
     };
-  }, [unitCode]);
+  }, [unitCode, placementHeight, tipRatio, projectId]);
 
   useEffect(() => {
     if (!artboard || !src) return;
@@ -104,14 +116,22 @@ export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitC
       if (gesture.type === "drag") {
         setPin({
           ...gesture.pin,
+          source: "manual",
           x: Math.round(Math.max(-gesture.pin.w / 2, Math.min(ARTBOARD_W - gesture.pin.w / 2, gesture.pin.x + dx))),
-          y: Math.round(Math.max(-gesture.pin.h / 2, Math.min(ARTBOARD_H - gesture.pin.h / 2, gesture.pin.y + dy))),
+          y: placementHeight
+            ? Math.max(0, Math.min(placementHeight, gesture.pin.y + gesture.pin.h * tipRatio + dy)) - gesture.pin.h * tipRatio
+            : Math.round(Math.max(-gesture.pin.h / 2, Math.min(ARTBOARD_H - gesture.pin.h / 2, gesture.pin.y + dy))),
         });
       } else {
         const ratio = gesture.pin.h / gesture.pin.w;
         const nextW = Math.round(Math.max(36, Math.min(320, gesture.pin.w + dx)));
         const nextH = Math.round(nextW * ratio);
-        setPin({ ...gesture.pin, w: nextW, h: nextH });
+        const { x, y, w, h } = gesture.pin;
+        setPin(
+          placementHeight
+            ? { ...gesture.pin, w: nextW, h: nextH, x: x + (w - nextW) / 2, y: y + (h - nextH) * tipRatio }
+            : scalePinAroundTip(gesture.pin, nextW, nextH)
+        );
       }
     }
 
@@ -119,8 +139,9 @@ export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitC
       if (!gestureRef.current) return;
       gestureRef.current = null;
       setPin((current) => {
-        persistPin(unitCode, current);
-        return current;
+        const next = placementHeight ? { ...current, placed: true } : current;
+        persistPin(unitCode, next);
+        return next;
       });
     }
 
@@ -130,17 +151,23 @@ export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitC
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
     };
-  }, [active, artboard, unitCode]);
+  }, [active, artboard, unitCode, placementHeight, tipRatio]);
 
   useEffect(() => {
     if (!active || !artboard || !src) return;
     function place(event) {
       if (event.defaultPrevented || event.target.closest("button, .quick-pin-overlay")) return;
       const rect = artboard.getBoundingClientRect();
+      const x = (event.clientX - rect.left) * ARTBOARD_W / rect.width;
+      const y = (event.clientY - rect.top) * ARTBOARD_H / rect.height;
+      if (placementHeight && (y < 0 || y > placementHeight)) return;
+      const tipOffset = placementHeight ? null : pinTipOffsetInBox(pin.w, pin.h);
       const next = {
         ...pin,
-        x: Math.round((event.clientX - rect.left) * ARTBOARD_W / rect.width - pin.w / 2),
-        y: Math.round((event.clientY - rect.top) * ARTBOARD_H / rect.height - pin.h),
+        source: "manual",
+        x: Math.round(x - (tipOffset ? tipOffset.dx : pin.w / 2)),
+        y: placementHeight ? y - pin.h * tipRatio : Math.round(y - tipOffset.dy),
+        ...(placementHeight && { placed: true }),
       };
       setPin(next);
       persistPin(unitCode, next);
@@ -153,9 +180,9 @@ export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitC
       artboard.classList.remove("plotflow-pin-placing");
       artboard.removeEventListener("click", place, true);
     };
-  }, [active, artboard, src, pin, unitCode, onPlaced]);
+  }, [active, artboard, src, pin, unitCode, onPlaced, placementHeight, tipRatio]);
 
-  if (!src) return null;
+  if (!src || (placementHeight && !pin.placed && !active)) return null;
 
   function begin(type, event) {
     if (!active || event.button !== 0) return;
@@ -190,7 +217,7 @@ export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitC
       }}
       title={active ? uiText("Kéo để đặt 3D Pin") : undefined}
     >
-      <img src={src} alt={uiText("3D pin")} draggable="false" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block", pointerEvents: "none" }} />
+      <img src={src} alt={uiText("3D pin")} draggable="false" style={{ width: "100%", height: "100%", objectFit: placementHeight ? "fill" : "contain", display: "block", pointerEvents: "none" }} />
       {active && (
         <>
           <button

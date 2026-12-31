@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { headerSpec, MASTERPLAN_NATIVE } from "./overviewMasterplanHeader.js";
 import { renderOverviewExportBase } from "./renderOverviewExportBase.js";
 import { toCanvas } from "html-to-image";
+import { isRetiredOverviewLine } from "./overviewLegacyMarkup.js";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.mjs?url";
 
@@ -102,8 +103,9 @@ async function renderSourcePdf(source, targetWidth) {
 function isBackgroundNode(node) {
   const element = node instanceof Element ? node : null;
   if (!element) return false;
+  if (isRetiredOverviewLine(element)) return true;
   return Boolean(element.closest(
-    ".pf-overview-masterplan-header,.pf-overview-windows-fixed-bitmap-canvas,.pf-overview-pdf-canvas,.pf-masterplan-pdf,.pf-overview-raster-viewport,.pf-overview-raster-tile-layer,.pf-overview-pdf-trim-frame,.pf-overview-guide-line,.pf-pen-screen-anchor-layer,.pf-live-callout-lines,.pf-overview-artboard-paper,.pf-callouts-leaving"
+    ".pf-overview-masterplan-header,.pf-overview-masterplan-frame,.pf-overview-windows-fixed-bitmap-canvas,.pf-overview-pdf-canvas,.pf-masterplan-pdf,.pf-overview-raster-viewport,.pf-overview-raster-tile-layer,.pf-overview-pdf-trim-frame,.pf-overview-guide-line,.pf-pen-screen-anchor-layer,.pf-live-callout-lines,.pf-overview-artboard-paper,.pf-callouts-leaving,.pf-lot-shape-source"
   ));
 }
 
@@ -166,10 +168,13 @@ async function captureComposite(stage, requestedWidth) {
   const group = stage.dataset.overviewGroup;
   const projectId = stage.dataset.overviewProjectId;
   const header = headerSpec(projectId, group);
+  const frameUrl = stage.dataset.overviewFrameUrl || "";
+  const hasRasterManifest = Boolean(stage.dataset.overviewManifestUrl || frameUrl);
   const connectors = readConnectors(stage, bounds);
-  const [composite, headerImage, overlay] = await Promise.all([
-    header || group === ALL_OVERVIEW_GROUP ? renderOverviewExportBase(targetWidth) : renderSourcePdf(currentPdfSource(stage), targetWidth),
+  const [composite, headerImage, frameImage, overlay] = await Promise.all([
+    header || hasRasterManifest || group === ALL_OVERVIEW_GROUP ? renderOverviewExportBase(targetWidth) : renderSourcePdf(currentPdfSource(stage), targetWidth),
     header ? imageFromDataUrl(header.src) : null,
+    frameUrl ? imageFromDataUrl(frameUrl) : null,
     toCanvas(stage, {
       pixelRatio,
       filter: (node) => !isBackgroundNode(node),
@@ -189,6 +194,9 @@ async function captureComposite(stage, requestedWidth) {
     ctx.fillStyle = header.backing.color;
     ctx.fillRect(b.x * sx, b.y * sy, b.width * sx, b.height * sy);
     ctx.drawImage(headerImage, x * sx, y * sy, width * sx, height * sy);
+  }
+  if (frameImage) {
+    ctx.drawImage(frameImage, 0, 0, composite.width, composite.height);
   }
   paintConnectors(ctx, connectors);
   const sx = overlay.width / Math.max(1, stage.clientWidth);
@@ -268,7 +276,7 @@ function readVectorSnapshot(stage) {
     const alpha = /rgba\([^)]*,\s*([\d.]+)\)$/.exec(color);
     return alpha ? Number(alpha[1]) : 1;
   };
-  const shapes = [...stage.querySelectorAll(".pf-pen-shape, .pf-overview-markup-layer > line, .pf-overview-markup-layer > rect, .pf-numbered-lot > line, .pf-numbered-lot > circle")].flatMap(node => {
+  const shapes = [...stage.querySelectorAll(".pf-pen-shape, .pf-overview-markup-layer > rect, .pf-numbered-lot > line, .pf-numbered-lot > circle")].flatMap(node => {
     const style = getComputedStyle(node);
     const matrix = node.getScreenCTM();
     if (!matrix || !isVisible(node, style)) return [];

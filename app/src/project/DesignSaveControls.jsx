@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import {SaveDesignButton} from "../components/SaveDesignButton.jsx";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { designSaveNotice } from "./DesignSaveScope.js";
 import { getLanguage, t } from "../i18n/language.js";
-import { discardDesignDraft, getDesignDraftStatus, saveDesignDraft, usesManualDesignSave } from "./CloudProjectState.js";
+import { discardDesignDraft, getDesignDraftStatus, requestDesignSave, readCloudRecoveryDrafts, usesManualDesignSave } from "./CloudProjectState.js";
 import "./DesignSaveControls.css";
 
 const errors = {
@@ -9,14 +12,38 @@ const errors = {
   failed: "Design save failed. Your draft is still open.",
   unconfirmed: "The server did not confirm the save. Your draft is still open.",
   unavailable: "Design saving is currently unavailable.",
+  scope_changed: "The active unit changed. Save that unit again.",
 };
 
 export default function DesignSaveControls() {
   const enabled = usesManualDesignSave();
   const [state, setState] = useState(getDesignDraftStatus);
   const [result, setResult] = useState("");
+  const [notice, setNotice] = useState(null);
+  const noticeTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
+  const [choices, setChoices] = useState({});
+  const root = useRef(null);
   const popover = useRef(null);
   const trigger = useRef(null);
+
+  const save = useCallback(async () => {
+    const current = getDesignDraftStatus();
+    if (!current.dirty || current.requesting || current.saving || !current.writable || current.conflicts.some(item => !choices[item.id])) return;
+    setResult("");
+    const outcome = await requestDesignSave(choices);
+    if (outcome === "saved") {
+      // The asynchronous response belongs to the scope captured at click time,
+      // not the view that happens to be visible when the request finishes.
+      window.clearTimeout(noticeTimer.current);
+      setNotice(current.context);
+      noticeTimer.current = window.setTimeout(() => setNotice(null), 3000);
+    }
+    if (getDesignDraftStatus().scope !== current.scope) return;
+    if (outcome === "saved") setChoices({});
+    setResult(outcome);
+    if (errors[outcome] && popover.current) popover.current.open = true;
+  }, [choices]);
   useEffect(() => {
     if (!enabled) return;
     const update = () => setState(getDesignDraftStatus());
@@ -28,61 +55,114 @@ export default function DesignSaveControls() {
       window.removeEventListener("plotflow-cloud-state-status", update);
     };
   }, [enabled]);
+  useEffect(() => { setResult(""); setChoices({}); }, [state.scope]);
+  const conflictSignature = JSON.stringify(state.conflicts.map(item => item.id));
+  useEffect(() => {
+    if (state.conflicts.length && popover.current) popover.current.open = true;
+    setChoices(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => state.conflicts.some(item => item.id === id))));
+  }, [conflictSignature]);
   useEffect(() => {
     if (!enabled) return;
     function closeOnOutside(event) {
-      if (popover.current?.open && !popover.current.contains(event.target)) popover.current.open = false;
+      if (popover.current?.open && !root.current?.contains(event.target)) popover.current.open = false;
     }
-    function closeOnEscape(event) {
-      if (event.key !== "Escape" || !popover.current?.open) return;
-      popover.current.open = false;
-      trigger.current?.focus();
+    function onKeyDown(event) {
+      if (event.key === "Escape" && popover.current?.open) {
+        popover.current.open = false;
+        trigger.current?.focus();
+      }
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && !event.isComposing && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        if (!event.repeat) void save();
+      }
     }
     document.addEventListener("pointerdown", closeOnOutside);
-    document.addEventListener("keydown", closeOnEscape);
+    document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("pointerdown", closeOnOutside);
-      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("keydown", onKeyDown);
     };
-  }, [enabled]);
+  }, [enabled, save]);
   if (!enabled) return null;
 
+  const noticeText = notice && designSaveNotice(notice, t);
+  const scopeText = designSaveNotice(state.context, t).subtitle;
+  const scopeKind = state.context?.mode === "overview" ? t("Tổng thể") : t("Chi tiết");
+  const scopeLabel = [scopeKind, scopeText].filter(Boolean).join(" · ");
   const previous = state.lastSaved;
-  const timestamp = previous && new Date(previous.at);
-  const lastSaved = previous?.by && Number.isFinite(timestamp?.getTime()) && t(
+  const latestMeta = previous || state.projectLastSaved;
+  const timestamp = latestMeta && new Date(latestMeta.at);
+  const lastSaved = latestMeta?.by && Number.isFinite(timestamp?.getTime()) && t(
     "Last saved by {{1}} · {{2}}",
-    previous.by, timestamp.toLocaleString(getLanguage() === "vi" ? "vi-VN" : "en-GB"),
+    latestMeta.by, timestamp.toLocaleString(getLanguage() === "vi" ? "vi-VN" : "en-GB"),
   );
-
-  async function save() {
-    setResult("");
-    setResult(await saveDesignDraft());
-  }
-
-  const dirtyLabel = t(errors[result] || "Unsaved design changes");
-  const triggerLabel = t(state.dirty ? "Unsaved design changes" : "Design save");
+  const pending = state.requesting || state.saving;
+  const status = state.saving ? "Saving…" : state.waiting || state.requesting ? "Waiting for sync…"
+    : state.dirty ? "Unsaved" : previous ? "Saved" : "No design changes to save";
+  const error = state.dirty && (state.conflicts.length ? errors.conflict : result !== "conflict" && errors[result]);
+  const disabled = !state.dirty || pending || !state.writable || state.conflicts.some(item => !choices[item.id]);
+  const label = t(state.saving ? "Saving…" : pending ? "Waiting for sync…" : !state.dirty && previous ? "Saved" : state.conflicts.length ? "Review changes" : "Save");
+  const buttonTitle = [t("Save design (Ctrl/Cmd+S)"), scopeLabel, lastSaved].filter(Boolean).join("\n");
   return (
-    <details className="pf-design-save" ref={popover}>
-      <summary ref={trigger} className="pf-design-save-trigger" aria-label={triggerLabel} title={triggerLabel}>
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M5 3h12l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v6h9V3M7 21v-8h10v8"/>
-        </svg>
-        {state.dirty && <span className="pf-design-save-dot" aria-hidden="true" />}
-      </summary>
-      <div className="pf-design-save-panel">
-        <strong>{t("Design save")}</strong>
-        {lastSaved && <p className="pf-design-save-meta">{lastSaved}</p>}
-        {state.dirty && <p role="status">{dirtyLabel}</p>}
-        {!state.dirty && !lastSaved && <p>{t("No design changes to save")}</p>}
-        {state.dirty && <div className="pf-design-save-actions">
-          <button type="button" disabled={state.saving} onClick={discardDesignDraft}>
-            {t("Discard changes")}
-          </button>
-          {state.writable && <button type="button" className="pf-design-save-primary" onClick={save} disabled={state.saving}>
-            {t(state.saving ? "Saving…" : "Save")}
-          </button>}
-        </div>}
-      </div>
-    </details>
+    <div className="pf-design-save" ref={root} data-dirty={state.dirty ? "true" : "false"}>
+      <SaveDesignButton dirty={state.dirty} title={buttonTitle} onClick={() => {
+          if (state.conflicts.length && state.conflicts.some(item => !choices[item.id])) {
+            if (popover.current) popover.current.open = true;
+          } else void save();
+        }} disabled={state.conflicts.length ? pending || !state.dirty || !state.writable : disabled}>
+        {label}
+      </SaveDesignButton>
+      <details className="pf-design-save-details" ref={popover}>
+        <summary ref={trigger} className="pf-design-save-trigger" aria-label={t("Save details")} title={lastSaved || t("Save details")}>
+          <span aria-hidden="true">⌄</span>
+          {state.dirty && <span className="pf-design-save-dot" aria-hidden="true" />}
+        </summary>
+        <div className="pf-design-save-panel">
+          <strong>{t("Design save")}</strong>
+          {scopeLabel && <p className="pf-design-save-meta">{scopeLabel}</p>}
+          {lastSaved && <p className="pf-design-save-meta">{lastSaved}</p>}
+          <p role="status">{t(error || status)}</p>
+          {state.conflicts.length > 0 && <section className="pf-design-conflict">
+            <strong>{t("Choose the version for each conflicting field")}</strong>
+            {state.conflicts.map(item => <fieldset key={item.id}>
+              <legend>{item.unit ? item.unit + " · " : ""}{t(item.field || item.key)}</legend>
+              {["cloud", "mine"].map(choice => <label key={choice}>
+                <input type="radio" name={item.id} checked={choices[item.id] === choice}
+                  disabled={pending} onChange={() => setChoices(previous => ({...previous, [item.id]: choice}))}/>
+                <span>{t(choice === "cloud" ? "Cloud version" : "My version")}: {String(typeof item[choice] === "string" ? item[choice] : JSON.stringify(item[choice]) ?? "—").slice(0, 200)}</span>
+              </label>)}
+            </fieldset>)}
+            <button type="button" disabled={disabled} onClick={save}>{t("Save selected versions")}</button>
+          </section>}
+          {state.failedDraftArchive && <div className="pf-design-save-actions">
+            <button type="button" onClick={() => {
+              const blob = new Blob([JSON.stringify(readCloudRecoveryDrafts(), null, 2)], {type:"application/json"});
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a"); a.href = url; a.download = "plotflow-design-recovery.json";
+              try { a.click(); } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000); }
+            }}>{t("Download recovery draft")}</button>
+          </div>}
+          {!state.writable && state.dirty && <p>{t("Design saving is currently unavailable.")}</p>}
+          {state.otherDirty && <p>{t("Another workspace or unit has unsaved changes. Return to it to save its draft.")}</p>}
+          {state.allDirty && <div className="pf-design-save-actions">
+            <button type="button" disabled={pending} onClick={() => {
+              if (window.confirm(t("Discard all unsaved design changes in this tab?"))) discardDesignDraft();
+            }}>{t("Discard changes")}</button>
+          </div>}
+        </div>
+      </details>
+      {noticeText && createPortal(
+        <div className="pf-design-save-toast" role="status" aria-live="polite" aria-atomic="true">
+          <span className="pf-design-save-toast-check" aria-hidden="true">✓</span>
+          <div><strong>{noticeText.title}</strong><p>{noticeText.subtitle}</p></div>
+          <button type="button" aria-label={t("Dismiss save notification")} onClick={() => {
+            window.clearTimeout(noticeTimer.current);
+            setNotice(null);
+          }}>×</button>
+        </div>, document.body)}
+      <span className="pf-design-save-live" data-visible={state.dirty && !pending ? "true" : "false"} role="status" aria-live="polite">{t(error || status)}</span>
+    </div>
   );
 }
+
+

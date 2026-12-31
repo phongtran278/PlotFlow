@@ -1,17 +1,17 @@
 # PF-CMS-06C-ACCESS-01 — Tenant onboarding and scoped project access
 
-- Status: VERIFY
-- Updated: 2026-12-26T12:38:47Z
-- Branch: qa/direct-staging-deploy
-- Source commit: 821e69d794bfd119184f51982dd7888684ddd0b5
-- PR: [#368](https://github.com/phongtran278/PlotFlow/pull/368), merged into `qa/direct-staging-deploy`
+- Status: VERIFY — source CI passed; staged rollout awaiting explicit authorization
+- Updated: 2026-12-26
+- Branch: task/PF-CMS-06C-ACCESS-01
+- Source commit: 51dffa9d29939476aaa975e8e0a0629fb89cfabf (exact code tested; subsequent checkpoint is docs-only)
+- PR: [#368](https://github.com/phongtran278/PlotFlow/pull/368), draft against staging
 - Goal: Add independently gated staging-only team onboarding, scoped membership/project access, revocation and audit UI/API.
-- Completed: PR #368 reviewed (double-gated OFF + strict migration `009` guards), marked ready, and merged into `qa/direct-staging-deploy`. Post-merge CMS CI and `deploy-staging` (CMS Worker + staging UI Worker) succeeded; `deploy-production` skipped. Includes migration `009_team_access.sql`, verified-email-bound 72-hour one-time codes, typed API, scoped transactional management/audit, owner/team_admin/project-role UI (`TeamAccessStudio.jsx`), and join-only shell.
-- Remaining: (1) Authorized CMS staging DB backup and verify migration `009` is absent; (2) apply exact `services/cms-api/migrations/009_team_access.sql` transactionally via temporary private-network job and clean up job; (3) enable `CMS_TEAM_ACCESS_ENABLED=1` on staging CMS Worker only; (4) run live synthetic non-owner QA (owner/team_admin/project_admin/viewer/unknown, email mismatch, expiry/cancel, downgrade/revoke, lost-reply retry, legacy CMS regression).
-- Changed files: See PR [#368](https://github.com/phongtran278/PlotFlow/pull/368) (`009_team_access.sql`, `team-access.js`, `team-access-repository.js`, `api.js`, `postgres.js`, `TeamAccessStudio.jsx`, `main.jsx`, `studio.css`, tests, fixtures, architecture doc).
-- Tests: Post-merge [CMS foundation checks 51948245644](https://github.com/phongtran278/PlotFlow/actions/runs/51948245644) success. Post-merge [masterplan & browser regression + deploy-staging 51948245619](https://github.com/phongtran278/PlotFlow/actions/runs/51948245619) success (`deploy-production` skipped). Pre-merge PR checks [51929061850](https://github.com/phongtran278/PlotFlow/actions/runs/51929061850) and [51929061859](https://github.com/phongtran278/PlotFlow/actions/runs/51929061859) success.
-- Staging: Code deployed at `821e69d794bfd119184f51982dd7888684ddd0b5`. Feature remains inactive (fails closed) because `CMS_TEAM_ACCESS_ENABLED` is unset and migration `009` has not been applied.
-- Production: `9c1808c7c3b7fb98fdaa02a0fb939f6ee5e038f9` unchanged; no production deploy.
-- Blockers: Azure DB backup/migration execution and Cloudflare Worker env var (`CMS_TEAM_ACCESS_ENABLED=1`) require operator credentials/approval outside this VM.
-- Dependencies: Phase 06B schema `005`–`008` and `CMS_CONFIG_ENABLED=1`; Cloudflare Access identity verification; handoff PR [#363](https://github.com/phongtran278/PlotFlow/pull/363).
-- Next action: Run authorized staging DB backup + apply `009_team_access.sql` + enable `CMS_TEAM_ACCESS_ENABLED=1` + execute live synthetic QA; then update this task record and `context/CHECKPOINT.md`.
+- Completed: 009 migration source, email-bound 72-hour one-time codes, typed API, scoped transactional management/audit, owner/team admin and project-role UI, join-only shell. Initial browser selector failure repaired with accessible names. Exact code candidate CMS API/PostgreSQL/Admin Chromium and general regression CI passed; verified no staging ancestry movement.
+- Remaining: Obtain explicit staging-only approval; backup, verify and apply exact migration 009; verify candidate/CI and merge/deploy; enable feature flag and live synthetic non-owner acceptance.
+- Changed files: 009 migration, team-access API/repository, existing API and repository integration, bilingual TeamAccessStudio/main.css integration, test fixtures, architecture and checkpoint.
+- Tests: [CMS 51928517350](https://github.com/phongtran278/PlotFlow/actions/runs/51928517350) success: 67 unit/API, 12 PostgreSQL integration, 4 gateway, both Chromium fixtures. [General 51928517375](https://github.com/phongtran278/PlotFlow/actions/runs/51928517375) success; deploy jobs skipped. Initial [51928262935](https://github.com/phongtran278/PlotFlow/actions/runs/51928262935) Admin browser fixture selector failure fixed. Local Admin build passed; media dependency and Chromium binary unavailable locally, CI resolved verification.
+- Staging: Phase 06B preserved, no live 009 migration, new flag, permission or deployment operation. Base 4d26e10992f9e3c2c9ef780bc2d6a8a0b2db4b43.
+- Production: No changes.
+- Blockers: Actual Cloudflare Access admissions and live migration/permission changes require separate operational review and approval.
+- Dependencies: Phase 06B configuration schema 005–008; Access identity verification; #363 handoff; 009 and independent CMS_TEAM_ACCESS_ENABLED gate.
+- Next action: Check latest PR head and staging ancestry/CI after docs-only checkpoint. Ask for explicit backup/migration/temporary job/merge/flag/synthetic QA approval. Do not grant real users, alter Access policy or enable on production.

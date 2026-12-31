@@ -1,0 +1,178 @@
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { evaluateDetailAutoStatus, resetDetailLayerToAuto } from "../data/detailAutoStatus.js";
+import { getActiveProjectStorage } from "../project/ProjectStorage.js";
+import { t as uiText } from "../i18n/language.js";
+import "./DetailAutoStatusPill.css";
+
+const QUICK_TEXT_KEY = "plotflow-quick-text-overrides-v1";
+const UNIT_PIN_KEY = "plotflow-unit-pin-layouts-v1";
+const CAMPAIGN_BADGES_KEY = "plotflow-campaign-badges-by-unit-v2";
+
+export default function DetailAutoStatusPill({
+  unit,
+  posterCode,
+  projectId,
+  designAssignments,
+  lotOverlays,
+}) {
+  const popoverId = useId();
+  const triggerRef = useRef(null);
+  const [revision, setRevision] = useState(0);
+  const [justResetAll, setJustResetAll] = useState(false);
+
+  useEffect(() => {
+    const bump = () => setRevision((count) => count + 1);
+    const events = [
+      "plotflow-unit-pin-updated",
+      "plotflow-quick-text-updated",
+      "plotflow-campaign-badges-updated",
+      "plotflow-unit-settings-reconciled",
+      "storage",
+    ];
+    events.forEach((name) => window.addEventListener(name, bump));
+    return () => events.forEach((name) => window.removeEventListener(name, bump));
+  }, []);
+
+  const status = useMemo(() => {
+    void revision;
+    if (!unit) return null;
+    const storage = getActiveProjectStorage();
+    const quickTextOverrides = storage.readJson("quick-text-overrides", { legacyKey: QUICK_TEXT_KEY, preserveLegacyKey: true, fallback: {} }) || {};
+    const unitPins = storage.readJson("unit-pin-layouts", { legacyKey: UNIT_PIN_KEY, preserveLegacyKey: true, fallback: {} }) || {};
+    const campaignBadges = storage.readJson("campaign-badges", { version: 2, legacyKey: CAMPAIGN_BADGES_KEY, preserveLegacyKey: true, fallback: {} }) || {};
+
+    return evaluateDetailAutoStatus({
+      unit,
+      posterCode: posterCode || unit.posterCode || unit.unitCode,
+      projectId,
+      quickTextOverrides,
+      designAssignments: designAssignments || {},
+      lotOverlays: lotOverlays || {},
+      unitPins,
+      campaignBadges,
+    });
+  }, [unit, posterCode, projectId, designAssignments, lotOverlays, revision]);
+
+  if (!unit || !status) return null;
+
+  const activeCode = posterCode || unit.posterCode || unit.unitCode;
+
+  function positionPopover(event) {
+    if (event.newState !== "open" || !triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const popover = event.currentTarget;
+    const gap = 8;
+    const width = popover.offsetWidth;
+    const left = Math.max(gap, Math.min(rect.left, window.innerWidth - width - gap));
+    const below = rect.bottom + gap;
+    popover.style.left = `${left}px`;
+    popover.style.top = `${below + popover.offsetHeight <= window.innerHeight ? below : Math.max(gap, rect.top - popover.offsetHeight - gap)}px`;
+  }
+
+  function handleResetLayer(layerId) {
+    resetDetailLayerToAuto({
+      layerId,
+      posterCode: activeCode,
+      unit,
+      storage: getActiveProjectStorage(),
+      projectId,
+    });
+    setRevision((count) => count + 1);
+  }
+
+  function handleResetAll() {
+    const storage = getActiveProjectStorage();
+    status.layers.forEach((layer) => {
+      if (layer.canReset) {
+        resetDetailLayerToAuto({
+          layerId: layer.id,
+          posterCode: activeCode,
+          unit,
+          storage,
+          projectId,
+        });
+      }
+    });
+    setRevision((count) => count + 1);
+    setJustResetAll(true);
+    window.setTimeout(() => setJustResetAll(false), 1600);
+  }
+
+  const pillLabel = status.allAuto
+    ? uiText("Auto {{1}}/{{2}}", status.autoCount, status.total)
+    : uiText("Auto {{1}}/{{2}} · {{3}} thủ công", status.autoCount, status.total, status.manualCount);
+
+  return (
+    <div className="pf-auto-status-host">
+      <button
+        ref={triggerRef}
+        type="button"
+        popoverTarget={popoverId}
+        className={`pf-auto-status-pill ${status.allAuto ? "is-all-auto" : "has-manual"}`}
+        title={uiText("Xem trạng thái đồng bộ Auto / Thủ công của căn này")}
+      >
+        <i className="pf-auto-status-dot" aria-hidden="true" />
+        <span>{pillLabel}</span>
+      </button>
+
+      <section
+        id={popoverId}
+        popover="auto"
+        onToggle={positionPopover}
+        className="pf-auto-status-popover"
+        aria-label={uiText("Trạng thái đồng bộ tự động")}
+      >
+        <header className="pf-auto-status-header">
+          <div>
+            <strong>{uiText("Đồng bộ tự động")}</strong>
+            <span>{unit.unitCode}</span>
+          </div>
+          <em className={status.allAuto ? "is-auto" : "is-manual"}>
+            {status.allAuto
+              ? uiText("{{1}}/{{2}} Auto", status.autoCount, status.total)
+              : uiText("{{1}} chỉnh tay", status.manualCount)}
+          </em>
+        </header>
+
+        <ul className="pf-auto-status-list">
+          {status.layers.map((layer) => (
+            <li key={layer.id} className={`pf-auto-status-row is-${layer.mode}`}>
+              <div className="pf-auto-status-row-meta">
+                <strong>{uiText(layer.label)}</strong>
+                <span>{layer.mode === "auto" ? uiText(layer.source) : uiText("Đã chỉnh tay")}</span>
+              </div>
+              <div className="pf-auto-status-row-actions">
+                <span className={`pf-auto-chip is-${layer.mode}`}>
+                  {layer.mode === "auto" ? uiText("Auto") : uiText("Thủ công")}
+                </span>
+                {layer.canReset && (
+                  <button
+                    type="button"
+                    className="pf-auto-row-reset"
+                    onClick={() => handleResetLayer(layer.id)}
+                    title={uiText("Đặt lại mục này về Auto")}
+                  >
+                    ↩ {uiText("Auto")}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <footer className="pf-auto-status-footer">
+          {status.resettableCount > 0 && (
+            <button type="button" className="pf-auto-reset-all" onClick={handleResetAll}>
+              {justResetAll ? uiText("✓ Đã đặt lại về Auto") : uiText("↩ Đặt lại tất cả về Auto")}
+            </button>
+          )}
+          <p>
+            {status.allAuto
+              ? uiText("Toàn bộ mục đang đồng bộ tự động từ bảng hàng & Masterplan.")
+              : uiText("Các mục Thủ công sẽ được giữ nguyên khi bạn cập nhật lại bảng hàng.")}
+          </p>
+        </footer>
+      </section>
+    </div>
+  );
+}

@@ -21,4 +21,5 @@ const result = spawnSync("npm", ["run", "build"], {
   },
 });
 if (result.error || result.status !== 0) throw new Error("Production build failed");
+process.env.PLOTFLOW_PUBLIC_SITE_ORIGIN = origin;
 await import("./build-public-site.mjs");

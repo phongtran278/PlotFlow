@@ -20,8 +20,7 @@ Generated runtime copies such as `app/public/assets/` and `app/public/masterplan
 - `release/direct-production-deploy` runs the production UI deployment.
 - `qa/direct-staging-deploy` is the staging UI deployment branch.
 
-A pull request into `main` can run the browser and masterplan checks. The
-production deployment job requires a push to the production release branch.
+Use short-lived PRs and keep production commits integrated into staging. The common CI verifies both environment builds; production promotion requires the exact successful staging source and explicit release approval. Keep environment bindings and data separate. See [Environment parity / release runbook](docs/handoff/ENVIRONMENT_PARITY.md).
 
 ## Local development
 
@@ -43,3 +42,4 @@ Before deleting local-only files, first confirm they are either committed to Git
 ## Architecture
 
 Read `ARCHITECTURE_RULES.md` before structural source changes and `CLEANUP_AUDIT.md` before deleting legacy-looking files. PlotFlow favors one canonical owner per behavior instead of stacking patch layers.
+

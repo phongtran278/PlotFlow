@@ -14,6 +14,8 @@ import {
 } from "../data/assetCatalog";
 import { resolveArchitectureHouseAsset } from "../data/architectureAutoMatch.js";
 import { normalizeUnitCode } from "../floorplan/pdfLocator";
+import { getProjectById } from "../product/projectCatalog.js";
+import { VGP_RED_PIN_SRC } from "./vgpDetailCatalog.js";
 
 export { DEFAULT_FLOORPLAN_VIEW };
 
@@ -88,6 +90,8 @@ export default function FloorplanFineTune({
   presence,
   onPresenceDetail,
   posterBranding,
+  projectId,
+  vgpSettings = null,
 }) {
   const renderPreviewRef = useRef(onRenderVectorPreview);
   renderPreviewRef.current = onRenderVectorPreview;
@@ -97,12 +101,15 @@ export default function FloorplanFineTune({
     posterAssets.logoImage = posterBranding.logoImage;
     posterAssets.badges = posterBranding.badges;
   }
+  const isVgpBlue = getProjectById(projectId)?.profile?.detail?.template === "vgp-blue";
   const [autoDraftRevision, setAutoDraftRevision] = useState(0);
   const previewingAuto = autoDraftRevision > 0;
 
   return (
     <UnifiedFloorplanEditor
       key={autoDraftRevision}
+      projectId={projectId}
+      vgpSettings={vgpSettings}
       unit={unit}
       locatorResult={locatorResult}
       pageRender={pageRender}
@@ -111,7 +118,7 @@ export default function FloorplanFineTune({
       previewingAuto={previewingAuto}
       onPreviewAuto={() => setAutoDraftRevision(revision => revision + 1)}
       posterAssets={posterAssets}
-      pinSrc={pinAssets.pin2D}
+      pinSrc={isVgpBlue ? VGP_RED_PIN_SRC : pinAssets.pin2D}
       onCancel={onCancel}
       onSave={onSave}
       canEditRoadWidth={canEditRoadWidth}

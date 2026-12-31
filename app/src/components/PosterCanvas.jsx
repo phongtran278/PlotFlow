@@ -4,6 +4,9 @@ import { t as uiText } from "../i18n/language.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import PosterCanvasBase from "./PosterCanvasBase.jsx";
+import VgpDetailPoster from "./VgpDetailPoster.jsx";
+import { VGP_PIN_TIP_RATIO, VGP_RED_PIN_SRC, VGP_TOP_IMAGE_HEIGHT } from "./vgpDetailCatalog.js";
+import { getProjectById } from "../product/projectCatalog.js";
 import PolicyImageOverlay from "./PolicyImageOverlay.jsx";
 import CampaignBadgeStrip from "./CampaignBadgeStrip.jsx";
 import "./CampaignBadgeStrip.css";
@@ -254,6 +257,45 @@ export default function PosterCanvas({
     );
   }
 
+  const activeProject = getProjectById(props.projectId);
+  const detailTemplate = activeProject?.profile?.detail?.template || "sales-poster-v1";
+  const zoneMasterplan = activeProject?.profile?.sales?.zones?.find(
+    (z) => z.masterplan && (!unit?.zone || z.label === unit.zone || z.id === unit.zone)
+  )?.masterplan || activeProject?.profile?.sales?.zones?.find((z) => z.masterplan)?.masterplan || null;
+
+  if (detailTemplate === "vgp-blue") {
+    return (
+      <div ref={hostRef} className="plotflow-poster-host" style={{ display: "contents" }}>
+        <VgpDetailPoster
+          unit={resolvedUnit}
+          assets={{ ...baseAssets, pin2D: VGP_RED_PIN_SRC }}
+          previewZoom={previewZoom}
+          exportMode={Boolean(props.exportMode)}
+          masterplan={zoneMasterplan}
+          lotOverlay={effectiveOverlay}
+          onEditFloorplan={props.onEditFloorplan}
+          vgpSettings={props.vgpSettings}
+          legacyPolicyImage={props.policyExportImage}
+          onEditAmenity={props.onEditAmenity}
+        />
+        {posterTarget && createPortal(
+          <>
+            <QuickPinOverlay
+              artboard={posterTarget}
+              src={VGP_RED_PIN_SRC}
+              placementHeight={VGP_TOP_IMAGE_HEIGHT}
+              tipRatio={VGP_PIN_TIP_RATIO}
+              active={!props.exportMode && !isEditing && quickPinMode}
+              onPlaced={() => setQuickPinMode(false)}
+              unitCode={unit?.posterCode || unit?.unitCode}
+            />
+          </>,
+          posterTarget
+        )}
+      </div>
+    );
+  }
+
   return (
     <div ref={hostRef} className="plotflow-poster-host" style={{ display: "contents" }}>
       <PosterCanvasBase
@@ -303,8 +345,8 @@ export default function PosterCanvas({
             sourceBadges={baseAssets.badges}
             automaticBranding={automaticBranding ?? props.projectId === "vinhomes-saigon-park"}
           />
-          <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} onPlaced={() => setQuickPinMode(false)} unitCode={unit?.posterCode || unit?.unitCode} />
-          <PolicyImageOverlay handover={unit?.handover} />
+          <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} onPlaced={() => setQuickPinMode(false)} unitCode={unit?.posterCode || unit?.unitCode} projectId={props.projectId} />
+          <PolicyImageOverlay handover={unit?.handover} exportImage={props.policyExportImage} />
         </>,
         posterTarget
       )}

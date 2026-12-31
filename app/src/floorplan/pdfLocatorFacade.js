@@ -14,6 +14,7 @@ import {
   renderPdfRegion,
   releasePreparedDetailRaster,
   releasePreparedFallbackPdf,
+  setActivePreparedManifest,
 } from "./pdfLocatorRuntimeStrict.js";
 
 const PREPARED_MANIFEST_URL = "/masterplan/generated/manifest.json?v=native-10427-v1";
@@ -77,6 +78,23 @@ function preparedViewport(pageInfo, scale = 1) {
 export async function openVectorPdf(source) {
   releasePreparedDetailRaster();
   preparedManifest = null;
+  setActivePreparedManifest(null, "");
+
+  if (source && typeof source === "object" && typeof source.manifestUrl === "string") {
+    const response = await fetch(source.manifestUrl, { cache: "no-store" });
+    if (!response.ok) throw new Error(`Không tải được masterplan manifest (${response.status}).`);
+    preparedManifest = await response.json();
+    setActivePreparedManifest(preparedManifest, source.tileVersion || "");
+    publishSourceMode("bundled-raster-only", {
+      prepared: true,
+      pages: preparedManifest.numPages || Object.keys(preparedManifest.pages).length,
+    });
+    return {
+      numPages: preparedManifest.numPages || Object.keys(preparedManifest.pages).length,
+      __plotflowPreparedMasterplan: true,
+      __plotflowRasterOnly: true,
+    };
+  }
 
   const isBundled = typeof source === "string" && source.includes("/masterplan/masterplan.pdf");
   if (isBundled) {
@@ -100,6 +118,19 @@ export async function buildFloorplanIndex(pdfDoc, onProgress) {
   if (pdfDoc?.__plotflowPreparedMasterplan && preparedManifest) {
     const total = pdfDoc.numPages || 1;
     onProgress?.({ pageNumber: total, totalPages: total, textItems: 0, codes: Object.keys(preparedManifest.index).length });
+    if (preparedManifest.renderer?.includes("pdftotext-bbox")) {
+      // These entries store the lower-left corner and actual extents in PDF points.
+      // Attach the top-origin bounds used by the locator and saved crop signature.
+      return Object.fromEntries(Object.entries(preparedManifest.index).map(([code, matches]) => [
+        code,
+        matches.map(match => {
+          const { height: pageHeight } = preparedManifest.pages[match.pageNumber];
+          const { x, y, width, height } = match;
+          if (match.bbox || ![pageHeight, x, y, width, height].every(Number.isFinite)) return match;
+          return { ...match, bbox: { x0: x, y0: pageHeight - y - height, x1: x + width, y1: pageHeight - y } };
+        }),
+      ]));
+    }
     return preparedManifest.index;
   }
   const custom = await customLocator();

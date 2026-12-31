@@ -1,9 +1,9 @@
-# PlotFlow State API — Step 1, source only
+# PlotFlow State API
 
-**Status: not deployed.** This folder is an isolated Cloudflare Worker foundation for authenticated, per-project state reads/writes. The production Worker `plotflow-proxy`, Azure Blob data and the existing React app are unchanged.
+This directory defines the staging Worker for authenticated, per-project state reads and writes.
 
 ## Request flow
-Cloudflare Access (user login) → JWT signature/issuer/audience verification → project ACL → Azure Blob per-project SAS held only as a Worker secret → ETag conditional write.
+Cloudflare Access → JWT verification → project ACL → configured storage backend → ETag conditional write.
 
 Routes:
 - `GET /health` (no user data)
@@ -14,9 +14,10 @@ Routes:
 - Fail closed: no Access JWT, missing config, invalid signature, missing project role → reject. Never trust email or role supplied by the browser.
 - `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` identify the intended Access issuer and app.
 - `PROJECT_ACL_JSON`: `{"vinhomes-saigon-park":{"designer@example.com":"editor","reviewer@example.com":"viewer"}}`. This is a prototype per-email ACL; change to audited identity/membership management before scaling.
+- `VSP_STAGING_EDITOR_EMAILS`: optional Worker runtime Secret with a comma- or newline-separated list of exact email addresses for additional Vinhomes Saigon Park staging editors. Existing editor and admin roles retain precedence.
 - `AZURE_BLOB_URLS_JSON`: secret map of project IDs to **Azure Blob endpoint URLs including narrowly scoped SAS**; NEVER commit or expose to frontend. Staging must use a separate blob and short-lived least-privilege credentials. Do not reuse production's 365-day SAS.
 - `ALLOWED_ORIGINS`: comma-separated exact staging site origins. CORS is not authentication.
-- No Wrangler config and no deployment workflow intentionally: staging configuration must be reviewed before any live binding.
+- The Wrangler configuration in this directory targets the staging Worker.
 - Azure blob versioning/backup remains independent of ETag conflict detection.
 
 ## Local tests
@@ -39,3 +40,49 @@ The two non-secret Access identifiers (`ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`) ar
 `PROJECT_ACL_JSON` must be configured as a **Worker runtime Secret** (not Build Variable) for staging. `AZURE_BLOB_URLS_JSON` must also be a Worker runtime Secret. After deploying from GitHub, verify both secrets still exist and that the secured GET endpoint is accessible. No client-side or build-time variables should hold credentials.
 
 A successful build or `/health` response does not prove runtime bindings exist; authenticated state reads are the integration check.
+# PostgreSQL staging pilot
+
+Apply `migrations/001_postgres_state.sql` as the PostgreSQL pilot administrator.
+Disable query caching on the dedicated Hyperdrive configuration before using it
+for state. In the staging Worker's `/test` page, run the PostgreSQL test with an
+editor or admin session. It checks the seeded fixture and rolls back its writes.
+
+`POSTGRES_STATE_PROJECTS` is an optional, comma-separated runtime variable.
+Before opting in a real staging project, pause its writers, take a versioned
+backup of its current state, seed that exact snapshot into
+`plotflow.project_state` as the administrator, and verify both copies. Enable the
+project and verify reads and conditional writes before resuming writers. A
+project opted into PostgreSQL fails closed if PostgreSQL is unavailable. To
+switch an active PostgreSQL project back to Blob, first reconcile its latest
+PostgreSQL state to Blob so saved changes survive the switch.
+
+
+### Pilot ghi trực tiếp theo mã căn
+
+Migration `003_vsp_direct_unit_writes.sql` chuẩn bị chế độ ghi trực tiếp trên
+`plotflow_staging_isolated` sau khi đã áp dụng
+[`002_vsp_unit_state.sql`](https://github.com/phongtran278/PlotFlow/blob/f0bad1a5b18d071a98499b70b36b1f8b0170630e/services/state-api/migrations/002_vsp_unit_state.sql).
+Chế độ mới mặc định tắt. Migration từ chối database dùng chung `plotflow_staging`.
+Tạo trước role riêng `plotflow_vsp_isolated_app` và cấu hình Hyperdrive cho Worker
+staging riêng bằng tài khoản đó. Migration gỡ quyền CONNECT mặc định cho PUBLIC
+và cho role của hệ thống cũ trên database mới. Chốt backup và đối chiếu bảng
+căn với snapshot qua endpoint diagnostics hiện có ở chế độ cũ.
+
+Quản trị viên chạy các câu lệnh sau trên database staging. Lệnh bật từ chối nếu
+snapshot và bảng căn lệch. Lệnh tắt dựng lại snapshot từ các hàng căn hiện tại
+trong cùng giao dịch, nên cần chạy lệnh này trước khi quay lại Worker cũ.
+
+```sql
+-- Enable for the isolated staging pilot.
+SELECT plotflow.set_vsp_direct_unit_mode(true);
+
+-- Roll back the storage mode before rolling back the Worker.
+SELECT plotflow.set_vsp_direct_unit_mode(false);
+```
+
+`PATCH` khóa theo mã căn, kiểm tra revision của toàn bộ lô thao tác rồi mới ghi.
+Các đường tương thích `GET` và `PUT` dùng ETag của snapshot tổng hợp. Một bản
+`PUT` cũ bị từ chối nếu đã có thay đổi ở cấp căn. Giới hạn byte hiện tại vẫn được
+áp dụng trên từng request. Nếu snapshot tổng hợp vượt giới hạn 256 KiB của bản
+cũ, lệnh tắt dừng và giữ nguyên chế độ trực tiếp cùng dữ liệu. Đo kích thước
+snapshot, thời gian chờ khóa và p95 trước khi mở rộng pilot.

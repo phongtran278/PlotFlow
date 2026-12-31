@@ -103,3 +103,52 @@ body.pf-product-detail .stage-header .pin-scale-trigger > span {
 
 .pin-scale-menu > [popover] button, .pin-scale-menu > [popover] label span { font-size: 12px; }
 .pin-scale-menu > [popover] :is(input, button) { min-height: 34px; }
+
+.pin-mode-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+.pin-mode-dot--auto { background: #10b981; }
+.pin-mode-dot--manual { background: #f59e0b; }
+
+.pin-scale-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pin-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.pin-mode-badge--auto {
+  background: #e6f7f0;
+  color: #0a7a56;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+.pin-mode-badge--manual {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.28);
+}
+
+.pin-reset-auto {
+  min-height: 34px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  border-radius: 8px;
+  background: #f0fdf8;
+  color: #0a7a56;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pin-reset-auto:hover {
+  background: #e2faef;
+}

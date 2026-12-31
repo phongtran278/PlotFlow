@@ -7,6 +7,8 @@ export const publicMessages = {
   "Active workspace": {"en": "Active workspace", "vi": "Không gian đang hoạt động"},
   "Hot right now": {"en": "Hot right now", "vi": "Đang được quan tâm"},
   "All": {"en": "All", "vi": "Tất cả"},
+  "Project preview": {"en":"Project preview","vi":"Trang khung"},
+  "This project is listed for preview. Its workspace has yet to be set up.": {"en":"This project is listed for preview. Its workspace has yet to be set up.","vi":"Dự án đang ở dạng trang khung và sẽ có không gian làm việc khi có dữ liệu."},
   "Planning": {"en": "Planning", "vi": "Đang quy hoạch"},
   "projects in workspace": {"en": "projects in workspace", "vi": "dự án trong không gian làm việc"},
   "Sales data": {"en": "Sales data", "vi": "Dữ liệu bán hàng"},

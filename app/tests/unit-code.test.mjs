@@ -27,3 +27,10 @@ test("extracts multiple codes from a single PDF text item and preserves repeated
 test("does not accept malformed or embedded code fragments", () => {
   assert.deepEqual(extractUnitCodes("XTL-01 TL- TL-ABC TL30- AS10-"), []);
 });
+
+test("recognizes Vinhomes Green Paradise Vinh Tien lot code formats", () => {
+  assert.deepEqual(
+    extractUnitCodes("VT65-22 VT-276 SX10-01 SX-32 TĐ1-01 TL-1088"),
+    ["VT65-22", "VT-276", "SX10-01", "SX-32", "TD1-01", "TL-1088"],
+  );
+});

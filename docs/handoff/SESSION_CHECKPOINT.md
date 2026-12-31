@@ -3,6 +3,15 @@
 > **Cập nhật / Updated:** 2026-12-14 (Asia/Ho_Chi_Minh)  
 > **Repository:** [phongtran278/PlotFlow](https://github.com/phongtran278/PlotFlow)
 
+## CMS Phase 01 Foundation — 2026-12-16 / Staging only
+
+- Base: `c1e290a6606c33bbf7f4b2b5183b5fb215586ca5` after save UX PR #300. Production remains `a0ddac027fd9f54400bffeb7ec4e90c3238af5b3`.
+- Phase 00 ADR approved; carry [blueprint](../architecture/PLOTFLOW_CMS_PHASE_00_BLUEPRINT.md) into the staging foundation branch. Phase 00 original PR #299 remains a historical draft; do not merge it independently if this foundation PR adds its document.
+- Branch: `feat/cms-foundation-staging-20261216`. [Provisioning and acceptance runbook](../architecture/PLOTFLOW_CMS_PHASE_01_STAGING.md).
+- Implemented isolated CMS API and React Admin shell, guarded database migration, JWT + separate permissions, versioned draft, publication snapshot, restore, audit, and staging gateway default off. / Code nền móng đã chuẩn bị, cờ staging tắt mặc định.
+- Local targeted routing/auth/API checks: 23/23 passed, mock storage. PostgreSQL integration, browser fixture and full workspace regression CI pending. Actual provider resource binding, cost, DB grants, backup, Access and authenticated staging smoke not yet verified. / Không báo Phase 01 đã live.
+- Next: pass CI, verify running staging and provision isolated database/role/cache-disabled Hyperdrive/Worker; configure owner secret privately; verify and enable only after tests. Do not change State API storage or production. / Chưa kích hoạt trước khi đủ điều kiện.
+
 ## Đã hoàn tất Đợt 1 → Đợt 5 (khóa trần nợ) / Completed Phases 1–4 + Phase 5 Debt Ceiling
 
 | Đợt / Phase | Kết quả / Outcome | Bằng chứng / Evidence |
@@ -25,3 +34,20 @@
 
 1. **Khi cần đồng bộ staging:** Mở PR đưa `main` (đã có Đợt 2–5) vào `qa/direct-staging-deploy` và kiểm tra QA trực tiếp trên staging trước khi có bất kỳ đợt release nào lên production.
 2. **Đợt 5 tiếp diễn (theo nguyên tắc "chạm đâu gọn đó"):** Mỗi khi chỉnh UI Detail hoặc Overview, gom dần quy tắc từ `DetailExperience.css` / `DetailHomeLanguage.css` / `App.css` về component gốc + `plotflow-tokens.css` và hạ dần `IMPORTANT_DEBT_CEILING` trong `app/tests/architecture-debt-ceiling.test.mjs`.
+
+## 2026-12-20 — CMS Phase 03 acceptance / Phase 04 registry
+- Phase 03 owner upload and Azure Blob verified in PR #327; temporary QA article published on staging, both images loaded 1920×1920, then removed and public route returned not found. QA draft retained; production untouched.
+- Phase 04 implementation: see [registry runbook](../architecture/PLOTFLOW_CMS_PHASE_04_STAGING.md). Staging-only migration/CI/live QA required; no Engine onboarding or public landing cutover.
+
+## 2026-12-21 — CMS Phase 05 / Landing Builder
+- Staging-only implementation; see [Phase 05 staging runbook](../architecture/PLOTFLOW_CMS_PHASE_05_STAGING.md). Pending CI, migration and real UAT; no existing project landing cutover or Engine changes.
+
+## 2026-12-26 — CMS reliability / Phase 06B (review only)
+- Candidate: `fix/cms-save-reliability-20261226` from staging `2d1d4bfb96bb46fb2bbcabeea7b1d29aec1fcefa`; see [dated checkpoint](CMS_RELIABILITY_20261226.md) and [PR #349](https://github.com/phongtran278/PlotFlow/pull/349). Candidate code commit: `32692031f4e02c7365b9269d32fb57d383dcae8e`.
+- Save acknowledgements are separated from history/list refresh, JSON size is checked in the editors and API, editor navigation waits for in-flight operations, and configuration readiness failures no longer block legacy CMS access for independently authorized users.
+- Local checks: 41 CMS unit tests passed; isolated Vite Admin build passed; Chromium fixture passed including delayed save, failed revision fetch, retry, F5 and tenant-only view. Full PostgreSQL/CI/live authenticated staging verification remains pending. No staging or production deployment, migration or permission change.
+- Next: review PR and exact CI results; verify authenticated staging separately; then tackle conflict resolution, media decoding, pagination, specific constraint error mapping and form validation UX.
+
+## 2026-12-26 — Phase 06B conflict recovery (review only)
+- See [task record](../../context/tasks/PF-CMS-06B-FIX-02.md) and [PR #350](https://github.com/phongtran278/PlotFlow/pull/350), stacked on [PR #349](https://github.com/phongtran278/PlotFlow/pull/349). Code commit `0d790ed5af5b65a0132df980b604dba5bc97af18`. Parent has green CMS and masterplan CI; it remains unmerged.
+- Local: 45 CMS tests, isolated build and synthetic Chromium conflict/retry/form checks passed. Staging and production untouched. Retarget and run full CI after parent merge approval; authenticated acceptance remains pending.

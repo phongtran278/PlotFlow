@@ -3,11 +3,12 @@ import { parseUnitRoadWidth } from "../core/sales/unitProfiles.js";
 import { readQuickTextOverride } from "./QuickTextOverride.jsx";
 import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
 import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
+import DesignSaveControls from "../project/DesignSaveControls.jsx";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import PosterCanvas from "./PosterCanvas";
 import { detectNativeLotShape } from "../floorplan/detectNativeLotShape.js";
-import { AUTO_LOT_PIN_SCALE, automaticLotPin } from "../floorplan/automaticLotOverlay.js";
+import { AUTO_LOT_PIN_SCALE, automaticLotPin, simplifyGreenParadiseBoundary } from "../floorplan/automaticLotOverlay.js";
 import { detectLotShape } from "../floorplan/autoLotShape";
 import { getMemoryProfile } from "../runtime/memoryProfile";
 import {
@@ -94,9 +95,8 @@ function overlayToPageSpace(overlay, crop, fallbackAnchor, autoPin) {
     base.pin.visible = true;
     base.pin.scale = AUTO_LOT_PIN_SCALE;
   }
-  base.stale = false;
-
   if (!crop) return base;
+  base.stale = false;
   base.shape.points = (base.shape.points || []).map((point) => cropPointToPage(point, crop));
   if (base.pin) {
     const pagePin = cropPointToPage(base.pin, crop);
@@ -147,12 +147,18 @@ export default function UnifiedFloorplanEditorV2({
   startManual = false,
   presence,
   onPresenceDetail,
+  projectId,
+  vgpSettings = null,
 }) {
+  const isGreenParadise = projectId === "vinhomes-green-paradise";
   const originalRoadWidth = String(unit?.profileFields?.includes("roadWidth")
     ? unit.roadWidth : readQuickTextOverride(unit?.posterCode || unit?.unitCode).roadWidth ?? unit?.roadWidth ?? "");
   const [roadInput, setRoadInput] = useState(null);
-  const roadWidth = roadInput ?? originalRoadWidth;
-  const roadEdited = roadInput !== null && roadInput.trim() !== originalRoadWidth.trim();
+  const roadState = unit?.roadWidthState;
+  const [roadMode, setRoadMode] = useState(roadState?.mode || "manual");
+  const initialManual = roadState?.manual || (roadState?.roads?.length ? String(Math.max(...roadState.roads)) : "");
+  const roadWidth = roadInput ?? (roadState ? initialManual : originalRoadWidth);
+  const roadEdited = roadState ? roadMode !== roadState.mode || (roadMode === "manual" && roadInput !== null && roadInput.trim() !== initialManual) : roadInput !== null && roadInput.trim() !== originalRoadWidth.trim();
   const parsedRoadWidth = parseUnitRoadWidth(roadWidth);
   const stageRef = useRef(null);
   const renderSequence = useRef(0);
@@ -393,7 +399,12 @@ export default function UnifiedFloorplanEditorV2({
         ? await detectNativeLotShape(pageRender, isCurrent)
         : { result: await detectLotShape(src, autoAnchor), crop };
       if (!detection || !isCurrent()) return;
-      const { result, crop: detectionCrop } = detection;
+      const { result: detected, crop: detectionCrop } = detection;
+      const anchor = {
+        x: (pageRender.anchorX - detectionCrop.x) / detectionCrop.w,
+        y: (pageRender.anchorY - detectionCrop.y) / detectionCrop.h,
+      };
+      const result = isGreenParadise ? simplifyGreenParadiseBoundary(detected, anchor) : detected;
       onBoundaryResult?.(result.accepted);
       if (result.accepted) {
         const pagePoints = result.shape.points.map((point) => cropPointToPage(point, detectionCrop));
@@ -608,14 +619,15 @@ export default function UnifiedFloorplanEditorV2({
 
   async function saveAndDone() {
     if (!crop || !canSave) return;
-    if (canEditRoadWidth && roadEdited && !parsedRoadWidth) {
+    if (canEditRoadWidth && roadEdited && roadMode === "manual" && !parsedRoadWidth) {
       setSaveState({ pending: false, error: uiText("Nhập lộ giới bằng số mét lớn hơn 0.") });
       return;
     }
     setSaveState({ pending: true, error: "" });
     try {
       await onSave?.(view, { ...overlayToCropSpace(pageOverlay, crop), stale: false }, {
-        roadWidth: canEditRoadWidth && roadEdited ? parsedRoadWidth : undefined,
+        roadWidth: canEditRoadWidth && roadEdited && !roadState ? parsedRoadWidth : undefined,
+        roadWidthSettings: canEditRoadWidth && roadEdited && roadState ? { mode: roadMode, manual: parsedRoadWidth } : undefined,
       });
       setSaveState({ pending: false, error: "" });
     } catch (error) {
@@ -643,7 +655,7 @@ export default function UnifiedFloorplanEditorV2({
   };
 
   return (
-    <div className={`unified-floorplan unified-floorplan-v2 ${LOW_MEMORY_EDITOR ? "memory-editor" : ""}`}>
+    <div className={`unified-floorplan unified-floorplan-v2 ${LOW_MEMORY_EDITOR ? "memory-editor" : ""}`} data-vgp-lot-editor={isGreenParadise || undefined}>
       <header className="unified-floorplan-topbar">
         <button type="button" className="unified-back" onClick={onCancel}>{uiText("← Hủy và quay lại")}</button>
         <div>
@@ -651,16 +663,23 @@ export default function UnifiedFloorplanEditorV2({
           <strong>{unit?.unitCode}</strong>
           <div className="unified-lot-status">{presence}<CloudSaveStatus compact /></div>
         </div>
-        <div className="unified-topbar-actions"><LanguageSwitch /><button type="button" className="unified-save" onClick={saveAndDone} disabled={!canSave}>{saveState.pending ? uiText("Đang lưu…") : uiText(usesManualDesignSave() ? "Apply" : "Save & Done")}</button></div>
+        <div className="unified-topbar-actions">
+          <LanguageSwitch />
+          <button type="button" className="unified-save" onClick={saveAndDone} disabled={!canSave}>{saveState.pending ? uiText("Đang lưu…") : uiText(usesManualDesignSave() ? "Apply" : "Save & Done")}</button>
+          <DesignSaveControls />
+        </div>
       </header>
       <div className="unified-auto-toolbar" role="group" aria-label={uiText("Lot map controls")}>
         {canEditRoadWidth && (
           <label className="unified-road-width">
             <span>{uiText("Lộ giới")}</span>
-            <input inputMode="decimal" value={roadWidth} placeholder="—" disabled={saveState.pending}
+            {roadState && <select aria-label={uiText("Chế độ lộ giới")} value={roadMode} disabled={saveState.pending} onChange={e => setRoadMode(e.target.value)}>
+              <option value="auto">Auto</option><option value="manual">Manual</option><option value="full" disabled={roadState.roads.length < 2}>Full</option>
+            </select>}
+            {roadMode === "manual" ? <><input inputMode="decimal" value={roadWidth} placeholder="—" disabled={saveState.pending}
               aria-invalid={roadEdited && !parsedRoadWidth}
-              onChange={event => setRoadInput(event.target.value)} />
-            <span aria-hidden="true">m</span>
+              onChange={event => setRoadInput(event.target.value)} /><span aria-hidden="true">m</span></>
+              : <span>{roadState?.roads.length ? (roadMode === "full" ? roadState.roads.map(n => n + "m").join(" & ") : Math.max(...roadState.roads) + "m") : uiText("Cần xác minh")}</span>}
           </label>
         )}
         <div className="unified-map-tools" role="group" aria-label={uiText("Công cụ vẽ")}>
@@ -888,6 +907,8 @@ export default function UnifiedFloorplanEditorV2({
             </div>
             <div className="unified-poster-frame">
               <PosterCanvas
+                projectId={projectId}
+                vgpSettings={vgpSettings}
                 unit={unit}
                 assets={previewAssets}
                 isEditing={false}

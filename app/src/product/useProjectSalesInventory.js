@@ -20,6 +20,9 @@ import {
   writeSalesSource,
 } from "../core/sales/projectSalesSource.js";
 import { getGoogleSheetCSVUrl } from "../core/sales/unitImport.js";
+import { requestGoogleSheetCsv, requestGoogleSheetTabs } from "../core/sales/googleSheetReader.js";
+import { resolveRoadWidth } from "../core/sales/roadWidth.js";
+import { readQuickTextOverride, readQuickTextOverrides } from "../components/QuickTextOverride.jsx";
 import { withUnitProfile } from "../core/sales/unitProfiles.js";
 import { normalizeUnitCode } from "../floorplan/pdfLocator";
 import { t as uiText } from "../i18n/language.js";
@@ -75,6 +78,8 @@ export function useProjectSalesInventory({
   profile,
   unitProfiles,
   restoredWorkspace,
+  extraUnits,
+  mergeSourceUnits,
   onResetWorkspaceSelection,
   onKeepImportedCodes,
 }) {
@@ -85,14 +90,33 @@ export function useProjectSalesInventory({
 
   const [salesSource, setSalesSource] = useState(() => readSalesSource(projectId, inventoryId));
   const activeDataset = activeSalesDataset(salesSource);
-  const sourceUnits = activeDataset?.units ?? EMPTY_UNITS;
+  const importedUnits = activeDataset?.units ?? EMPTY_UNITS;
+  const activeZoneId = profile?.sales?.inventories?.find(({ id }) => id === inventoryId)?.zoneId || "";
+  const sampleUnits = !importedUnits.length && activeZoneId
+    ? (profile?.sales?.sampleUnitsByZone?.[activeZoneId] ?? EMPTY_UNITS)
+    : EMPTY_UNITS;
+  const baseUnits = importedUnits.length ? importedUnits : sampleUnits;
+  const sourceUnits = useMemo(
+    () => (mergeSourceUnits ? mergeSourceUnits(baseUnits) : baseUnits),
+    [mergeSourceUnits, baseUnits],
+  );
 
   const defaultFloors = String(profile?.detail?.defaultFloors ?? "").trim();
-  const sheetUnits = useMemo(() => sourceUnits.map(unit => {
+  const sheetUnits = useMemo(() => {
+    const quickText = readQuickTextOverrides();
+    return sourceUnits.map(unit => {
+    if (unit.freestyle) return { ...unit, posterCode: posterUnitCode(inventoryId, unit.unitCode) };
     const resolved = { ...withUnitProfile(unit, unitProfiles, SHARED_PROFILE), posterCode: posterUnitCode(inventoryId, unit.unitCode) };
+    const road = resolveRoadWidth(projectId, unit, unitProfiles[normalizeUnitCode(unit.unitCode)], readQuickTextOverride(resolved.posterCode, quickText).roadWidth);
+    if (road) {
+      resolved.roadWidth = road.value;
+      resolved.roadWidthState = road;
+      resolved.profileFields = [...new Set([...(resolved.profileFields || []), "roadWidth"])];
+    }
     return defaultFloors && !String(resolved.floors ?? "").trim()
       ? { ...resolved, floors: defaultFloors } : resolved;
-  }), [sourceUnits, unitProfiles, defaultFloors, inventoryId]);
+    });
+  }, [sourceUnits, unitProfiles, defaultFloors, inventoryId, projectId]);
 
   const connectedSheetUrl = salesSource.active === "sheet" ? salesSource.sheet?.url || "" : "";
   const [sheetUrl, setSheetUrl] = useState(connectedSheetUrl);
@@ -191,13 +215,9 @@ export function useProjectSalesInventory({
     tabRequestRef.current = request;
     setTabLookup("loading");
     try {
-      const response = await fetch(`/v1/google-sheet-tabs?id=${encodeURIComponent(selection.id)}`, {
-        cache: "no-store", signal: request.signal,
-      });
-      const payload = response.ok ? await response.json() : null;
-      if (!Array.isArray(payload?.tabs) || !payload.tabs.length) throw new Error("Tabs unavailable");
+      const tabs = await requestGoogleSheetTabs(selection.id, request.signal);
       if (request.signal.aborted) return;
-      const loaded = { id: selection.id, tabs: payload.tabs };
+      const loaded = { id: selection.id, tabs };
       setSheetDirectory(loaded);
       setTabLookup("");
     } catch {
@@ -232,7 +252,7 @@ export function useProjectSalesInventory({
     }
     let response;
     try {
-      response = await fetch(csvUrl, { cache: "no-store", signal });
+      response = await requestGoogleSheetCsv(csvUrl, signal);
     } catch {
       throw new Error(uiText("Check your connection and the Google Sheet viewing permissions, then try again."));
     }
@@ -362,9 +382,9 @@ export function useProjectSalesInventory({
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(SALES_EVENT, {
-      detail: { projectId, inventoryId, units: overviewSalesUnits(salesSource, unitProfiles), status: connectionState, source: salesSource.active },
+      detail: { projectId, inventoryId, units: overviewSalesUnits(salesSource, unitProfiles, extraUnits), status: connectionState, source: salesSource.active },
     }));
-  }, [projectId, inventoryId, salesSource, unitProfiles, connectionState]);
+  }, [projectId, inventoryId, salesSource, unitProfiles, extraUnits, connectionState]);
 
   return {
     salesSource,
@@ -399,3 +419,4 @@ export function useProjectSalesInventory({
     removeSheetHistory,
   };
 }
+

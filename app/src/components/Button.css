@@ -12,7 +12,7 @@
   overflow:hidden;
   border:1px solid rgba(255,255,255,.88);
   border-radius:var(--pf-radius-pill);
-  color:#252a2f;
+  color:var(--pf-ink-2);
   background:linear-gradient(138deg,rgba(255,255,255,.74),rgba(247,249,248,.44));
   box-shadow:0 8px 22px rgba(24,30,35,.065),inset 0 1px 0 rgba(255,255,255,.98),inset 0 -1px 0 rgba(24,30,35,.04);
   backdrop-filter:var(--pf-glass-blur);
@@ -31,11 +31,11 @@
 .pf-button:hover:not(:disabled)::after{opacity:1}
 .pf-button:active:not(:disabled){transform:translateY(0) scale(.975);box-shadow:0 5px 14px rgba(24,30,35,.07),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(24,30,35,.055)}
 .pf-button:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(15,122,100,.14),0 10px 26px rgba(24,30,35,.08),inset 0 1px 0 rgba(255,255,255,.98)}
-.pf-button:disabled{cursor:default;opacity:.42;filter:saturate(.7)}
+.pf-button:disabled{cursor:default;opacity:var(--pf-state-disabled-opacity);filter:saturate(.7)}
 
 .pf-button--primary{
   border-color:rgba(18,115,94,.30);
-  color:#fff;
+  color:var(--pf-surface-raised);
   background:linear-gradient(145deg,rgba(20,132,108,.96),rgba(12,105,86,.88));
   box-shadow:0 12px 26px rgba(15,122,100,.20),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(4,61,50,.20);
 }
@@ -43,14 +43,14 @@
 .pf-button--primary:hover:not(:disabled){box-shadow:0 16px 34px rgba(15,122,100,.25),inset 0 1px 0 rgba(255,255,255,.34),inset 0 -1px 0 rgba(4,61,50,.18)}
 .pf-button--primary:focus-visible{box-shadow:0 0 0 3px rgba(15,122,100,.18),0 14px 30px rgba(15,122,100,.23),inset 0 1px 0 rgba(255,255,255,.30)}
 
-.pf-button--secondary{color:#282d32;background:linear-gradient(138deg,rgba(255,255,255,.74),rgba(247,249,248,.44))}
-.pf-button--quiet{border-color:transparent;background:rgba(255,255,255,.18);box-shadow:none;backdrop-filter:blur(14px) saturate(135%);-webkit-backdrop-filter:blur(14px) saturate(135%);color:#555c63}
+.pf-button--secondary{color:var(--pf-ink-2);background:linear-gradient(138deg,rgba(255,255,255,.74),rgba(247,249,248,.44))}
+.pf-button--quiet{border-color:transparent;background:rgba(255,255,255,.18);box-shadow:none;backdrop-filter:blur(14px) saturate(135%);-webkit-backdrop-filter:blur(14px) saturate(135%);color:var(--pf-muted)}
 .pf-button--quiet::after{opacity:.35}
 .pf-button--quiet:hover:not(:disabled){background:rgba(255,255,255,.44);box-shadow:inset 0 1px 0 rgba(255,255,255,.72)}
 
 .pf-button--selected{
   border-color:rgba(15,122,100,.16);
-  color:#0d6757;
+  color:var(--pf-brand-accent-hover);
   background:linear-gradient(145deg,rgba(232,246,241,.84),rgba(255,255,255,.48));
   box-shadow:0 8px 20px rgba(15,122,100,.07),inset 0 1px 0 rgba(255,255,255,.96);
 }
@@ -66,3 +66,60 @@
   .pf-button--quiet{background:rgba(247,248,247,.92)}
 }
 @media(prefers-reduced-motion:reduce){.pf-button{transition-duration:var(--pf-duration-fast)}.pf-button:hover:not(:disabled),.pf-button:active:not(:disabled){transform:none}}
+
+/* Material 3 theme for the staging homepage. The shared Button owns its states. */
+.pf-material-home .pf-button {
+  --pf-button-height: var(--pf-m3-control-height);
+  --pf-button-pad: 0 24px;
+  --pf-button-state: var(--md-sys-color-primary);
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--md-sys-color-primary);
+  font: var(--pf-m3-label);
+  text-decoration: none;
+  isolation: isolate;
+  overflow: visible;
+  box-shadow: none;
+  backdrop-filter: none;
+  transform: none;
+  transition: none;
+}
+.pf-material-home .pf-button--lg { --pf-button-height: 48px; --pf-button-pad: 0 22px; }
+.pf-material-home .pf-button--primary {
+  --pf-button-state: var(--md-sys-color-on-primary);
+  border-color: transparent;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+.pf-material-home .pf-button--quiet { border-color: transparent; }
+.pf-material-home .pf-button--selected { background: var(--md-sys-color-primary-container); }
+.pf-material-home .pf-button::after {
+  inset: 0;
+  height: auto;
+  z-index: -1;
+  background: var(--pf-button-state);
+  opacity: 0;
+  transition: opacity var(--pf-m3-state-duration) var(--md-sys-motion-standard);
+}
+.pf-material-home .pf-button:hover:not(:disabled),
+.pf-material-home .pf-button:active:not(:disabled),
+.pf-material-home .pf-button:focus-visible { box-shadow: none; transform: none; }
+.pf-material-home .pf-button:hover:not(:disabled)::after { opacity: var(--pf-m3-hover); }
+.pf-material-home .pf-button:active:not(:disabled)::after,
+.pf-material-home .pf-button:focus-visible::after { opacity: var(--pf-m3-pressed); }
+.pf-material-home .pf-button:disabled {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent);
+  border-color: transparent;
+  filter: none;
+  opacity: 1;
+}
+.pf-material-home .pf-button:disabled::after { opacity: 0; }
+.pf-material-home :is(a, button, summary, textarea):focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-material-home .pf-button::after { transition: none; }
+}

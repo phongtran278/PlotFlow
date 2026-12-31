@@ -32,12 +32,14 @@ body.pf-product-overview .pf-precision-popover .pf-style-system-grid{display:gri
 body.pf-product-overview .pf-overview-toolbar-section-arrange,body.pf-product-overview .pf-overview-control-rail .pf-editor-layout-tools{display:none!important}
 
 /* Header command bar: one aligned surface, no overlapping wraps. */
-body.pf-product-overview .pf-overview-header-actions{position:relative!important;z-index:20010!important;display:flex!important;align-items:center!important;justify-content:flex-end!important;min-width:0!important;overflow:visible!important}
+body.pf-product-overview .pf-overview-header-actions{position:relative!important;z-index:20010!important;display:flex!important;align-items:center!important;justify-content:flex-start;min-width:0!important;overflow:visible!important}
 body.pf-product-overview .pf-overview-header-commandbar{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;max-width:100%;padding:5px 7px;border:1px solid var(--pf-line);border-radius:12px;background:var(--pf-surface-raised);box-shadow:0 4px 14px rgba(25,39,55,.06)}
 body.pf-product-overview .pf-overview-header-commandbar>.pf-editor-tools{display:flex!important;align-items:center!important;gap:3px!important;margin:0!important;padding:0 6px 0 0!important;border:0!important;border-right:1px solid var(--pf-line)!important;background:transparent!important;flex:0 0 auto!important}
 body.pf-product-overview .pf-overview-header-commandbar>.pf-editor-tools button{min-width:30px!important;height:30px!important}
 body.pf-product-overview .pf-overview-header-commandbar .pf-editor-divider{height:18px!important}
-body.pf-product-overview .pf-overview-header-commandbar>.pf-auto-arrange-proxy,body.pf-product-overview .pf-overview-header-commandbar>.pf-overview-header-view,body.pf-product-overview .pf-overview-header-commandbar>.pf-overview-header-guides,body.pf-product-overview .pf-overview-header-commandbar>.pf-export-menu{flex:0 0 auto!important;margin:0!important}
+body.pf-product-overview .pf-overview-header-commandbar>.pf-auto-arrange-proxy,body.pf-product-overview .pf-overview-header-commandbar>.pf-overview-header-view,body.pf-product-overview .pf-overview-header-commandbar>.pf-export-menu{flex:0 0 auto!important;margin:0}
+body.pf-product-overview .pf-overview-header-commandbar>.pf-overview-header-guides{flex:0 0 auto;margin-block:0}
+@media(min-width:1181px){body.pf-product-overview .pf-overview-header-commandbar>.pf-overview-header-guides{margin-inline-start:auto}}
 body.pf-product-overview .pf-overview-header-commandbar>.pf-auto-arrange-proxy{height:30px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid rgba(15,122,100,.18);border-radius:8px;background:var(--pf-brand-accent-soft);color:var(--pf-brand-accent);font:650 9px/1 var(--pf-font-ui);white-space:nowrap;cursor:pointer}
 body.pf-product-overview .pf-overview-header-commandbar>.pf-auto-arrange-proxy:hover{background:#dcece6}
 body.pf-product-overview .pf-overview-header-commandbar>.pf-auto-arrange-proxy b{font:inherit}
@@ -69,7 +71,7 @@ body.pf-product-overview .pf-card-selection-summary[data-multi="1"]{background:v
 
 body.pf-product-overview .pf-overview-function-connector .pf-overview-function-content{display:block!important}
 body.pf-product-overview .pf-overview-function-connector .pf-connector-control{width:100%!important;display:block!important;margin:0!important;padding:0!important}
-body.pf-product-overview .pf-overview-function-connector .pf-connector-style-control{display:grid!important;grid-template-columns:minmax(92px,.78fr) minmax(148px,1.22fr)!important;gap:var(--pf-space-2) var(--pf-space-3)!important;width:100%!important;height:auto!important;min-height:0!important;padding:var(--pf-space-2)!important;border:1px solid var(--pf-line)!important;border-radius:var(--pf-radius-control)!important;background:var(--pf-surface-soft)!important;box-sizing:border-box!important}
+body.pf-product-overview .pf-overview-function-connector .pf-connector-style-control{display:grid!important;grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr)!important;gap:var(--pf-space-2) var(--pf-space-3)!important;width:100%!important;height:auto!important;min-height:0!important;padding:var(--pf-space-2)!important;border:1px solid var(--pf-line)!important;border-radius:var(--pf-radius-control)!important;background:var(--pf-surface-soft)!important;box-sizing:border-box!important}
 body.pf-product-overview .pf-overview-function-connector .pf-connector-style-control>span{display:none!important}
 body.pf-product-overview .pf-overview-function-connector .pf-connector-style-fields{display:contents!important}
 body.pf-product-overview .pf-overview-function-connector .pf-connector-style-fields>label{min-width:0!important}
@@ -108,7 +110,8 @@ body.pf-product-overview .pf-overview-control-rail summary:focus-visible{outline
   body.pf-product-overview .pf-object-audit-counts{grid-template-columns:1fr}
 }
 
-@media (max-width: 760px) {
+/* Wrapped command bars can put Guides near the left edge on tablets too. */
+@media (max-width: 1180px) {
   body.pf-product-overview .pf-overview-header-guides > div {
     position: fixed !important;
     top: var(--pf-guide-menu-top, 180px) !important;

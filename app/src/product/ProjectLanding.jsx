@@ -5,7 +5,7 @@ import ProjectSectionNav from "./ProjectSectionNav.jsx";
 const FACTS = [
   ["Developer", (project) => project.developer],
   ["Location", (project) => project.location],
-  ["Status", (project) => project.status],
+  ["Status", (project) => project.landing.status || project.status],
   ["Project code", (project) => project.code],
 ];
 
@@ -13,8 +13,53 @@ function SectionLabel({ children }) {
   return <span className="pf-project-landing-label">{children}</span>;
 }
 
-export default function ProjectLanding({ project, onOverview, onDetail }) {
+export default function ProjectLanding({ project, onOverview, onDetail, onProjects }) {
+  // CMS projects use the established introduction layout; unpublished editorial
+  // content is intentionally omitted rather than filling it with dummy facts.
+  if (project.cmsWorkspace) {
+    const kind=project.cmsWorkspace.kind==="high-rise"?t("Cao tầng"):t("Thấp tầng");
+    return <main className="pf-project-landing" data-tone={project.tone}>
+      <section className="pf-project-landing-hero">
+        <div className="pf-project-landing-hero-copy">
+          <SectionLabel>{t("PROJECT INTRODUCTION")}</SectionLabel>
+          <h1>{project.name}</h1>
+          <p className="pf-project-landing-positioning">{kind} · {project.code}</p>
+          <div className="pf-project-landing-actions">
+            <button type="button" className="primary" onClick={onOverview}>{t("Overview")} <span aria-hidden="true">→</span></button>
+            <button type="button" className="quiet" onClick={onDetail}>{t("Detail")}</button>
+          </div>
+        </div>
+        <div className="pf-project-landing-hero-media" aria-label={t("Project hero visual placeholder")}><b>{project.code}</b></div>
+      </section>
+      <section className="pf-project-landing-facts" aria-label={t("Project facts")}>
+        <article><span>{t("Project code")}</span><strong>{project.code}</strong></article>
+        <article><span>{t("Loại hình")}</span><strong>{kind}</strong></article>
+      </section>
+    </main>;
+  }
+  if (project.previewOnly) {
+    return (
+      <main className="pf-project-landing" data-tone={project.tone}>
+        <section className="pf-project-landing-hero">
+          <div className="pf-project-landing-hero-copy">
+            <SectionLabel>{t("Project preview")}</SectionLabel>
+            <h1>{project.name}</h1>
+            <p className="pf-project-landing-positioning">{project.developer} · {project.location}</p>
+            <p>{t("This project is listed for preview. Its workspace has yet to be set up.")}</p>
+            <div className="pf-project-landing-actions">
+              <button type="button" className="primary" onClick={onProjects}>{t("Back to projects")}</button>
+            </div>
+          </div>
+          <div className="pf-project-landing-hero-media" aria-hidden="true" />
+        </section>
+      </main>
+    );
+  }
   const landing = project.landing;
+  const inventoryActions = landing.inventoryActions;
+  const openOverviewLabel = inventoryActions?.overview || "Explore Overview";
+  const openDetailLabel = inventoryActions?.detail || "Open Detail workspace";
+  const ResourceRow = landing.resourcesAreReadOnly ? "div" : "button";
   const sectionNav = [
     { id: "project-introduction", label: "Introduction" },
     { id: "project-location", label: "Location", visible: Boolean(landing.location) },
@@ -22,7 +67,7 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
     { id: "project-products", label: "Products", visible: Boolean(landing.products?.length) },
     { id: "project-lifestyle", label: "Lifestyle", visible: Boolean(landing.lifestyle?.length) },
     { id: "project-resources", label: "Resources", visible: Boolean(landing.resources?.length) },
-    { id: "project-contact", label: "Contact" },
+    { id: "project-contact", label: inventoryActions ? "Giỏ hàng" : "Contact" },
   ];
 
   return (
@@ -35,8 +80,8 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
           <h1>{project.name}</h1>
           <p className="pf-project-landing-positioning">{t(landing.positioning)}</p>
           <div className="pf-project-landing-actions">
-            <button type="button" className="primary" onClick={onOverview}>{t("Explore project")} <span>→</span></button>
-            <button type="button" className="quiet" onClick={onDetail}>{t("Open design workspace")}</button>
+            <button type="button" className="primary" onClick={onOverview}>{t(inventoryActions?.overview || "Explore project")} <span aria-hidden="true">→</span></button>
+            <button type="button" className="quiet" onClick={onDetail}>{t(inventoryActions?.detail || "Open design workspace")}</button>
           </div>
         </div>
         <div className="pf-project-landing-hero-media" aria-label={t("Project hero visual placeholder")}>
@@ -83,10 +128,10 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
         <div className="pf-project-landing-section-head compact">
           <SectionLabel>{t("MASTERPLAN")}</SectionLabel>
           <h2>{t("See the project as a system.")}</h2>
-          <p>{t("The landing page introduces the story. PlotFlow Overview takes the buyer or sales team deeper into the actual masterplan and availability context.")}</p>
+          <p>{t(landing.masterplanDescription || "The landing page introduces the story. PlotFlow Overview takes the buyer or sales team deeper into the actual masterplan and availability context.")}</p>
         </div>
         <button type="button" className="pf-project-landing-masterplan-stage" onClick={onOverview}>
-          <span>{t("MASTERPLAN / OVERVIEW PREVIEW")}</span><strong>{t("Explore Overview")}</strong><b>↗</b>
+          <span>{t("MASTERPLAN / OVERVIEW PREVIEW")}</span><strong>{t(openOverviewLabel)}</strong><b aria-hidden="true">↗</b>
         </button>
       </section>
 
@@ -142,38 +187,49 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
           <div className="pf-project-landing-section-head compact">
             <SectionLabel>{t("SALES RESOURCES")}</SectionLabel>
             <h2>{t("Everything a serious buyer asks for.")}</h2>
-            <p>{t("This block is a resource center: each row represents a document or sales asset. Public files can open directly; sensitive or frequently updated files can later be lead-gated or permission-controlled.")}</p>
+            <p>{t(landing.resourcesDescription || "This block is a resource center: each row represents a document or sales asset. Public files can open directly; sensitive or frequently updated files can later be lead-gated or permission-controlled.")}</p>
           </div>
           <div className="pf-project-landing-resource-list">
             {landing.resources.map((item, index) => (
-              <button type="button" key={`${t(item.name)}-${index}`}>
+              <ResourceRow type={landing.resourcesAreReadOnly ? undefined : "button"} className="pf-project-landing-resource-row" key={item.name}>
                 <span>0{index + 1}</span>
                 <span className="pf-project-landing-resource-copy">
                   <strong>{t(item.name)}</strong>
                   <small>{t(item.description)}</small>
                 </span>
                 <em>{t(item.status)}</em>
-                <b>→</b>
-              </button>
+                {!landing.resourcesAreReadOnly && <b>→</b>}
+              </ResourceRow>
             ))}
           </div>
         </section>
       )}
 
       <section id="project-contact" data-project-section className="pf-project-landing-conversion pf-project-landing-section">
-        <div className="pf-project-landing-conversion-copy">
-          <SectionLabel>{t("CONVERSION")}</SectionLabel>
-          <h2>{t("Ready for the")}<br /><em>{t("next conversation?")}</em></h2>
-          <p>{t("This is the primary lead-capture moment. Keep the form short, explain what the visitor receives, and make the next step feel concrete.")}</p>
-        </div>
-        <form className="pf-project-landing-form" onSubmit={(event) => event.preventDefault()}>
-          <label><span>{t("Name")}</span><input placeholder={t("Your name")} /></label>
-          <label><span>{t("Phone")}</span><input placeholder={t("Phone number")} /></label>
-          <label><span>{t("Email · optional")}</span><input placeholder={t("Email address")} /></label>
-          <label><span>{t("Interest")}</span><select defaultValue=""><option value="" disabled>{t("Select an interest")}</option><option>{t("Price list")}</option><option>{t("Floorplan")}</option><option>{t("Sales consultation")}</option><option>{t("Project information")}</option></select></label>
-          <button type="submit">{t("Request project pack")} <span>→</span></button>
-          <small>{t("Wireframe only — no lead submission is connected yet.")}</small>
-        </form>
+        {inventoryActions ? <>
+          <div className="pf-project-landing-conversion-copy">
+            <h2>{inventoryActions.heading}</h2>
+            <p>{inventoryActions.description}</p>
+          </div>
+          <div className="pf-project-landing-actions">
+            <button type="button" className="primary" onClick={onDetail}>{openDetailLabel}</button>
+            <button type="button" className="quiet" onClick={onOverview}>{openOverviewLabel}</button>
+          </div>
+        </> : <>
+          <div className="pf-project-landing-conversion-copy">
+            <SectionLabel>{t("CONVERSION")}</SectionLabel>
+            <h2>{t("Ready for the")}<br /><em>{t("next conversation?")}</em></h2>
+            <p>{t("This is the primary lead-capture moment. Keep the form short, explain what the visitor receives, and make the next step feel concrete.")}</p>
+          </div>
+          <form className="pf-project-landing-form" onSubmit={(event) => event.preventDefault()}>
+            <label><span>{t("Name")}</span><input placeholder={t("Your name")} /></label>
+            <label><span>{t("Phone")}</span><input placeholder={t("Phone number")} /></label>
+            <label><span>{t("Email · optional")}</span><input placeholder={t("Email address")} /></label>
+            <label><span>{t("Interest")}</span><select defaultValue=""><option value="" disabled>{t("Select an interest")}</option><option>{t("Price list")}</option><option>{t("Floorplan")}</option><option>{t("Sales consultation")}</option><option>{t("Project information")}</option></select></label>
+            <button type="submit">{t("Request project pack")} <span>→</span></button>
+            <small>{t("Wireframe only — no lead submission is connected yet.")}</small>
+          </form>
+        </>}
       </section>
 
       <section className="pf-project-landing-faq pf-project-landing-section">
@@ -199,10 +255,11 @@ export default function ProjectLanding({ project, onOverview, onDetail }) {
         <span>{project.name}</span>
         <h2>{t("Understand the project.")}<br /><em>{t("Then explore the real work.")}</em></h2>
         <div>
-          <button type="button" onClick={onOverview}>{t("Explore Overview")} <span>→</span></button>
-          <button type="button" className="quiet" onClick={onDetail}>{t("Open Detail workspace")}</button>
+          <button type="button" onClick={onOverview}>{t(openOverviewLabel)} <span aria-hidden="true">→</span></button>
+          <button type="button" className="quiet" onClick={onDetail}>{t(openDetailLabel)}</button>
         </div>
       </section>
     </main>
   );
 }
+

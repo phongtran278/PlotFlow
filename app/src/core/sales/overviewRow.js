@@ -1,5 +1,5 @@
 import { hasVosTag } from "../../data/posterSalesDefaults.js";
-import { normalizeRow as normalizeSalesRow, parseCSV } from "./unitImport.js";
+import { assertUniqueUnitCodes, normalizeRow as normalizeSalesRow, parseCSV } from "./unitImport.js";
 import { normalizeUnitCode } from "../../floorplan/unitCode.js";
 
 function normKey(value = "") {
@@ -24,7 +24,7 @@ function pick(row, aliases = []) {
 const unitCodeAliases = ["unitCode", "Mã lô", "Mã căn", "Mã sản phẩm", "Mã SP", "Mã"];
 const unitCodeHeaderKeys = new Set(unitCodeAliases.map(normKey));
 
-function findSalesHeader(rows) {
+export function findSalesHeader(rows) {
   return rows.findIndex(row => row.some(value => unitCodeHeaderKeys.has(normKey(value))));
 }
 
@@ -110,9 +110,7 @@ function findExclusiveHeader(rows) {
 }
 
 export async function parseProjectSalesCSV(text, sheetFormat) {
-  if (sheetFormat !== "vsp-exclusive") {
-    return parseCSV(text, normalizeProjectSalesRow, { findHeader: findSalesHeader });
-  }
+  if (sheetFormat !== "vsp-exclusive") return assertUniqueUnitCodes(await parseCSV(text, normalizeProjectSalesRow, { findHeader: findSalesHeader }));
 
   let exclusiveHeader = false;
   const seen = new Set();

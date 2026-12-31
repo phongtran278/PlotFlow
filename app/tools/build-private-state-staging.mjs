@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import { loadEnv } from 'vite';
 
-const expected = 'https://plotflow-state-api-staging.phongtran7076.workers.dev';
+const expected = 'https://plotflow-ui-staging.phongtran7076.workers.dev';
+const legacyApiOrigin = 'https://plotflow-state-api-staging.phongtran7076.workers.dev';
 const project = 'vinhomes-saigon-park';
 const env = loadEnv('production', process.cwd(), 'VITE_');
 if (env.VITE_PROJECT_STATE_URL) throw new Error('Remove legacy VITE_PROJECT_STATE_URL from staging build configuration');
@@ -15,6 +16,8 @@ const result = spawnSync('npm', ['run', 'build'], {
     VITE_CLOUD_PROJECT_ID: project, VITE_PLOTFLOW_PRIVATE_STAGING: '1' },
 });
 if (result.error || result.status !== 0) throw new Error('Staging build failed');
+process.env.PLOTFLOW_PUBLIC_SITE_ORIGIN = expected;
+await import('./build-public-site.mjs');
 let endpointFound = false;
 let count = 0;
 function scan(dir) {
@@ -25,6 +28,7 @@ function scan(dir) {
     const text = readFileSync(file, 'utf8');
     count++;
     if (text.includes(expected)) endpointFound = true;
+    if (text.includes(legacyApiOrigin)) throw new Error("Cross-origin staging State API URL in built output: " + item.name);
     if (/AccountKey\s*=\s*[A-Za-z0-9+/=]{24,}/i.test(text) || /[?&](?:amp;)?sig=[A-Za-z0-9%+/]{16,}/i.test(text) || /blob\.core\.windows\.net[^\s"'<>]{0,800}\/state\.json\?/i.test(text)) {
       throw new Error('Potential Azure credential in built output (value suppressed): ' + item.name);
     }

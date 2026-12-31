@@ -1,4 +1,7 @@
+import {runPosterBatch,encodeDetailPng} from "./posterBatch.js";
+import { resolveVgpPolicy, readVgpUnitSettings } from "../components/vgpDetailCatalog.js";
 import { createRoot } from "react-dom/client";
+import { loadPolicyImageForExport } from "../components/PolicyImageOverlay.jsx";
 import PosterCanvas from "../components/PosterCanvas";
 import { assetLibrary } from "../data/assetLibrary";
 import {
@@ -35,17 +38,6 @@ export function getAssetsForUnit(unit, floorplanImages = {}, assignment = {}) {
   };
 }
 
-function downloadBlob(blob, fileName) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
-}
-
 function waitTwoFrames() {
   return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 }
@@ -62,14 +54,16 @@ async function waitForImages(container) {
   }));
 }
 
-function encodeDetailPng(canvas) {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error(uiText("Xuất PNG thất bại."))), "image/png");
-  });
-}
-
 async function renderUnitToCanvas(projectId, unit, floorplanImages, assignment, lotOverlay, exportScale, reusable) {
   const { toCanvas, getFontEmbedCSS } = await import("html-to-image");
+  const { getProjectById } = await import("./projectCatalog.js");
+  const isVgpBlue = getProjectById(projectId)?.profile?.detail?.template === "vgp-blue";
+  const savedPolicyId = isVgpBlue ? readVgpUnitSettings(unit.posterCode || unit.unitCode).policyId : null;
+  const policyExportImage = isVgpBlue && savedPolicyId != null && !resolveVgpPolicy(savedPolicyId) ? null : await loadPolicyImageForExport(unit.handover, {
+    vgpPolicy: resolveVgpPolicy(savedPolicyId),
+    fallbackToDefault: isVgpBlue && savedPolicyId == null,
+  });
+  reusable.policyPreviewOnly ||= policyExportImage?.previewOnly === true;
   const exportHost = document.createElement("div");
   Object.assign(exportHost.style, {
     position: "fixed", left: "-100000px", top: "0", width: "1080px", height: "1920px",
@@ -88,6 +82,7 @@ async function renderUnitToCanvas(projectId, unit, floorplanImages, assignment, 
         isEditing={false}
         previewZoom={1}
         exportMode
+        policyExportImage={policyExportImage}
       />
     );
     await waitTwoFrames();
@@ -105,7 +100,7 @@ async function renderUnitToCanvas(projectId, unit, floorplanImages, assignment, 
       canvasHeight: 1920 * scale,
       pixelRatio: 1,
       fontEmbedCSS: await reusable.fontEmbedCSS,
-      backgroundColor: "#087665",
+      backgroundColor: isVgpBlue ? "#0069b4" : "#087665",
       style: { transform: "none", margin: "0", boxShadow: "none", borderRadius: "0" },
     });
   } finally {
@@ -148,27 +143,13 @@ export async function exportDetailPngBatch({
   onProgress,
   onMessage,
 }) {
-  const total = targets.length;
-  const zip = total > 1 ? new (await import("jszip")).default() : null;
   const reusable = {};
-  for (const [index, unit] of targets.entries()) {
-    onProgress({ current: index + 1, total });
-    onMessage(uiText("Đang xuất {{1}}/{{2}} · {{3}}", index + 1, total, unit.unitCode));
+  await runPosterBatch({targets,onProgress,onMessage,render:async unit=>{
     const assignment = assignmentForExport(unit, manifest);
     const { images, overlay } = await floorplanForExport(unit, exportScale);
-    const filename = `${unit.unitCode}.png`;
-    const canvas = await renderUnitToCanvas(projectId, unit, images, assignment, overlay, exportScale, reusable);
-    const blob = await encodeDetailPng(canvas).finally(() => { canvas.width = 0; });
-    if (zip) zip.file(filename, blob);
-    else {
-      downloadBlob(blob, filename);
-      onMessage(uiText("Đã xuất {{1}}", filename));
-    }
-  }
-  if (zip) {
-    onMessage(uiText("Đang đóng gói ZIP…"));
-    const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
-    downloadBlob(blob, `PlotFlow_Export_${total}_Units.zip`);
-    onMessage(uiText("Đã xuất {{1}} PNG", total));
+    return renderUnitToCanvas(projectId, unit, images, assignment, overlay, exportScale, reusable);
+  }});
+  if (reusable.policyPreviewOnly) {
+    onMessage(current => current + " " + uiText("Ảnh chính sách đang dùng bản xem trước. Tải lại ảnh gốc trên trình duyệt này để xuất nét hơn."));
   }
 }

@@ -20,6 +20,12 @@
   color: #146145;
 }
 
+.cloud-save-indicator > button.is-reconnecting {
+  border-color: #c4cbd3;
+  background: #f4f6f8;
+  color: #485568;
+}
+
 .cloud-save-announcement {
   position: absolute;
   width: 1px;

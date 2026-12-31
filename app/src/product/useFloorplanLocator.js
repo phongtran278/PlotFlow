@@ -42,6 +42,8 @@ export function useFloorplanLocator({
   writePosterEntry,
   saveMapField,
   setIsLayoutEditing,
+  projectMasterplan = null,
+  simplifyLotBoundary = false,
 }) {
   const pdfDocRef = useRef(null);
   const pageCacheRef = useRef(new Map());
@@ -191,7 +193,7 @@ export function useFloorplanLocator({
       const saved = lotOverlayForCrop(code);
       commitFloorplanPreview(code, signature, preview.dataUrl, saved || pinOverlay, pinOverlay);
       if (auto) {
-        const overlay = await detectAutomaticLotOverlay(pageRender, preview, isCurrent);
+        const overlay = await detectAutomaticLotOverlay(pageRender, preview, isCurrent, simplifyLotBoundary);
         if (isCurrent() && overlay?.shape) commitFloorplanPreview(code, signature, preview.dataUrl, overlay, overlay);
       }
       return preview.dataUrl;
@@ -293,12 +295,24 @@ export function useFloorplanLocator({
 
   async function connectBundledMasterplan() {
     if (locatorState === "indexing") return;
-    const ok = await indexMasterPdf(DEFAULT_MASTER_PDF_URL, DEFAULT_MASTER_PDF_LABEL, "local");
+    const source = projectMasterplan?.manifestUrl
+      ? { manifestUrl: projectMasterplan.manifestUrl, tileVersion: projectMasterplan.tileVersion || "" }
+      : DEFAULT_MASTER_PDF_URL;
+    const label = projectMasterplan?.label || DEFAULT_MASTER_PDF_LABEL;
+    const urlKey = projectMasterplan?.manifestUrl || DEFAULT_MASTER_PDF_URL;
+    const ok = await indexMasterPdf(source, label, "local");
     if (ok) {
-      setConnectedLocatorUrl(DEFAULT_MASTER_PDF_URL);
-      setLocatorFileName(DEFAULT_MASTER_PDF_LABEL);
+      setConnectedLocatorUrl(urlKey);
+      setLocatorFileName(label);
     }
   }
+
+  useEffect(() => {
+    const manifestUrl = projectMasterplan?.manifestUrl;
+    if (!manifestUrl || !units.length) return;
+    if (connectedLocatorUrl === manifestUrl || locatorState === "indexing") return;
+    connectBundledMasterplan();
+  }, [projectMasterplan?.manifestUrl, units.length, connectedLocatorUrl]);
 
   async function connectMasterPdfLink() {
     if (!locatorUrl.trim() || locatorState === "indexing") return;
@@ -369,7 +383,7 @@ export function useFloorplanLocator({
     return loadFineTuneCandidate(code, index, manual);
   }
 
-  async function saveFineTune(view, overlay, { roadWidth } = {}) {
+  async function saveFineTune(view, overlay, { roadWidth, roadWidthSettings } = {}) {
     const code = fineTuneUnitCode;
     const match = locatorResults[code]?.matches[fineTuneCandidateIndex];
     if (!match || !fineTunePageRender) return;
@@ -382,7 +396,8 @@ export function useFloorplanLocator({
     await decodeFloorplanPreview(hq.dataUrl);
     if (request !== fineTuneRequestRef.current) return;
     const signature = cropSignature(match, fineTuneCandidateIndex, view);
-    if (roadWidth) saveMapField(code, "roadWidth", roadWidth);
+    if (roadWidthSettings) saveMapField(code, "roadWidthSettings", roadWidthSettings);
+    else if (roadWidth) saveMapField(code, "roadWidth", roadWidth);
     const nextOverrides = { ...loadOverrides(inventoryId), [code]: { selectedMatchIndex: fineTuneCandidateIndex, view } };
     const nextLots = { ...readPosterMap("plotflow-lot-overlays-r1-v9"), [code]: { ...overlay, cropSignature: signature, stale: false } };
     previewGenerationRef.current += 1;
@@ -465,7 +480,7 @@ export function useFloorplanLocator({
     if (!vector?.dataUrl) return fallback;
     const useAutomatic = !lotOverlays[code] && result.status === "ready";
     const overlay = useAutomatic
-      ? (cached?.shape ? cached : await detectAutomaticLotOverlay(pageRender, vector, () => true))
+      ? (cached?.shape ? cached : await detectAutomaticLotOverlay(pageRender, vector, () => true, simplifyLotBoundary))
       : saved;
     return { images: { ...floorplanImages, [code]: vector.dataUrl }, overlay };
   }
@@ -514,6 +529,7 @@ export function useFloorplanLocator({
     selectedMatchIndex,
     selectedLocator,
     selectedLotOverlay,
+    lotOverlayForCrop,
     manualLocateRequest,
     setManualLocateRequest,
     boundaryFailures,

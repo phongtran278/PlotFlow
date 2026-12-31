@@ -6,9 +6,9 @@ body.pf-product-detail .pdf-link-connect button,
 body.pf-product-detail .export-current-button,
 body.pf-product-detail .edit-layout-button.active,
 body.pf-product-detail .pf-detail-empty-actions .primary{
-  background:#0f7a64!important;
-  color:#fff!important;
-  border-color:#0f7a64!important;
+  background:var(--pf-brand-accent)!important;
+  color:var(--pf-surface-raised)!important;
+  border-color:var(--pf-brand-accent)!important;
   box-shadow:0 8px 20px rgba(15,122,100,.13)!important;
   backdrop-filter:none!important;
   -webkit-backdrop-filter:none!important;
@@ -18,8 +18,8 @@ body.pf-product-detail .pdf-link-connect button:hover,
 body.pf-product-detail .export-current-button:hover,
 body.pf-product-detail .edit-layout-button.active:hover,
 body.pf-product-detail .pf-detail-empty-actions .primary:hover{
-  background:#0d6e5a!important;
-  color:#fff!important;
-  border-color:#0d6e5a!important;
+  background:var(--pf-brand-accent-hover)!important;
+  color:var(--pf-surface-raised)!important;
+  border-color:var(--pf-brand-accent-hover)!important;
   box-shadow:0 11px 24px rgba(15,122,100,.17)!important;
 }

@@ -26,3 +26,12 @@ body.pf-product-overview .pf-layer-name{color:var(--pf-ink-2);font:600 var(--pf-
 body.pf-product-overview .pf-layer-subrows button{font:600 var(--pf-text-meta)/1 var(--pf-font-ui)}
 body.pf-product-overview .pf-layer-unit.is-selected{border-color:rgba(15,122,100,.30);box-shadow:inset 0 0 0 1px rgba(15,122,100,.08);background:var(--pf-brand-accent-soft)}
 body.pf-product-overview .pf-layer-unit.is-selected>.pf-layer-unit-toggle{color:var(--pf-brand-accent);background:transparent}
+
+/* Lot provenance is editor metadata, exclusively in the audit panel. */
+body.pf-product-overview .pf-layer-unit-toggle .pf-lot-source-badge{margin-left:auto;padding:3px 6px;border-radius:5px;background:#eef1f4;color:#526171;white-space:nowrap;font-weight:650}
+body.pf-product-overview .pf-layer-unit-toggle .pf-lot-source-badge[data-source="auto"]{color:#17603a;background:#e4f6eb}
+body.pf-product-overview .pf-layer-unit-toggle .pf-lot-source-badge[data-source="manual"]{color:#244b91;background:#eaf0ff}
+body.pf-product-overview .pf-layer-unit-toggle .pf-lot-source-badge[data-source="missing"]{color:#815100;background:#fff0d1}
+.pf-lot-source-actions{display:flex;gap:6px;padding:8px;border-bottom:1px solid var(--pf-line-soft)}
+.pf-lot-source-actions button{font:600 var(--pf-text-meta)/1.2 var(--pf-font-ui);padding:6px 8px;border:1px solid var(--pf-line);background:var(--pf-surface-raised);color:var(--pf-ink-2);border-radius:6px;cursor:pointer}
+.pf-lot-source-feedback{padding:6px 8px;font-size:var(--pf-text-meta);color:var(--pf-muted)}

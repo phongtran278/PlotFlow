@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import "./styles/plotflow-tokens.css";
+import "./design-system/PlotFlowWorkspaceControls.css";
 import "./components/CommercialShell.css";
 import "./components/WorkspaceReturn.css";
 // Historical anchor reset is intentionally not run at boot; migration requires explicit review.
@@ -16,6 +17,7 @@ import App from "./App.jsx";
 import HomeLanding from "./components/HomeLanding.jsx";
 import PricingPage from "./components/PricingPage.jsx";
 import { useLanguage } from "./i18n/LanguageSwitch.jsx";
+import { t as uiText } from "./i18n/language.js";
 import WorkspaceController from "./components/WorkspaceController.jsx";
 import WorkspaceScrollSurfaceFix from "./components/WorkspaceScrollSurfaceFix.jsx";
 import ProjectSettings from "./components/ProjectSettings.jsx";
@@ -24,6 +26,9 @@ import AutoFloorplanSource from "./components/AutoFloorplanSource.jsx";
 import MemoryGovernor from "./components/MemoryGovernor.jsx";
 import LotTileRuntime from "./components/LotTileRuntime.jsx";
 import ProductShell from "./product/ProductShell.jsx";
+import { getProjectById } from "./product/projectCatalog.js";
+import { cmsProductEnabled, isCmsProjectRoute } from "./product/cmsProjectCatalog.mjs";
+import { projectRouteId } from "./project/ProjectWorkspacePolicy.js";
 import PlotFlowDesignSystem from "./design-system/PlotFlowDesignSystem.jsx";
 import DetailModeRecovery from "./product/DetailModeRecovery.jsx";
 import OverviewZoomRuntime from "./product/OverviewZoomRuntime.jsx";
@@ -156,7 +161,7 @@ function readPlotFlowView() {
   return params.get("workspace") === "1" || params.get("project") ? "workspace" : "home";
 }
 
-function PlotFlowExperience() {
+function PlotFlowExperience({ legacyReady }) {
   const [view, setView] = useState(readPlotFlowView);
   const floorplanEditing = useExclusiveFloorplanEditing();
   const lotHighlightEditing = useLotHighlightEditing();
@@ -167,9 +172,9 @@ function PlotFlowExperience() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  function openWorkspace() {
+  function openWorkspace(projectId) {
     const url = new URL(window.location.href);
-    url.pathname = "/projects";
+    url.pathname = typeof projectId === "string" ? `/projects/${encodeURIComponent(projectId)}` : "/projects";
     url.searchParams.delete("workspace");
     url.searchParams.delete("project");
     url.searchParams.delete("mode");
@@ -208,43 +213,71 @@ function PlotFlowExperience() {
   }
 
   if (view === "pricing") return <PricingPage onBack={backHome} onOpenWorkspace={openWorkspace} />;
-  if (view === "home") return <HomeLanding onOpenProject={openWorkspace} onOpenPricing={openPricing} />;
-  return <ProductShell onExitWorkspace={exitWorkspace} exclusiveEditor={floorplanEditing}><PreviewInteractionsRuntime disabled={floorplanEditing || lotHighlightEditing}/><App/>{!floorplanEditing && <WorkspaceAuxiliaryRuntimes/>}</ProductShell>;
+  if (view === "home") return <HomeLanding onOpenProject={openWorkspace} onViewProject={openWorkspace} onOpenPricing={openPricing} />;
+  return <ProductShell onExitWorkspace={exitWorkspace} exclusiveEditor={floorplanEditing} legacyReady={legacyReady} prepareLegacy={prepareLegacyWorkspace}><PreviewInteractionsRuntime disabled={floorplanEditing || lotHighlightEditing}/><App/>{!floorplanEditing && <WorkspaceAuxiliaryRuntimes/>}</ProductShell>;
 }
 
-function RootExperience({ salesOnly }) {
+function RootExperience({ salesOnly, legacyReady }) {
   useLanguage();
   if (salesOnly) return <SalesLibrary />;
   const params = new URLSearchParams(window.location.search);
   if (params.get("design-system") === "1") return <PlotFlowDesignSystem/>;
-  return <PlotFlowExperience/>;
+  return <PlotFlowExperience legacyReady={legacyReady} />;
 }
 
-async function startPlotFlow() {
-  if (canUseWorkspaceRecords(workspaceProjectId)) {
-    if (location.pathname === salesPath || location.pathname === salesPath + "/") {
-      createRoot(document.getElementById("root")).render(<RootExperience salesOnly />);
-      return;
-    }
-    if (/^\/projects(?:\/|$)/.test(location.pathname)) {
-      const profile = await readWorkspaceRecord("profile", { signal: AbortSignal.timeout(4000) }).catch(() => null);
-      if (profile?.role === "sales") {
-        location.replace(salesPath);
-        return;
-      }
+function currentProjectSkipsLegacyStartup() {
+  const parts = location.pathname.split("/").filter(Boolean);
+  const id = parts[0] === "projects" ? projectRouteId(parts[1]) : new URLSearchParams(location.search).get("project");
+  const project = getProjectById(id);
+  return Boolean(project?.previewOnly || project?.profile?.inventoryWorkspace || (cmsProductEnabled(location.hostname) && isCmsProjectRoute(id)));
+}
+
+let legacyStartup;
+function prepareLegacyWorkspace() {
+  legacyStartup ??= initializeLegacyWorkspace();
+  return legacyStartup;
+}
+
+async function initializeLegacyWorkspace() {
+  if (canUseWorkspaceRecords(workspaceProjectId) && /^\/projects(?:\/|$)/.test(location.pathname)) {
+    const profile = await readWorkspaceRecord("profile", { signal: AbortSignal.timeout(4000) }).catch(() => null);
+    if (profile?.role === "sales" && !currentProjectSkipsLegacyStartup()) {
+      location.replace(salesPath);
+      return false;
     }
   }
   await bootstrapCloudProjectState();
-  const diagnostic = window.__plotflowCloudStateStatus?.diagnostic;
-  const protectedPage = /^\/projects(?:\/|$)/.test(location.pathname);
-  if (import.meta.env.VITE_PLOTFLOW_PRIVATE_PRODUCTION === "1" && protectedPage) {
-    const redirect = workspaceSessionRedirect(diagnostic, location);
+  if (import.meta.env.VITE_PLOTFLOW_PRIVATE_PRODUCTION === "1"
+    && /^\/projects(?:\/|$)/.test(location.pathname) && !currentProjectSkipsLegacyStartup()) {
+    const redirect = workspaceSessionRedirect(window.__plotflowCloudStateStatus?.diagnostic, location);
     if (redirect) {
       location.replace(redirect);
-      return;
+      return false;
     }
   }
-  createRoot(document.getElementById("root")).render(<RootExperience/>);
+  return true;
+}
+
+async function startPlotFlow() {
+  const salesOnly = canUseWorkspaceRecords(workspaceProjectId)
+    && (location.pathname === salesPath || location.pathname === salesPath + "/");
+  const skipLegacyStartup = salesOnly || currentProjectSkipsLegacyStartup();
+  const root = createRoot(document.getElementById("root"));
+  function showReconnect(event) {
+    if (event.detail?.status !== "reconnecting") return;
+    root.render(<div role="status" aria-live="polite" style={{display:"grid",placeContent:"center",minHeight:"100vh",fontFamily:"system-ui",color:"#485568",fontSize:14}}>
+      {uiText("Đang kết nối lại…")}
+    </div>);
+  }
+  window.addEventListener("plotflow-cloud-state-status", showReconnect);
+  try {
+    const legacyReady = skipLegacyStartup ? false : await prepareLegacyWorkspace();
+    if (skipLegacyStartup || legacyReady) root.render(<RootExperience salesOnly={salesOnly} legacyReady={legacyReady} />);
+    else root.render(null);
+  } finally {
+    window.removeEventListener("plotflow-cloud-state-status", showReconnect);
+  }
 }
 
 void startPlotFlow();
+

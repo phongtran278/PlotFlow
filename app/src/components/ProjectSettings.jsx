@@ -1,3 +1,4 @@
+import { workspaceDesignEnabled } from "../design-system/workspaceDesign.js";
 import { t as uiText } from "../i18n/language.js";
 import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { useEffect, useRef, useState } from "react";
@@ -184,7 +185,7 @@ export default function ProjectSettings() {
     {createPortal(
       <div className="project-settings-anchor">
         <button type="button" className={`project-settings-trigger ${open ? "is-open" : ""}`} onClick={() => { setOpen((value) => !value); setMessage(""); }}>
-          <Icon name="settings" size={16} /><span>{uiText("Project settings")}</span>
+          <Icon name="settings" size={16} /><span>{uiText(workspaceDesignEnabled ? "Backup and restore" : "Project settings")}</span>
         </button>
       </div>,
       target

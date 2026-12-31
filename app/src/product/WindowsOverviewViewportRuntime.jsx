@@ -1,8 +1,10 @@
+import { connectorEditorAvailable, embeddedFeatureDefaults, readFeatureFlags } from "./featureFlags.js";
+import { completeConnectorRoutes, connectorIssues, createConnectorEditor } from "./overviewConnectorEditor.js";
 import { ALL_OVERVIEW_GROUP, overviewCardLayoutKey, overviewDiagonalLimit } from "./overviewHandoverGroups.js";
-import { overviewProtectedMapAreas, overviewRightLabelBoxes } from "./overviewProtectedMapAreas.js";
+import { overviewConnectorObstacles, overviewProtectedMapAreas, overviewRightLabelBoxes } from "./overviewProtectedMapAreas.js";
 import { artworkContentBounds } from "./overviewMasterplanHeader.js";
-import { alternateOverviewConnector, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors, routeOverviewPerimeter } from "./overviewConnectorGeometry.js";
-import { PERIMETER_LAYOUT, overviewPerimeterObstacles } from "./overviewPerimeterLayout.js";
+import { DENSE_GRID_CLEARANCE, routeDenseOverviewGrid, alternateOverviewConnector, connectorStartPoint, rerouteMovedOverviewCard, routeOverviewConnectors, routeOverviewPerimeter } from "./overviewConnectorGeometry.js";
+import { PERIMETER_LAYOUT, MIXED_PERIMETER_LAYOUT, DENSE_GRID_LAYOUT, overviewPerimeterObstacles } from "./overviewPerimeterLayout.js";
 import { LOT_NUMBER_LAYOUT, numberOverviewLots, overviewLotSvg, placeOverviewLotNumbers, renderOverviewLotMarkers } from "./overviewLotNumbers.js";
 import { useEffect } from "react";
 
@@ -51,17 +53,36 @@ export default function WindowsOverviewViewportRuntime() {
     let routeSignature = "";
     let routeLayout = null;
     const hydrationTimers = new Set();
+    let featureFlags = embeddedFeatureDefaults();
+    let disposed = false;
+    const connectorEditor = createConnectorEditor({
+      onUpdate(preferences) {
+        if (!syncStage()) return;
+        localStorage.setItem(`${overviewCardLayoutKey(stage)}:connector-routes`, JSON.stringify(preferences));
+        routeSignature = "";
+        positionConnectorsWorld();
+      },
+      onFocus: selectUnitByCode,
+    });
+
+    readFeatureFlags().then(flags => {
+      if (disposed || flags.connectorEditor === featureFlags.connectorEditor) return;
+      featureFlags = flags;
+      routeSignature = "";
+      syncGeometryNow();
+    });
 
     function syncStage() {
       stage = document.querySelector(".pf-masterplan-stage.has-real-pdf.has-callouts") || null;
+      if (!stage) connectorEditor.hide();
       return stage;
     }
 
     function activeOverlayRoot() {
       if (!stage) return null;
-      return stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)")
-        || stage.querySelector(".pf-live-overview-callouts")
-        || stage;
+      const layer = stage.querySelector(".pf-live-overview-callouts:not(.pf-callouts-leaving)");
+      if (layer) return layer.dataset.overviewGroup === stage.dataset.overviewGroup ? layer : null;
+      return stage.querySelector(".pf-callouts-leaving") ? null : stage;
     }
 
     function overviewCards() {
@@ -104,6 +125,7 @@ export default function WindowsOverviewViewportRuntime() {
       cardHistory.push(snapshot);
       if (cardHistory.length > CARD_HISTORY_LIMIT) cardHistory.shift();
       cardFuture = [];
+      if(stage)stage.dataset.pfHistoryOwner="card";
     }
 
     function restoreCardSnapshot(snapshot) {
@@ -162,6 +184,7 @@ export default function WindowsOverviewViewportRuntime() {
     function emitSelectionChanged() {
       const selected = selectedCards();
       const key = selected.find((card) => card.classList.contains("pf-card-key")) || null;
+      connectorEditor.followCard(codeForCard(key || (selected.length === 1 ? selected[0] : null)));
       window.dispatchEvent(new CustomEvent("pf-overview-card-selection-changed", {
         detail: {
           codes: selected.map(codeForCard).filter(Boolean),
@@ -344,18 +367,22 @@ export default function WindowsOverviewViewportRuntime() {
 
       const frame = artworkContentBounds(stage);
       const preferences = readRoutePreferences();
-      const savedLayout = overviewDiagonalLimit(stage) ? readCardLayout(stage) : null;
+      const savedLayout = readCardLayout(stage);
+      const orthogonal = cards.length > 0 && cards.every(card => savedLayout[codeForCard(card)]?.connectorLayout === "orthogonal");
       const perimeter = savedLayout && cards.length > 0
         && cards.every(card => savedLayout[codeForCard(card)]?.connectorLayout === PERIMETER_LAYOUT);
+      const mixedPerimeter = cards.length > 0 && cards.every(card => savedLayout[codeForCard(card)]?.connectorLayout === MIXED_PERIMETER_LAYOUT);
+      const denseGrid = cards.length > 0 && cards.every(card => savedLayout[codeForCard(card)]?.connectorLayout === DENSE_GRID_LAYOUT);
       const numbered = Boolean(savedLayout && cards.some(card => savedLayout[codeForCard(card)]?.connectorLayout === LOT_NUMBER_LAYOUT));
-      const signature = JSON.stringify([frame, segments, boxes, preferences, perimeter, numbered,
+      const signature = JSON.stringify([frame, segments, boxes, preferences, perimeter, mixedPerimeter, denseGrid, numbered, orthogonal,
         numbered && cards.map(card => savedLayout[codeForCard(card)]?.lotNumber)]);
-      if (routeRoot === root && routeSignature === signature) return;
+      if (routeRoot === root && routeSignature === signature) { connectorEditor.refresh(); return; }
       const diagonalLimit = overviewDiagonalLimit(stage);
       const { pfPdfX, pfPdfY, pfPdfWidth, pfPdfHeight } = stage.dataset;
       const pdf = { x: Number(pfPdfX), y: Number(pfPdfY), width: Number(pfPdfWidth), height: Number(pfPdfHeight) };
       root.toggleAttribute("data-numbered-lots", numbered);
       if (numbered) {
+        connectorEditor.hide();
         root.querySelectorAll(".pf-routed-connector").forEach(node => node.remove());
         lines.forEach(line => line.setAttribute("data-routed-connector", ""));
         routeRoot = root;
@@ -367,17 +394,27 @@ export default function WindowsOverviewViewportRuntime() {
       }
       root.querySelectorAll(".pf-numbered-overlay,.pf-card-lot-number").forEach(node => node.remove());
       const avoid = diagonalLimit ? overviewRightLabelBoxes(pdf) : [];
-      const routing = { frame, boxes, diagonalLimit, avoid };
+      const dense = segments.length === boxes.length && boxes.length >= 12;
+      const strictAvoid = dense || orthogonal || mixedPerimeter || denseGrid ? overviewConnectorObstacles(stage.dataset.overviewProjectId, pdf) : [];
+      const routing = { frame, boxes, diagonalLimit: orthogonal ? 0 : mixedPerimeter ? segments.length : diagonalLimit, avoid: orthogonal || mixedPerimeter ? strictAvoid : avoid };
       const geometry = { ...routing, segments };
       const moving = movingCode && segments.find(segment => segment.code === movingCode);
       const canReuse = moving && routeRoot === root && routeLayout?.solution?.length === segments.length
         && stationaryGeometry(routeLayout, movingCode) === stationaryGeometry(geometry, movingCode);
-      const reuse = canReuse ? rerouteMovedOverviewCard(moving, routeLayout.solution, { ...geometry, boxes: [...boxes, ...avoid] }) : null;
+      const reuse = canReuse && !mixedPerimeter ? rerouteMovedOverviewCard(moving, routeLayout.solution, { ...geometry, boxes: [...boxes, ...avoid] }) : null;
       const aroundMap = perimeter && !moving && segments.length === boxes.length
         ? routeOverviewPerimeter(segments, { boxes, frame, avoid: overviewPerimeterObstacles(pdf) })
         : null;
-      let solution = aroundMap ?? reuse ?? routeOverviewConnectors(segments, { ...routing, partial: true });
-      if (!drag && (solution?.length ?? 0) < segments.length) {
+      const mixedRoutes = mixedPerimeter && segments.length === boxes.length
+        ? routeOverviewPerimeter(segments, { boxes, frame, avoid: strictAvoid, maxObstacleHits: 0 }) : null;
+      const gridRoutes = denseGrid && !moving && segments.length === boxes.length
+        ? routeDenseOverviewGrid(segments, { boxes, frame, avoid: strictAvoid }) : null;
+      const spaced = !mixedPerimeter && !denseGrid && (dense || orthogonal) && !moving && !segments.some(({ code }) => preferences[code] && preferences[code].mode !== "manual")
+        ? routeOverviewConnectors(segments, { frame, boxes, strict: true, adaptive: true, clearance: 4, avoid: strictAvoid }) : null;
+      let solution = gridRoutes ?? mixedRoutes ?? spaced ?? aroundMap ?? reuse ?? (mixedPerimeter
+        ? routeOverviewConnectors(segments, { frame, boxes, strict: true, adaptive: true, clearance: 4, avoid: strictAvoid })
+        : routeOverviewConnectors(segments, { ...routing, partial: true }));
+      if (!mixedPerimeter && !drag && (solution?.length ?? 0) < segments.length) {
         const expanded = routeOverviewConnectors(segments, {
           ...routing, partial: true, detours: true, budget: 2200,
         });
@@ -387,17 +424,20 @@ export default function WindowsOverviewViewportRuntime() {
         solution = [...solution];
         for (const [index, route] of solution.entries()) {
           const preference = preferences[route.code];
-          if (!preference) continue;
+          if (!preference || preference.mode === "manual") continue;
           const segment = segments.find(segment => segment.code === route.code);
-          const alternate = alternateOverviewConnector(segment, solution, { ...geometry, boxes: [...boxes, ...avoid] }, preference.mode, preference.variant);
+          const alternate = alternateOverviewConnector(segment, solution, { ...geometry, boxes: [...boxes, ...(mixedPerimeter ? strictAvoid : avoid)] }, preference.mode, preference.variant);
           if (alternate) solution[index] = alternate;
         }
       }
-      const routes = new Map((solution || []).map(route => [route.code, route.points]));
+      const complete = completeConnectorRoutes(segments, solution, preferences, frame, boxes);
+      const issues = connectorIssues(complete, boxes, orthogonal || mixedPerimeter || denseGrid ? strictAvoid : avoid,
+        denseGrid ? DENSE_GRID_CLEARANCE : undefined);
+      const routes = new Map(complete.map(route => [route.code, route.points]));
 
       routeRoot = root;
       routeSignature = signature;
-      routeLayout = { ...geometry, solution };
+      routeLayout = { ...geometry, boxes: mixedPerimeter ? [...boxes, ...strictAvoid] : boxes, solution };
       endpoints.forEach(({ card, line, start, point }) => {
         card.dataset.pfConnectorAutoSide = start.side;
         line.dataset.pfConnectorSide = start.side;
@@ -423,17 +463,23 @@ export default function WindowsOverviewViewportRuntime() {
         }
         const points = route.map(point => `${point.x / w * 100},${point.y / h * 100}`).join(" ");
         if (path.getAttribute("points") !== points) path.setAttribute("points", points);
+        if (issues.get(code)?.length) {
+          path.setAttribute("stroke-dasharray", "5 3");
+          path.dataset.connectorConflict = "1";
+        } else {
+          path.removeAttribute("stroke-dasharray");
+          delete path.dataset.connectorConflict;
+        }
       });
       paths.forEach(path => path.remove());
       if (drag) return;
-      const layout = readCardLayout(stage);
-      const manual = cards.some(card => layout[codeForCard(card)]?.manuallyPlaced);
-      const missing = manual ? segments.filter(({ code }) => !routes.has(code)).map(({ code }) => code).join(", ") : "";
+      const svg = lines[0]?.parentElement;
+      if (svg && svg instanceof SVGElement && connectorEditorAvailable(featureFlags, preferences)) {
+        connectorEditor.sync({ key: overviewCardLayoutKey(stage) + ":" + stage.dataset.overviewGroup,
+          svg, frame, boxes, routes: complete, issues, preferences, activeCode, w, h });
+      } else connectorEditor.hide();
+      const missing = [...issues].filter(([, list]) => list.length).map(([code]) => code).join(", ");
       if (stage.dataset.pfManualConnectorConflicts !== missing) stage.dataset.pfManualConnectorConflicts = missing;
-      if (!manual && stage.dataset.overviewGroup === ALL_OVERVIEW_GROUP && segments.length === cards.length
-        && routes.size < segments.length) {
-        window.dispatchEvent(new CustomEvent("pf-overview-arrange-unrouted", { detail: { layer: root } }));
-      }
     }
 
     function onConnectorRouteChoice(event) {
@@ -443,6 +489,7 @@ export default function WindowsOverviewViewportRuntime() {
       const segment = routeLayout?.segments.find(item => item.code === code);
       if (!segment || !routeLayout.solution) { status?.(false); return; }
       const preferences = readRoutePreferences();
+      if (preferences[code]?.locked) { status?.(false); return; }
       const variant = mode === "elbow" && preferences[code]?.mode === mode ? preferences[code].variant + 1 : 0;
       if (mode !== "auto" && !alternateOverviewConnector(segment, routeLayout.solution, routeLayout, mode, variant)) {
         status?.(false);
@@ -520,9 +567,12 @@ export default function WindowsOverviewViewportRuntime() {
 
     function onCardPointerDown(event) {
       if (event.button !== 0 || !syncStage()) return;
+      // Drawing owns map pointer events, including the empty space around a lot.
+      // Do not clear the active lot before the drawing runtime receives pointerdown.
+      if (stage.classList.contains("pf-pen-active") && stage.contains(event.target)) return;
       const card = event.target?.closest?.(".pf-live-sales-callout,.pf-sales-callout");
       if (!card || !stage.contains(card)) {
-        if (!event.target.closest?.(".pf-overview-control-rail,.pf-overview-header-actions,.pf-arrange-preview-overlay,[role='dialog'],.pf-overview-guide-line,.pf-live-map-anchor,.pf-pen-screen-anchor-layer,.pf-pen-shape")) clearCardSelection();
+        if (!event.target.closest?.(".pf-overview-control-rail,.pf-overview-header-actions,.pf-arrange-preview-overlay,[role='dialog'],.pf-overview-guide-line,.pf-live-map-anchor,.pf-pen-screen-anchor-layer,.pf-pen-shape,.pf-connector-editor,.pf-connector-editor-overlay")) clearCardSelection();
         return;
       }
       if ((stage.dataset.overviewTool || "select") !== "select") return;
@@ -530,7 +580,7 @@ export default function WindowsOverviewViewportRuntime() {
       event.stopPropagation();
       const selectionMode = updateCardSelection(card, event);
       syncLinkedSelection(card.classList.contains("pf-card-selected") ? card : null);
-      if (selectionMode === "selection-only") return;
+      if (selectionMode === "selection-only" || selectedCards().some(node => readRoutePreferences()[codeForCard(node)]?.locked)) return;
 
       positionConnectorsWorld();
       drag = {
@@ -612,7 +662,7 @@ export default function WindowsOverviewViewportRuntime() {
       const button = event.target?.closest?.('.pf-editor-tools [data-action="undo"],.pf-editor-tools [data-action="redo"]');
       if (!button) return;
       const action = button.dataset.action;
-      const handled = action === "undo" ? undoCardLayout() : redoCardLayout();
+      const handled = !window.dispatchEvent(new CustomEvent("pf-overview-highlight-history",{cancelable:true,detail:{direction:action}})) || (action === "undo" ? undoCardLayout() : redoCardLayout());
       if (!handled) return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -620,7 +670,7 @@ export default function WindowsOverviewViewportRuntime() {
 
     function onHistoryKey(event) {
       const target = event.target;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target?.closest?.('[contenteditable="true"],[contenteditable=""],[role="textbox"],[role="dialog"]')) return;
       if (event.key === "Escape") {
         clearCardSelection();
         return;
@@ -628,8 +678,10 @@ export default function WindowsOverviewViewportRuntime() {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       const key = String(event.key || "").toLowerCase();
       let handled = false;
-      if (key === "z") handled = event.shiftKey ? redoCardLayout() : undoCardLayout();
-      else if (key === "y") handled = redoCardLayout();
+      if (key === "z" || key === "y") {
+        const direction=key==="y"||event.shiftKey?"redo":"undo";
+        handled=!window.dispatchEvent(new CustomEvent("pf-overview-highlight-history",{cancelable:true,detail:{direction}})) || (direction==="undo"?undoCardLayout():redoCardLayout());
+      }
       if (!handled) return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -694,6 +746,7 @@ export default function WindowsOverviewViewportRuntime() {
     }
 
     function onGroupChanged() {
+      connectorEditor.hide();
       cancelAnimationFrame(dragFrame);
       dragFrame = 0;
       activeCode = "";
@@ -735,6 +788,8 @@ export default function WindowsOverviewViewportRuntime() {
     document.addEventListener("pointerout", onNumberedCardHover);
 
     return () => {
+      disposed = true;
+      connectorEditor.destroy();
       cancelAnimationFrame(dragFrame);
       drag = null;
       hydrationTimers.forEach((timer) => window.clearTimeout(timer));
@@ -762,3 +817,5 @@ export default function WindowsOverviewViewportRuntime() {
 
   return null;
 }
+
+

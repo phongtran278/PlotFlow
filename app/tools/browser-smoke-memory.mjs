@@ -130,6 +130,11 @@ try {
   if (await autoShapeTool.count() !== 1) throw Error("Duplicate Auto Shape toolbar controls");
   if (!(await autoShapeTool.evaluate(el => el.previousElementSibling?.classList.contains("pf-pen-tool-button") && !el.closest(".pf-unit-navigator")))) throw Error("Auto Shape must be beside manual Highlight");
   if (await page.locator('.pf-unit-navigator [data-nav="auto-shape"]').count()) throw Error("Obsolete Focus Auto Shape control");
+  const presetControl = page.locator(".pf-pen-preset-select");
+  await presetControl.waitFor({state:"visible"});
+  if (await presetControl.count() !== 1) throw Error("Duplicate highlight preset tool");
+  const presetValues = await presetControl.locator("option").evaluateAll(options=>options.map(option=>option.value));
+  if (presetValues.join(",") !== "pen,rectangle,triangle,pentagon,hexagon,octagon") throw Error("Missing highlight shape presets");
   results.autoShapeToolbar = "visible beside manual Highlight";
   for (const width of [320, 390, 768]) {
     await page.setViewportSize({ width, height: 844 });
@@ -247,16 +252,28 @@ try {
     localStorage.removeItem("plotflow-house-catalog-generated-only-v1");
     localStorage.removeItem("phongflow-overview-v2-anchor-migrated-1");
   }, synthetic);
+  await page.route("**/v1/projects/vinhomes-green-paradise/inventories/**", async route => {
+    if (route.request().method() !== "GET") throw new Error("Expected read-only inventory navigation");
+    await route.fulfill({
+      status: 200,
+      headers: { ETag: '"qa-inventory"' },
+      json: { rows: [], sheetUrl: "", canWrite: false },
+    });
+  });
   results.projectIsolation=[];
   async function verifyForeign(mode) {
     await page.locator('[data-active-project="vinhomes-green-paradise"][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
-    if(await page.locator(".pf-product-workspace > *").count())throw Error("Legacy editor mounted in another project");
-    if(mode==="overview")await page.locator('[data-overview-render-mode="wireframe"]').waitFor({state:"visible"});
+    if(mode==="overview") {
+      await page.locator('.pf-masterplan-stage[data-overview-project-id="vinhomes-green-paradise"][data-overview-render-mode="raster"]').waitFor({state:"visible"});
+      await page.locator(".pf-overview-control-rail").waitFor({state:"visible"});
+    }
     if(await page.locator(".pf-overview-masterplan-header").count())throw Error("VSP header leaked into another project");
-    if(mode==="detail")await page.locator('[data-project-detail-unconfigured="true"]').waitFor({state:"visible"});
+    if(mode==="detail") {
+      await page.locator(".pf-product-workspace.is-visible .plotflow-shell").waitFor({state:"visible"});
+    }
     const saved=await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)])),Object.keys(synthetic));
     if(JSON.stringify(saved)!==JSON.stringify(synthetic))throw Error("Foreign project changed legacy data");
-    results.projectIsolation.push({mode,legacyMounted:false,legacyValuesUnchanged:true});
+    results.projectIsolation.push({mode,legacyMounted:false,sharedWorkspaceMounted:true,legacyValuesUnchanged:true});
   }
   await checkRoute(page,"/projects/vinhomes-green-paradise/detail");
   await verifyForeign("detail");
@@ -265,8 +282,9 @@ try {
   await page.getByRole("button",{name:"Tất cả dự án"}).click();
   await page.locator('[data-active-project=""][data-legacy-workspace="inactive"]').waitFor({state:"visible"});
   await page.locator(".pf-hub-project-card").filter({hasText:"Vinhomes Saigon Park"}).click();
-  await page.locator('[data-active-project="vinhomes-saigon-park"][data-legacy-workspace="active"]').waitFor({state:"visible"});
+  await page.locator('[data-active-project="vinhomes-saigon-park"]').waitFor({state:"visible"});
   await page.getByRole("button",{name:"Chi tiết",exact:true}).click();
+  await page.locator('[data-active-project="vinhomes-saigon-park"][data-legacy-workspace="active"]').waitFor({state:"visible"});
   await page.locator(".pf-product-workspace.is-visible").waitFor({state:"visible"});
   // Detail intentionally hides All Projects; navigate via the visible Project Home tab.
   // A real pointer must reach the nav; never force click or bypass an overlay.
@@ -360,6 +378,19 @@ try {
   }
   await detail.getByRole("button", { name: "Mở 1 căn", exact: true }).click();
   await poster.waitFor({ state: "attached" });
+  const priceDemo = detail.locator(".price-layout-preview select");
+  for (const count of [1, 2, 3, 4, 5, 6]) {
+    await priceDemo.selectOption(String(count));
+    const card = poster.locator(`[data-price-preview="${count}"]`);
+    await card.waitFor({ state: "attached" });
+    const layout = count <= 4 ? "bottom" : count === 5 ? "stack" : "grid";
+    if (await card.getAttribute("data-price-layout") !== layout || await card.locator(".price-box").count() !== count) {
+      throw Error("Unexpected price demo layout for " + count + " prices");
+    }
+  }
+  await priceDemo.selectOption("0");
+  if (await poster.locator("[data-price-preview]").count()) throw Error("Price demo should return to Sheet prices");
+
   if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
     throw Error("Only the confirmed lot may appear in the workspace");
   }
@@ -454,6 +485,51 @@ try {
     }
   }
   await detail.setViewportSize({ width: 1100, height: 720 });
+  // View switching is not an instruction to Fit either canvas.
+  const projectNav = detail.getByRole("navigation", { name: "Điều hướng dự án" });
+  await zoomField.fill("160");
+  await detail.waitForFunction(() => document.querySelector(".studio-poster-viewport")?.dataset.workspaceZoom === "160");
+  // Zoom applies its center-preserving scroll in an animation frame.
+  // Establish the deliberate pan only once that gesture has settled.
+  await detail.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await detail.locator(".studio-canvas-scroll").evaluate(el => {
+    el.scrollLeft = 130;
+    el.scrollTop = 220;
+  });
+  await detail.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const detailPosition = await detail.locator(".studio-canvas-scroll").evaluate(el => ({ left: el.scrollLeft, top: el.scrollTop }));
+  if (!detailPosition.top) throw Error("Detail QA needs a pannable poster");
+  await projectNav.getByRole("button", { name: "Tổng quan", exact: true }).click();
+  const switchStage = detail.locator(".pf-masterplan-stage[data-overview-render-mode='raster']");
+  await switchStage.waitFor({ state: "visible" });
+  await detail.waitForFunction(() => document.querySelector(".pf-masterplan-stage")?.dataset.pfOverviewZoomReady === "1");
+  const beforeOverview = await switchStage.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    el.dispatchEvent(new WheelEvent("wheel", {
+      deltaY: -300, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+      bubbles: true, cancelable: true,
+    }));
+    return el.dataset.overviewGroup;
+  });
+  await detail.waitForFunction(() => Number(document.querySelector(".pf-masterplan-stage")?.style.getPropertyValue("--pf-overview-zoom")) > 1);
+  const overviewZoom = await switchStage.evaluate(el => Number(el.style.getPropertyValue("--pf-overview-zoom")));
+  await projectNav.getByRole("button", { name: "Chi tiết", exact: true }).click();
+  await zoomField.waitFor({ state: "visible" });
+  // Also catch a delayed auto-Fit, not merely the first rendered frame.
+  await detail.waitForTimeout(350);
+  const restoredDetail = await detail.locator(".studio-canvas-scroll").evaluate(el => ({ left: el.scrollLeft, top: el.scrollTop }));
+  const restoredZoom = await zoomField.inputValue();
+  if (restoredZoom !== "160" || Math.abs(restoredDetail.left - detailPosition.left) > 3 ||
+      Math.abs(restoredDetail.top - detailPosition.top) > 3) throw Error("View switch reset the Detail zoom/pan: " +
+        JSON.stringify({ expected: { zoom: "160", ...detailPosition }, actual: { zoom: restoredZoom, ...restoredDetail } }));
+  await projectNav.getByRole("button", { name: "Tổng quan", exact: true }).click();
+  await switchStage.waitFor({ state: "visible" });
+  await detail.waitForFunction(expected => {
+    const el = document.querySelector(".pf-masterplan-stage");
+    return el?.dataset.overviewGroup === expected.group
+      && Math.abs(Number(el.style.getPropertyValue("--pf-overview-zoom")) - expected.zoom) < 0.01;
+  }, { group: beforeOverview, zoom: overviewZoom });
+  await projectNav.getByRole("button", { name: "Chi tiết", exact: true }).click();
   await detail.getByRole("button", { name: "Vừa khung", exact: true }).click();
   const handTool = detail.locator(".workspace-hand-toggle");
   await handTool.click();
@@ -511,7 +587,7 @@ try {
   await detail.waitForFunction(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2") || "{}").GIAN_XAY?.name === "test-policy.png");
   const shared = policy.getByRole("checkbox", { name: "Áp dụng cho cả 3 loại bàn giao" });
   await shared.check();
-  await poster.locator(".plotflow-policy-image[src^='data:image/png']").waitFor();
+  await poster.locator(".plotflow-policy-image[src^='data:image/webp']").waitFor();
   await shared.uncheck();
   await poster.locator(".plotflow-policy-image").waitFor({ state: "detached" });
   await policy.getByText("Chưa tải ảnh chính sách", { exact: true }).waitFor();
@@ -520,18 +596,27 @@ try {
     throw Error("Switching the shared policy must preserve each separate policy");
   }
   const jpgPolicy = await sharp({
-    create: { width: 320, height: 1600, channels: 3, background: "#1a7557" },
+    create: { width: 320, height: 2600, channels: 3, background: "#1a7557" },
   }).jpeg().toBuffer();
   await scope.selectOption("THO");
   await policy.locator('input[type="file"]').setInputFiles({ name: "policy.jpg", mimeType: "image/jpeg", buffer: jpgPolicy });
-  await poster.locator(".plotflow-policy-image[src^='data:image/jpeg']").waitFor();
+  await poster.locator(".plotflow-policy-image[src^='data:image/webp']").waitFor();
   await policy.locator("time").filter({ hasText: "Chính sách cập nhật" }).waitFor();
+  const compactPolicy = poster.locator(".plotflow-policy-image");
+  await detail.waitForFunction(() => {
+    const img = document.querySelector(".component-stage .plotflow-policy-image");
+    return img?.naturalHeight > 0 && img.naturalHeight <= 1600;
+  });
+  if (!(await compactPolicy.getAttribute("src")).startsWith("data:image/webp;")) {
+    throw Error("Detail should keep a compact WebP policy preview");
+  }
+
   if (await poster.getByText(/Chính sách cập nhật/).count()) {
     throw Error("The sales policy date must stay outside the artwork");
   }
   await policy.locator('input[type="file"]').setInputFiles({ name: "broken.webp", mimeType: "image/webp", buffer: Buffer.from("broken image") });
   await policy.getByRole("status").getByText(/Không đọc được ảnh/).waitFor();
-  await poster.locator(".plotflow-policy-image[src^='data:image/jpeg']").waitFor();
+  await poster.locator(".plotflow-policy-image[src^='data:image/webp']").waitFor();
   await scope.selectOption("HOAN_THIEN");
   await policy.locator('input[type="file"]').setInputFiles({ name: "finished-policy.png", mimeType: "image/png", buffer: houseFixture });
   await detail.waitForFunction(() => JSON.parse(localStorage.getItem("plotflow-policy-images-r2")).HOAN_THIEN?.name === "finished-policy.png");
@@ -609,9 +694,26 @@ try {
   if (await open.getAttribute("aria-current") !== "true") throw Error("Unit must open from the filtered list");
   await picker.getByRole("checkbox", { name: "TQ1-01" }).check();
   await detail.locator(".export-scale-picker button").first().click();
+  await scope.selectOption("THO");
+  await policy.locator('input[type="file"]').setInputFiles({ name: "export-policy.jpg", mimeType: "image/jpeg", buffer: jpgPolicy });
+  await detail.waitForFunction(() => {
+    const entry = JSON.parse(localStorage.getItem("plotflow-policy-images-r2") || "{}").THO;
+    return entry?.name === "export-policy.jpg" && entry.originalId;
+  });
+  await detail.evaluate(originalBytes => {
+    const readData = FileReader.prototype.readAsDataURL;
+    window.policyOriginalReads = 0;
+    FileReader.prototype.readAsDataURL = function(blob) {
+      if (blob.type === "image/jpeg" && blob.size === originalBytes) window.policyOriginalReads++;
+      return readData.call(this, blob);
+    };
+  }, jpgPolicy.length);
   const pngDownload = detail.waitForEvent("download", { timeout: 25000 });
   await detail.getByRole("button", { name: "Xuất PNG · TQ1-01 đã chọn" }).click();
   const png = await pngDownload;
+  if (await detail.evaluate(() => window.policyOriginalReads) !== 1) {
+    throw Error("Poster PNG must read the original policy image for export");
+  }
   if (png.suggestedFilename() !== "TQ1-01.png") throw Error("Exported the displayed unit instead of the selected unit");
   const { readFile } = await import("node:fs/promises");
   const pngSignature = "89504e470d0a1a0a";
@@ -688,6 +790,42 @@ try {
   // The same real unit code can be imported into two separate poster inventories.
   const floorInput = poster.getByRole("combobox", { name: "Số tầng", exact: true });
   await floorInput.selectOption("3");
+  const openLotMap = detail.locator(".plotflow-locator-simple__edit");
+  try {
+    await openLotMap.click();
+  } catch (error) {
+    const locatorStatus = await detail.locator(".plotflow-locator-simple__status").innerText().catch(() => "");
+    throw new Error(`Could not open the lot map for AS83-32: ${locatorStatus}`, { cause: error });
+  }
+  const lotMap = detail.locator(".unified-floorplan-v2");
+  const roadMode = lotMap.locator(".unified-road-width select");
+  await roadMode.waitFor({ state: "visible" });
+  await roadMode.selectOption("manual");
+  const roadWidth = lotMap.locator(".unified-road-width input");
+  const applyLotMap = lotMap.locator(".unified-save");
+  try {
+    await roadWidth.fill("0");
+  } catch (error) {
+    const activeSurface = await detail.locator(".component-stage").getAttribute("class");
+    const editor = await lotMap.count();
+    const emptyEditor = await detail.locator(".unified-floorplan-empty").innerText().catch(() => "");
+    throw new Error(`Road width field unavailable in ${activeSurface} (editor: ${editor}). ${emptyEditor}`, { cause: error });
+  }
+  await applyLotMap.click();
+  await lotMap.getByText("Nhập lộ giới bằng số mét lớn hơn 0.", { exact: true }).waitFor();
+  await roadWidth.fill("18,5");
+  await applyLotMap.click();
+  await lotMap.waitFor({ state: "hidden" });
+
+  const posterRoadWidth = poster.locator(".spec-tab-row").filter({ hasText: "LỘ GIỚI" });
+  await posterRoadWidth.getByText("18.5M", { exact: true }).waitFor();
+  const posterRoadMode = posterRoadWidth.locator(".spec-road-mode select");
+  if (await posterRoadMode.inputValue() !== "manual") throw Error("Road width manual mode must be indicated on the poster");
+  if (!(await posterRoadWidth.locator(".spec-road-mode").getAttribute("title"))) throw Error("Road width mode explanation must be available on hover");
+  if (!(await posterRoadMode.locator("option[value=full]").isDisabled())) throw Error("Full mode must stay disabled for unverified frontage data");
+  await detail.reload();
+  await posterRoadWidth.getByText("18.5M", { exact: true }).waitFor();
+  if (await posterRoadMode.inputValue() !== "manual") throw Error("Road width mode should survive reload");
   await context.route("https://docs.google.com/spreadsheets/d/plotflow-synthetic-qa/export?format=csv&gid=72", route => route.fulfill({
     headers: {
       "Access-Control-Allow-Origin": "*",
@@ -765,6 +903,18 @@ try {
     throw Error("Overview must keep a Sheet unit code literal in audit text and attributes");
   }
   const overviewArtwork = detail.locator(".pf-live-overview-callouts:not(.pf-callouts-leaving) .pf-live-sales-callout").filter({ hasText: "TQ1-03" });
+  // The lot source is strictly an editor-side audit control, not a card child.
+  const sourceBadge = auditUnit.locator(".pf-lot-source-badge");
+  await sourceBadge.waitFor({ state: "visible" });
+  const validSource = /^(auto|manual|missing|waiting|pending)$/;
+  if (!validSource.test(await sourceBadge.getAttribute("data-source") || "") ||
+      !(await sourceBadge.getAttribute("aria-label"))) {
+    throw Error("Overview lot source badge must expose a readable, valid editor status");
+  }
+  if (await overviewArtwork.locator(".pf-lot-shape-source,.pf-lot-source-badge").count() !== 0 ||
+      await detail.locator(".pf-masterplan-stage .pf-lot-source-badge").count() !== 0) {
+    throw Error("Lot source status must not occupy artwork or export space");
+  }
   const vietnameseOverviewArtwork = await overviewArtwork.innerText();
   await detail.getByRole("button", { name: "English", exact: true }).click();
   if (!vietnameseOverviewArtwork.includes("5.123 tỷ") ||
@@ -772,6 +922,127 @@ try {
       await overviewArtwork.innerText() !== vietnameseOverviewArtwork) {
     throw Error("Overview artwork must keep Vietnamese labels and tỷ in both languages");
   }
+  results.lotSourceBadge = { visible: true, outsideArtwork: true, artworkLanguageUnchanged: true };
+  // Exercise a real pointer drag on the canvas, not an injected geometry event.
+  await detail.getByRole("button",{name:"Tiếng Việt",exact:true}).click();
+  await handoverTabs.getByRole("button",{name:/^Giãn xây/}).click();
+  const drawAudit = detail.locator('.pf-overview-layer-panel .pf-layer-unit[data-unit-code="AS83-32"]');
+  await drawAudit.locator("[data-layer-toggle]").click();
+  const before = await detail.locator('.pf-pen-shape[data-unit-code="AS83-32"]').evaluateAll(ps=>ps.map(p=>p.dataset.penShapeId));
+  await detail.locator(".pf-pen-preset-select").selectOption("pentagon");
+  // Points below are percentages of the *current* raster viewport. Keep the
+  // same coordinate frame for exact undo/redo comparisons even if the
+  // handover toolbar wraps while the gesture runs. Resize is tested below.
+  await detail.locator(".pf-masterplan-stage").evaluate(async stage=>{
+    await document.fonts.ready;
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    await frame();
+    const rect=stage.getBoundingClientRect();
+    for(const axis of ["width","height"]){
+      if(!rect[axis])throw Error("Missing raster viewport: "+axis);
+      for(const prefix of ["","min-","max-"])stage.style.setProperty(prefix+axis,rect[axis]+"px","important");
+    }
+    await frame();
+    await frame();
+  });
+  const drawPoint = await detail.evaluate(()=>{
+    const stage=document.querySelector(".pf-masterplan-stage");
+    if(stage?.dataset.pfActiveAnchor!=="AS83-32") throw Error("Selected lot lost before drawing");
+    const r=stage.getBoundingClientRect();
+    for(const fx of [.48,.55,.38,.62])for(const fy of [.42,.35,.56,.65]){
+      const x=Math.round(r.left+r.width*fx),y=Math.round(r.top+r.height*fy);
+      if(x<0||y<0||x+46>=innerWidth||y+36>=innerHeight)continue;
+      const hit=document.elementFromPoint(x,y);
+      if(hit && stage.contains(hit) && !hit.closest(".pf-live-sales-callout,.pf-live-map-anchor,.pf-pen-screen-anchor-layer,.pf-pen-shape,.pf-overview-guide-line,.pf-overview-control-rail"))return {x,y};
+    }
+    throw Error("No reachable map point for manual shape QA");
+  });
+  detail.once("dialog",dialog=>dialog.accept());
+  await detail.mouse.move(drawPoint.x,drawPoint.y);
+  await detail.mouse.down();
+  await detail.mouse.move(drawPoint.x+46,drawPoint.y+36,{steps:6});
+  await detail.mouse.up();
+  await detail.waitForFunction(()=>{
+    const shapes=[...document.querySelectorAll('.pf-pen-shape[data-unit-code="AS83-32"]')];
+    return shapes.some(p=>p.dataset.highlightSource==="manual"&&p.getAttribute("points")?.trim().split(/\s+/).length===5);
+  },null,{timeout:10000});
+  if(before.length===1 && await detail.locator('.pf-pen-shape[data-unit-code="AS83-32"]').count()!==1) throw Error("Preset must replace existing selected lot rather than duplicate it");
+  if(before.length===1 && await detail.locator('.pf-pen-shape[data-unit-code="AS83-32"]').getAttribute("data-pen-shape-id")!==before[0]) throw Error("Preset replacement must preserve highlight identity");
+    const drawnShape=detail.locator('.pf-pen-shape[data-unit-code="AS83-32"]');
+  const drawnId=await drawnShape.getAttribute("data-pen-shape-id");
+  const drawnPoints=await drawnShape.getAttribute("points");
+  const readFrame=()=>detail.locator(".pf-masterplan-stage").evaluate(s=>[s.clientWidth,s.clientHeight].join("x"));
+  const drawnFrame=await readFrame();
+  if(!await detail.locator(".pf-auto-reset-tool").isVisible()||!await detail.locator(".pf-auto-reset-tool").isEnabled()) throw Error("Reset to Auto Shape must be accessible from toolbar after manual drawing");
+  const aligned=await detail.evaluate(()=>{
+    const stage=document.querySelector(".pf-masterplan-stage"),layer=stage.querySelector(".pf-overview-pen-layer");
+    const css=getComputedStyle(layer);
+    return Math.abs(parseFloat(css.width)-stage.clientWidth)<0.01&&Math.abs(parseFloat(css.height)-stage.clientHeight)<0.01;
+  });
+  if(!aligned) throw Error("Highlight canvas must use the raster client frame");
+  // A real vertex drag must disable Reset only while the pointer is down, and re-enable it immediately on release.
+  const vertex = await detail.evaluate(() => {
+    for (const handle of document.querySelectorAll('.pf-pen-edit-anchor')) {
+      const r = handle.getBoundingClientRect(), x = r.x+r.width/2, y = r.y+r.height/2;
+      if (x > 25 && y > 25 && x < innerWidth-25 && y < innerHeight-25 && document.elementFromPoint(x,y) === handle) return {x,y};
+    }
+    return null;
+  });
+  if (!vertex) throw Error('No visible editable vertex for Reset-state regression');
+  await detail.mouse.move(vertex.x,vertex.y);
+  await detail.mouse.down();
+  if (await detail.locator('.pf-auto-reset-tool').isEnabled()) throw Error('Reset must be disabled during vertex drag');
+  await detail.mouse.move(vertex.x+12,vertex.y-12,{steps:4});
+  await detail.mouse.up();
+  if (!await detail.locator('.pf-auto-reset-tool').isEnabled()) throw Error('Reset must re-enable immediately after vertex drag');
+  if (await drawnShape.getAttribute('points') === drawnPoints) throw Error('Vertex drag did not change polygon');
+  await detail.locator('.pf-masterplan-stage').evaluate(stage=>stage.focus({preventScroll:true}));
+  await detail.keyboard.press('Control+z');
+  await detail.waitForFunction(points=>document.querySelector('.pf-pen-shape[data-unit-code="AS83-32"]')?.getAttribute('points')===points,drawnPoints,{timeout:10000});
+  await detail.locator(".pf-masterplan-stage").evaluate(stage=>stage.focus({preventScroll:true}));
+  await detail.keyboard.press("Control+z");
+  await detail.waitForFunction(points=>!Array.from(document.querySelectorAll('.pf-pen-shape[data-unit-code="AS83-32"]')).some(p=>p.getAttribute("points")===points),drawnPoints,{timeout:10000});
+  await detail.keyboard.press("Control+Shift+z");
+  try {
+  await detail.waitForFunction(({id,points})=>Array.from(document.querySelectorAll('.pf-pen-shape[data-unit-code="AS83-32"]')).some(p=>p.dataset.penShapeId===id&&p.getAttribute("points")===points),{id:drawnId,points:drawnPoints},{timeout:10000});
+  } catch(error) {
+    console.error("Redo diagnostic",JSON.stringify(await detail.evaluate(({id,points})=>({expected:{id,points},actual:Array.from(document.querySelectorAll('.pf-pen-shape[data-unit-code="AS83-32"]')).map(p=>({id:p.dataset.penShapeId,points:p.getAttribute('points')})),historyOwner:document.querySelector('.pf-masterplan-stage')?.dataset.pfHistoryOwner,activeElement:document.activeElement?.tagName,stageSize:[document.querySelector('.pf-masterplan-stage')?.clientWidth,document.querySelector('.pf-masterplan-stage')?.clientHeight]}),{id:drawnId,points:drawnPoints})));
+    throw error;
+  }
+  if(await readFrame()!==drawnFrame)throw Error("Raster frame changed during exact history comparison");
+  // Force Linux/Chromium to reproduce the fractional viewport found on live staging.
+  await detail.locator(".pf-masterplan-stage").evaluate(stage => {
+    const width = stage.clientWidth - .25, height = stage.clientHeight - .25;
+    for (const prop of ['width','min-width','max-width']) stage.style.setProperty(prop,`${width}px`,'important');
+    for (const prop of ['height','min-height','max-height']) stage.style.setProperty(prop,`${height}px`,'important');
+  });
+  try {
+    await detail.waitForFunction(() => {
+      const stage = document.querySelector('.pf-masterplan-stage'), layer=stage.querySelector('.pf-overview-pen-layer');
+      const rect=stage.getBoundingClientRect(), css=getComputedStyle(layer);
+      return Math.abs(rect.width-stage.clientWidth)>.2 && Math.abs(rect.height-stage.clientHeight)>.2 &&
+        css.maxWidth==='none' && css.maxHeight==='none' &&
+        Math.abs(parseFloat(css.width)-stage.clientWidth)<.01 && Math.abs(parseFloat(css.height)-stage.clientHeight)<.01;
+    },null,{timeout:10000});
+  } catch(error) {
+    console.error('Fractional viewport diagnostic',await detail.evaluate(()=>{
+      const stage=document.querySelector('.pf-masterplan-stage'),layer=stage?.querySelector('.pf-overview-pen-layer');
+      if(!stage||!layer)return {stage:!!stage,layer:!!layer};
+      const rect=stage.getBoundingClientRect(),css=getComputedStyle(layer);
+      return {rect:[rect.width,rect.height],client:[stage.clientWidth,stage.clientHeight],layer:[css.width,css.height],max:[css.maxWidth,css.maxHeight],inline:[layer.style.width,layer.style.height]};
+    }));
+    throw error;
+  }
+  const deepZoomFrame=await detail.evaluate(() => {
+    const stage=document.querySelector('.pf-masterplan-stage'), layer=stage.querySelector('.pf-overview-pen-layer');
+    const matrix=layer.getScreenCTM(), camera=new DOMMatrixReadOnly(getComputedStyle(layer).transform);
+    const errorX=Math.abs(matrix.a/camera.a-stage.clientWidth/100)*100*54;
+    const errorY=Math.abs(matrix.d/camera.d-stage.clientHeight/100)*100*54;
+    return {errorX,errorY,stageWidth:stage.clientWidth,actualWidth:stage.getBoundingClientRect().width};
+  });
+  if (deepZoomFrame.errorX>.1 || deepZoomFrame.errorY>.1) throw Error('Highlight SVG diverges from raster coordinate frame at 5400%: '+JSON.stringify(deepZoomFrame));
+  results.highlightHistory={undo:true,redo:true,resetInToolbar:true,vertexResetState:true,alignedRasterFrame:true,deepZoomFrame};
+results.highlightPresetDrag={lot:"AS83-32",vertices:5,source:"manual",linkedToSelectedLot:true};
   await detail.close();
   console.log("Masterplan header QA passed: "+results.headerOverlay.length+" live DOM alignment checks");
   console.log("Project isolation QA passed: "+results.projectIsolation.length+" foreign-view checks");
@@ -787,3 +1058,4 @@ try {
   await browser?.close().catch(() => {});
   if (server) { server.kill("SIGTERM"); }
 }
+

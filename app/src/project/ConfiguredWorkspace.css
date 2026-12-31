@@ -1,0 +1,37 @@
+.pf-configured-workspace{min-height:100vh;max-width:100%;padding:var(--pf-workspace-grid-margin);background:var(--pf-bg-canvas);color:var(--pf-ink);font:inherit}
+.pf-configured-workspace *{box-sizing:border-box;min-width:0}
+.pf-cw-header,.pf-cw-toolbar{display:flex;align-items:center;justify-content:space-between;gap:var(--pf-space-3);flex-wrap:wrap;margin-bottom:var(--pf-space-4)}
+.pf-cw-header h1{margin:var(--pf-space-2) 0;font-size:var(--pf-type-title-1);overflow-wrap:anywhere}
+.pf-cw-toolbar{justify-content:flex-start;align-items:end}
+.pf-cw-notice{background:var(--pf-surface-soft);border:1px solid var(--pf-line);padding:var(--pf-space-3);border-radius:var(--pf-radius-control)}
+.pf-cw-upload{display:flex;flex-direction:column;gap:var(--pf-space-1);max-width:100%}
+.pf-cw-upload input{max-width:100%}
+.pf-cw-grid{display:grid;grid-template-columns:repeat(var(--pf-workspace-grid-columns),minmax(0,1fr));gap:var(--pf-workspace-grid-gutter);align-items:start}
+.pf-cw-stage{grid-column:span var(--pf-workspace-grid-stage-span)}
+.pf-cw-rail{grid-column:span var(--pf-workspace-grid-rail-span);display:grid;gap:var(--pf-space-3)}
+.pf-cw-groups{display:grid;gap:var(--pf-space-3)}
+.pf-cw-units{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:var(--pf-space-3)}
+.pf-cw-units article{background:var(--pf-surface);border:1px solid var(--pf-line);border-radius:var(--pf-radius-card);padding:var(--pf-space-3);overflow-wrap:anywhere}
+.pf-cw-units dl,.pf-cw-detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--pf-space-2);margin:var(--pf-space-3) 0}
+.pf-cw-units dt,.pf-cw-detail dt{color:var(--pf-muted)}
+.pf-cw-units dd,.pf-cw-detail dd{margin:0;overflow-wrap:anywhere}
+.pf-cw-table{overflow:auto;max-width:100%}
+.pf-cw-table table{border-collapse:collapse;width:100%}
+.pf-cw-table td,.pf-cw-table th{padding:var(--pf-space-2);border-bottom:1px solid var(--pf-line);text-align:start}
+@media(max-width:1024px){.pf-configured-workspace{padding:var(--pf-workspace-grid-margin-tablet)}.pf-cw-grid{grid-template-columns:repeat(var(--pf-workspace-grid-columns-tablet),minmax(0,1fr));gap:var(--pf-workspace-grid-gutter-tablet)}.pf-cw-stage{grid-column:span var(--pf-workspace-grid-stage-span-tablet)}}
+@media(max-width:760px){.pf-configured-workspace{padding:var(--pf-workspace-grid-margin-mobile)}.pf-cw-grid{grid-template-columns:repeat(var(--pf-workspace-grid-columns-mobile),minmax(0,1fr));gap:var(--pf-workspace-grid-gutter-mobile)}.pf-cw-stage,.pf-cw-rail{grid-column:1/-1}}
+
+/* Product mode consumes the same spacing/control/surface tokens as the existing shell. */
+.pf-cw-product{min-height:calc(100dvh - 70px)}
+.pf-cw-product .pf-overview-intro{padding:0;margin-bottom:var(--pf-space-6)}
+.pf-cw-product-tools{margin:0;padding:var(--pf-space-3) var(--pf-workspace-grid-margin);border-bottom:1px solid var(--pf-line);background:var(--pf-surface-raised);align-items:center}
+@media(max-width:760px){.pf-cw-product-tools{padding:var(--pf-space-3)}}
+
+.pf-inventory-sheet-source{display:grid;gap:var(--pf-space-3);min-width:0}
+.pf-inventory-sheet-source .sheet-connect-form{display:grid;gap:var(--pf-space-2);margin:0}
+.pf-inventory-sheet-source .sheet-connect-row{display:flex;gap:var(--pf-space-2);align-items:stretch;flex-wrap:wrap}
+.pf-inventory-sheet-source .sheet-connect-row input{min-width:0;flex:1 1 220px;padding:var(--pf-space-2);border:1px solid var(--pf-line);border-radius:var(--pf-radius-control);color:var(--pf-ink);background:var(--pf-surface-raised);font:inherit}
+.pf-inventory-sheet-source .sheet-connect-row button{padding:var(--pf-space-2) var(--pf-space-3);border:1px solid var(--pf-line);border-radius:var(--pf-radius-control);font:inherit;color:var(--pf-ink);background:var(--pf-surface-raised);cursor:pointer}
+.pf-inventory-sheet-source .sheet-connect-row button:disabled{opacity:.55;cursor:default}
+.pf-inventory-sheet-source .sheet-connect-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--pf-space-2)}
+.pf-inventory-sheet-source p{margin:0}

@@ -1,9 +1,15 @@
+import {PosterExportControls} from "./components/PosterExportControls.jsx";
+import { FreestyleUnitButton, FreestyleUnitDialog } from "./product/FreestyleUnitDialog.jsx";
+import { mergeFreestyleUnits, readFreestyleUnits, writeFreestyleUnits } from "./core/sales/freestyleUnits.js";
+import { InventorySourceButton, InventorySourceDialog } from "./product/InventorySourceDialog.jsx";
+import GoogleSheetLinkForm from "./product/GoogleSheetLinkForm.jsx";
+import { workspaceDesignEnabled } from "./design-system/workspaceDesign.js";
 import { googleSheetTabUrl } from "./core/sales/googleSheetTabs.js";
 import { resolvePosterSalesDefaults } from "./data/posterSalesDefaults.js";
 import { posterUnitCode, readInventoryPosterMap } from "./project/InventoryPoster.js";
 import ArtworkVersions from "./project/ArtworkVersions.jsx";
 import { t as uiText } from "./i18n/language.js";
-import ArtworkProfile, { artworkSnapshot } from "./project/ArtworkProfile.jsx";
+import { artworkSnapshot } from "./project/ArtworkProfile.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { exportDetailPngBatch, getAssetsForUnit, renderArtworkVersionBlob } from "./product/detailPosterExport.jsx";
 import { DEFAULT_MASTER_PDF_URL, useFloorplanLocator } from "./product/useFloorplanLocator.js";
@@ -11,11 +17,27 @@ import { extractSheetId, fallbackSheetName, useProjectSalesInventory } from "./p
 
 import "./App.css";
 import PosterCanvas from "./components/PosterCanvas";
+import DetailAutoStatusPill from "./components/DetailAutoStatusPill.jsx";
+import {
+  VGP_ARCH_DEFAULT_HOUSE,
+  VGP_DEFAULT_AMENITY_IDS,
+  VGP_DETAIL_AMENITY_CATALOG,
+  VGP_DETAIL_BACKGROUNDS,
+  VGP_DETAIL_HOUSES,
+  VGP_DETAIL_TAGS,
+  VGP_POLICIES,
+  resolveVgpPolicy,
+  defaultVgpBgForUnit,
+  loadVgpArchMap,
+  readVgpUnitSettings,
+  writeVgpUnitSettings,
+} from "./components/vgpDetailCatalog.js";
 import { formatUnitPrice } from "./components/UnitInfoCard";
 import CollaboratorCursors, { useCollaboratorCursors } from "./components/CollaboratorCursors.jsx";
 import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components/UnitPresence.jsx";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
 import DetailUnitSelection from "./components/DetailUnitSelection.jsx";
+import PriceLayoutPreview from "./components/PriceLayoutPreview.jsx";
 import UnitReviewBar from "./components/UnitReviewBar.jsx";
 import AssetPicker from "./components/AssetPicker";
 import { readSavedUnitPin } from "./components/QuickPinOverlay.jsx";
@@ -29,10 +51,12 @@ import {
 } from "./data/assetCatalog";
 import { matchSaigonParkAmenities, resolveAmenitySlots } from "./data/saigonParkAmenities.js";
 import { brandFont, buildBrandFontCss } from "./data/brandConfig";
-import InventoryTabs from "./product/InventoryTabs.jsx";
+import ProjectScopeControls from "./product/ProjectScopeControls.jsx";
+import {WorkspaceInspectorHeading,DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector} from "./product/WorkspaceFrames.jsx";
 import { useProjectContext } from "./project/ProjectContext.jsx";
 import { getActiveProjectStorage } from "./project/ProjectStorage.js";
-import { canEditUnitProfiles, canEditWorkspaceDrafts, watchCloudProjectState } from "./project/CloudProjectState.js";
+import { confirmLeaveDesignDraft } from "./project/DesignSaveNavigation.js";
+import { setDesignDraftPoster, canEditUnitProfiles, canEditWorkspaceDrafts, watchCloudProjectState } from "./project/CloudProjectState.js";
 import { readUnitProfiles, saveUnitArchitecture, saveUnitMapField, saveUnitProfile, unitProfileChanges, unitProfileReview, withUnitProfile } from "./core/sales/unitProfiles.js";
 import { inventoryStorageDomain } from "./core/sales/projectSalesSource.js";
 import { loadBundledManifest, normalizeUnitCode } from "./floorplan/pdfLocator";
@@ -166,8 +190,10 @@ function App() {
 }
 
 function InventoryWorkspace() {
-  const { projectId, storage, profile, inventoryId, onInventory } = useProjectContext();
+  const { project, projectId, storage, profile, inventoryId, onInventory, zones = [], zoneId = "", onZone } = useProjectContext();
   const workspaceKey = `plotflow-detail-workspace:${inventoryStorageDomain(projectId, inventoryId)}`;
+  const freestyleAllowed = workspaceDesignEnabled && projectId === "vinhomes-saigon-park" && inventoryId === "common";
+  const [freestyleUnits, setFreestyleUnits] = useState(() => freestyleAllowed ? readFreestyleUnits(projectId, inventoryId) : EMPTY_UNITS);
   const [unitProfiles, setUnitProfiles] = useState(() => readUnitProfiles(projectId));
   const [profileWritable, setProfileWritable] = useState(canEditUnitProfiles);
   const [draftWritable, setDraftWritable] = useState(canEditWorkspaceDrafts);
@@ -176,8 +202,23 @@ function InventoryWorkspace() {
   const [reviewedProfileCode, setReviewedProfileCode] = useState(null);
   const [restoredWorkspace] = useState(() => readDetailWorkspace(workspaceKey));
   const [selectedUnitCode, setSelectedUnitCode] = useState(restoredWorkspace.selected);
+  const [pricePreviewCount, setPricePreviewCount] = useState(0);
   const [workspaceUnitCodes, setWorkspaceUnitCodes] = useState(() => new Set(restoredWorkspace.codes));
   const [draftUnitCodes, setDraftUnitCodes] = useState(null);
+  function saveFreestyleUnit(unit) {
+    const next = mergeFreestyleUnits(readFreestyleUnits(projectId, inventoryId), [unit]);
+    writeFreestyleUnits(projectId, inventoryId, next);
+    setFreestyleUnits(next);
+    setWorkspaceUnitCodes(codes => new Set([...codes, unit.unitCode]));
+    setSelectedUnitCode(unit.unitCode);
+    setDraftUnitCodes(null);
+    setPricePreviewCount(0);
+  }
+  function removeFreestyleUnit(code) {
+    const next = readFreestyleUnits(projectId, inventoryId).filter(unit => unit.unitCode !== code);
+    writeFreestyleUnits(projectId, inventoryId, next);
+    setFreestyleUnits(next);
+  }
   const [exportUnitCodes, setExportUnitCodes] = useState(() => new Set());
   const {
     salesSource,
@@ -215,6 +256,8 @@ function InventoryWorkspace() {
     profile,
     unitProfiles,
     restoredWorkspace,
+    extraUnits: freestyleUnits,
+    mergeSourceUnits: (imported) => mergeFreestyleUnits(imported, freestyleUnits),
     onResetWorkspaceSelection: () => resetWorkspaceSelection(),
     onKeepImportedCodes: (importedCodes) => {
       const keepImported = (previous) => previous && new Set([...previous].filter((code) => importedCodes.has(code)));
@@ -231,9 +274,14 @@ function InventoryWorkspace() {
       return true;
     });
   }, [sheetUnits]);
-  const units = useMemo(() => workspaceUnitCodes.size
-    ? selectableUnits.filter((unit) => workspaceUnitCodes.has(unit.unitCode))
-    : EMPTY_UNITS, [selectableUnits, workspaceUnitCodes]);
+  const isSamplePreview = selectableUnits.length > 0 && selectableUnits.every((unit) => unit.sample);
+  const units = useMemo(() => {
+    if (workspaceUnitCodes.size) {
+      const matched = selectableUnits.filter((unit) => workspaceUnitCodes.has(unit.unitCode));
+      if (matched.length || !isSamplePreview) return matched;
+    }
+    return isSamplePreview ? selectableUnits : EMPTY_UNITS;
+  }, [selectableUnits, workspaceUnitCodes, isSamplePreview]);
   const choosingWorkspace = draftUnitCodes !== null || !units.length;
   const draftCodes = useMemo(() => new Set(selectableUnits
     .filter((unit) => draftUnitCodes?.has(unit.unitCode)).map((unit) => unit.unitCode)), [selectableUnits, draftUnitCodes]);
@@ -244,6 +292,7 @@ function InventoryWorkspace() {
   const [exportProgress, setExportProgress] = useState({ current: 0, total: 0 });
   const [isLayoutEditing, setIsLayoutEditing] = useState(false);
   const previewZoomRef = useRef(0.38);
+  const previewHasFitRef = useRef(false);
   const previewZoomLabelRef = useRef(null);
   const [exportScale, setExportScale] = useState(3);
   function readPosterMap(key) {
@@ -292,6 +341,10 @@ function InventoryWorkspace() {
     [units, selectedUnitCode]
   );
   const selectedCode = normalizeUnitCode(selectedUnit?.unitCode);
+  useEffect(() => {
+    setDesignDraftPoster(posterUnitCode(inventoryId, selectedCode));
+    return () => setDesignDraftPoster(null);
+  }, [inventoryId, selectedCode]);
 
   const {
     pdfDocRef,
@@ -311,6 +364,7 @@ function InventoryWorkspace() {
     selectedMatchIndex,
     selectedLocator,
     selectedLotOverlay,
+    lotOverlayForCrop,
     manualLocateRequest,
     setManualLocateRequest,
     setBoundaryFailures,
@@ -345,6 +399,10 @@ function InventoryWorkspace() {
     writePosterEntry,
     saveMapField: (...args) => saveMapField(...args),
     setIsLayoutEditing,
+    simplifyLotBoundary: profile?.detail?.template === "vgp-blue",
+    projectMasterplan: project?.profile?.sales?.zones?.find((z) => z.masterplan && (!inventoryId || inventoryId.startsWith(`${z.id}:`)))?.masterplan
+      || project?.profile?.sales?.zones?.find((z) => z.masterplan)?.masterplan
+      || null,
   });
   useEffect(() => {
     if (!selectedUnit) return;
@@ -451,6 +509,48 @@ function InventoryWorkspace() {
     : hasProfile ? uiText("Đang dùng hồ sơ đã lưu")
     : hasSavedDesign ? uiText("Có thiết lập đã lưu · Hồ sơ chưa chốt") : uiText("Hồ sơ căn chưa chốt");
   const previewUnit = selectedUnit || EMPTY_PREVIEW_UNIT;
+  const isVgpDetail = project?.profile?.detail?.template === "vgp-blue";
+  const vgpPosterCode = previewUnit?.posterCode || previewUnit?.unitCode || "";
+  const [vgpArchMap, setVgpArchMap] = useState({});
+  const [vgpUnitSettings, setVgpUnitSettings] = useState(() => (isVgpDetail ? readVgpUnitSettings(vgpPosterCode) : {}));
+
+  useEffect(() => {
+    if (!isVgpDetail) return undefined;
+    let alive = true;
+    loadVgpArchMap().then((map) => {
+      if (alive && map && typeof map === "object") setVgpArchMap(map);
+    });
+    return () => { alive = false; };
+  }, [isVgpDetail]);
+
+  useEffect(() => {
+    if (!isVgpDetail) return undefined;
+    const sync = () => setVgpUnitSettings(readVgpUnitSettings(vgpPosterCode));
+    sync();
+    window.addEventListener("plotflow-vgp-detail-updated", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("plotflow-vgp-detail-updated", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, [isVgpDetail, vgpPosterCode]);
+
+  function updateVgpUnitSettings(patch) {
+    setVgpUnitSettings((prev) => ({ ...prev, ...patch }));
+    writeVgpUnitSettings(vgpPosterCode, patch);
+  }
+
+  const vgpUnitNormCode = normalizeUnitCode(previewUnit?.unitCode || "");
+  const vgpMappedArch = vgpArchMap[vgpUnitNormCode] || vgpArchMap[vgpUnitNormCode.replace(/^TD-/, "TĐ-")] || "";
+  const vgpAutoHouseId = VGP_ARCH_DEFAULT_HOUSE[vgpMappedArch] || (vgpUnitNormCode.startsWith("BT") ? "bt-ch01-1" : "lk-ch01-1");
+  const vgpActiveBg = VGP_DETAIL_BACKGROUNDS.find((b) => b.id === (vgpUnitSettings.bgId || defaultVgpBgForUnit(previewUnit?.unitCode))) || VGP_DETAIL_BACKGROUNDS[0];
+  const vgpActiveHouse = VGP_DETAIL_HOUSES.find((h) => h.id === (vgpUnitSettings.houseId || vgpAutoHouseId)) || VGP_DETAIL_HOUSES[0];
+  const vgpAmenityIds = Array.isArray(vgpUnitSettings.amenityIds) && vgpUnitSettings.amenityIds.length === 6
+    ? vgpUnitSettings.amenityIds
+    : VGP_DEFAULT_AMENITY_IDS;
+  const vgpAmenitySlotIndex = assetPickerType && assetPickerType.startsWith("vgp-amenity-")
+    ? Number(assetPickerType.replace("vgp-amenity-", ""))
+    : -1;
 
   useEffect(() => {
     function syncProfiles(event) {
@@ -486,6 +586,7 @@ function InventoryWorkspace() {
     const numeric = Number(requested);
     const next = Number(Math.min(1, Math.max(0.2, Number.isFinite(numeric) ? numeric : current)).toFixed(3));
     previewZoomRef.current = next;
+    previewHasFitRef.current = true;
 
     const host = componentCanvasRef.current;
     if (host) host.style.setProperty("--detail-preview-zoom", String(next));
@@ -494,7 +595,7 @@ function InventoryWorkspace() {
 
   function fitPreview() {
     const host = componentCanvasRef.current;
-    if (!host) return;
+    if (!host || host.closest(".pf-product-workspace")?.classList.contains("is-hidden") || !host.clientWidth) return;
     const rect = host.getBoundingClientRect();
     const availableW = Math.max(360, rect.width - 390);
     const availableH = Math.max(420, window.innerHeight - rect.top - 40);
@@ -504,9 +605,19 @@ function InventoryWorkspace() {
 
   useEffect(() => {
     if (choosingWorkspace || isLayoutEditing || fineTuneUnitCode) return;
-    const timer = setTimeout(fitPreview, 30);
-    window.addEventListener("resize", fitPreview);
-    return () => { clearTimeout(timer); window.removeEventListener("resize", fitPreview); };
+    // The Detail tree is retained while Overview is visible. Never fit a
+    // hidden canvas or reset a user's existing zoom when returning to it.
+    function fitInitialPreview() {
+      if (!previewHasFitRef.current) fitPreview();
+    }
+    const timer = setTimeout(fitInitialPreview, 30);
+    window.addEventListener("resize", fitInitialPreview);
+    window.addEventListener("plotflow-product-view-changed", fitInitialPreview);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", fitInitialPreview);
+      window.removeEventListener("plotflow-product-view-changed", fitInitialPreview);
+    };
   }, [choosingWorkspace, isLayoutEditing, fineTuneUnitCode]);
 
   useEffect(() => {
@@ -546,6 +657,7 @@ function InventoryWorkspace() {
   }
 
   function openIssue(issue) {
+    if (issue.unitCode !== selectedUnitCode && !confirmLeaveDesignDraft()) return;
     issuesDialogRef.current?.close();
     setSelectedUnitCode(issue.unitCode);
     if (issue.kind === "missing") setManualLocateRequest({ code: issue.code });
@@ -559,6 +671,7 @@ function InventoryWorkspace() {
     setDraftUnitCodes(null);
     setExportUnitCodes(new Set());
     setSelectedUnitCode("");
+    setPricePreviewCount(0);
     setExportMessage("");
     setAssetPickerType(null);
     setIsLayoutEditing(false);
@@ -578,6 +691,7 @@ function InventoryWorkspace() {
 
   function openWorkspace() {
     if (!draftCodes.size) return;
+    if (!draftCodes.has(selectedUnitCode) && !confirmLeaveDesignDraft()) return;
     setWorkspaceUnitCodes(draftCodes);
     setDraftUnitCodes(null);
     setExportUnitCodes((previous) => new Set([...previous].filter((code) => draftCodes.has(code))));
@@ -640,8 +754,80 @@ function InventoryWorkspace() {
     : sourceClass === "connected" ? "Google Sheet" : sourceClass === "excel" ? "Excel"
       : sourceClass === "loading" ? uiText("Đang tải") : uiText("Chưa có nguồn dữ liệu");
 
+  const inventoryLabel = uiText(profile?.sales?.inventories?.find(item => item.id === inventoryId)?.label || "Giỏ hàng");
+  const sheetConnection = (
+    <div className="sheet-connect">
+      <GoogleSheetLinkForm id="detail-sheet-url" inputRef={sheetInputRef} value={sheetUrl}
+        onChange={updateSheetUrl} onSubmit={submitSheetConnection}
+        inputDisabled={sourceClass === "loading" || isExporting}
+        submitDisabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting
+          || tabLookup === "loading" || (sheetInputSelection?.gid === null && tabLookup === "unavailable" && !selectedSheetTab)
+          || (tabPickerOpen && sheetInputSelection?.gid === null && !selectedSheetTab)}
+        label={uiText("Link Google Sheet")} placeholder={uiText("Dán link Google Sheet")} submitLabel={uiText("Kết nối")}>
+        <div className="sheet-connect-actions">
+          <button type="button" className="refresh-button" onClick={() => openSheetTabPicker()}
+            disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting || tabLookup === "loading"}>{uiText("Chọn tab Google Sheet")}</button>
+          {hasSharedWorkbook && <button type="button" className="refresh-button" disabled={sourceClass === "loading" || isExporting}
+            onClick={() => openSheetTabPicker(`https://docs.google.com/spreadsheets/d/${sharedWorkbookId}/edit`, { reuse: true })}>{uiText("Dùng file chung")}</button>}
+        </div>
+        {tabPickerOpen && pickerTabs.length > 0 && (
+          <label className="sheet-tab-picker">
+            {uiText("Tab cần kết nối")}
+            <select value={selectedSheetTab} onChange={event => setSelectedSheetTab(event.target.value)}
+              disabled={sourceClass === "loading" || isExporting}>
+              <option value="">{uiText("Chọn một tab")}</option>
+              {pickerTabs.map(tab => <option key={tab.gid} value={tab.gid}>{tab.name}</option>)}
+            </select>
+          </label>
+        )}
+        {tabLookup === "loading" && <small role="status">{uiText("Đang tải danh sách tab…")}</small>}
+        {tabLookup === "invalid" && <small role="alert">{uiText("Invalid Google Sheets link. Copy the link from the Sheet you want to use.")}</small>}
+        {tabLookup === "unavailable" && <small role="status">{uiText(pickerTabs.length
+          ? "Đang hiện các tab đã dùng. Để thêm tab khác, hãy mở tab đó trong Google Sheets và sao chép link."
+          : "Không đọc được danh sách tab. Mở tab cần dùng trong Google Sheets rồi sao chép link.")}</small>}
+      </GoogleSheetLinkForm>
+      {connectedSheetUrl && (
+        <p className="sheet-active-tab"><span>{uiText(connectedTabLabel ? "Tab đang dùng" : "Nguồn đang dùng")}</span>
+          {connectedSheetSelection
+            ? <a href={googleSheetTabUrl(connectedSheetSelection.id, connectedSheetSelection.gid ?? "0")}
+                target="_blank" rel="noopener noreferrer" title={connectedTabLabel || salesSource.sheet?.label}>{connectedTabLabel || salesSource.sheet?.label}</a>
+            : <strong>{connectedTabLabel || salesSource.sheet?.label}</strong>}
+        </p>
+      )}
+      {connectedSheetUrl && (
+        <div className="sheet-connect-actions">
+          <button type="button" className="refresh-button" onClick={() => connectGoogleSheet(connectedSheetUrl, { refresh: true })} disabled={sourceClass === "loading" || isExporting}>{uiText("Cập nhật từ Sheet")}</button>
+          <button type="button" className="refresh-button" onClick={disconnectGoogleSheet} disabled={sourceClass === "loading" || isExporting}>{uiText("Ngắt kết nối")}</button>
+        </div>
+      )}
+      {sheetHistory.length > 0 && (
+        <details className="sheet-history">
+          <summary>{uiText("Sheet gần đây ·") + " "}{sheetHistory.length}</summary>
+          {sheetHistory.slice(0, 10).map((item) => (
+            <div className={`sheet-history-row ${connectedSheetUrl === item.url ? "active" : ""}`} key={item.url}>
+              <button type="button" className="sheet-history-open" title={item.url} onClick={() => connectGoogleSheet(item.url)} disabled={sourceClass === "loading" || isExporting}>
+                <strong>{item.name || fallbackSheetName(item.url)}</strong>
+                <small>{extractSheetId(item.url).slice(-8) || uiText("Link đã lưu")}</small>
+              </button>
+              <button type="button" className="sheet-history-icon" title={uiText("Đổi tên")} onClick={() => renameSheetHistory(item.url)}>✎</button>
+              <button type="button" className="sheet-history-icon danger" title={uiText("Xóa khỏi danh sách gần đây")} onMouseDown={(e) => e.preventDefault()} onClick={() => removeSheetHistory(item.url)}>×</button>
+            </div>
+          ))}
+        </details>
+      )}
+      <div className={`connection-status ${sourceClass}`} role="status">
+        <div className="status-line"><span className="status-dot" /><strong>{connectionLabel}</strong></div>
+        {activeDataset && <p>{activeDataset.label} · {selectableUnits.length}{" " + uiText("căn")}</p>}
+        {!activeDataset && <p>{message || uiText(NO_SALES_SOURCE_MESSAGE)}</p>}
+        {message && activeDataset && <small>{message}</small>}
+        {activeDataset?.updatedAt && <small>{uiText("Lần tải thành công:") + " "}{formatTime(new Date(activeDataset.updatedAt))}</small>}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="plotflow-shell" data-detail-inventory={inventoryId} ref={collaborationWorkspaceRef}>
+    <DetailWorkspaceFrame data-detail-inventory={inventoryId} ref={collaborationWorkspaceRef}>
+      {freestyleAllowed && <FreestyleUnitDialog units={sheetUnits} houses={houseCatalog} amenities={amenityCatalog} onSave={saveFreestyleUnit} onRemove={removeFreestyleUnit} />}
       <CollaboratorCursors connection={cursorConnection} surface="workspace" surfaceRef={collaborationWorkspaceRef}
         localSurfaces={[assetPickerType || cursorSurface]} participants={participants} />
       <dialog ref={issuesDialogRef} className="unit-review-dialog" aria-label={uiText("Vấn đề bản đồ")}>
@@ -663,81 +849,21 @@ function InventoryWorkspace() {
             </ul>
           </section>
       </dialog>
-      <aside className="unit-sidebar">
+      <DetailWorkspaceSidebar>
         <div><h1>PlotFlow</h1><p>{uiText("Đời lắm Phong Trần · Plot smarter.")}</p></div>
 
-        <InventoryTabs inventories={profile?.sales?.inventories || []} inventoryId={inventoryId}
-          onInventory={onInventory} disabled={sourceClass === "loading" || isExporting || Boolean(fineTuneUnitCode)} />
-        <div className="sheet-connect">
-          <form className="sheet-connect-form" onSubmit={submitSheetConnection}>
-            <label htmlFor="detail-sheet-url">{uiText("Link Google Sheet")}</label>
-            <div className="sheet-connect-row">
-              <input id="detail-sheet-url" ref={sheetInputRef} type="url" value={sheetUrl}
-                onChange={(event) => updateSheetUrl(event.target.value)} placeholder={uiText("Dán link Google Sheet")}
-                disabled={sourceClass === "loading" || isExporting} required />
-              <button type="submit" disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting
-                || tabLookup === "loading" || (sheetInputSelection?.gid === null && tabLookup === "unavailable" && !selectedSheetTab)
-                || (tabPickerOpen && sheetInputSelection?.gid === null && !selectedSheetTab)}>{uiText("Kết nối")}</button>
-            </div>
-            <div className="sheet-connect-actions">
-              <button type="button" className="refresh-button" onClick={() => openSheetTabPicker()}
-                disabled={!sheetUrl.trim() || sourceClass === "loading" || isExporting || tabLookup === "loading"}>{uiText("Chọn tab Google Sheet")}</button>
-              {hasSharedWorkbook && <button type="button" className="refresh-button" disabled={sourceClass === "loading" || isExporting}
-                onClick={() => openSheetTabPicker(`https://docs.google.com/spreadsheets/d/${sharedWorkbookId}/edit`, { reuse: true })}>{uiText("Dùng file chung")}</button>}
-            </div>
-            {tabPickerOpen && pickerTabs.length > 0 && (
-              <label className="sheet-tab-picker">
-                {uiText("Tab cần kết nối")}
-                <select value={selectedSheetTab} onChange={event => setSelectedSheetTab(event.target.value)}
-                  disabled={sourceClass === "loading" || isExporting}>
-                  <option value="">{uiText("Chọn một tab")}</option>
-                  {pickerTabs.map(tab => <option key={tab.gid} value={tab.gid}>{tab.name}</option>)}
-                </select>
-              </label>
-            )}
-            {tabLookup === "loading" && <small role="status">{uiText("Đang tải danh sách tab…")}</small>}
-            {tabLookup === "invalid" && <small role="alert">{uiText("Invalid Google Sheets link. Copy the link from the Sheet you want to use.")}</small>}
-            {tabLookup === "unavailable" && <small role="status">{uiText(pickerTabs.length
-              ? "Đang hiện các tab đã dùng. Để thêm tab khác, hãy mở tab đó trong Google Sheets và sao chép link."
-              : "Không đọc được danh sách tab. Mở tab cần dùng trong Google Sheets rồi sao chép link.")}</small>}
-          </form>
-          {connectedSheetUrl && (
-            <p className="sheet-active-tab"><span>{uiText(connectedTabLabel ? "Tab đang dùng" : "Nguồn đang dùng")}</span>
-              {connectedSheetSelection
-                ? <a href={googleSheetTabUrl(connectedSheetSelection.id, connectedSheetSelection.gid ?? "0")}
-                    target="_blank" rel="noopener noreferrer" title={connectedTabLabel || salesSource.sheet?.label}>{connectedTabLabel || salesSource.sheet?.label}</a>
-                : <strong>{connectedTabLabel || salesSource.sheet?.label}</strong>}
-            </p>
-          )}
-          {connectedSheetUrl && (
-            <div className="sheet-connect-actions">
-              <button type="button" className="refresh-button" onClick={() => connectGoogleSheet(connectedSheetUrl, { refresh: true })} disabled={sourceClass === "loading" || isExporting}>{uiText("Cập nhật từ Sheet")}</button>
-              <button type="button" className="refresh-button" onClick={disconnectGoogleSheet} disabled={sourceClass === "loading" || isExporting}>{uiText("Ngắt kết nối")}</button>
-            </div>
-          )}
-          {sheetHistory.length > 0 && (
-            <details className="sheet-history">
-              <summary>{uiText("Sheet gần đây ·") + " "}{sheetHistory.length}</summary>
-              {sheetHistory.slice(0, 10).map((item) => (
-                <div className={`sheet-history-row ${connectedSheetUrl === item.url ? "active" : ""}`} key={item.url}>
-                  <button type="button" className="sheet-history-open" title={item.url} onClick={() => connectGoogleSheet(item.url)} disabled={sourceClass === "loading" || isExporting}>
-                    <strong>{item.name || fallbackSheetName(item.url)}</strong>
-                    <small>{extractSheetId(item.url).slice(-8) || uiText("Link đã lưu")}</small>
-                  </button>
-                  <button type="button" className="sheet-history-icon" title={uiText("Đổi tên")} onClick={() => renameSheetHistory(item.url)}>✎</button>
-                  <button type="button" className="sheet-history-icon danger" title={uiText("Xóa khỏi danh sách gần đây")} onMouseDown={(e) => e.preventDefault()} onClick={() => removeSheetHistory(item.url)}>×</button>
-                </div>
-              ))}
-            </details>
-          )}
-          <div className={`connection-status ${sourceClass}`} role="status">
-            <div className="status-line"><span className="status-dot" /><strong>{connectionLabel}</strong></div>
-            {activeDataset && <p>{activeDataset.label} · {selectableUnits.length}{" " + uiText("căn")}</p>}
-            {!activeDataset && <p>{message || uiText(NO_SALES_SOURCE_MESSAGE)}</p>}
-            {message && activeDataset && <small>{message}</small>}
-            {activeDataset?.updatedAt && <small>{uiText("Lần tải thành công:") + " "}{formatTime(new Date(activeDataset.updatedAt))}</small>}
+        <ProjectScopeControls zones={zones} zoneId={zoneId} onZone={onZone}
+          inventories={zones.length ? (profile?.sales?.inventories || []).filter((item) => item.zoneId === zoneId) : (profile?.sales?.inventories || [])}
+          inventoryId={inventoryId} onInventory={onInventory}
+          disabled={sourceClass === "loading" || isExporting || Boolean(fineTuneUnitCode)} />
+        {workspaceDesignEnabled ? <>
+          <div className="pf-detail-source-entry">
+            <InventorySourceButton disabled={isExporting || Boolean(fineTuneUnitCode)} />
+            {freestyleAllowed && <FreestyleUnitButton disabled={isExporting || Boolean(fineTuneUnitCode)} />}
+            <small>{connectionLabel}{activeDataset ? " · " + selectableUnits.length + " " + uiText("căn") : ""}</small>
           </div>
-        </div>
+          <InventorySourceDialog scope={inventoryLabel}>{sheetConnection}</InventorySourceDialog>
+        </> : sheetConnection}
 
         {!choosingWorkspace && <>
         <div className="export-panel">
@@ -747,24 +873,17 @@ function InventoryWorkspace() {
               disabled={isExporting || sourceClass === "loading" || isLayoutEditing || Boolean(fineTuneUnitCode)}>{uiText("Đổi căn làm việc")}</button>
           </div>
           <div className="unit-list-header"><span>{uiText("CHỌN CĂN VÀ XUẤT ẢNH")}</span><strong>{1080 * exportScale}×{1920 * exportScale}</strong></div>
-          <DetailUnitSelection units={units} currentCode={selectedUnit?.unitCode}
+          <DetailUnitSelection showHandover={!isVgpDetail} units={units} currentCode={selectedUnit?.unitCode}
             selectedCodes={selectedExportCodes} onSelectionChange={(codes, checked) => updateSelection(setExportUnitCodes, codes, checked)}
-            onOpen={(code) => { setSelectedUnitCode(code); closeFineTune(); }}
+            onOpen={(code) => { if (code !== selectedUnitCode && !confirmLeaveDesignDraft()) return; setSelectedUnitCode(code); closeFineTune(); }}
             disabled={isExporting || sourceClass === "loading"} />
-          <div className="export-scale-picker">
-            {[1,2,3,4,5].map((scale) => <button key={scale} type="button" className={exportScale === scale ? "active" : ""} onClick={() => setExportScale(scale)}>{scale}×</button>)}
-          </div>
-          <small className="export-scale-note">{uiText("3× là preset cân bằng. 5× dùng cho zoom sâu / gửi dạng file.")}</small>
-          <button type="button" className="export-current-button" onClick={() => exportDetailPngs(selectedUnit ? [selectedUnit] : [])} disabled={!selectedUnit || isExporting || sourceClass === "loading"}>{uiText("Xuất PNG ·") + " "}{selectedUnit?.unitCode || uiText("căn đang xem")}</button>
-          <button type="button" className="export-all-button" onClick={() => exportDetailPngs(exportUnits)} disabled={!exportUnits.length || isExporting || sourceClass === "loading"}>
-            {exportUnits.length > 1 ? uiText("Xuất ZIP · {{1}} căn", exportUnits.length) : exportUnits.length === 1 ? uiText("Xuất PNG · {{1}} đã chọn", exportUnits[0].unitCode) : uiText("Xuất căn đã chọn")}</button>
-          {exportMessage && <div className="export-status"><span>{exportMessage}</span>{isExporting && exportProgress.total > 0 && <div className="export-progress-track"><div className="export-progress-bar" style={{ width: `${(exportProgress.current / exportProgress.total) * 100}%` }} /></div>}</div>}
+          <PosterExportControls {...{exportScale,setExportScale,exportDetailPngs,selectedUnit,isExporting,sourceClass,exportUnits,exportMessage,exportProgress}}/>
         </div>
 
         </>}
         <div className="locator-card" hidden={choosingWorkspace}>
           <div className="unit-list-header"><span>{uiText("FLOORPLAN LOCATOR")}</span><strong>{uiText("ON DEMAND")}</strong></div>
-          <button type="button" className="review-issues-button" onClick={connectBundledMasterplan} disabled={!units.length || locatorState === "indexing"}>{locatorState === "indexing" ? "Indexing..." : "Use Bundled Masterplan"}</button>
+          {project?.masterplan && <button type="button" className="review-issues-button" onClick={connectBundledMasterplan} disabled={!units.length || locatorState === "indexing"}>{locatorState === "indexing" ? "Indexing..." : "Use Bundled Masterplan"}</button>}
 
           <div className="pdf-source-tabs">
             <button type="button" className={locatorSourceMode === "link" ? "active" : ""} onClick={() => setLocatorSourceMode("link")} disabled={locatorState === "indexing"}>{uiText("Link")}</button>
@@ -813,16 +932,16 @@ function InventoryWorkspace() {
             const result = locatorResults[code];
             const badge = statusLabel(result?.status, overrides[code] || manuallyLocated[code]);
             return (
-              <button key={unit.unitCode} className={`unit-select ${selectedUnit?.unitCode === unit.unitCode ? "active" : ""}`} onClick={() => { setSelectedUnitCode(unit.unitCode); closeFineTune(); }} disabled={isExporting}>
+              <button key={unit.unitCode} className={`unit-select ${selectedUnit?.unitCode === unit.unitCode ? "active" : ""}`} onClick={() => { if (unit.unitCode !== selectedUnitCode && !confirmLeaveDesignDraft()) return; setSelectedUnitCode(unit.unitCode); closeFineTune(); }} disabled={isExporting}>
                 <span className="unit-main"><strong>{unit.unitCode}</strong><em className={`floorplan-badge ${badge.className}`}>{badge.icon} {badge.text}</em></span>
                 <span>{formatUnitPrice(unit.priceEarly)}</span>
               </button>
             );
           })}
         </div>
-      </aside>
+      </DetailWorkspaceSidebar>
 
-      <main ref={collaborationSurfaceRef} data-collaboration-surface className={`component-stage pf-cursor-surface ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""} ${!choosingWorkspace && !isLayoutEditing && !fineTuneUnitCode ? "detail-preview-stage" : ""}`}>
+      <DetailWorkspaceStage ref={collaborationSurfaceRef} data-collaboration-surface className={`pf-cursor-surface ${choosingWorkspace ? "detail-workspace-setup-mode" : ""} ${isLayoutEditing ? "layout-studio-mode" : ""} ${fineTuneUnitCode ? "finetune-mode" : ""} ${!choosingWorkspace && !isLayoutEditing && !fineTuneUnitCode ? "detail-preview-stage" : ""}`}>
         <CollaboratorCursors connection={cursorConnection} surface={cursorSurface} surfaceRef={collaborationSurfaceRef} hidden={Boolean(assetPickerType)} participants={participants} />
         {choosingWorkspace ? (
           <section className="detail-workspace-setup" aria-labelledby="detail-workspace-setup-title">
@@ -830,7 +949,7 @@ function InventoryWorkspace() {
             {selectableUnits.length ? (
               <>
                 <p>{uiText("Đã đọc") + " "}{selectableUnits.length}{" " + uiText("căn. Chọn các căn cần mở trong Detail.")}</p>
-                <DetailUnitSelection units={selectableUnits} selectedCodes={draftCodes}
+                <DetailUnitSelection showHandover={!isVgpDetail} units={selectableUnits} selectedCodes={draftCodes}
                   onSelectionChange={(codes, checked) => updateSelection(setDraftUnitCodes, codes, checked)}
                   disabled={sourceClass === "loading"} />
                 <div className="detail-workspace-setup-actions">
@@ -849,6 +968,8 @@ function InventoryWorkspace() {
           fineTuneLoading ? <div className="finetune-loading">{uiText("Rendering PDF page…")}</div> : (
             <FloorplanFineTune
               key={`${fineTuneUnitCode}-${fineTuneCandidateIndex}`}
+              projectId={projectId}
+              vgpSettings={isVgpDetail ? vgpUnitSettings : null}
               unit={fineTuneUnit} posterBranding={fineTuneUnit ? getAssetsForUnit(fineTuneUnit, {}, assignmentForExport(fineTuneUnit, amenityManifest)) : null}
               locatorResult={fineTuneResult} pageRender={fineTunePageRender}
               initialView={fineTuneInitialView}
@@ -867,19 +988,27 @@ function InventoryWorkspace() {
           )
         ) : (
           <>
-            <header className="stage-header">
+            <DetailWorkspaceToolbar>
               <div><span>{isLayoutEditing ? "LAYOUT CALIBRATION" : "COMPONENT PREVIEW"}</span><h2>{isLayoutEditing ? "Edit Layout" : "PlotFlow Preview"}</h2></div>
               <div className="stage-actions">
                 <strong>{selectedUnit?.unitCode || "NO DATA"}</strong>
+                {selectedUnit && !isLayoutEditing && (
+                  <DetailAutoStatusPill
+                    unit={selectedUnit}
+                    posterCode={selectedUnit.posterCode || posterUnitCode(inventoryId, selectedCode)}
+                    projectId={projectId}
+                    designAssignments={designAssignments}
+                    lotOverlays={lotOverlays}
+                  />
+                )}
                 {unitPresence}
-                {selectedUnit && !isLayoutEditing && <ArtworkProfile inventoryId={inventoryId} projectId={projectId} unit={selectedCode} canvasRef={componentCanvasRef} />}
                 {selectedUnit && !isLayoutEditing && <ArtworkVersions projectId={projectId} code={selectedCode} inventoryId={inventoryId}
-                  readSnapshot={readArtworkVersion} capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} />}
+                  readSnapshot={readArtworkVersion} capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} disabled={pricePreviewCount > 0} />}
                 {!isLayoutEditing && (
                   <div className="preview-zoom-controls">
                     <button type="button" onClick={fitPreview}>{uiText("Fit")}</button>
                     <button type="button" onClick={() => setDetailPreviewZoom((z) => z - 0.05)}>−</button>
-                    <strong ref={previewZoomLabelRef}>38%</strong>
+                    <strong ref={previewZoomLabelRef}>{Math.round(previewZoomRef.current * 100)}%</strong>
                     <button type="button" onClick={() => setDetailPreviewZoom((z) => z + 0.05)}>+</button>
                     <button type="button" onClick={() => setDetailPreviewZoom(1)}>100%</button>
                   </div>
@@ -887,10 +1016,9 @@ function InventoryWorkspace() {
                 {!isLayoutEditing && <div ref={setCompassControlsTarget} className="pf-compass-control-slot" />}
                 {selectedLocator?.matches?.length > 0 && !isLayoutEditing && <button className="edit-floorplan-top lot-button" onClick={() => openFineTune()}>{uiText("Mở bản đồ lô")}</button>}
               </div>
-            </header>
-            <div
+            </DetailWorkspaceToolbar>
+            <DetailWorkspaceCanvas
               ref={componentCanvasRef}
-              className="component-canvas round1-canvas"
               style={{ "--detail-preview-zoom": previewZoomRef.current }}
             >
               <PosterCanvas
@@ -900,11 +1028,14 @@ function InventoryWorkspace() {
                 canAdjustCompass={draftWritable && !isExporting}
                 onChangeFloors={selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting
                   ? value => saveMapField(selectedCode, "floors", value) : null}
+                onChangeRoadWidth={selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting && selectedUnit.roadWidthState
+                  ? value => { if (value.mode === "manual" && !value.manual) { openFineTune(); return; } saveMapField(selectedCode, "roadWidthSettings", value); if (value.mode === "manual") openFineTune(); } : null}
                 onChangeArchitecture={editableArchitecture && selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting
                   ? saveSelectedArchitecture : null}
                 compassControlsTarget={compassControlsTarget}
                 compassLocalOnly={!profileWritable}
                 unit={previewUnit}
+                pricePreviewCount={pricePreviewCount}
                 assets={selectedAssets}
                 isEditing={isLayoutEditing}
                 floorplanStatus={selectedLocator?.status}
@@ -919,11 +1050,15 @@ function InventoryWorkspace() {
                 assetPickerType={assetPickerType}
                 onResetHouse={selectedUnit ? () => selectHouse(null) : null}
                 lotOverlay={selectedLotOverlay}
+                vgpSettings={isVgpDetail ? vgpUnitSettings : null}
+                onEditAmenity={isVgpDetail ? index => setAssetPickerType(`vgp-amenity-${index}`) : null}
+                onUpdateVgpSettings={isVgpDetail ? updateVgpUnitSettings : null}
                       />
 
               {selectedUnit && !isLayoutEditing && (
-                <aside className="design-assignment-dock">
-                  <div className="dock-heading"><span>{uiText("DESIGN ASSIGNMENT")}</span><strong>{selectedUnit.unitCode}</strong></div>
+                <DetailWorkspaceInspector>
+                  <WorkspaceInspectorHeading code={selectedUnit.unitCode}/>
+                  {!isVgpDetail && <PriceLayoutPreview count={pricePreviewCount} onChange={setPricePreviewCount} />}
                   <p className="dock-profile-status">{profileStatus}</p>
                   <details className="dock-unit-profile" key={selectedCode} onToggle={(event) => {
                     setReviewedProfileCode(event.currentTarget.open ? selectedCode : null);
@@ -959,48 +1094,170 @@ function InventoryWorkspace() {
                     </>}
                     {profileError && <p role="alert">{profileError}</p>}
                   </details>
-                  <AssetChip label={uiText("Choose House Model")} asset={selectedHouse} expanded={assetPickerType === "house"} onClick={() => toggleAssetPicker("house")} emptyLabel={uiText("Auto-selected")} />
-                  <AssetChip label={uiText("Amenity 01")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity1Id)} expanded={assetPickerType === "amenity1"} onClick={() => toggleAssetPicker("amenity1")} emptyLabel={uiText("Choose amenity")} />
-                  <AssetChip label={uiText("Amenity 02")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity2Id)} expanded={assetPickerType === "amenity2"} onClick={() => toggleAssetPicker("amenity2")} emptyLabel={uiText("Choose amenity")} />
-                  <AssetChip label="Logo" asset={logoCatalog.find((item) => item.id === selectedAssignment.logoId)} expanded={assetPickerType === "logo"} onClick={() => toggleAssetPicker("logo")} emptyLabel={uiText("No logo")} />
-                  <div className="dock-badges">
-                    <span>{uiText("BADGES")}</span>
-                    <button type="button" className={selectedAssignment.badges.includes("BADGE_HOT_DEAL") ? "active" : ""} onClick={() => toggleBadge("BADGE_HOT_DEAL")}>{uiText("Hot Deal")}</button>
-                    <button type="button" className={selectedAssignment.badges.includes("BADGE_VE_O_SOM") ? "active" : ""} onClick={() => toggleBadge("BADGE_VE_O_SOM")}>{uiText("Về ở sớm")}</button>
-                  </div>
+                  {isVgpDetail ? (
+                    <>
+                      <AssetChip label={uiText("Nền phối cảnh 3D")} asset={vgpActiveBg} expanded={assetPickerType === "vgp-bg"} onClick={() => toggleAssetPicker("vgp-bg")} emptyLabel={uiText("Chọn nền 3D")} />
+                      <AssetChip label={uiText("Choose House Model")} asset={vgpActiveHouse} expanded={assetPickerType === "vgp-house"} onClick={() => toggleAssetPicker("vgp-house")} emptyLabel={vgpMappedArch ? `Tự khớp ${vgpMappedArch}` : uiText("Auto-selected")} />
+                      {vgpAmenityIds.map((amId, idx) => (
+                        <AssetChip
+                          key={idx}
+                          label={`${uiText("Tiện ích")} 0${idx + 1}`}
+                          asset={VGP_DETAIL_AMENITY_CATALOG.find((item) => item.id === amId)}
+                          expanded={assetPickerType === `vgp-amenity-${idx}`}
+                          onClick={() => toggleAssetPicker(`vgp-amenity-${idx}`)}
+                          emptyLabel={uiText("Choose amenity")}
+                        />
+                      ))}
+                      <details className="pf-policy-card">
+                        <summary>{uiText("Vị trí và kích thước mẫu nhà")}</summary>
+                        <label>Dịch dọc · {vgpUnitSettings.houseY ?? 0} px
+                          <input type="range" min="-160" max="160" step="2" value={vgpUnitSettings.houseY ?? 0}
+                            onChange={event => updateVgpUnitSettings({ houseY: Number(event.target.value) })} />
+                        </label>
+                        <label>Phóng to · {vgpUnitSettings.houseZoom ?? 100}%
+                          <input type="range" min="100" max="150" value={vgpUnitSettings.houseZoom ?? 100}
+                            onChange={event => updateVgpUnitSettings({ houseZoom: Number(event.target.value) })} />
+                        </label>
+                        <button type="button" onClick={() => updateVgpUnitSettings({ houseY: 0, houseZoom: 100 })}>{uiText("Đặt lại mẫu nhà")}</button>
+                      </details>
+                      <div className="campaign-control-card" role="group" aria-label={uiText("Promotions")}>
+                        <div className="campaign-control-heading"><div><span>{uiText("Promotions")}</span><strong>{VGP_DETAIL_TAGS.find(tag => tag.id === (vgpUnitSettings.tagId || "qcdt"))?.name}</strong></div></div>
+                        <div className="campaign-toggle-grid">
+                        {VGP_DETAIL_TAGS.map((tag) => (
+                          <button
+                            key={tag.id}
+                            type="button"
+                            className={(vgpUnitSettings.tagId || "qcdt") === tag.id ? "active" : ""}
+                            aria-pressed={(vgpUnitSettings.tagId || "qcdt") === tag.id}
+                            onClick={() => updateVgpUnitSettings({ tagId: tag.id })}
+                          >
+                            <span>{(vgpUnitSettings.tagId || "qcdt") === tag.id ? "✓" : "+"}</span>{tag.name}
+                          </button>
+                        ))}
+                        </div>
+                      </div>
+                      <section className="pf-policy-card" aria-label={uiText("Sales policy settings")}>
+                        <h3>{uiText("Sales policy settings")}</h3>
+                        <label><span>{uiText("Policy to edit")}</span>
+                          <select value={resolveVgpPolicy(vgpUnitSettings.policyId)?.id || ""} onChange={event => updateVgpUnitSettings({ policyId: event.target.value })}>
+
+                            <option value="" disabled>{uiText("Chưa gán chính sách")}</option>
+                            {VGP_POLICIES.map(policy => <option key={policy.id} value={policy.id}>{policy.name}</option>)}
+                          </select>
+                        </label>
+
+                        {resolveVgpPolicy(vgpUnitSettings.policyId) && <>
+                          <div className="pf-vgp-policy-tools" />
+                          <details>
+                            <summary>{uiText("Policy image size and position")}</summary>
+                          <label>Kích thước chính sách · {vgpUnitSettings.policyScale ?? 100}%
+                            <input type="range" min="70" max="130" value={vgpUnitSettings.policyScale ?? 100}
+                              onChange={event => updateVgpUnitSettings({ policyScale: Number(event.target.value) })} />
+                          </label>
+                          <label>Dịch dọc chính sách · {vgpUnitSettings.policyY ?? 0} px
+                            <input type="range" min="-120" max="120" value={vgpUnitSettings.policyY ?? 0}
+                              onChange={event => updateVgpUnitSettings({ policyY: Number(event.target.value) })} />
+                          </label>
+                            <button type="button" onClick={() => updateVgpUnitSettings({ policyScale: 100, policyY: 0 })}>{uiText("Reset position")}</button>
+                          </details>
+                        </>}
+                        {!resolveVgpPolicy(vgpUnitSettings.policyId) && <div className="pf-policy-preview"><small>{uiText("Chưa gán chính sách cho căn này")}</small></div>}
+                      </section>
+                    </>
+                  ) : (
+                    <>
+                      <AssetChip label={uiText("Choose House Model")} asset={selectedHouse} expanded={assetPickerType === "house"} onClick={() => toggleAssetPicker("house")} emptyLabel={uiText("Auto-selected")} />
+                      <AssetChip label={uiText("Amenity 01")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity1Id)} expanded={assetPickerType === "amenity1"} onClick={() => toggleAssetPicker("amenity1")} emptyLabel={uiText("Choose amenity")} />
+                      <AssetChip label={uiText("Amenity 02")} asset={amenityCatalog.find((item) => item.id === selectedAssignment.amenity2Id)} expanded={assetPickerType === "amenity2"} onClick={() => toggleAssetPicker("amenity2")} emptyLabel={uiText("Choose amenity")} />
+                      <AssetChip label="Logo" asset={logoCatalog.find((item) => item.id === selectedAssignment.logoId)} expanded={assetPickerType === "logo"} onClick={() => toggleAssetPicker("logo")} emptyLabel={uiText("No logo")} />
+                      <div className="dock-badges">
+                        <span>{uiText("BADGES")}</span>
+                        <button type="button" className={selectedAssignment.badges.includes("BADGE_HOT_DEAL") ? "active" : ""} onClick={() => toggleBadge("BADGE_HOT_DEAL")}>{uiText("Hot Deal")}</button>
+                        <button type="button" className={selectedAssignment.badges.includes("BADGE_VE_O_SOM") ? "active" : ""} onClick={() => toggleBadge("BADGE_VE_O_SOM")}>{uiText("Về ở sớm")}</button>
+                      </div>
+                    </>
+                  )}
                   {selectedLotOverlay?.stale && <div className="dock-warning">{uiText("△ Floorplan view đã đổi · highlight cần review lại.")}</div>}
-                </aside>
+                </DetailWorkspaceInspector>
               )}
-            </div>
+            </DetailWorkspaceCanvas>
             {!!selectedUnit && !isLayoutEditing && <UnitReviewBar />}
           </>
         )}
-      </main>
+      </DetailWorkspaceStage>
 
 
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence}
-        open={assetPickerType === "house"} title={uiText("Choose House Model")} catalog={houseCatalog}
-        value={selectedHouse?.id} onSelect={selectHouse}
-        resetLabel={selectedAssignment.houseId ? uiText("Dùng lại mẫu tự động") : undefined}
-        onClose={() => setAssetPickerType(null)} />
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence}
-        open={assetPickerType === "amenity1" || assetPickerType === "amenity2"}
-        title={uiText(isFirstAmenity ? "Choose Amenity 01" : "Choose Amenity 02")}
-        subtitle={amenitySuggestion
-          ? uiText(isFirstAmenity ? "Tiện ích gần nhất trên mặt bằng: {{1}}" : "Tiện ích gần tiếp theo trên mặt bằng: {{1}}",
-            amenityCatalog.find(item => item.id === amenitySuggestion)?.name)
-          : uiText("Featured amenities only.")}
-        catalog={amenityCatalog}
-        value={selectedAssignment[amenityField]}
-        resetLabel={amenitySuggestion && designAssignments[selectedCode]?.[amenityField]
-          ? uiText("Dùng lại tiện ích tự động") : undefined}
-        onSelect={(id) => {
-          patchSelectedAssignment({ [amenityField]: id });
-          setAssetPickerType(null);
-        }}
-        onClose={() => setAssetPickerType(null)} />
-      <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title={uiText("Choose Project Logo")} subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id, logoOverride: true }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
-    </div>
+      {isVgpDetail ? (
+        <>
+          <AssetPicker
+            collaboration={assetCollaboration}
+            presence={unitPresence}
+            open={assetPickerType === "vgp-bg"}
+            title="Chọn nền phối cảnh 3D"
+            subtitle="4 góc phối cảnh 3D phân khu Vịnh Tiên."
+            catalog={VGP_DETAIL_BACKGROUNDS}
+            value={vgpActiveBg?.id}
+            onSelect={(id) => { updateVgpUnitSettings({ bgId: id }); setAssetPickerType(null); }}
+            onClose={() => setAssetPickerType(null)}
+          />
+          <AssetPicker
+            collaboration={assetCollaboration}
+            presence={unitPresence}
+            open={assetPickerType === "vgp-house"}
+            title={uiText("Choose House Model")}
+            subtitle={vgpMappedArch ? `Tự động khớp theo bản đồ kiến trúc: ${vgpMappedArch}` : "18 phối cảnh mẫu nhà Vịnh Tiên."}
+            catalog={VGP_DETAIL_HOUSES}
+            value={vgpActiveHouse?.id}
+            resetLabel={vgpUnitSettings.houseId ? uiText("Dùng lại mẫu tự động") : undefined}
+            onSelect={(id) => { updateVgpUnitSettings({ houseId: id || "" }); setAssetPickerType(null); }}
+            onClose={() => setAssetPickerType(null)}
+          />
+          <AssetPicker
+            collaboration={assetCollaboration}
+            presence={unitPresence}
+            open={Boolean(assetPickerType && assetPickerType.startsWith("vgp-amenity-"))}
+            title={vgpAmenitySlotIndex >= 0 ? `Chọn Tiện ích 0${vgpAmenitySlotIndex + 1}` : "Chọn Tiện ích"}
+            subtitle="21 tiện ích nổi bật Vinhomes Green Paradise."
+            catalog={VGP_DETAIL_AMENITY_CATALOG}
+            value={vgpAmenitySlotIndex >= 0 ? vgpAmenityIds[vgpAmenitySlotIndex] : undefined}
+            onSelect={(id) => {
+              if (vgpAmenitySlotIndex >= 0 && id) {
+                const next = [...vgpAmenityIds];
+                next[vgpAmenitySlotIndex] = id;
+                updateVgpUnitSettings({ amenityIds: next });
+              }
+              setAssetPickerType(null);
+            }}
+            onClose={() => setAssetPickerType(null)}
+          />
+        </>
+      ) : (
+        <>
+          <AssetPicker collaboration={assetCollaboration} presence={unitPresence}
+            open={assetPickerType === "house"} title={uiText("Choose House Model")} catalog={houseCatalog}
+            value={selectedHouse?.id} onSelect={selectHouse}
+            resetLabel={selectedAssignment.houseId ? uiText("Dùng lại mẫu tự động") : undefined}
+            onClose={() => setAssetPickerType(null)} />
+          <AssetPicker collaboration={assetCollaboration} presence={unitPresence}
+            open={assetPickerType === "amenity1" || assetPickerType === "amenity2"}
+            title={uiText(isFirstAmenity ? "Choose Amenity 01" : "Choose Amenity 02")}
+            subtitle={amenitySuggestion
+              ? uiText(isFirstAmenity ? "Tiện ích gần nhất trên mặt bằng: {{1}}" : "Tiện ích gần tiếp theo trên mặt bằng: {{1}}",
+                amenityCatalog.find(item => item.id === amenitySuggestion)?.name)
+              : uiText("Featured amenities only.")}
+            catalog={amenityCatalog}
+            value={selectedAssignment[amenityField]}
+            resetLabel={amenitySuggestion && designAssignments[selectedCode]?.[amenityField]
+              ? uiText("Dùng lại tiện ích tự động") : undefined}
+            onSelect={(id) => {
+              patchSelectedAssignment({ [amenityField]: id });
+              setAssetPickerType(null);
+            }}
+            onClose={() => setAssetPickerType(null)} />
+          <AssetPicker collaboration={assetCollaboration} presence={unitPresence} open={assetPickerType === "logo"} title={uiText("Choose Project Logo")} subtitle="Logo là layer động; có thể hide hoặc đổi variant." catalog={logoCatalog} value={selectedAssignment.logoId} allowNone onSelect={(id) => { patchSelectedAssignment({ logoId: id, logoOverride: true }); setAssetPickerType(null); }} onClose={() => setAssetPickerType(null)} />
+        </>
+      )}
+    </DetailWorkspaceFrame>
   );
 }
 
@@ -1015,3 +1272,5 @@ function AssetChip({ label, asset, onClick, expanded, emptyLabel = "Choose" }) {
 }
 
 export default App;
+
+

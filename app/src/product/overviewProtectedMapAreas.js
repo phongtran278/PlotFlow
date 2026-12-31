@@ -40,3 +40,16 @@ export function overviewRightLabelBoxes({ x = 0, y = 0, width, height }) {
     x: x + left * width, y: y + top * height, width: width * (right - left), height: height * (bottom - top),
   }));
 }
+
+// Use individual right-side labels so connectors can pass through the real gaps.
+export function overviewConnectorObstacles(projectId, bounds) {
+  const { x = 0, y = 0, width, height } = bounds;
+  if (projectId !== HEADER_PROJECT_ID) return [];
+  return [
+    ...overviewProtectedMapAreas(projectId, bounds)
+      .filter((_, index) => index !== 3 && index !== 4)
+      .map(box => ({ ...box, x: box.x + x, y: box.y + y })),
+    ...overviewRightLabelBoxes(bounds),
+    { x: x + width * 0.182, y: y + height * 0.330, width: width * 0.052, height: height * 0.081 },
+  ];
+}

@@ -1,3 +1,4 @@
+import { mergeFreestyleUnits } from "./freestyleUnits.js";
 import { withUnitProfile } from "./unitProfiles.js";
 
 // A browser cache of imported rows. Sheet history continues to use project
@@ -42,6 +43,7 @@ export function disconnectSalesSheet(source) {
   return { ...source, sheet: null, active: source.excel ? "excel" : null };
 }
 
-export function overviewSalesUnits(source, profiles = {}) {
-  return (activeSalesDataset(source)?.units || []).map(unit => withUnitProfile(unit, profiles).overview).filter(Boolean);
+export function overviewSalesUnits(source, profiles = {}, freestyleUnits = []) {
+  return mergeFreestyleUnits(activeSalesDataset(source)?.units || [], freestyleUnits)
+    .map(unit => unit.freestyle ? unit.overview : withUnitProfile(unit, profiles).overview).filter(Boolean);
 }

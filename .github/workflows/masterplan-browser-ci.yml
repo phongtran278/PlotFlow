@@ -2,10 +2,12 @@ name: PlotFlow masterplan and browser regression
 on:
   push:
     branches:
+      - qa/direct-staging-deploy
       - release/direct-production-deploy
   pull_request:
     branches:
       - main
+      - qa/direct-staging-deploy
       - release/direct-production-deploy
     paths:
       - 'app/**'
@@ -16,14 +18,18 @@ on:
       - '.github/workflows/masterplan-browser-ci.yml'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   media:
+    outputs:
+      deploy_state_api: ${{ steps.state-api-change.outputs.deploy }}
+      release_candidate: ${{ steps.parity.outputs.release_candidate }}
     # Playwright 1.58.2 supports Ubuntu 24.04, not the current ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: app
@@ -31,7 +37,31 @@ jobs:
       - uses: actions/checkout@v5
         with:
           lfs: true
+          fetch-depth: 0
           persist-credentials: false
+      - name: Require synchronized lineage and verified release candidate
+        id: parity
+        env:
+          TARGET_BRANCH: ${{ github.base_ref || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          production=origin/release/direct-production-deploy
+          staging=origin/qa/direct-staging-deploy
+          if [ "$TARGET_BRANCH" = "qa/direct-staging-deploy" ]; then
+            git merge-base --is-ancestor "$production" HEAD || {
+              echo "::error::Production changes missing from staging. Merge production into the staging candidate first."
+              exit 1
+            }
+          elif [ "$TARGET_BRANCH" = "release/direct-production-deploy" ]; then
+            candidate=$(git rev-parse "$staging")
+            git diff --quiet HEAD "$candidate" -- || {
+              echo "::error::Release source differs from the staging-tested tree."
+              exit 1
+            }
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/masterplan-browser-ci.yml/runs?head_sha=$candidate&event=push&status=success&per_page=10" --jq '[.workflow_runs[] | select(.head_branch=="qa/direct-staging-deploy" and .conclusion=="success")] | length')
+            test "$count" -gt 0 || { echo "::error::No successful staging deployment for this candidate."; exit 1; }
+            echo "release_candidate=$candidate" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
@@ -39,6 +69,13 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - name: Configure cache for repeated media builds in this job
         run: echo "PLOTFLOW_MEDIA_CACHE_DIR=$RUNNER_TEMP/plotflow-optimized-media" >> "$GITHUB_ENV"
+      - name: Cache optimized media across CI runs
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/plotflow-optimized-media
+          key: plotflow-media-${{ runner.os }}-${{ hashFiles('assets/**', 'app/tools/optimize-*.mjs', 'app/tools/prepare-cloudflare-staging.mjs') }}
+          restore-keys: |
+            plotflow-media-${{ runner.os }}-
       - name: Reproduce committed security dependency installation
         run: npm ci
       - name: Dependency audit (release gate evaluated after tests)
@@ -55,7 +92,7 @@ jobs:
       - run: npm test
       - name: State API regression (mocked Azure, no live credentials)
         working-directory: services/state-api
-        run: npm test
+        run: npm ci && npm test
       - name: Verify Excel import and export compatibility
         run: node --test tools/tests/excel-security.test.mjs
       - name: Test isolated image fixtures
@@ -82,15 +119,30 @@ jobs:
         run: |
           if node -e 'process.exit(require("./dist/masterplan/generated/manifest.json").nativeCoordinateSource ? 0 : 1)'; then
             node tools/native-masterplan-qa.mjs
+            node tools/test-overview-auto-shape-24.mjs
           else
             node tools/audit-masterplan-build.mjs
             node tools/test-auto-lot-shape-masterplan.mjs
           fi
+      - name: Cache isolated Playwright browser tooling
+        id: playwright-cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ${{ runner.temp }}/plotflow-browser
+          key: plotflow-playwright-1.58.2-${{ runner.os }}-24.04
       - name: Install isolated browser tooling
         run: |
           mkdir -p "$RUNNER_TEMP/plotflow-browser"
-          npm install --prefix "$RUNNER_TEMP/plotflow-browser" --no-audit --no-fund --save-exact playwright@1.58.2
-          "$RUNNER_TEMP/plotflow-browser/node_modules/.bin/playwright" install --with-deps chromium
+          if [ ! -f "$RUNNER_TEMP/plotflow-browser/node_modules/playwright/index.mjs" ]; then
+            npm install --prefix "$RUNNER_TEMP/plotflow-browser" --no-audit --no-fund --save-exact playwright@1.58.2
+          fi
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            "$RUNNER_TEMP/plotflow-browser/node_modules/.bin/playwright" install --with-deps chromium
+          else
+            "$RUNNER_TEMP/plotflow-browser/node_modules/.bin/playwright" install-deps chromium
+          fi
       - name: Browser raster and navigation regression
         env:
           VITE_PROJECT_STATE_URL: ''
@@ -105,34 +157,84 @@ jobs:
         run: |
           export PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/plotflow-browser/node_modules/playwright/index.mjs"
           node tools/browser-detail-raster.mjs
-      - name: Verify dedicated staging build with pinned public endpoint (no deployment)
-        env:
-          VITE_PROJECT_STATE_URL: ''
-          VITE_STATE_API_BASE_URL: 'https://plotflow-state-api-staging.phongtran7076.workers.dev'
-          VITE_CLOUD_PROJECT_ID: 'vinhomes-saigon-park'
-        run: node tools/build-private-state-staging.mjs
-      - name: Verify same-origin production build (no deployment)
-        run: node tools/build-private-state-production.mjs
-      - name: Security release gate
+      - name: Imperia Detail poster style and 1–6 price layout regression
         run: |
-          node --input-type=module -e 'import fs from "node:fs";for(const f of ["dependency-audit.json","dependency-audit-runtime.json"]){const v=JSON.parse(fs.readFileSync(f)).metadata?.vulnerabilities;if(!v||v.high||v.critical)throw Error("Unresolved high/critical findings: "+f);}'
+          export PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/plotflow-browser/node_modules/playwright/index.mjs"
+          node tools/browser-isp-detail-style.mjs
+      - name: Verify same-origin production build (no deployment)
+        if: github.event_name != 'push' || github.ref != 'refs/heads/qa/direct-staging-deploy'
+        env:
+          VITE_GOOGLE_DRIVE_CLIENT_ID: ${{ vars.PLOTFLOW_GOOGLE_DRIVE_CLIENT_ID }}
+        run: node tools/build-private-state-production.mjs
       - name: Package the verified production build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/direct-production-deploy'
         run: |
           payload="$RUNNER_TEMP/plotflow-production-bundle"
           mkdir -p "$payload"
-          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc", "utf8")); if (c.name !== "plotflow-workspace-production" || c.workers_dev !== false || c.preview_urls !== false || c.assets?.directory !== "./dist" || c.main !== "workers/production.mjs") process.exit(1)'
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc", "utf8")); if (c.name !== "plotflow-workspace-production" || c.workers_dev !== false || c.preview_urls !== false || c.assets?.directory !== "./dist" || c.main !== "workers/production.mjs" || c.services?.length !== 1 || c.services[0]?.binding !== "STATE_API" || c.services[0]?.service !== "plotflow-state-api-staging") process.exit(1)'
           test -f dist/site/index.html
-          tar -czf "$payload/production.tar.gz" -C "$GITHUB_WORKSPACE" app/dist app/wrangler.production.jsonc app/workers/production.mjs app/workers/sheet-tabs.mjs app/src/product/projectCatalog.js app/src/project/ProjectProfile.js services/state-api/src/auth.js
+          node -e 'require("fs").writeFileSync("dist/site/plotflow-release.json", JSON.stringify({environment:"production",commit:process.env.GITHUB_SHA}))'
+          tar -czf "$payload/production.tar.gz" -C "$GITHUB_WORKSPACE" app/dist app/wrangler.production.jsonc app/workers/production.mjs app/workers/sheet-tabs.mjs app/src/product/projectCatalog.js app/src/product/featureFlags.js app/src/project/ProjectProfile.js app/src/projects services/state-api/src/auth.js
           printf '%s\n' "$GITHUB_SHA" > "$payload/source-commit.txt"
           cd "$payload"
           sha256sum production.tar.gz > production.tar.gz.sha256
           sha256sum -c production.tar.gz.sha256
       - name: Save the verified production bundle
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/direct-production-deploy'
         uses: actions/upload-artifact@v6
         with:
           name: plotflow-production-build
           path: ${{ runner.temp }}/plotflow-production-bundle/
+          compression-level: 0
+          retention-days: 2
+      - name: Verify dedicated staging build with same-origin State API (no deployment)
+        env:
+          VITE_PROJECT_STATE_URL: ''
+          VITE_STATE_API_BASE_URL: 'https://plotflow-ui-staging.phongtran7076.workers.dev'
+          VITE_GOOGLE_DRIVE_CLIENT_ID: ${{ vars.PLOTFLOW_GOOGLE_DRIVE_CLIENT_ID }}
+          VITE_CLOUD_PROJECT_ID: 'vinhomes-saigon-park'
+        run: node tools/build-private-state-staging.mjs
+      - name: Verify built staging public homepage (Chromium)
+        run: |
+          export PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/plotflow-browser/node_modules/playwright/index.mjs"
+          node tools/browser-public-homepage.mjs
+      - name: Security release gate
+        run: |
+          node --input-type=module -e 'import fs from "node:fs";for(const f of ["dependency-audit.json","dependency-audit-runtime.json"]){const v=JSON.parse(fs.readFileSync(f)).metadata?.vulnerabilities;if(!v||v.high||v.critical)throw Error("Unresolved high/critical findings: "+f);}'
+      - name: Detect State API runtime changes
+        id: state-api-change
+        if: github.event_name == 'push' && github.ref == 'refs/heads/qa/direct-staging-deploy'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BEFORE"
+          fi
+          changes=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- \
+            ../services/state-api/src ../services/state-api/wrangler.jsonc \
+            ../services/state-api/package.json ../services/state-api/package-lock.json)
+          if [ -n "$changes" ]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Package the verified staging build
+        if: github.event_name != 'push' || github.ref == 'refs/heads/qa/direct-staging-deploy'
+        run: |
+          bundle="$RUNNER_TEMP/plotflow-staging-bundle"
+          mkdir -p "$bundle"
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist" || c.main !== "workers/staging.mjs" || c.services?.length !== 1 || c.services[0]?.binding !== "STATE_API" || c.services[0]?.service !== "plotflow-state-api-staging-isolated") process.exit(1)'
+          node -e 'require("fs").writeFileSync("dist/site/plotflow-release.json", JSON.stringify({environment:"staging",commit:process.env.GITHUB_SHA}))'
+          tar -czf "$bundle/staging.tar.gz" dist wrangler.jsonc workers/staging.mjs workers/cms-gateway.mjs src/product/projectCatalog.js src/product/featureFlags.js src/project/ProjectProfile.js src/projects
+          tar -C ../services/state-api -czf "$bundle/state-api.tar.gz" src wrangler.jsonc package.json package-lock.json
+          printf '%s\n' "$GITHUB_SHA" > "$bundle/source-commit.txt"
+          cd "$bundle"
+          sha256sum staging.tar.gz state-api.tar.gz > staging.tar.gz.sha256
+          sha256sum -c staging.tar.gz.sha256
+      - name: Save staging build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/qa/direct-staging-deploy'
+        uses: actions/upload-artifact@v6
+        with:
+          name: plotflow-staging-build
+          path: ${{ runner.temp }}/plotflow-staging-bundle/
           compression-level: 0
           retention-days: 2
       - name: Save QA reports
@@ -148,12 +250,140 @@ jobs:
             app/auto-lot-shape-samples/
             app/browser-check-output/browser-smoke-memory.json
             app/browser-check-output/detail-raster.json
+            app/browser-check-output/isp-detail-style.json
+            app/browser-check-output/isp-detail-*-price.png
             app/media-sync-plan.json
             app/media-optimization-report.json
             app/asset-audit-report.json
             app/dependency-audit.json
             app/dependency-audit-runtime.json
           retention-days: 7
+
+
+  deploy-staging:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/qa/direct-staging-deploy'
+    needs: media
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: plotflow-staging-deploy
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Download the build from this successful CI run
+        uses: actions/download-artifact@v5
+        with:
+          name: plotflow-staging-build
+          path: bundle
+      - name: Verify and unpack the bundle
+        run: |
+          test "$(cat bundle/source-commit.txt)" = "$GITHUB_SHA"
+          (cd bundle && sha256sum -c staging.tar.gz.sha256)
+          mkdir -p staging-build staging-state-api
+          tar -xzf bundle/state-api.tar.gz -C staging-state-api
+          tar -xzf bundle/staging.tar.gz -C staging-build
+          cd staging-build
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.jsonc", "utf8")); if (c.name !== "plotflow-ui-staging" || c.assets?.directory !== "./dist" || c.main !== "workers/staging.mjs" || c.services?.length !== 1 || c.services[0]?.binding !== "STATE_API" || c.services[0]?.service !== "plotflow-state-api-staging-isolated") process.exit(1)'
+          test -f dist/index.html
+          test -f workers/staging.mjs
+          node --input-type=module -e 'await import("./workers/staging.mjs")'
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("../staging-state-api/wrangler.jsonc", "utf8")); if (c.name !== "plotflow-state-api-staging-isolated" || c.keep_vars !== true || c.main !== "src/index.js") process.exit(1)'
+      - name: Install Wrangler without deployment credentials
+        run: npm install --prefix "$RUNNER_TEMP/plotflow-wrangler" --no-audit --no-fund wrangler@4.102.0
+      - name: Checkout exact CMS staging source
+        if: vars.PLOTFLOW_CMS_STAGING_DEPLOY == '1'
+        uses: actions/checkout@v5
+        with:
+          path: cms-source
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build isolated CMS Worker and Admin assets
+        if: vars.PLOTFLOW_CMS_STAGING_DEPLOY == '1'
+        run: |
+          test "$(git -C cms-source rev-parse HEAD)" = "$GITHUB_SHA"
+          (cd cms-source/app && npm ci --no-audit --no-fund && npx --no-install vite build --config vite.cms.config.js)
+          (cd cms-source/services/cms-api && npm ci --omit=dev --no-audit --no-fund && npm test)
+          test -f cms-source/services/cms-api/dist/index.html
+      - name: Recover verified ISP originals for private staging CMS assets
+        if: vars.PLOTFLOW_CMS_STAGING_DEPLOY == '1'
+        working-directory: cms-source/services/cms-api
+        run: node tools/recover-isp-originals.mjs
+      - name: Deploy CMS Worker (staging only; independent of gateway)
+        if: vars.PLOTFLOW_CMS_STAGING_DEPLOY == '1'
+        working-directory: cms-source/services/cms-api
+        env:
+          CMS_STAGING_MEDIA_ENABLED: ${{ vars.CMS_STAGING_MEDIA_ENABLED }}
+          CMS_STAGING_HYPERDRIVE_ID: ${{ vars.CMS_STAGING_HYPERDRIVE_ID }}
+          CMS_STAGING_ACCESS_TEAM_DOMAIN: ${{ vars.CMS_STAGING_ACCESS_TEAM_DOMAIN }}
+          CMS_STAGING_ACCESS_AUD: ${{ vars.CMS_STAGING_ACCESS_AUD }}
+          CMS_BOOTSTRAP_OWNER_EMAIL: ${{ secrets.CMS_BOOTSTRAP_OWNER_EMAIL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Missing staging deployment token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing staging account ID}"
+          node tools/configure-staging.mjs
+          "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.staging.generated.json --message "PlotFlow CMS staging CI $GITHUB_SHA"
+          if [ -n "$CMS_BOOTSTRAP_OWNER_EMAIL" ]; then
+            printf '%s' "$CMS_BOOTSTRAP_OWNER_EMAIL" | "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" secret put CMS_BOOTSTRAP_OWNER_EMAIL --config wrangler.staging.generated.json
+          fi
+      - name: Install isolated State API dependencies
+        if: needs.media.outputs.deploy_state_api == 'true'
+        working-directory: staging-state-api
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Deploy the updated State API Worker
+        if: needs.media.outputs.deploy_state_api == 'true'
+        working-directory: staging-state-api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --message "PlotFlow staging State API CI $GITHUB_SHA"
+      - name: Deploy to the staging UI Worker and measure time
+        working-directory: staging-build
+        env:
+          PLOTFLOW_CMS_STAGING_ENABLED: ${{ vars.PLOTFLOW_CMS_STAGING_ENABLED }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set this secret in the plotflow-staging-deploy environment}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set this variable in the plotflow-staging-deploy environment}"
+          # Optional CMS binding: only after isolated database and Worker are provisioned and verified.
+          node -e 'const fs=require("node:fs");const c=JSON.parse(fs.readFileSync("wrangler.jsonc","utf8"));if(c.name!=="plotflow-ui-staging"||c.services.length!==1)throw Error("Unexpected gateway target");if(process.env.PLOTFLOW_CMS_STAGING_ENABLED==="1"){c.services.push({binding:"CMS_API",service:"plotflow-cms-api-staging"});c.vars={...c.vars,PLOTFLOW_CMS_ENABLED:"1"};fs.writeFileSync("wrangler.jsonc",JSON.stringify(c,null,2));}'
+          start=$SECONDS
+          "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --message "PlotFlow staging CI $GITHUB_SHA"
+          printf 'Wrangler deploy duration: %s seconds. Deployed to the staging UI Worker.\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify deployed staging homepage and executable entry bundle
+        working-directory: staging-build
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { readFile } from "node:fs/promises";
+          const origin = "https://plotflow-ui-staging.phongtran7076.workers.dev";
+          const local = await readFile("dist/site/index.html", "utf8");
+          const path = local.match(/<script[^>]+src="([^"]+\.js)"/)?.[1];
+          assert.ok(path?.startsWith("/site/assets/"), "No public entry bundle found");
+          const expected = await readFile("dist" + path);
+          // Deploy propagation may briefly serve the previous HTML; retry the exact checks, never weaken them.
+          const verify = async () => {
+            const page = await fetch(origin + "/", {redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(10000)});
+            assert.equal(page.status, 200, "Public home HTTP status");
+            assert.ok((await page.text()).includes(path), "Deployed home references a different bundle");
+            const script = await fetch(origin + path, {redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(10000)});
+            assert.equal(script.status, 200, "Public entry bundle HTTP status");
+            assert.match(script.headers.get("content-type") || "", /(?:javascript|ecmascript)/i, "Entry bundle MIME type");
+            assert.ok(expected.equals(Buffer.from(await script.arrayBuffer())), "Deployed entry bundle differs from verified build");
+          };
+          for(let attempt=1;;attempt++){
+            try { await verify(); break; }
+            catch(error){ if(attempt===8)throw error; await new Promise(resolve=>setTimeout(resolve,5000)); }
+          }
+          console.log("Public staging HTML and executable JS entry verified.");
+          JS
 
 
   deploy-production:
@@ -163,10 +393,19 @@ jobs:
     timeout-minutes: 10
     environment: plotflow-production-deploy
     steps:
+      - name: Require explicit approval of the staging-tested source
+        env:
+          RELEASE_CANDIDATE: ${{ needs.media.outputs.release_candidate }}
+          APPROVED_CANDIDATE: ${{ vars.PLOTFLOW_APPROVED_STAGING_SHA }}
+        run: |
+          test -n "$RELEASE_CANDIDATE" && test "$RELEASE_CANDIDATE" = "$APPROVED_CANDIDATE" || {
+            echo "::error::Set PLOTFLOW_APPROVED_STAGING_SHA in the production environment to the reviewed staging SHA after API/data compatibility review."
+            exit 1
+          }
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
-      - name: Download the bundle from this successful CI run
+      - name: Download the verified production bundle
         uses: actions/download-artifact@v5
         with:
           name: plotflow-production-build
@@ -178,19 +417,18 @@ jobs:
           mkdir -p release-build
           tar -xzf bundle/production.tar.gz -C release-build
           cd release-build/app
-          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc", "utf8")); if (c.name !== "plotflow-workspace-production" || c.workers_dev !== false || c.preview_urls !== false || c.assets?.directory !== "./dist" || c.main !== "workers/production.mjs") process.exit(1)'
-          test -f dist/site/index.html
+          node -e 'const c = JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc", "utf8")); if (c.name !== "plotflow-workspace-production" || c.workers_dev !== false || c.preview_urls !== false || c.main !== "workers/production.mjs" || c.services?.length !== 1 || c.services[0]?.service !== "plotflow-state-api-staging") process.exit(1)'
+          test -f dist/site/plotflow-release.json
+          node --input-type=module -e 'await import("./workers/production.mjs")'
       - name: Install Wrangler without deployment credentials
         run: npm install --prefix "$RUNNER_TEMP/plotflow-wrangler" --no-audit --no-fund wrangler@4.102.0
-      - name: Deploy the verified production bundle
+      - name: Deploy the approved production UI (never the staging State API)
         working-directory: release-build/app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
         run: |
-          : "${CLOUDFLARE_API_TOKEN:?Set this secret in the plotflow-production-deploy environment}"
-          : "${CLOUDFLARE_ACCOUNT_ID:?Set this variable in the plotflow-production-deploy environment}"
-          start=$SECONDS
+          : "${CLOUDFLARE_API_TOKEN:?Missing production token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing production account}"
           "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.production.jsonc --message "PlotFlow production CI $GITHUB_SHA"
-          printf 'Wrangler production deploy duration: %s seconds.\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"

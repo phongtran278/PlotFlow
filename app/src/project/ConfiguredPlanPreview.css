@@ -1,0 +1,6 @@
+.pf-cw-plan-controls{display:flex;align-items:end;flex-wrap:wrap;gap:var(--pf-space-2);margin-block:var(--pf-space-3)}
+.pf-cw-plan-image{position:relative;width:100%;margin-block:var(--pf-space-3)}
+.pf-cw-plan-image img{display:block;width:100%;height:auto;cursor:crosshair}
+.pf-cw-marker{position:absolute;transform:translate(-50%,-50%);padding:var(--pf-space-1) var(--pf-space-2);border:1px solid var(--pf-line);border-radius:var(--pf-radius-pill);background:var(--pf-brand-accent);color:var(--pf-surface);font:inherit;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.pf-cw-marker[data-movable="true"]{cursor:grab;touch-action:none;user-select:none}
+.pf-cw-marker[data-dragging="true"]{cursor:grabbing;z-index:1}

@@ -1,0 +1,265 @@
+.isp-poster{width:1152px;background:var(--pf-surface-raised);color:var(--pf-ink-2);font-family:var(--isp-body-font);font-size:24px}.isp-poster *{box-sizing:border-box}.isp-asset{display:flex;align-items:center;justify-content:center;text-align:center;background:var(--pf-surface-soft);border:1px dashed var(--pf-muted-soft);overflow:hidden;color:var(--pf-muted);min-height:0;min-width:0}.isp-asset>div{display:flex;flex-direction:column;gap:8px;align-items:center;padding:14px}.isp-asset strong{font-size:25px;line-height:1.1}.isp-asset small{font-size:18px;font-weight:400;color:var(--pf-muted)}.isp-placeholder-icon{display:block;width:100px;height:50px;border:2px solid var(--pf-muted-soft);position:relative;overflow:hidden}.isp-asset.loaded{border:none;background:transparent}.isp-asset img{width:100%;height:100%;object-fit:contain;display:block}.isp-poster-header{height:174px;background:var(--pf-surface-raised)}.isp-hero{height:669px;position:relative}.isp-hero>.isp-asset{height:100%;width:100%}.isp-hero>.isp-asset img{object-fit:contain}.isp-ribbon{position:absolute;left:48px;top:0;width:146px;height:172px;background:var(--pf-surface-soft);clip-path:polygon(0 0,100% 0,100% 100%,50% 81%,0 100%);color:var(--pf-ink-2);text-align:center;padding:28px 4px 0;font-weight:800}.isp-ribbon span{font-size:20px}.isp-ribbon b{font-size:65px;display:block;line-height:1.1;overflow-wrap:anywhere}.isp-info{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:12px;padding:34px 39px 27px;background:var(--pf-surface-soft)}.isp-code,.isp-fact{border-radius:5px;overflow:hidden;background:var(--pf-surface-raised);min-height:111px;display:flex;flex-direction:column;justify-content:center;text-align:center;min-width:0}.isp-code{font-family:var(--isp-code-font);font-size:var(--isp-code-size);font-weight:700;line-height:1.05;letter-spacing:-.045em;color:var(--pf-ink);overflow-wrap:anywhere}.isp-fact span{background:var(--pf-surface-soft);color:var(--pf-muted);font-size:18px;font-weight:500;padding:12px 3px;line-height:19px}.isp-fact b{flex:1;display:flex;align-items:center;justify-content:center;font-size:var(--isp-fact-size);font-weight:700;padding:5px 4px;line-height:1.12;overflow-wrap:anywhere}.isp-fact.view b{font-size:var(--isp-view-size);font-weight:600}.isp-poster-body{padding:35px 29px 31px;background:var(--pf-surface)}.isp-price-grid{display:flex;flex-direction:column;gap:14px;margin-bottom:25px}.isp-price-row{display:flex;gap:14px}.isp-price{flex:1;min-width:0;padding:16px 12px;background:var(--pf-surface-raised);border:1px solid var(--pf-line);border-radius:8px;display:flex;flex-direction:column;justify-content:center;text-align:center;align-items:center;color:var(--pf-ink);gap:7px;overflow-wrap:anywhere}.isp-price span{font-size:26px;font-weight:600;line-height:1.12}.isp-price b{font-size:var(--isp-multi-price);font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.025em;max-width:100%;overflow-wrap:anywhere}.isp-price small{font-size:16px;line-height:1.2;display:block}.isp-price-grid.single .isp-price{flex-direction:row;min-height:123px;gap:26px}.isp-price-heading{min-width:0;flex:1}.isp-price-grid.single span{font-size:42px}.isp-price-grid.single b{font-size:var(--isp-single-price);flex:1.65;max-width:65%}.isp-art-media{display:grid;grid-template-columns:493fr 235fr 313fr;gap:15px;height:403px;margin:0 10px}.isp-art-media>.isp-asset,.isp-interior-col>.isp-asset{border-radius:12px}.isp-interior-col{display:grid;grid-template-rows:1fr 1fr;gap:14px;min-height:0}.isp-amenities{height:250px}.isp-policy{height:163px;background:var(--pf-surface-soft)}.isp-asset.isp-poster-header img,.isp-asset.isp-amenities img,.isp-asset.isp-policy img{object-fit:contain}
+
+/* Artwork-only wireframe slots. Workspace chrome belongs to WorkspaceFrames and WorkspaceDesignSystem. */
+.isp-placeholder-icon::before,.isp-placeholder-icon::after{content:"";position:absolute;left:50%;top:50%;width:120%;height:2px;background:var(--pf-muted-soft);transform-origin:center}
+.isp-placeholder-icon::before{transform:translate(-50%,-50%) rotate(28deg)}
+.isp-placeholder-icon::after{transform:translate(-50%,-50%) rotate(-28deg)}
+.isp-ribbon{padding-top:24px}.isp-ribbon span{font-size:18px;display:block;white-space:nowrap;line-height:1.25}.isp-ribbon b{font-size:60px;line-height:1.05;white-space:nowrap}
+
+/* Full-width strips follow the supplied artwork, including its original margins. */
+.isp-poster .isp-asset.loaded:is(.isp-poster-header,.isp-amenities,.isp-policy),
+.isp-poster .isp-asset.loaded:is(.isp-poster-header,.isp-amenities,.isp-policy)>img {
+ display:block;width:100%;height:auto;
+}
+.isp-poster .isp-ribbon.has-art {
+ background:transparent;clip-path:none;color:var(--pf-ink);padding-top:27px;
+}
+.isp-ribbon.has-art>img {
+ position:absolute;left:-13.94%;top:-4.6%;width:127.88%;max-width:none;height:auto;
+ clip-path:polygon(10.95% 4.3%,89.05% 4.3%,89.05% 95.65%,50% 76.65%,10.95% 95.65%);
+}
+.isp-ribbon.has-art :is(span,b){position:relative}
+
+/* Imperia Sensa Park art direction — owner reference, 1152 × 2048 base.
+   Project-bound only; the neutral configured poster and shared workspace stay unchanged. */
+.isp-poster.is-isp-branded {
+ background:var(--pf-isp-poster-paper);
+ color:var(--pf-isp-poster-ink);
+ font-family:var(--isp-body-font);
+ font-synthesis:none;
+ text-rendering:geometricPrecision;
+}
+/* The source header is 2048×568. At 1152px wide the logos/headline fit
+   inside the 174px reference band after trimming only its white margins. */
+.isp-poster.is-isp-branded .isp-poster-header:not(.loaded),
+.isp-poster.is-isp-branded .isp-poster-header.loaded.is-reference-strip {
+ position:relative;
+ height:174px;
+ background:var(--pf-isp-poster-paper);
+}
+.isp-poster.is-isp-branded .isp-poster-header.loaded.is-reference-strip > img {
+ position:absolute;
+ top:-63px;
+ left:0;
+ width:100%;
+ height:auto;
+}
+.isp-poster.is-isp-branded .isp-ribbon {
+ color:var(--pf-isp-poster-paper);
+ background:var(--pf-isp-poster-discount);
+ padding-top:25px;
+}
+.isp-poster.is-isp-branded .isp-ribbon.has-art {background:transparent}
+.isp-poster.is-isp-branded .isp-ribbon span {font-size:20px;font-weight:700;line-height:1.15}
+.isp-poster.is-isp-branded .isp-ribbon b {font-weight:700;line-height:1.05;margin-top:4px}
+.isp-poster.is-isp-branded .isp-info {
+ background:linear-gradient(90deg,var(--pf-isp-poster-olive-left),var(--pf-isp-poster-olive-right));
+ padding:35px 39px 27px;
+ grid-template-columns:2fr repeat(4,minmax(0,1fr));
+ gap:12px;
+}
+.isp-poster.is-isp-branded :is(.isp-code,.isp-fact) {
+ background:var(--pf-isp-poster-paper);
+ min-height:113px;
+ border-radius:5px;
+}
+.isp-poster.is-isp-branded .isp-code {
+ color:var(--pf-isp-poster-code-ink);
+ font-weight:700;
+ line-height:1.02;
+ letter-spacing:-.035em;
+ padding:0 6px;
+}
+.isp-poster.is-isp-branded .isp-fact span {
+ background:var(--pf-isp-poster-fact-head);
+ color:var(--pf-isp-poster-paper);
+ font-size:18px;
+ font-weight:500;
+ padding:12px 2px;
+ line-height:20px;
+}
+.isp-poster.is-isp-branded .isp-fact b {
+ color:var(--pf-isp-poster-ink);
+ font-weight:700;
+ line-height:1.10;
+}
+.isp-poster.is-isp-branded .isp-fact.view b {
+ font-weight:600;
+ text-transform:uppercase;
+ line-height:1.12;
+}
+.isp-poster.is-isp-branded .isp-poster-body {
+ padding:35px 29px 31px;
+ background:linear-gradient(180deg,var(--pf-isp-poster-cream) 16%,var(--pf-isp-poster-cream-mid) 48%,var(--pf-isp-poster-olive-left) 100%);
+}
+.isp-poster.is-isp-branded .isp-price-grid {gap:14px;margin-bottom:25px}
+.isp-poster.is-isp-branded .isp-price {
+ background:var(--pf-isp-poster-price-bg);
+ border:0;
+ border-radius:18px;
+ color:var(--pf-isp-poster-price-text);
+ padding:13px 12px;
+ min-height:123px;
+ gap:5px;
+}
+.isp-poster.is-isp-branded .isp-price span {font-size:27px;font-weight:600;line-height:1.12}
+.isp-poster.is-isp-branded .isp-price b {
+ display:block;
+ font-weight:700;
+ line-height:1.05;
+ letter-spacing:-.018em;
+ max-width:100%;
+ overflow-wrap:anywhere;
+}
+.isp-poster.is-isp-branded .isp-price small {
+ font-size:17px;
+ font-weight:500;
+ line-height:1.22;
+ letter-spacing:.015em;
+ overflow-wrap:anywhere;
+}
+.isp-poster.is-isp-branded .isp-price-grid.single .isp-price {
+ display:grid;
+ grid-template-columns:minmax(0,2fr) minmax(0,3fr);
+ align-items:center;
+ padding:12px 28px;
+ gap:18px;
+}
+.isp-poster.is-isp-branded .isp-price-grid.single .isp-price-heading {width:100%;min-width:0}
+.isp-poster.is-isp-branded .isp-price-grid.single span {font-size:49px;line-height:1.05}
+.isp-poster.is-isp-branded .isp-price-grid.single small {margin-top:5px;font-size:17px}
+.isp-poster.is-isp-branded .isp-price-grid.single b {width:100%;max-width:none;min-width:0}
+.isp-poster.is-isp-branded .isp-price-row[data-columns="3"] .isp-price span {font-size:23px}
+.isp-poster.is-isp-branded .isp-art-media {grid-template-columns:minmax(0,493fr) minmax(0,235fr) minmax(0,313fr);height:403px;gap:15px}
+.isp-poster.is-isp-branded .isp-art-media > .pf-master-plan {
+ align-self:stretch;
+ height:100%;
+ min-height:0;
+ background:var(--pf-isp-poster-paper);
+ border-radius:12px;
+}
+/* Keep the image and its SVG polygon in the same centered contain rectangle. */
+.isp-poster.is-isp-branded .isp-art-media > .pf-master-plan > img {object-fit:contain}
+.isp-poster.is-isp-branded .isp-art-media > .isp-asset.loaded {background:var(--pf-isp-poster-paper)}
+.isp-poster.is-isp-branded .isp-interior-col > .isp-asset.loaded > img {object-fit:cover}
+.isp-poster.is-isp-branded .isp-amenities.loaded {height:auto}
+/* Preserve policy art proportions; trim empty margins and blend its white ground. */
+.isp-poster.is-isp-branded .isp-policy:not(.loaded),
+.isp-poster.is-isp-branded .isp-policy.loaded.is-reference-strip {
+ position:relative;
+ height:162px;
+ background:var(--pf-isp-poster-policy-bg);
+}
+.isp-poster.is-isp-branded .isp-policy.loaded.is-reference-strip > img {
+ position:absolute;
+ top:-8px;
+ left:0;
+ width:100%;
+ height:auto;
+ mix-blend-mode:multiply;
+}
+
+/* Canonical 3D perspective highlight overlay (preview + PNG export). */
+.pf-hero-perspective {
+ position:relative;
+}
+.pf-hero-highlight-overlay {
+ position:absolute;
+ inset:0;
+ width:100%;
+ height:100%;
+ display:block;
+ pointer-events:none;
+}
+.pf-hero-highlight-overlay.is-interactive {
+ pointer-events:auto;
+}
+.pf-hero-guide-unit {
+ cursor:pointer;
+ outline:0;
+}
+.pf-hero-guide-polygon {
+ fill:var(--pf-hero-guide-fill);
+ stroke:var(--pf-hero-guide-stroke);
+ fill-opacity:.38;
+ stroke-linejoin:round;
+ transition:fill-opacity 120ms ease,stroke-width 120ms ease;
+}
+.pf-hero-guide-polygon[data-unit-type="studio"] { fill:var(--pf-hero-type-studio); stroke:var(--pf-hero-type-studio); }
+.pf-hero-guide-polygon[data-unit-type="1pn"] { fill:var(--pf-hero-type-1pn); stroke:var(--pf-hero-type-1pn); }
+.pf-hero-guide-polygon[data-unit-type="2pn"] { fill:var(--pf-hero-type-2pn); stroke:var(--pf-hero-type-2pn); }
+.pf-hero-guide-polygon[data-unit-type="2pn+"] { fill:var(--pf-hero-type-2pn-plus); stroke:var(--pf-hero-type-2pn-plus); }
+.pf-hero-guide-polygon[data-unit-type="3pn"] { fill:var(--pf-hero-type-3pn); stroke:var(--pf-hero-type-3pn); }
+.pf-hero-guide-polygon[data-unit-type="duplex"] { fill:var(--pf-hero-type-duplex); stroke:var(--pf-hero-type-duplex); }
+.pf-hero-guide-unit:hover .pf-hero-guide-polygon,
+.pf-hero-guide-unit:focus-visible .pf-hero-guide-polygon {
+ fill-opacity:.76;
+ stroke:var(--pf-isp-poster-paper);
+}
+.pf-hero-highlight-polygon {
+ stroke-linejoin:round;
+ stroke-linecap:round;
+ pointer-events:none;
+}
+.pf-hero-legend {
+ display:flex;
+ flex-wrap:wrap;
+ gap:6px 10px;
+ font-size:12px;
+ color:var(--pf-ink-2);
+}
+.pf-hero-legend-item {
+ display:inline-flex;
+ align-items:center;
+ gap:5px;
+}
+.pf-hero-legend-dot {
+ width:9px;
+ height:9px;
+ border-radius:999px;
+ display:inline-block;
+}
+.pf-hero-legend-dot[data-unit-type="studio"] { background:var(--pf-hero-type-studio); }
+.pf-hero-legend-dot[data-unit-type="1pn"] { background:var(--pf-hero-type-1pn); }
+.pf-hero-legend-dot[data-unit-type="2pn"] { background:var(--pf-hero-type-2pn); }
+.pf-hero-legend-dot[data-unit-type="2pn+"] { background:var(--pf-hero-type-2pn-plus); }
+.pf-hero-legend-dot[data-unit-type="3pn"] { background:var(--pf-hero-type-3pn); }
+.pf-hero-legend-dot[data-unit-type="duplex"] { background:var(--pf-hero-type-duplex); }
+.pf-spotlight-panel {
+ display:grid;
+ gap:8px;
+ padding:10px;
+ border:1px solid var(--pf-line);
+ border-radius:10px;
+ background:var(--pf-surface);
+}
+.pf-spotlight-presets {
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:6px;
+}
+.pf-spotlight-slider {
+ display:grid;
+ gap:3px;
+ font-size:12px;
+ color:var(--pf-ink-2);
+}
+.pf-spotlight-slider-head {
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:8px;
+}
+.pf-spotlight-slider-head strong {
+ color:var(--pf-ink);
+ font-weight:600;
+ font-variant-numeric:tabular-nums;
+}
+.pf-spotlight-slider input[type="range"] {
+ width:100%;
+ margin:0;
+ accent-color:var(--pf-brand-accent);
+ cursor:pointer;
+}
+
+

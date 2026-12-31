@@ -2,7 +2,28 @@
 
 :root {
   /* PlotFlow visual source of truth. System UI follows the host platform; brand/editorial type remains available. */
+  --pf-workspace-view-duration: 220ms;
+  --pf-picker-duration: 180ms;
+  --pf-picker-offset: -6px;
+  --pf-workspace-glass: linear-gradient(180deg, #fffdf0da, #e7f7efac);
+  --pf-workspace-glass-filter: blur(7px) saturate(150%);
+  --pf-workspace-glass-border: #e8fff2aa;
+  --pf-workspace-glass-shadow: inset 0 1px 0 #fffdf4, 0 7px 18px #142d2f33;
+  --pf-workspace-grid-columns: 12;
+  --pf-workspace-grid-stage-span: 9;
+  --pf-workspace-grid-rail-span: 3;
+  --pf-workspace-grid-poster-span: 6;
+  --pf-workspace-grid-columns-tablet: 8;
+  --pf-workspace-grid-stage-span-tablet: 5;
+  --pf-workspace-grid-columns-mobile: 4;
+  --pf-workspace-grid-gutter: 24px;
+  --pf-workspace-grid-margin: 32px;
+  --pf-workspace-grid-gutter-tablet: 16px;
+  --pf-workspace-grid-margin-tablet: 24px;
+  --pf-workspace-grid-gutter-mobile: 12px;
+  --pf-workspace-grid-margin-mobile: 16px;
   --pf-brand-accent: #0f7a64;
+  --pf-brand-accent-hover: #0d6e5a;
   --pf-brand-accent-soft: #e6f1ed;
   --pf-bg-canvas: #f5f4f1;
   --pf-surface: #f8f9f7;
@@ -71,6 +92,7 @@
   --pf-shadow-card: 0 16px 42px rgba(25, 31, 38, 0.06);
   --pf-shadow-floating: 0 24px 70px rgba(20, 25, 30, 0.08);
   --pf-shadow-popover: 0 18px 48px rgba(20, 25, 30, 0.14);
+  --pf-dialog-backdrop: rgba(16, 37, 27, 0.38);
 
   --pf-glass-fill: linear-gradient(138deg, rgba(255, 255, 255, 0.70), rgba(248, 250, 249, 0.42));
   --pf-glass-fill-strong: linear-gradient(138deg, rgba(255, 255, 255, 0.80), rgba(246, 249, 247, 0.52));
@@ -104,4 +126,36 @@
   --pf-leading-heading: 1.08;
   --pf-tracking-heading: -0.016em;
   --pf-tracking-display: -0.024em;
+
+  /* Imperia artwork palette: consumed only by its project-scoped poster, never shell controls. */
+  --pf-isp-poster-olive-left: #b5c184;
+  --pf-isp-poster-olive-right: #c7d195;
+  --pf-isp-poster-cream: #eef5c9;
+  --pf-isp-poster-ink: #414b43;
+  --pf-isp-poster-fact-head: #4c5539;
+  --pf-isp-poster-price-bg: #384d3b;
+  --pf-isp-poster-code-ink: #cb7d2c;
+  --pf-isp-poster-paper: #fff;
+  --pf-isp-poster-discount: #ff8119;
+  --pf-isp-poster-cream-mid: #e8efbf;
+  --pf-isp-poster-price-text: #f9fff1;
+  --pf-isp-poster-policy-bg: #f3f1d6;
+
+  /* 3D perspective apartment highlight tokens (shared across Detail preview & PNG export). */
+  --pf-hero-highlight-fill: rgba(224, 0, 0, 0.28);
+  --pf-hero-highlight-stroke: #e00000;
+  --pf-hero-highlight-glow: rgba(224, 0, 0, 0.55);
+  --pf-hero-guide-fill: rgba(255, 255, 255, 0.12);
+  --pf-hero-guide-stroke: rgba(255, 255, 255, 0.62);
+  --pf-hero-guide-hover-fill: rgba(255, 255, 255, 0.38);
+  --pf-hero-type-studio: #06b6d4;
+  --pf-hero-type-1pn: #84cc16;
+  --pf-hero-type-2pn: #3b82f6;
+  --pf-hero-type-2pn-plus: #a855f7;
+  --pf-hero-type-3pn: #f59e0b;
+  --pf-hero-type-duplex: #ec4899;
+  --pf-hero-beam-start: #ffe45e;
+  --pf-hero-beam-mid: #f7c948;
+  --pf-hero-beam-end: #ffd166;
+  --pf-hero-beam-core: #ffffff;
 }

@@ -1,4 +1,6 @@
 import { createDesignDraft } from "./DesignDraft.js";
+import { captureDesignScope, designScopeKey, discardDesignScope, isOverviewDesignKey } from "./DesignSaveScope.js";
+import { runQueuedDesignSave } from "./DesignSaveRequest.js";
 import { isDesignStorageKey } from "../../../services/state-api/src/design-storage.js";
 import { canUseLegacyProjectStorage, isProjectCloudKey, validateCloudSnapshot, mergeProjectCloudStorage, reconcileProjectStorage, collectVspUnitChanges, recoverMissingProjectDraft } from "./ProjectCloudScope.js";
 
@@ -7,7 +9,6 @@ const CLOUD_PROJECT_ID = import.meta.env.VITE_CLOUD_PROJECT_ID || "vinhomes-saig
 const STATE_API_BASE_URL = (import.meta.env.VITE_STATE_API_BASE_URL || "").replace(/\/$/, "");
 // Staging and production use their own origin and Access application.
 const STAGING_UI_ORIGIN = "https://plotflow-ui-staging.phongtran7076.workers.dev";
-const STAGING_API_ORIGIN = "https://plotflow-state-api-staging.phongtran7076.workers.dev";
 const PRODUCTION_ORIGIN = "https://plotflow.phongtran.tech";
 const browserOrigin = typeof window !== "undefined" ? window.location.origin : "";
 const cloudflareHost = typeof window !== "undefined" && window.location.hostname.endsWith(".workers.dev");
@@ -18,7 +19,7 @@ const productionHost = browserOrigin === PRODUCTION_ORIGIN;
 const privateWorkspace = stagingHost || (productionBuild && productionHost);
 const API_MODE = Boolean(STATE_API_BASE_URL) && (productionBuild
   ? productionHost && STATE_API_BASE_URL === PRODUCTION_ORIGIN && !CLOUD_STATE_URL
-  : !stagingBuild && !cloudflareHost || stagingHost && [STAGING_UI_ORIGIN, STAGING_API_ORIGIN].includes(STATE_API_BASE_URL) && !CLOUD_STATE_URL);
+  : !stagingBuild && !cloudflareHost || stagingHost && STATE_API_BASE_URL === STAGING_UI_ORIGIN && !CLOUD_STATE_URL);
 const LEGACY_ENABLED = Boolean(CLOUD_STATE_URL) && !cloudflareHost && !stagingBuild && !productionBuild;
 const STATE_API_URL = API_MODE ? `${STATE_API_BASE_URL}/v1/projects/${encodeURIComponent(CLOUD_PROJECT_ID)}/state` : "";
 const TRANSPORT = (API_MODE || stagingBuild || productionBuild) ? "state-api" : "legacy";
@@ -70,28 +71,85 @@ let writeBlocked = false;
 let bootstrapComplete = false;
 let migrationReviewAvailable = false;
 const designDraft = createDesignDraft();
+const posters = designDraft.posters;
+let activePoster = null;
+let designView = { mode: "detail", projectId: CLOUD_PROJECT_ID, inventoryId: "", group: "", inventoryLabel: "" };
+let designSaveScope = 0;
+const savedByScope = new Map();
+function designContext() { return { ...designView, poster: activePoster }; }
+export function setDesignDraftView(view) {
+  const previous = designScopeKey(designContext());
+  designView = view;
+  if (previous !== designScopeKey(designContext())) { designSaveScope += 1; designConflicts = []; }
+  notifyDesignDraft();
+}
+export function setDesignDraftPoster(code) {
+  const previous = designScopeKey(designContext());
+  activePoster = code;
+  if (previous !== designScopeKey(designContext())) { designSaveScope += 1; designConflicts = []; }
+  notifyDesignDraft();
+}
+function draftFor(key) { return posters.handles(key) ? posters : designDraft; }
 const DESIGN_SAVE_META = "plotflow-design-save-meta-v1";
 let designSaveSupported = false;
 let designSaveInProgress = false;
+let designSaveRequested = false;
+let designSaveWaiting = false;
+let designConflicts = [];
+let failedDraftArchive = false;
+function manualSaveAllowed() {
+  // A same-origin cache event stops general writes, but a versioned design
+  // patch can still be checked against the authoritative cloud snapshot.
+  return !writeBlocked || window.__plotflowCloudStateStatus?.status === "version_conflict";
+}
 
 export function usesManualDesignSave() {
   return VSP_WORKSPACE && (stagingHost || productionHost) && designSaveSupported;
 }
 
 function notifyDesignDraft() {
+  if (usesManualDesignSave() && bootstrapComplete && !designSaveInProgress) {
+    try {
+      const { shared, batch } = captureDesignScope(designDraft, designContext());
+      designConflicts = [
+        ...designDraft.plan(remoteStorage, shared).conflicts,
+        ...posters.plan(remoteStorage, batch).conflicts,
+      ];
+    } catch { /* Preserve the existing review if an opaque legacy map cannot be parsed. */ }
+  }
   window.dispatchEvent(new Event("plotflow-design-draft"));
 }
 
+function readProjectSaveMeta() {
+  const raw = remoteStorage?.[DESIGN_SAVE_META]
+    || (typeof window !== "undefined" ? window.localStorage?.getItem(DESIGN_SAVE_META) : null);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && parsed.by && parsed.at ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getDesignDraftStatus() {
-  let lastSaved = null;
-  try { lastSaved = JSON.parse(remoteStorage[DESIGN_SAVE_META] || "null"); }
-  catch { /* Older projects may not have save metadata. */ }
-  return { dirty: designDraft.dirty(), saving: designSaveInProgress, lastSaved,
-    writable: bootstrapComplete && !writeBlocked && cloudRole !== null && cloudRole !== "viewer" };
+  const context = designContext();
+  const { shared, batch } = captureDesignScope(designDraft, context);
+  const dirty = Boolean(shared.size || batch.size);
+  return { dirty, saving: designSaveInProgress, requesting: designSaveRequested, waiting: designSaveWaiting,
+    context, scope: designSaveScope, conflicts: designConflicts, failedDraftArchive,
+    allDirty: designDraft.dirty() || posters.dirty(),
+    overviewDirty: designDraft.dirty(isOverviewDesignKey),
+    otherDirty: context.mode === "overview"
+      ? designDraft.dirty(key => !isOverviewDesignKey(key)) || posters.dirty()
+      : designDraft.dirty(isOverviewDesignKey) || (posters.dirty() && !batch.size),
+    lastSaved: savedByScope.get(designScopeKey(context)) || null,
+    projectLastSaved: readProjectSaveMeta(),
+    writable: context.projectId === CLOUD_PROJECT_ID && Boolean(designScopeKey(context)) && bootstrapComplete && manualSaveAllowed() && cloudRole !== null && cloudRole !== "viewer" };
 }
 // Only expose bounded, non-sensitive diagnostic codes, never response bodies or URLs.
-function cloudLoadFailure(code) {
-  return Object.assign(new Error("Cloud state load failed: " + code), { cloudDiagnostic: code });
+function cloudLoadFailure(code, retryable = false) {
+  return Object.assign(new Error("Cloud state load failed: " + code), { cloudDiagnostic: code, retryable });
 }
 function notifyState(status, diagnostic = null, conflicts = []) {
   if (typeof window !== "undefined") {
@@ -153,31 +211,32 @@ function applyStorage(snapshot = {}) {
   }
 }
 
-async function readCloudState() {
+async function readCloudState({ timeoutMs = 15000 } = {}) {
   if (!API_MODE && !LEGACY_ENABLED) return null;
   let response;
   try {
     response = await fetch(API_MODE ? STATE_API_URL : CLOUD_STATE_URL, {
       method: "GET", cache: "no-store", credentials: API_MODE ? "include" : "same-origin",
-      ...(API_MODE ? { redirect: "error", signal: AbortSignal.timeout(15000) } : {}),
+      ...(API_MODE ? { redirect: "error", signal: AbortSignal.timeout(timeoutMs) } : {}),
     });
   } catch (error) {
     if (!API_MODE) throw error;
     throw cloudLoadFailure(error?.name === "TimeoutError" || error?.name === "AbortError"
-      ? "timeout" : "network_or_access");
+      ? "timeout" : "network_or_access", true);
   }
   if (!API_MODE && response.status === 404) throw new Error("Cloud snapshot missing; manual recovery required");
   if (!response.ok) {
     if (!API_MODE) throw new Error(`Cloud state GET failed (${response.status})`);
     const codes = { 401: "authentication_required", 403: "access_denied", 404: "endpoint_not_found",
       502: "storage_unavailable", 503: "service_unavailable" };
-    throw cloudLoadFailure(codes[response.status] || "http_error");
+    throw cloudLoadFailure(codes[response.status] || "http_error", [500, 502, 503, 504].includes(response.status));
   }
   let value;
   try {
     value = validateCloudSnapshot(await response.json(), CLOUD_PROJECT_ID);
   } catch (error) {
     if (!API_MODE) throw error;
+    if (error?.name === "TimeoutError" || error?.name === "AbortError") throw cloudLoadFailure("timeout", true);
     throw cloudLoadFailure("invalid_snapshot");
   }
   if (API_MODE) {
@@ -190,6 +249,21 @@ async function readCloudState() {
   unitRevisions = readUnitRevisions(value.unitRevisions, remoteEtag);
   remoteStorage = { ...value.storage };
   return value;
+}
+
+// Retry only an initial, read-only State API request. The existing version
+// reconciliation still runs once, after a validated snapshot arrives.
+const STARTUP_RETRY_DELAYS = [750, 1750];
+async function readCloudStateAtStartup() {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return { cloud: await readCloudState({ timeoutMs: attempt === 0 ? 15000 : 5000 }), retried: attempt > 0 };
+    } catch (error) {
+      if (!VSP_WORKSPACE || !error?.retryable || attempt >= STARTUP_RETRY_DELAYS.length) throw error;
+      notifyState("reconnecting");
+      await new Promise(resolve => window.setTimeout(resolve, STARTUP_RETRY_DELAYS[attempt]));
+    }
+  }
 }
 
 function scopedStorage(storage) {
@@ -421,12 +495,12 @@ function installStorageTracking() {
 
   Storage.prototype.getItem = function plotflowCloudGetItem(key) {
     const confirmed = nativeGetItem.call(this, key);
-    return isDraftEdit(this, key) ? designDraft.read(key, confirmed) : confirmed;
+    return isDraftEdit(this, key) ? draftFor(key).read(key, remoteStorage[key] ?? null) : confirmed;
   };
 
   Storage.prototype.setItem = function plotflowCloudSetItem(key, value) {
     if (isDraftEdit(this, key)) {
-      if (designDraft.set(key, nativeGetItem.call(this, key), String(value))) notifyDesignDraft();
+      if (draftFor(key).set(key, remoteStorage[key] ?? null, String(value))) notifyDesignDraft();
       return;
     }
     const tracked = this === window.localStorage && shouldShareKey(key);
@@ -437,7 +511,7 @@ function installStorageTracking() {
 
   Storage.prototype.removeItem = function plotflowCloudRemoveItem(key) {
     if (isDraftEdit(this, key)) {
-      if (designDraft.set(key, nativeGetItem.call(this, key), null)) notifyDesignDraft();
+      if (draftFor(key).set(key, remoteStorage[key] ?? null, null)) notifyDesignDraft();
       return;
     }
     const changed = this === window.localStorage && shouldShareKey(key) && this.getItem(key) !== null;
@@ -456,6 +530,7 @@ function installStorageTracking() {
   if (API_MODE && privateWorkspace) window.addEventListener("storage", (event) => {
     if (event.storageArea !== window.localStorage || (event.key !== null && !shouldShareKey(event.key))) return;
     if (usesManualDesignSave() && event.key && isDesignStorageKey(CLOUD_PROJECT_ID, event.key)) return;
+    if (usesManualDesignSave() && event.key && event.newValue === (remoteStorage[event.key] ?? null)) return;
     writeBlocked = true;
     window.clearTimeout(saveTimer);
     saveTimer = 0;
@@ -463,7 +538,7 @@ function installStorageTracking() {
   });
 
   if (usesManualDesignSave()) window.addEventListener("beforeunload", (event) => {
-    if (!designDraft.dirty()) return;
+    if (!designDraft.dirty() && !posters.dirty()) return;
     event.preventDefault();
     event.returnValue = "";
   });
@@ -479,9 +554,59 @@ function installStorageTracking() {
 
 let refreshingCloud = false;
 
+// Manual design changes live in the tab, never in the shared storage cache.
+// Adopt validated cloud design keys independently of that cache, and always
+// publish a view update when the confirmed revision changes—even when another
+// tab has already written the same bytes to localStorage.
+function adoptManualCloudSnapshot(snapshot, nextEtag, role) {
+  const base = scopedStorage(remoteStorage);
+  const local = collectStorage({ strict: true });
+  const latest = scopedStorage(snapshot.storage);
+  const nonDesign = source => Object.fromEntries(Object.entries(source)
+    .filter(([key]) => !isDesignStorageKey(CLOUD_PROJECT_ID, key)));
+  const baseOther = nonDesign(base), localOther = nonDesign(local), latestOther = nonDesign(latest);
+  const localOtherMatches = storageSignature(localOther) === storageSignature(latestOther);
+  let other = localOther;
+  if (!writeBlocked) {
+    const reconciled = reconcileProjectStorage(baseOther, localOther, latestOther);
+    if (reconciled.storage) other = reconciled.storage;
+    else {
+      writeBlocked = true;
+      window.clearTimeout(saveTimer);
+      saveTimer = 0;
+      notifyState("version_conflict");
+    }
+  } else if (localOtherMatches && window.__plotflowCloudStateStatus?.status === "version_conflict") {
+    writeBlocked = false;
+    migrationReviewAvailable = false;
+    notifyState("saved");
+  }
+  const next = { ...other, ...Object.fromEntries(Object.entries(latest)
+    .filter(([key]) => isDesignStorageKey(CLOUD_PROJECT_ID, key))) };
+  applyStorage(next);
+  if (storageSignature(collectStorage({ strict: true })) !== storageSignature(next)) {
+    writeBlocked = true;
+    notifyState("load_error", "local_cache_unavailable");
+    return false;
+  }
+  remoteStorage = { ...snapshot.storage };
+  remoteEtag = nextEtag;
+  unitRevisions = readUnitRevisions(snapshot.unitRevisions, nextEtag);
+  if (role) cloudRole = role;
+  rememberConfirmedCache(latest);
+  // Do not publish unsaved design drafts; the normal save queue continues to
+  // cover independent non-design changes only.
+  if (!writeBlocked && storageSignature(other) !== storageSignature(latestOther)) scheduleCloudSave();
+  notifyDesignDraft();
+  window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+  window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+  return true;
+}
+
 export async function refreshCloudProjectState(projectId, signal) {
+  const canReadWhileBlocked = usesManualDesignSave() && manualSaveAllowed();
   if (!VSP_WORKSPACE || projectId !== CLOUD_PROJECT_ID
-    || !bootstrapComplete || !remoteEtag || writeBlocked || saving || refreshingCloud) return false;
+    || !bootstrapComplete || !remoteEtag || (writeBlocked && !canReadWhileBlocked) || saving || refreshingCloud) return false;
   const baseEtag = remoteEtag;
   const base = scopedStorage(remoteStorage);
   refreshingCloud = true;
@@ -495,7 +620,8 @@ export async function refreshCloudProjectState(projectId, signal) {
     if (!nextEtag || nextEtag === baseEtag) return false;
     const snapshot = validateCloudSnapshot(await response.json(), CLOUD_PROJECT_ID);
     // Another save or a tab change may have completed while the GET was pending.
-    if (signal?.aborted || remoteEtag !== baseEtag || writeBlocked || saving) return false;
+    if (signal?.aborted || remoteEtag !== baseEtag || (writeBlocked && !canReadWhileBlocked) || saving) return false;
+    if (usesManualDesignSave()) return adoptManualCloudSnapshot(snapshot, nextEtag, response.headers.get("x-plotflow-state-role"));
 
     const latest = scopedStorage(snapshot.storage);
     const local = collectStorage({ strict: true });
@@ -624,7 +750,8 @@ function archiveLocalDraft(local) {
 }
 
 export async function useLatestCloudVersion() {
-  if (!VSP_WORKSPACE || !getCloudConflictReview() || saving || refreshingCloud) return false;
+  if (!VSP_WORKSPACE || saving || refreshingCloud || designSaveRequested ||
+      (!getCloudConflictReview() && window.__plotflowCloudStateStatus?.status !== "version_conflict")) return false;
   refreshingCloud = true;
   try {
     const local = collectStorage({ strict: true });
@@ -636,7 +763,7 @@ export async function useLatestCloudVersion() {
     archiveLocalDraft(local);
     const latest = scopedStorage(snapshot.storage);
     // Keep independent edits when we know what this browser previously saved.
-    const merged = confirmed
+    const merged = window.__plotflowCloudStateStatus?.status === "version_conflict" ? latest : confirmed
       ? reconcileProjectStorage(confirmed, local, latest, { designFields: true, archiveConflicts: true }).storage || latest
       : latest;
     applyStorage(merged);
@@ -676,7 +803,7 @@ export async function bootstrapCloudProjectState() {
 
   let recoveredLocalEdits = false;
   try {
-    const cloud = await readCloudState();
+    const { cloud, retried } = await readCloudStateAtStartup();
     const scoped = scopedStorage(cloud.storage);
     const local = collectStorage({ strict: API_MODE && privateWorkspace });
     const hasRemote = Object.keys(scoped).length > 0;
@@ -706,7 +833,7 @@ export async function bootstrapCloudProjectState() {
       if (usesManualDesignSave() && recovered) {
         for (const key of new Set([...Object.keys(next), ...Object.keys(scoped)])) {
           if (!isDesignStorageKey(CLOUD_PROJECT_ID, key) || next[key] === scoped[key]) continue;
-          designDraft.set(key, scoped[key] ?? null, next[key] ?? null);
+          draftFor(key).set(key, scoped[key] ?? null, next[key] ?? null);
           if (Object.hasOwn(scoped, key)) next[key] = scoped[key];
           else delete next[key];
         }
@@ -719,6 +846,7 @@ export async function bootstrapCloudProjectState() {
       }
       rememberConfirmedCache(scoped);
       if (archivedLegacyDraft || readCloudRecoveryDrafts().length) notifyState("recovery_archived");
+      else if (retried) notifyState("connected");
       recoveredLocalEdits = Boolean(recovered && storageSignature(recovered) !== storageSignature(scoped));
       if (hasRemote) console.info(`[PlotFlow] cloud project restored: ${CLOUD_PROJECT_ID}`);
     }
@@ -834,7 +962,7 @@ export function canEditUnitProfiles() {
 
 // Give in-flight writes a chance to finish before clearing the Access session.
 export async function prepareWorkspaceLogout() {
-  if (usesManualDesignSave() && designDraft.dirty()) return false;
+  if (usesManualDesignSave() && (designDraft.dirty() || posters.dirty())) return false;
   if (!bootstrapComplete || cloudRole === "viewer") return true;
   const deadline = Date.now() + 15000;
   while (saving && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
@@ -848,49 +976,146 @@ export async function prepareWorkspaceLogout() {
   return await writeCloudState() && synced();
 }
 
-export async function saveDesignDraft() {
+// One queued request per workspace; the captured scope prevents a delayed save
+// from committing a different poster if navigation changes the active unit.
+export async function requestDesignSave(choices = {}) {
+  if (designSaveRequested) return "busy";
+  if (!usesManualDesignSave()) return "unavailable";
+  designSaveRequested = true;
+  notifyDesignDraft();
+  try {
+    return await runQueuedDesignSave({
+      getContext: getDesignDraftStatus,
+      save: () => saveDesignDraft(choices),
+      wait: () => new Promise(resolve => window.setTimeout(resolve, 250)),
+      onWaiting: () => {
+        if (!designSaveWaiting) {
+          designSaveWaiting = true;
+          notifyDesignDraft();
+        }
+      },
+    });
+  } finally {
+    designSaveRequested = false;
+    designSaveWaiting = false;
+    notifyDesignDraft();
+  }
+}
+
+export async function saveDesignDraft(choices = {}) {
   if (!usesManualDesignSave() || !getDesignDraftStatus().writable || !designSaveSupported) return "unavailable";
   if (saving || refreshingCloud || designSaveInProgress) return "busy";
   const base = remoteStorage;
-  const pending = designDraft.prepare(base);
-  if (!pending) return "conflict";
-  if (!Object.keys(pending).length) return "empty";
+  const context = designContext();
+  const scopeKey = designScopeKey(context);
+  const { shared, batch } = captureDesignScope(designDraft, context);
+  if (!batch.size && !shared.size) return "empty";
   designSaveInProgress = true;
   saving = true;
+  designConflicts = [];
+  failedDraftArchive = false;
   notifyDesignDraft();
+  let outcome = "failed";
   try {
-    const response = await fetch(STATE_API_URL + "?design-save=1", {
+    let conflicts = [];
+    const plan = snapshot => {
+      const a = designDraft.plan(snapshot, shared, choices);
+      const b = posters.plan(snapshot, batch, choices);
+      conflicts = [...a.conflicts, ...b.conflicts];
+      if (designScopeKey(designContext()) === scopeKey) designConflicts = conflicts;
+      return { ...a.changes, ...b.changes };
+    };
+    let pending = plan(base);
+    if (conflicts.length) return outcome = "conflict";
+    const send = etag => fetch(STATE_API_URL + "?design-save=1", {
       method: "PUT", credentials: "include", cache: "no-store", redirect: "error",
       signal: AbortSignal.timeout(15000),
-      headers: { "Content-Type": "application/json", "If-Match": remoteEtag },
+      headers: { "Content-Type": "application/json", "If-Match": etag },
       body: JSON.stringify({ changes: pending }),
     });
-    if (response.status === 412) return "conflict";
-    if (!response.ok) return "failed";
+    let response = writeBlocked ? null : await send(remoteEtag);
+    if (!response || response.status === 412) {
+      const latest = await fetch(STATE_API_URL, { method: "GET", credentials: "include", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) });
+      if (!latest.ok) return outcome = "failed";
+      const tag = normalizeEtag(latest.headers.get("x-plotflow-state-etag"));
+      if (!tag) return outcome = "unconfirmed";
+      const snapshot = validateCloudSnapshot(await latest.json(), CLOUD_PROJECT_ID);
+      if (!adoptManualCloudSnapshot(snapshot, tag, latest.headers.get("x-plotflow-state-role"))) return outcome = "failed";
+      if (cloudRole === "viewer") return outcome = "unavailable";
+      pending = plan(snapshot.storage);
+      if (conflicts.length) return outcome = "conflict";
+      response = await send(tag);
+    }
+    if (response.status === 412) return outcome = "conflict";
+    if (!response.ok) return outcome = "failed";
     const etag = normalizeEtag(response.headers.get("x-plotflow-state-etag"));
     const state = validateCloudSnapshot(await response.json(), CLOUD_PROJECT_ID);
-    if (!etag || !state.storage[DESIGN_SAVE_META]) return "unconfirmed";
+    if (!etag || !state.storage[DESIGN_SAVE_META]) return outcome = "unconfirmed";
 
     const current = collectStorage({ strict: true });
     const savedKeys = scopedStorage(state.storage);
-    for (const key of Object.keys(pending)) {
+    // Adopt all confirmed design keys, not just the one just saved; otherwise
+    // refreshing another poster can retain an outdated shared map.
+    for (const key of new Set([...Object.keys(current), ...Object.keys(savedKeys)])) {
+      if (!isDesignStorageKey(CLOUD_PROJECT_ID, key)) continue;
       if (Object.hasOwn(savedKeys, key)) current[key] = savedKeys[key];
       else delete current[key];
+    }
+    // Never make an old non-design cache authoritative merely because a
+    // design patch succeeded. Preserve unsynced non-design edits separately.
+    const nonDesign = source => Object.fromEntries(Object.entries(scopedStorage(source))
+      .filter(([key]) => !isDesignStorageKey(CLOUD_PROJECT_ID, key)));
+    const previousNonDesign = nonDesign(remoteStorage);
+    const localNonDesign = nonDesign(current);
+    const savedNonDesign = nonDesign(savedKeys);
+    if (!writeBlocked && storageSignature(localNonDesign) === storageSignature(previousNonDesign)) {
+      for (const key of Object.keys(localNonDesign)) delete current[key];
+      Object.assign(current, savedNonDesign);
+    } else if (!writeBlocked && storageSignature(savedNonDesign) !== storageSignature(previousNonDesign) &&
+        storageSignature(localNonDesign) !== storageSignature(savedNonDesign)) {
+      writeBlocked = true;
+      window.clearTimeout(saveTimer);
+      saveTimer = 0;
+      notifyState("version_conflict");
     }
     applyStorage(current);
     remoteStorage = state.storage;
     remoteEtag = etag;
     unitRevisions = readUnitRevisions(state.unitRevisions, etag);
     rememberConfirmedCache(savedKeys);
-    designDraft.confirm(pending);
-    notifyState("saved");
+    designDraft.confirm(shared);
+    posters.confirm(batch);
+    try { savedByScope.set(scopeKey, JSON.parse(state.storage[DESIGN_SAVE_META])); }
+    catch { /* The server confirmed the save even if older metadata is malformed. */ }
+    if (!writeBlocked) notifyState("saved");
+    window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+    window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
     window.dispatchEvent(new CustomEvent("plotflow-cloud-state-saved", {
       detail: { projectId: CLOUD_PROJECT_ID, updatedAt: state.updatedAt },
     }));
-    return "saved";
+    return outcome = "saved";
   } catch {
-    return "failed";
+    return outcome = "failed";
   } finally {
+    // Only save an emergency recovery copy after an explicit failed Save.
+    // Ordinary trial edits remain in memory and are discarded on reload.
+    if (outcome !== "saved") {
+      try {
+        const backup = scopedStorage(base);
+        for (const [key, entry] of shared) {
+          if (entry.value === null) delete backup[key]; else backup[key] = entry.value;
+        }
+        for (const [key, entries] of batch) {
+          const map = JSON.parse(base[key] ?? "{}");
+          for (const [id, entry] of entries) {
+            if (entry.value === undefined) delete map[id]; else map[id] = entry.value;
+          }
+          backup[key] = JSON.stringify(map);
+        }
+        archiveLocalDraft(backup);
+        failedDraftArchive = true;
+      } catch { /* Live draft stays open even if the browser archive is full. */ }
+    }
     saving = false;
     designSaveInProgress = false;
     if (saveAgain) {
@@ -901,10 +1126,25 @@ export async function saveDesignDraft() {
   }
 }
 
+export function discardCurrentDesignDraft({ all = false } = {}) {
+  if (designSaveInProgress || designSaveRequested) return false;
+  if (all) {
+    designDraft.clear();
+    posters.clear();
+  } else {
+    discardDesignScope(designDraft, designContext());
+  }
+  designConflicts = [];
+  failedDraftArchive = false;
+  notifyDesignDraft();
+  window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+  window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated"));
+  return true;
+}
+
 export function discardDesignDraft() {
-  if (designSaveInProgress) return;
-  designDraft.clear();
-  window.location.reload();
+  if (designSaveInProgress || designSaveRequested) return;
+  if (discardCurrentDesignDraft({ all: true })) window.location.reload();
 }
 
 export function flushCloudProjectState() {
@@ -969,3 +1209,4 @@ export function resetLocalCloudConflict(expectedLocal) {
     suspendTracking = false;
   }
 }
+

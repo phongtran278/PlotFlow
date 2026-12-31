@@ -3,6 +3,35 @@
 > Read this file first when continuing PlotFlow in a new ChatGPT conversation or a new coding session.
 > This is the project memory: product intent, visual rules, architecture principles, fragile areas, and the current working state.
 
+## Start here · Imperia Sensa Park · 2026-12-30
+
+**GitHub first.** This file on [qa/direct-staging-deploy](https://github.com/phongtran278/PlotFlow/tree/qa/direct-staging-deploy) is the handoff. Check its current HEAD and any later changes before editing. Branch from that HEAD, open a PR back to staging, check CI and verify the deployed UI. Keep production untouched. Preserve later work and synced data. Section 18 records an older Home checkpoint.
+
+**Next task.** Continue assembling the Detail poster (Chấm chi tiết). The three main perspectives are in the private Imperia project Team media catalog on Azure Blob; the other two model apartment photos (`interior1`, `interior2`) remain empty. The hero picker uses three temporary labels (View 1, View 2, View 3), matches the verified project gallery metadata and loads images through the authenticated CMS route. Selections are temporary per-unit previews for the current session (F5 clears them), not saved design settings or automated axis/floor rules. Units with no selection retain a wireframe. The owner will supply axis/floor mapping, generic-view fallback and red-marker coordinates later; do not infer them. Preview and export share the same resolver. Preserve each image's full aspect ratio. Do not publish the private WebPs or asset IDs; the owner approved public GitHub storage for the four original brand WebPs only.
+
+### Staging baseline
+
+- [Imperia Overview](https://plotflow-ui-staging.phongtran7076.workers.dev/projects/cms-1913626a-9827-4f0e-bf36-53c54033b24b/overview) · [Imperia Detail](https://plotflow-ui-staging.phongtran7076.workers.dev/projects/cms-1913626a-9827-4f0e-bf36-53c54033b24b/detail) · [Vinhomes Saigon Park Detail](https://plotflow-ui-staging.phongtran7076.workers.dev/projects/vinhomes-saigon-park/detail).
+- PRs #424–425 introduced shared workspace frames and controls. [#426](https://github.com/phongtran278/PlotFlow/pull/426) added design tools, persistence and export. [#427](https://github.com/phongtran278/PlotFlow/pull/427) added poster art. [#429](https://github.com/phongtran278/PlotFlow/pull/429) integrated the three hero views. Last verified UI deployment: [3494841](https://github.com/phongtran278/PlotFlow/commit/3494841a84b9a499a1d2374b1f60477b7568eaa8); [staging CI](https://github.com/phongtran278/PlotFlow/actions/runs/52698402261) passed, production deploy skipped. Documentation-only commits after this checkpoint do not imply a new UI verification.
+- Vinhomes Saigon Park sets the interaction and visual reference. Reuse the shared frame, controls and design tokens across projects. Keep high-rise data and artwork in the adapter. Full interaction parity remains unverified.
+- Preserve the 922 synced units and 30 floor/layout assets. Avoid reimporting inventory or overwriting originals. Keep missing prices blank and view names independent of compass direction. Never derive a unit discount from the payment-policy image.
+
+### Where to edit
+
+Paths below are relative to `app/src/` unless stated otherwise.
+
+- `product/WorkspaceFrames.jsx` and `product/WorkspaceDesignSystem.css` own shared presentation. `project/ConfiguredWorkspace.jsx` connects inventory, master data and design state.
+- `project/PosterArt.jsx` scopes the four original WebPs by team and project. Under `project/isp-art/`, header.webp is 2048×568, amenities.webp 2048×441, policy.webp 2048×344 and tag.webp 2048×2048. Preserve the three strips' full width and original image proportions; the Imperia reference style trims only the built-in header/policy empty margins (see section 23). CSS clips the orange tag over the upper left of the hero. Show it only when a discount is present.
+- In `project/HighRiseDetailStudio.jsx` and its CSS, keep preview (`effectiveAssets`) and batch output (`posterFor(row)`) consistent. Check `project/detail-design.mjs` for slots and fields. Hero view resolution is in `project/hero-views.mjs`; focused tests are in `app/tests/hero-views.test.mjs` (repository-relative). Export flows through `project/ConfiguredExport.jsx`, `components/PosterExportControls.jsx` and `product/posterBatch.js`.
+- For Pen and layout see `project/FloorTools.jsx`, `project/MasterFloorplan.jsx` and `product/penPreset.js`. The embedded workspace uses `project/WorkspaceDesign.jsx` and repository file `services/cms-api/src/workspace-design.js` for separate, versioned design saves. Respect edit permissions and ETag conflicts. Stop on conflict and reconcile before retrying.
+
+### Verification and open checks
+
+- #426 on staging passed Pen close, undo and redo, price layout changes, and Auto Layout with 20 labels on tower A floor 07. Save and reload persisted all 20. The original layout was restored and verified after another reload.
+- #427 on staging showed 922 units and a 1152×2219 preview for A.02.01 with the three strips, floor plan and apartment layout. The temporary 12% tag test was undone without saving.
+- #429 verification (2026-12-30): PR CI passed, including nine focused hero-view tests. Staging deployment passed. All three WebP views loaded and decoded in the hero picker; Views 1 and 2 are 1920×1080, View 3 is 1920×1341. Preview preserved aspect ratio without cropping. Switching between two sample units confirmed independent temporary selections and restoration when returning to a unit. A unit without a selection retained its wireframe. Missing prices stayed blank; the two interior-photo slots remained empty. A Vinhomes Saigon Park Detail smoke check showed no Imperia hero picker/art. A 1× batch with two different hero views reported two PNG exports; ZIP contents were not inspected. No production changes.
+- **Still open.** Inspect the exported ZIP and compare each PNG with its preview (correct view, fit, clipping, labels, blank prices and layout). Complete cross-layout and broader Vinhomes regression checks. Await the owner's axis/floor-to-view mapping, generic unmarked fallback assignment, red hero marker coordinates, and two interior photos. Do not guess these rules or persist temporary hero choices.
+
 ## 1. What PlotFlow is
 
 PlotFlow is a focused real-estate design operations tool.
@@ -353,13 +382,13 @@ macOS previously had local modifications to:
 
 Do not delete / restore a local file automatically unless its purpose is understood.
 
-## 18. Working branch / checkpoint
+## 18. Historical Home branch / checkpoint
 
 Repository:
 
 `https://github.com/phongtran278/PlotFlow`
 
-Current working branch at the time this handoff was created:
+Original Home branch at the earlier checkpoint:
 
 `agent/fix-preview-pan-tabs-memory`
 
@@ -405,3 +434,26 @@ Update `PROJECT_CONTEXT.md` whenever there is a major durable decision such as:
 - major feature considered "do not touch"
 
 Do not fill this file with every temporary experiment. It should preserve decisions, not noise.
+
+## 22. Canonical cross-project workspace frames (2026-12-29)
+
+Use `app/src/product/WorkspaceFrames.jsx` as the presentation owner. Both legacy/Vinhomes and configured high-rise projects render the same Overview and Detail frame components; the adapters supply their own project data and renderer. Desktop Overview is 3 + 9 columns; Detail is 3 + 6 + 3, using the canonical 12/8/4 grid tokens and responsive behavior. Do not create an Imperia-specific editor shell. Keep empty artwork as neutral wireframe slots with no invented prices, codes or imagery. The floorplan image/polygon adapter must never mount legacy raster or inventory editing runtimes. Asset geometry, project-scoped source paths, inventory versions, configuration permissions and sync/upload persistence remain owned by the existing adapters. The standalone design preview keeps temporary edits. Embedded Imperia Detail supports explicit saves through the versioned design service described above. Validate both configured and legacy views before promoting staging.
+
+
+## 23. Imperia Detail poster reference styling (2026-12-30)
+
+The owner requested a reference-matched poster with the existing PlotFlowBrand (SVN Gilroy) family. The branded variant belongs to the canonical HighRiseDetailStudio renderer and CSS, is gated by the existing project-scoped artwork, and does not style workspace chrome or other projects. White header band 174 px, olive information band, orange unit code, dark-green/white price cards, 493/235/313 media proportions and cream→olive body. The built-in header/policy source art is clipped only through its empty margins; original files are unchanged. Keep hero natural aspect and full widths, use a growable poster, contain layout/floor geometry, and respect missing images, optional pricing notes and user-controlled discount. Preserve the existing one-to-six price row contract; price sizing may adapt but never alter the amount. Both preview and batch render the same Poster. [Task](context/tasks/PF-ISP-DETAIL-STYLE-01.md) records exact source and verification status. Prior QA evidence is in PR #431. No private reference art, user price or source data may be added to GitHub.
+
+## 24. Shared Google Sheet inventory connection (2026-12-31)
+
+Owner direction: paste a Google Sheet link and choose a tab for both legacy and configured projects. `product/GoogleSheetLinkForm.jsx` and `core/sales/googleSheetReader.js` share the existing form and link-export transport without changing Vinhomes' project storage or sales parser. `project/ConfiguredGoogleSheetSource.jsx` is a configured-project adapter. `project/configured-sheet.mjs` validates the exact code and integer VND price, preserves existing offer rows, and, for a master-backed project, uses the physical master as authoritative for geometry and dimensions. A successful save uses the existing authenticated, optimistic-versioned inventory endpoint and verifies its readback. Explicit refresh is scoped to the selected inventory; the link is remembered in the current browser, not embedded in the repository. The existing CSV import remains a fallback. The targeted Sheet must grant the reader permission; never change a file's access without owner approval. No real prices, source Sheet IDs, customer data or private images belong in Git or CI artifacts. Synthetic tests cover 27 price rows, duplicate/unknown codes, invalid amounts, retention of unrelated offers, selection and link transport. Staging CI and live verification are required before claiming success. No production deployment is authorized.
+
+## 25. Automatic 3D Apartment Position Mapping (2026-12-31)
+
+Added the reusable, project-agnostic, CMS-ready 3D hero mapping system (`app/src/project/hero-view-mapping.mjs`), verified Imperia polygon datasets (`app/src/project/hero-mappings/isp-view-1.mjs`, `isp-view-2.mjs`, `isp-view-3.mjs`), and canonical normalized SVG highlight renderer (`app/src/project/HeroPerspective.jsx`, tokenized via `--pf-hero-highlight-*` and `--pf-hero-type-*` in `app/src/styles/plotflow-tokens.css`). Both Detail Poster preview and single/batch PNG export in `HighRiseDetailStudio.jsx` share the exact same `resolveUnitHeroView` resolver and `HeroPerspective` renderer, supporting standard single-polygon units, corner units, two-story duplexes, multi-view priority selection, per-unit manual view override, preview-only color-coded interactive 3D apartment-type guide (with legend, excluded from PNG/ZIP exports), and overview fallback without red highlight. Visibility is strictly mapping-driven (never inferred from balcony direction or courtyard view labels). For Imperia Sensa Park:
+- **View 1 (1920×1080, wide aerial overview):** **212** visible units — **38** brand-new Sensa B courtyard units peeking through the gap/above roof (`pos_b_18` all 24 floors + `pos_b_17`/`pos_b_16`/`pos_b_15` top floors `21–25`) plus **174** multi-view units across Sensa A & Sensa B.
+- **View 2 (1920×1080, Discovery):** **221** visible units (134 Tower A, 87 Tower B, including 16 Duplexes, courtyard-visible `B.xx.02`, odd-floor shifted `position_id` units, and Floor 25 merged 3PN units), also configured as the default overview fallback (`defaultOverviewViewKey: 'view-2'`).
+- **View 3 (1920×1341, North facade of Sensa A facing Sông Rạch Chiếc):** **137** clearly visible Tower A units across 6 stacks (`A.12A`, `A.12`, `A.11`, `A.10`, `A.09`, `A.08`, plus Floor 25 merged `A.25.10`/`A.25.09` and visible Floor 02 corner `A.02.08`; Floor 02 units occluded behind foreground shophouses are excluded).
+- **Total coverage across all 3 views:** **373 / 922** units mapped (**199** single-view, **174** multi-view); **549** remaining occluded units safely show View 2 overview without red highlight. See [PF-ISP-HERO-MAP-01](context/tasks/PF-ISP-HERO-MAP-01.md).
+
+

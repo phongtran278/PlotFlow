@@ -71,7 +71,7 @@ test('synthetic restore through State API and Azure adapter rejects stale ETag a
   const stale=await app(put('"v1"'),env);
   assert.equal(stale.status,412);
   assert.equal((await stale.json()).error,'version_conflict');
-  assert.equal(attempts,0,'stale ETag is rejected before any write to the Azure adapter');
+  assert.equal(attempts,1,'Azure checks the stale ETag atomically with the conditional write');
   assert.equal(writes,0);
   assert.deepEqual(entries.get('/plotflow-state-private/restore.json').state.storage,{layout:'changed'});
   assert.equal((await app(put('"v2"',{...snapshot,projectId:other}),env)).status,400);

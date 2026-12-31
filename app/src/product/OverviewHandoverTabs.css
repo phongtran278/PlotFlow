@@ -36,8 +36,8 @@ body.pf-product-overview .pf-pen-tool-button.active{background:var(--pf-state-se
 body.pf-product-overview .pf-pen-style-menu{display:none!important;position:relative!important;z-index:1600!important}
 body.pf-product-overview .pf-pen-style-menu.is-contextual{display:block!important}
 
-body.pf-product-overview .pf-overview-header-commandbar>.pf-export-menu>summary{height:var(--pf-control-h)!important;min-height:var(--pf-control-h)!important;padding:0 var(--pf-space-4)!important;border:1px solid var(--pf-brand-accent)!important;border-radius:var(--pf-radius-control)!important;background:var(--pf-brand-accent)!important;color:#fff!important;font:650 var(--pf-text-control)/1 var(--pf-font-ui)!important;box-shadow:none!important}
-body.pf-product-overview .pf-overview-header-commandbar>.pf-export-menu>summary:hover{background:var(--pf-brand-accent)!important;filter:brightness(.96)}
+body.pf-product-overview .pf-overview-header-commandbar>.pf-export-menu>summary{height:var(--pf-control-h)!important;min-height:var(--pf-control-h)!important;padding:0 var(--pf-space-4)!important;border:1px solid var(--pf-brand-accent)!important;border-radius:var(--pf-radius-control)!important;background:var(--pf-brand-accent)!important;color:var(--pf-surface-raised)!important;font:650 var(--pf-text-control)/1 var(--pf-font-ui)!important;box-shadow:none!important}
+body.pf-product-overview .pf-overview-header-commandbar>.pf-export-menu>summary:hover{background:var(--pf-brand-accent-hover)!important}
 body.pf-product-overview .pf-editor-tools [data-action="undo"],body.pf-product-overview .pf-editor-tools [data-action="redo"]{color:var(--pf-muted)!important}
 
 body.pf-product-overview .pf-overview-header-guides>div,body.pf-product-overview .pf-export-popover{z-index:50000!important;border:1px solid var(--pf-line)!important;border-radius:var(--pf-radius-button)!important;background:rgba(255,255,255,.98)!important;box-shadow:var(--pf-shadow-popover)!important;backdrop-filter:blur(18px) saturate(140%)!important}
@@ -76,10 +76,78 @@ body.pf-product-overview .pf-overview-header-actions {
   justify-self: stretch;
   height: auto !important;
 }
+body.pf-product-overview .pf-overview-hierarchy > .pf-overview-header-actions {
+  border-top: 1px solid var(--pf-line-soft);
+  padding-top: var(--pf-space-2);
+}
 body.pf-product-overview .pf-overview-header-commandbar {
+  width: 100%;
+  flex: 1 1 100%;
   flex-wrap: wrap;
   justify-content: flex-start !important;
   overflow: visible !important;
+  row-gap: var(--pf-space-2);
+  column-gap: var(--pf-space-3);
+}
+body.pf-product-overview .pf-overview-header-commandbar > .pf-editor-tools {
+  gap: var(--pf-space-1-5);
+  padding: var(--pf-space-1) var(--pf-space-2);
+  min-height: 38px;
+  border-radius: var(--pf-radius-button);
+  flex-wrap: wrap;
+}
+body.pf-product-overview .pf-overview-header-commandbar > .pf-editor-tools .pf-overview-zoom-divider {
+  margin-inline: var(--pf-space-1);
+}
+body.pf-product-overview .pf-overview-header-commandbar .pf-auto-shape-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 var(--pf-space-2);
+  border-radius: var(--pf-radius-pill);
+  background: var(--pf-surface-soft);
+  color: var(--pf-muted);
+  font-size: var(--pf-type-label);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+body.pf-product-overview .pf-overview-header-commandbar .pf-auto-shape-status:empty {
+  display: none;
+}
+body.pf-product-overview .pf-overview-header-commandbar .pf-stroke-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pf-space-1-5);
+  height: 30px;
+  padding: 0 var(--pf-space-2);
+  border-radius: var(--pf-radius-sm);
+  background: var(--pf-surface);
+  color: var(--pf-muted);
+  font-size: var(--pf-type-label);
+}
+/* Apple HIG progressive disclosure: reveal drawing-only controls when drawing or when a resettable highlight is active. */
+body.pf-product-overview .pf-overview-header-commandbar > .pf-editor-tools:not(:has([data-tool="line"].active, .pf-pen-tool-button.active)) .pf-stroke-control {
+  display: none;
+}
+body.pf-product-overview .pf-overview-header-commandbar .pf-auto-reset-tool:disabled {
+  display: none;
+}
+body.pf-product-overview .pf-overview-header-commandbar .pf-pen-preset-select,
+body.pf-product-overview .pf-overview-header-commandbar .pf-auto-reset-tool {
+  height: 30px;
+  font-size: var(--pf-type-callout);
+}
+body.pf-product-overview .pf-overview-header-commandbar > .pf-auto-arrange-proxy,
+body.pf-product-overview .pf-overview-header-commandbar > .pf-overview-header-guides > summary,
+body.pf-product-overview .pf-overview-header-commandbar > .pf-overview-header-view,
+body.pf-product-overview .pf-overview-header-commandbar > .pf-export-menu > summary {
+  min-height: var(--pf-control-h-comfortable);
+  border-radius: var(--pf-radius-button);
+}
+@media (min-width: 1181px) {
+  body.pf-product-overview .pf-overview-header-commandbar > .pf-overview-header-guides {
+    margin-inline-start: auto;
+  }
 }
 body.pf-product-overview .pf-overview-header-commandbar .pf-overview-header-view button {
   display: inline-flex;

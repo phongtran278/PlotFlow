@@ -2,6 +2,7 @@ import { useId, useRef, useState } from "react";
 import "./GlobalNav.css";
 import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
 import { t } from "../i18n/language.js";
+import Button from "./Button.jsx";
 import BrandWordmark from "./BrandWordmark.jsx";
 
 function go(path) {
@@ -9,7 +10,7 @@ function go(path) {
   window.location.assign(path);
 }
 
-export default function GlobalNav({ active = "", onProduct, onProjects, onPricing, onOpenWorkspace, onSignIn, accountAction }) {
+export default function GlobalNav({ active = "", onProduct, onProjects, onPricing, onOpenWorkspace, onSignIn, accountAction, material = false }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
   const menuButton = useRef(null);
@@ -25,6 +26,7 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
   const pricing = onPricing || (() => go("/pricing"));
   const workspace = onOpenWorkspace || projects;
   const publicNavigation = Boolean(onSignIn);
+  const NavAction = material ? Button : "button";
 
   return (
     <header className="pf-global-nav" onKeyDown={closeMenuOnEscape}>
@@ -32,9 +34,9 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
         <BrandWordmark className="pf-global-nav-brand" onClick={product} />
       </div>
       <nav ref={menu} id={menuId} className="pf-global-nav-links" data-expanded={menuOpen} aria-label={t("PlotFlow navigation")}>
-        <button type="button" className={active === "product" ? "active" : ""} onClick={() => { setMenuOpen(false); product(); }}>{t("Home")}</button>
-        <button type="button" className={active === "projects" ? "active" : ""} onClick={() => { setMenuOpen(false); projects(); }}>{t("Projects")}</button>
-        <button type="button" className={active === "pricing" ? "active" : ""} onClick={() => { setMenuOpen(false); pricing(); }}>{t("Pricing")}</button>
+        <NavAction type="button" aria-current={active === "product" ? "page" : undefined} variant={material ? "quiet" : undefined} className={active === "product" ? "active" : ""} onClick={() => { setMenuOpen(false); product(); }}>{t("Home")}</NavAction>
+        <NavAction type="button" aria-current={active === "projects" ? "page" : undefined} variant={material ? "quiet" : undefined} className={active === "projects" ? "active" : ""} onClick={() => { setMenuOpen(false); projects(); }}>{t("Projects")}</NavAction>
+        <NavAction type="button" aria-current={active === "pricing" ? "page" : undefined} variant={material ? "quiet" : undefined} className={active === "pricing" ? "active" : ""} onClick={() => { setMenuOpen(false); pricing(); }}>{t("Pricing")}</NavAction>
       </nav>
       <div className="pf-global-nav-actions">
         <button
@@ -51,7 +53,7 @@ export default function GlobalNav({ active = "", onProduct, onProjects, onPricin
         >☰</button>
         <LanguageSwitch />
         {accountAction !== undefined ? accountAction : publicNavigation
-          ? <button className="pf-global-nav-signin" type="button" onClick={onSignIn} aria-haspopup="dialog">{t("Sign in")}</button>
+          ? <NavAction className="pf-global-nav-signin" type="button" onClick={onSignIn} aria-haspopup="dialog">{t("Sign in")}</NavAction>
           : active !== "projects" && <button type="button" className="pf-global-nav-cta" onClick={workspace}>{t("Open workspace")} <span>↗</span></button>}
       </div>
     </header>

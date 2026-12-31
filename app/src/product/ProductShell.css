@@ -37,7 +37,7 @@
 .pf-hub-search>span{color:var(--pf-muted-soft);font-size:15px}.pf-hub-search input{min-width:0;flex:1;border:0;outline:0;background:transparent;color:var(--pf-ink-2);font:inherit;font-size:10px;font-weight:550}.pf-hub-search input::placeholder{color:var(--pf-muted-soft)}
 .pf-hub-filters{display:flex;justify-content:flex-end;gap:8px;overflow-x:auto;scrollbar-width:none}.pf-hub-filters::-webkit-scrollbar{display:none}
 .pf-hub-filters button{flex:0 0 auto;height:34px;padding:0 13px;border:1px solid transparent;border-radius:var(--pf-radius-pill);background:rgba(255,255,255,.38);color:var(--pf-muted);font-size:9px;font-weight:600;cursor:pointer;transition:background var(--pf-duration-control) ease,color var(--pf-duration-control) ease,transform var(--pf-duration-control) var(--pf-ease-standard)}
-.pf-hub-filters button:hover{transform:translateY(-1px);background:rgba(255,255,255,.70)}.pf-hub-filters button.active{background:var(--pf-ink);color:#fff}
+.pf-hub-filters button:hover{transform:translateY(-1px);background:rgba(255,255,255,.70)}.pf-hub-filters button:focus-visible{outline:none;box-shadow:0 0 0 3px var(--pf-state-focus)}.pf-hub-filters button.active{background:var(--pf-ink);color:var(--pf-surface-raised)}
 .pf-hub-project-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;align-items:stretch}
 .pf-hub-project-card{
   min-width:0;padding:22px;display:grid;grid-template-rows:230px 1fr;gap:22px;border:1px solid var(--pf-line-soft);border-radius:26px;
@@ -60,7 +60,7 @@
 /* Detail framing. Canvas/editor internals remain owned by their own components. */
 body.pf-product-detail{overflow:hidden;background:var(--pf-bg-canvas)}
 body.pf-product-detail .plotflow-shell{height:calc(100dvh - var(--pf-workspace-nav-height))!important;min-height:0;background:var(--pf-bg-canvas)}
-body.pf-product-detail .unit-sidebar{min-height:0;height:calc(100dvh - var(--pf-workspace-nav-height));background:#fbfbfa;border-right:1px solid var(--pf-line);padding-top:16px}
+body.pf-product-detail .unit-sidebar{min-height:0;height:calc(100dvh - var(--pf-workspace-nav-height));background:var(--pf-surface);border-right:1px solid var(--pf-line);padding-top:16px}
 body.pf-product-detail .unit-sidebar>div:first-child{background:linear-gradient(180deg,rgba(251,251,250,.99) 0%,rgba(251,251,250,.96) 78%,rgba(251,251,250,0) 100%);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 body.pf-product-detail .unit-sidebar h1::before{display:none}
 body.pf-product-detail .unit-sidebar h1::after{content:"Project units";font-size:18px;font-weight:600;letter-spacing:-.02em}
@@ -77,12 +77,12 @@ body.pf-product-detail .stage-actions>strong{height:30px;min-height:30px;border:
 body.pf-product-detail .workspace-controls{border:0;background:rgba(21,23,26,.055)}
 body.pf-product-detail .edit-floorplan-top{min-height:32px;border:0;background:rgba(21,23,26,.055);border-radius:var(--pf-radius-control)}
 body.pf-product-detail .edit-layout-button{min-height:33px;border-radius:var(--pf-radius-control);box-shadow:none}
-body.pf-product-detail .component-canvas{border-radius:var(--pf-radius-panel);background:#fff;box-shadow:var(--pf-shadow-floating)}
+body.pf-product-detail .component-canvas{border-radius:var(--pf-radius-panel);background:var(--pf-surface-raised);box-shadow:var(--pf-shadow-floating)}
 
 /* Empty detail */
 .pf-empty-detail{inset:18px;border:0;border-radius:24px;background:var(--pf-bg-canvas);box-shadow:none;overflow:hidden}
 .pf-empty-detail::before{content:"";position:absolute;inset:0;background:linear-gradient(130deg,rgba(255,255,255,.8),transparent 48%),radial-gradient(circle at 78% 22%,rgba(15,122,100,.07),transparent 24%);pointer-events:none}
-.pf-empty-poster{width:min(31%,310px);max-height:82%;border-radius:var(--pf-radius-panel);background:#fff;box-shadow:var(--pf-shadow-floating);transform:rotate(-1deg)}
+.pf-empty-poster{width:min(31%,310px);max-height:82%;border-radius:var(--pf-radius-panel);background:var(--pf-surface-raised);box-shadow:var(--pf-shadow-floating);transform:rotate(-1deg)}
 .pf-empty-copy{max-width:530px;position:relative;z-index:1}.pf-empty-copy>span{color:var(--pf-muted);font-size:9px;letter-spacing:.13em}.pf-empty-copy h2{margin:10px 0 14px;font-size:clamp(40px,4.3vw,66px);line-height:.94;letter-spacing:-.045em;font-weight:600}.pf-empty-copy p{max-width:480px;color:var(--pf-muted);font-size:15px;line-height:1.6}.pf-empty-steps{margin-top:28px;padding-top:18px;border-top:1px solid rgba(19,22,26,.12);gap:9px 12px}.pf-empty-steps b{color:var(--pf-ink);font-size:9px}.pf-empty-steps span{color:var(--pf-muted);font-size:10px}
 
 .pf-product-home .project-settings-anchor,.pf-product-overview .project-settings-anchor,body.pf-product-home .stage-utility-item,body.pf-product-overview .stage-utility-item{display:none!important}
@@ -100,31 +100,31 @@ body.pf-product-detail .component-canvas{border-radius:var(--pf-radius-panel);ba
 
 
 /* Commercial continuity: /projects should feel like the same PlotFlow product surface. */
-.pf-project-hub{background:#f5f4f1}
+.pf-project-hub{background:var(--pf-bg-canvas)}
 .pf-hub-intro{min-height:440px;padding-top:82px;padding-bottom:64px}
 .pf-hub-intro h1{max-width:940px}
 .pf-hub-intro p{max-width:720px}
 .pf-hub-library{padding-top:76px}
 .pf-hub-tools{margin-bottom:30px}
 .pf-hub-search{
-  height:40px;border-color:rgba(255,255,255,.86);border-radius:12px;
-  background:linear-gradient(138deg,rgba(255,255,255,.80),rgba(246,249,247,.52));
+  height:var(--pf-toolbar-h);border-color:var(--pf-glass-border);border-radius:var(--pf-radius-button);
+  background:var(--pf-glass-fill-strong);
   box-shadow:0 9px 22px rgba(22,26,32,.045),inset 0 1px 0 rgba(255,255,255,.98)
 }
 .pf-hub-filters{gap:7px}
 .pf-hub-filters button{
-  height:32px;padding:0 12px;border:1px solid rgba(23,25,29,.07);
+  height:var(--pf-control-h);padding:0 var(--pf-space-3);border:1px solid rgba(23,25,29,.07);
   background:rgba(255,255,255,.54);font-size:8.5px
 }
-.pf-hub-filters button.active{border-color:#202326;background:#202326;color:#fff}
-.pf-hub-project-grid{gap:24px}
+.pf-hub-filters button.active{border-color:var(--pf-ink);background:var(--pf-ink);color:var(--pf-surface-raised)}
+.pf-hub-project-grid{gap:var(--pf-space-6)}
 .pf-hub-project-card{
-  padding:20px;grid-template-rows:220px 1fr;gap:20px;border-color:rgba(19,22,26,.075);border-radius:22px;
+  padding:var(--pf-space-5);grid-template-rows:220px 1fr;gap:var(--pf-space-5);border-color:rgba(19,22,26,.075);border-radius:var(--pf-radius-panel);
   background:rgba(255,255,255,.76);
   box-shadow:0 12px 30px rgba(22,26,32,.05),inset 0 1px 0 rgba(255,255,255,.94)
 }
 .pf-hub-project-card:hover{transform:translateY(-2px);box-shadow:0 18px 38px rgba(22,26,32,.075),inset 0 1px 0 rgba(255,255,255,.96)}
-.pf-hub-project-media{border-radius:16px}
+.pf-hub-project-media{border-radius:var(--pf-space-4)}
 .pf-hub-project-body{gap:14px;padding-inline:5px}
 .pf-hub-project-body>strong{font-size:clamp(21px,1.5vw,27px)}
 
@@ -133,7 +133,7 @@ body.pf-product-detail .component-canvas{border-radius:var(--pf-radius-panel);ba
 body.pf-product-detail .stage-header{
   position:sticky!important;
   top:8px!important;
-  background:#fbfbfa!important;
+  background:var(--pf-surface)!important;
   backdrop-filter:none!important;
   -webkit-backdrop-filter:none!important;
   transform:translateZ(0);
@@ -141,7 +141,7 @@ body.pf-product-detail .stage-header{
   contain:paint;
 }
 body.pf-product-detail .unit-sidebar>div:first-child{
-  background:#fbfbfa!important;
+  background:var(--pf-surface)!important;
   backdrop-filter:none!important;
   -webkit-backdrop-filter:none!important;
 }
