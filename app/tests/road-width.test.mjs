@@ -3,12 +3,17 @@ import assert from "node:assert/strict";
 import { verifiedRoadWidths, resolveRoadWidth, formatRoadWidth } from "../src/core/sales/roadWidth.js";
 import { saveUnitMapField, readUnitProfiles } from "../src/core/sales/unitProfiles.js";
 const project = "vinhomes-saigon-park";
-test("verified Saigon Park pilot, normal lot, corner, and unknown", () => {
+test("verified Saigon Park full masterplan, normal lot, corner, boulevards, and unknown", () => {
   assert.deepEqual(verifiedRoadWidths(project, "TL11-07"), [19]);
-  assert.deepEqual(verifiedRoadWidths(project, "TL11-08"), [13]);
+  assert.deepEqual(verifiedRoadWidths(project, "TL11-08"), [19]);
   assert.deepEqual(verifiedRoadWidths(project, "TL11-01"), [42,19]);
   assert.deepEqual(verifiedRoadWidths(project, "TL10-02"), [42,13]);
-  assert.deepEqual(verifiedRoadWidths(project, "TL12-23"), []);
+  assert.deepEqual(verifiedRoadWidths(project, "TL12-23"), [13]);
+  assert.deepEqual(verifiedRoadWidths(project, "AS52A-36"), [13]);
+  assert.deepEqual(verifiedRoadWidths(project, "AS54-10"), [19]);
+  assert.deepEqual(verifiedRoadWidths(project, "ĐLCV1-109"), [32]);
+  assert.deepEqual(verifiedRoadWidths(project, "ĐLCV2-86"), [40]);
+  assert.deepEqual(verifiedRoadWidths(project, "ĐLCV3-100"), [50]);
   assert.deepEqual(verifiedRoadWidths("vinhomes-green-paradise", "TL11-01"), []);
   assert.equal(resolveRoadWidth(project,{unitCode:"TL11-01"}).value,"42");
   assert.equal(resolveRoadWidth(project,{unitCode:"TL11-01"},{roadWidthMode:"full"}).value,"42 & 19");

@@ -1,23 +1,41 @@
 import { normalizeUnitCode } from "../../floorplan/unitCode.js";
+import roadWidthData from "../../data/roadWidths.vinhomes-saigon-park.json" with { type: "json" };
 
 export const ROAD_WIDTH_PROJECT = "vinhomes-saigon-park";
 export const ROAD_WIDTH_MODES = ["auto", "manual", "full"];
 
-// Verified pilot only. Source: VSP_MASTERPLAN_BASE_20261127_v01.pdf,
-// page 1, crop (1430,890)-(1530,970) PDF points. Explicit road labels:
-// Tương Lai 12 = 13m, Tương Lai 11 = 19m, Tương Lai 10 = 13m,
-// Tương Lai 9 = 13m, northern road = 42m. No extrapolation outside visible lots.
-// Odd/even sides of each block were visually verified. First two lots touch
-// the northern road. The rear boundary beyond lot 22 was not audited.
-const PILOT = { TL10: [13, 13], TL11: [19, 13], TL12: [13, 19] };
+const STREETS = roadWidthData.streets || {};
+const UNIT_OVERRIDES = roadWidthData.unitOverrides || {};
+
+// Verified northern 42m boulevard (Đại Lộ Công Viên 1 - 42m) corner lots.
+const NORTHERN_42M_STREETS = new Set(["TL10", "TL11", "TL12"]);
+
+function foldRoadCode(value = "") {
+  return normalizeUnitCode(value)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[Đđ]/g, "D")
+    .toUpperCase();
+}
+
 export function verifiedRoadWidths(projectId, unitCode) {
   if (projectId !== ROAD_WIDTH_PROJECT) return [];
-  const match = /^(TL10|TL11|TL12)-(\d{2})$/.exec(normalizeUnitCode(unitCode));
+  const folded = foldRoadCode(unitCode);
+  const match = /^([A-Z]+\d*A?)-(\d{1,3})$/.exec(folded);
   if (!match) return [];
-  const n = Number(match[2]);
-  if (n < 1 || n > 22) return [];
-  const side = PILOT[match[1]][(n + 1) % 2];
-  return n <= 2 ? [42, side] : [side];
+
+  const street = match[1];
+  const lotNum = Number(match[2]);
+  if (!Number.isFinite(lotNum) || lotNum < 1) return [];
+
+  const padded = `${street}-${String(lotNum).padStart(2, "0")}`;
+  const exactWidth = UNIT_OVERRIDES[folded] ?? UNIT_OVERRIDES[padded] ?? STREETS[street];
+  if (!Number.isFinite(exactWidth)) return [];
+
+  if (NORTHERN_42M_STREETS.has(street) && lotNum <= 2) {
+    return [42, exactWidth];
+  }
+  return [exactWidth];
 }
 
 export function parseRoadMetres(value) {

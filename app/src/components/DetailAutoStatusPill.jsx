@@ -73,6 +73,7 @@ export default function DetailAutoStatusPill({
     resetDetailLayerToAuto({
       layerId,
       posterCode: activeCode,
+      unit,
       storage: getActiveProjectStorage(),
       projectId,
     });
@@ -86,6 +87,7 @@ export default function DetailAutoStatusPill({
         resetDetailLayerToAuto({
           layerId: layer.id,
           posterCode: activeCode,
+          unit,
           storage,
           projectId,
         });

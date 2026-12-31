@@ -1,5 +1,7 @@
 import { readPosterValue } from "../project/InventoryPoster.js";
 import { lookupAutoPin3dTarget, resolveAutoUnitPin } from "./pin3dAutoLookup.js";
+import { formatRoadWidth } from "../core/sales/roadWidth.js";
+import { saveUnitMapField } from "../core/sales/unitProfiles.js";
 
 const QUICK_TEXT_KEY = "plotflow-quick-text-overrides-v1";
 const DESIGN_ASSIGNMENT_KEY = "plotflow-design-assignments-r1";
@@ -67,7 +69,13 @@ export function evaluateDetailAutoStatus({
   const savedPin = pinCode ? readPosterValue(unitPins, pinCode) : null;
   const badgeConfig = textCode ? readPosterValue(campaignBadges, textCode) : null;
 
-  const infoManual = hasTextOverrides(textEntry) || unit?.roadWidthState?.mode === "manual";
+  const infoManual = hasTextOverrides(textEntry);
+  const roadState = unit?.roadWidthState || null;
+  const roadHasAuto = Boolean(roadState?.roads?.length);
+  const roadManual = roadState
+    ? (roadState.mode === "manual" || Boolean(roadState.needsReview))
+    : false;
+  const roadValueLabel = roadState?.value ? formatRoadWidth(roadState.value) : "";
   const houseManual = Boolean(assignment?.houseId);
   const lotManual = isManualLotOverlay(lotOverlay);
   const hasAutoPin3d = Boolean(lookupAutoPin3dTarget(pinCode, projectId));
@@ -82,6 +90,15 @@ export function evaluateDetailAutoStatus({
       source: "Từ bảng hàng",
       mode: infoManual ? "manual" : "auto",
       canReset: infoManual,
+    },
+    {
+      id: "roadWidth",
+      label: "Lộ giới",
+      source: roadHasAuto
+        ? (roadValueLabel && roadValueLabel !== "—" ? `Từ Masterplan · ${roadValueLabel}` : "Từ Masterplan")
+        : "Chưa có dữ liệu lộ giới",
+      mode: roadManual ? "manual" : "auto",
+      canReset: Boolean(roadState && roadState.mode === "manual" && roadHasAuto),
     },
     {
       id: "house",
@@ -137,11 +154,19 @@ export function evaluateDetailAutoStatus({
 /**
  * Reset a single Detail layer (or all layers) back to Auto for a given unit.
  */
-export function resetDetailLayerToAuto({ layerId, posterCode, storage, projectId }) {
+export function resetDetailLayerToAuto({ layerId, posterCode, unit, storage, projectId }) {
   if (!posterCode || !storage) return false;
   const textCode = normalizeTextKey(posterCode);
   const pinCode = normalizePinCode(posterCode);
   const activeProjectId = projectId || storage.projectId;
+
+  if (layerId === "roadWidth") {
+    const unitCode = unit?.unitCode || posterCode.replace(/^(?:PFCO|PFEX)-/i, "");
+    const manual = unit?.roadWidthState?.manual || "";
+    saveUnitMapField(activeProjectId, unitCode, "roadWidthSettings", { mode: "auto", manual });
+    window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+    return true;
+  }
 
   if (layerId === "info") {
     const all = storage.readJson("quick-text-overrides", { legacyKey: QUICK_TEXT_KEY, preserveLegacyKey: true, fallback: {} }) || {};
