@@ -1,4 +1,4 @@
-import {projectPosterArt} from './PosterArt.jsx';
+import {projectPosterArt,projectInteriorLibrary} from './PosterArt.jsx';
 import ConfiguredExport from './ConfiguredExport.jsx';
 import PriceLayoutPreview from '../components/PriceLayoutPreview.jsx';
 import {DesignActions,applyDesign,updatePoster} from './WorkspaceDesign.jsx';
@@ -9,7 +9,7 @@ import {HERO_VIEWS,heroCatalogPath,heroViewsFromCatalog,heroFrameHeight} from '.
 import {projectHeroMapping,resolveUnitHeroView,mappedUnitsForHeroView} from './hero-view-mapping.mjs';
 import HeroPerspective,{DEFAULT_SPOTLIGHT_CONFIG,SPOTLIGHT_PRESETS,normalizeSpotlightConfig} from './HeroPerspective.jsx';
 import {WorkspaceInspectorHeading,DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector,WorkspaceUnitPicker,WorkspaceZoomControls} from '../product/WorkspaceFrames.jsx';
-import {PRICE_ROWS,SLOT_LABELS,FIXED_SLOTS,formatPrice,draftForUnit,ispPriceFontSize} from './detail-design.mjs';
+import {PRICE_ROWS,SLOT_LABELS,FIXED_SLOTS,formatPrice,draftForUnit,ispPriceFontSize,computeLayoutFit,formatDiscountValue} from './detail-design.mjs';
 import './HighRiseDetailStudio.css';
 import {Floorplan} from './MasterFloorplan.jsx';
 import {masterAssetUrl} from './master-data.mjs';
@@ -21,20 +21,50 @@ export const imperiaStyle={codeFont:ispFont,bodyFont:ispFont,codeSize:84,factSiz
 const valueLabels={code:'Mã căn',type:'Loại hình',gross:'DT tim tường (m²)',net:'DT thông thủy (m²)',view:'Hướng view',discount:'Chiết khấu (%)'};
 function Input({name,value,onChange,...props}){return <PFTextField className="pf-workspace-field" label={name} value={value} onChange={e=>onChange(e.target.value)} {...props}/>}
 function Asset({id,assets,extra=''}){const file=assets[id];const [failed,setFailed]=useState('');return <div className={'isp-asset '+extra+(file?.referenceStrip?' is-reference-strip':'')+(file&&failed!==file.url?' loaded':'')}>{file&&failed!==file.url?<img src={file.url} alt={file.label?SLOT_LABELS[id]+' · '+file.label:SLOT_LABELS[id]} onError={()=>setFailed(file.url)}/>:<div><span className="isp-placeholder-icon" aria-hidden="true"/><strong>{SLOT_LABELS[id]}</strong><small>{file?'Không tải được ảnh':'Chưa có ảnh'}</small></div>}</div>}
-export function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoot,imperia=false,heroGuide=null,showSpotlight=true,spotlightConfig=DEFAULT_SPOTLIGHT_CONFIG}){
+function LayoutAsset({file,rotation='auto'}){
+ const [failed,setFailed]=useState('');
+ const [nat,setNat]=useState(null);
+ const boxRef=useRef(null),imgRef=useRef(null);
+ const url=file?.url||'';
+ useEffect(()=>{
+  setNat(null);
+  const el=imgRef.current;
+  if(url&&el&&el.complete&&el.naturalWidth&&el.naturalHeight)setNat({w:el.naturalWidth,h:el.naturalHeight});
+ },[url]);
+ const loaded=Boolean(url)&&failed!==url;
+ const boxW=boxRef.current?.clientWidth||235;
+ const boxH=boxRef.current?.clientHeight||403;
+ const fit=nat?computeLayoutFit(nat.w,nat.h,boxW,boxH,rotation,0.06):{angle:0,width:null,height:null};
+ const imgStyle=fit.width&&fit.height?{width:fit.width+'px',height:fit.height+'px',maxWidth:'none',maxHeight:'none',flexShrink:0,objectFit:'contain',transform:fit.angle?`rotate(${fit.angle}deg)`:undefined}:undefined;
+ return <div ref={boxRef} className={'isp-asset isp-layout-slot'+(loaded?' loaded':'')} data-layout-angle={fit.angle}>
+  {loaded?<img ref={imgRef} key={url} src={url} alt={file.label?SLOT_LABELS.layout+' · '+file.label:SLOT_LABELS.layout} style={imgStyle} onLoad={e=>{const t=e.currentTarget;if(t.naturalWidth&&t.naturalHeight)setNat({w:t.naturalWidth,h:t.naturalHeight});}} onError={()=>setFailed(url)}/>:<div><span className="isp-placeholder-icon" aria-hidden="true"/><strong>{SLOT_LABELS.layout}</strong><small>{file?'Không tải được ảnh':'Chưa có ảnh'}</small></div>}
+ </div>;
+}
+function resolveDiscountTag(unitDiscount,discountConfig){
+ const mode=discountConfig?.mode||'unit';
+ if(mode==='hidden')return {show:false,label:'',value:''};
+ if(mode==='custom'){
+  const val=formatDiscountValue(discountConfig?.value);
+  return {show:Boolean(val),label:(discountConfig?.label||'CHIẾT KHẤU').trim()||'CHIẾT KHẤU',value:val};
+ }
+ const val=formatDiscountValue(unitDiscount);
+ return {show:Boolean(val),label:'CHIẾT KHẤU',value:val};
+}
+export function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoot,imperia=false,heroGuide=null,showSpotlight=true,spotlightConfig=DEFAULT_SPOTLIGHT_CONFIG,showFloorGlow=true,layoutRotation='auto',discountConfig=null}){
  const {fields:f,prices,count}=draft;let at=0;
  const priceText=(p,columns)=>{const value=formatPrice(p.amount);return <b style={imperia?{fontSize:ispPriceFontSize(value,columns,count===1?style.singlePrice:style.multiPrice)+'px'}:undefined}>{value}</b>};
  const css={'--isp-code-font':style.codeFont,'--isp-body-font':style.bodyFont,'--isp-code-size':style.codeSize+'px','--isp-fact-size':style.factSize+'px','--isp-view-size':style.viewSize+'px','--isp-single-price':style.singlePrice+'px','--isp-multi-price':style.multiPrice+'px'};
  const facts=[['LOẠI HÌNH',f.type],['DT TIM TƯỜNG',f.gross?f.gross+' m²':''],['DT THÔNG THỦY',f.net?f.net+' m²':''],['HƯỚNG VIEW',f.view]];
+ const tagInfo=resolveDiscountTag(f.discount,discountConfig);
  return <article className={'isp-poster is-wireframe-artwork'+(imperia?' is-isp-branded':'')} ref={posterRef} style={css} aria-label="Bản xem trước artboard">
   <Asset id="header" assets={assets} extra="isp-poster-header"/>
-  <div className="isp-hero" style={{height:heroFrameHeight(assets.hero)}}><HeroPerspective key={assets.hero?.url||'blank'} asset={assets.hero} polygons={assets.hero?.polygons} geometryKind={assets.hero?.geometryKind} unitCode={f.code} slotLabel={SLOT_LABELS.hero} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig} interactiveUnits={heroGuide?.units} onSelectUnit={heroGuide?.onSelectUnit} onHoverUnit={heroGuide?.onHoverUnit}/>{f.discount!==''&&<div className={'isp-ribbon'+(assets.tag?' has-art':'')}>
+  <div className="isp-hero" style={{height:heroFrameHeight(assets.hero)}}><HeroPerspective key={assets.hero?.url||'blank'} asset={assets.hero} polygons={assets.hero?.polygons} geometryKind={assets.hero?.geometryKind} unitCode={f.code} slotLabel={SLOT_LABELS.hero} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig} interactiveUnits={heroGuide?.units} onSelectUnit={heroGuide?.onSelectUnit} onHoverUnit={heroGuide?.onHoverUnit}/>{tagInfo.show&&<div className={'isp-ribbon'+(assets.tag?' has-art':'')}>
    {assets.tag&&<img alt="" src={assets.tag.url}/>}
-   <span>CHIẾT KHẤU</span><b style={{fontSize:Math.min(imperia?68:60,214/(f.discount.length+1))+'px'}}>{f.discount}%</b>
+   <span>{tagInfo.label}</span><b style={{fontSize:Math.min(imperia?68:60,214/(tagInfo.value.length))+'px'}}>{tagInfo.value}</b>
   </div>}</div>
   <section className="isp-info"><div className="isp-code">{f.code||'—'}</div>{facts.map(([label,value],i)=><div className={'isp-fact '+(i===3?'view':'')} key={label}><span>{label}</span><b>{value||'—'}</b></div>)}</section>
   <section className="isp-poster-body"><div className={'isp-price-grid '+(count===1?'single':'')}>{PRICE_ROWS[count].map((n,i)=><div className="isp-price-row" data-columns={n} key={i}>{prices.slice(at,at+=n).map((p,j)=><div className="isp-price" key={j}>{count===1?<><div className="isp-price-heading"><span>{p.label||'GIÁ'}</span>{p.note&&<small>{p.note}</small>}</div>{priceText(p,n)}</>:<><span>{p.label||'GIÁ'}</span>{priceText(p,n)}{p.note&&<small>{p.note}</small>}</>}</div>)}</div>)}</div>
-  <div className="isp-art-media">{masterUnit?<Floorplan key={masterUnit.floor_asset} unit={masterUnit} assets={master.assets} root={masterRoot}/>:<Asset id="floor" assets={assets}/>}<Asset id="layout" assets={assets}/><div className="isp-interior-col"><Asset id="interior1" assets={assets}/><Asset id="interior2" assets={assets}/></div></div></section>
+  <div className="isp-art-media">{masterUnit?<Floorplan key={masterUnit.floor_asset} unit={masterUnit} assets={master.assets} root={masterRoot} showGlow={showFloorGlow}/>:<Asset id="floor" assets={assets}/>}<LayoutAsset file={assets.layout} rotation={layoutRotation}/><div className="isp-interior-col"><Asset id="interior1" assets={assets}/><Asset id="interior2" assets={assets}/></div></div></section>
   <Asset id="amenities" assets={assets} extra="isp-amenities"/><Asset id="policy" assets={assets} extra="isp-policy"/>
  </article>
 }
@@ -73,10 +103,36 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
   mapping:activeHeroMapping,
   manualViewKey:heroSelections.get(row?.id??'wireframe')??''
  });
+ const interiorLibrary=useMemo(()=>projectInteriorLibrary(model),[model]);
+ const defaultInteriors=useMemo(()=>({slot1:interiorLibrary[0]?.id||'',slot2:interiorLibrary[1]?.id||''}),[interiorLibrary]);
+ const [interiorEdit,setInteriorEdit]=useState(null);
+ const interiorConfig=interiorEdit?.projectId===model.id?interiorEdit.value:defaultInteriors;
+ const updateInteriors=updater=>setInteriorEdit(prev=>{
+  const current=prev?.projectId===model.id?prev.value:defaultInteriors;
+  return {projectId:model.id,value:typeof updater==='function'?updater(current):updater};
+ });
+ const [showFloorGlow,setShowFloorGlow]=useState(true);
+ const [layoutRotation,setLayoutRotation]=useState('auto');
+ const defaultDiscount=useMemo(()=>({mode:'unit',value:'3',label:'CHIẾT KHẤU'}),[]);
+ const [discountEdit,setDiscountEdit]=useState(null);
+ const discountConfig=discountEdit?.projectId===model.id?discountEdit.value:defaultDiscount;
+ const updateDiscount=updater=>setDiscountEdit(prev=>{
+  const current=prev?.projectId===model.id?prev.value:defaultDiscount;
+  return {projectId:model.id,value:typeof updater==='function'?updater(current):updater};
+ });
  const assetsFor=(row,masterUnit,local={})=>{
   const resolved=resolveHero(row,masterUnit);
   const hero=resolved.asset?{...resolved.asset,polygons:resolved.polygons,geometryKind:resolved.geometryKind}:null;
-  return {...artwork,...(hero?{hero}:{}),...local,...(masterUnit?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,masterUnit.layout_asset)}}:{})};
+  const fallback1=interiorLibrary.find(item=>item.id===interiorConfig.slot1);
+  const fallback2=interiorLibrary.find(item=>item.id===interiorConfig.slot2);
+  return {
+   ...artwork,
+   ...(fallback1?{interior1:{url:fallback1.url,label:fallback1.label,isSampleFallback:true}}:{}),
+   ...(fallback2?{interior2:{url:fallback2.url,label:fallback2.label,isSampleFallback:true}}:{}),
+   ...(hero?{hero}:{}),
+   ...local,
+   ...(masterUnit?.layout_asset?{layout:{url:masterAssetUrl(masterRoot,masterUnit.layout_asset)}}:{})
+  };
  };
  const currentHero=resolveHero(unit,masterUnit);
  const effectiveAssets=assetsFor(unit,masterUnit,assets);
@@ -125,7 +181,7 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
  const posterFor=row=>{
   const source=adjusted(row),value=applyDesign(draftForUnit(model,row),patches?.[row.values.unit_code]);
   if(value.prices.slice(0,value.count).some(p=>formatPrice(p.amount)==='Không hợp lệ'))throw Error('Giá không hợp lệ · '+row.values.unit_code);
-  return <Poster imperia={imperia} draft={value} style={style} assets={assetsFor(row,source)} masterUnit={source} master={master} masterRoot={masterRoot} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig}/>;
+  return <Poster imperia={imperia} draft={value} style={style} assets={assetsFor(row,source)} masterUnit={source} master={master} masterRoot={masterRoot} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig} showFloorGlow={showFloorGlow} layoutRotation={layoutRotation} discountConfig={discountConfig}/>;
  };
  const update=fn=>design?design.change(data=>updatePoster(data,code,base,fn(applyDesign(base,data.units[code])))):setEdit({key:selection,value:fn(draft)});
  const changeField=(k,v)=>update(d=>({...d,fields:{...d.fields,[k]:v}}));
@@ -181,7 +237,7 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
      <div className="layout-studio pf-workspace-artwork">
       <div className="pf-workspace-artwork-scroll" ref={canvasRef} {...pan.bindings}>
        <div className="pf-workspace-artboard-paper" style={{width:1152*activeScale,height:height*activeScale}}>
-        <div className="pf-workspace-artboard-scale" style={{transform:'scale('+activeScale+')'}}><Poster imperia={imperia} draft={draft} assets={effectiveAssets} style={style} posterRef={posterRef} masterUnit={masterUnit} master={master} masterRoot={masterRoot} heroGuide={previewHeroGuide} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig}/></div>
+        <div className="pf-workspace-artboard-scale" style={{transform:'scale('+activeScale+')'}}><Poster imperia={imperia} draft={draft} assets={effectiveAssets} style={style} posterRef={posterRef} masterUnit={masterUnit} master={master} masterRoot={masterRoot} heroGuide={previewHeroGuide} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig} showFloorGlow={showFloorGlow} layoutRotation={layoutRotation} discountConfig={discountConfig}/></div>
        </div>
       </div>
      </div>
@@ -237,6 +293,44 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
         <p className="pf-workspace-note">{hoveredHeroUnit?`Đang trỏ: ${hoveredHeroUnit}`+(hoveredRow?.master?.unit_type?` · ${hoveredRow.master.unit_type}`:'')+(hoveredRow?.master?.view?` · ${hoveredRow.master.view}`:'')+' · bấm để chọn':'Chỉ hiện khi xem trước (không xuất vào PNG). Bấm trực tiếp lên tòa nhà để chọn căn.'}</p>
        </>}
       </>}
+      <div className="pf-spotlight-panel" aria-label="Mặt bằng 2D, Layout và Nội thất">
+       <PFButton aria-pressed={showFloorGlow} onClick={()=>setShowFloorGlow(v=>!v)}>{showFloorGlow?'Tỏa sáng mặt bằng 2D: Đang bật':'Tỏa sáng mặt bằng 2D: Đang tắt'}</PFButton>
+       <PFSelect label="Xoay mặt bằng căn hộ" value={layoutRotation} onChange={e=>setLayoutRotation(e.target.value)} aria-label="Xoay mặt bằng căn hộ">
+        <option value="auto">Tự động xoay 90° to nhất trong khung</option>
+        <option value="0">Giữ nguyên (0°)</option>
+        <option value="90">Xoay 90°</option>
+        <option value="180">Xoay 180°</option>
+        <option value="270">Xoay 270°</option>
+       </PFSelect>
+       {interiorLibrary.length>0&&<>
+        <PFSelect label="Căn hộ mẫu 1 (gợi ý sẵn có)" value={interiorConfig.slot1} onChange={e=>updateInteriors(c=>({...c,slot1:e.target.value}))} aria-label="Căn hộ mẫu 1">
+         <option value="">Để trống (chưa có ảnh riêng)</option>
+         {interiorLibrary.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+        </PFSelect>
+        <PFSelect label="Căn hộ mẫu 2 (gợi ý sẵn có)" value={interiorConfig.slot2} onChange={e=>updateInteriors(c=>({...c,slot2:e.target.value}))} aria-label="Căn hộ mẫu 2">
+         <option value="">Để trống (chưa có ảnh riêng)</option>
+         {interiorLibrary.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+        </PFSelect>
+        <div className="pf-spotlight-presets">
+         <PFButton onClick={()=>updateInteriors(defaultInteriors)}>Dùng 2 ảnh đẹp nhất</PFButton>
+         <PFButton onClick={()=>updateInteriors({slot1:'',slot2:''})}>Để trống nội thất</PFButton>
+        </div>
+        <p className="pf-workspace-note">{interiorConfig.slot1||interiorConfig.slot2?'Chủ đầu tư chưa cung cấp ảnh nội thất riêng từng căn · đang dùng tạm ảnh mẫu Imperia (có thể đổi hoặc bỏ bất cứ lúc nào).':'Hiện tại chưa có ảnh nội thất riêng · bấm "Dùng 2 ảnh đẹp nhất" để dùng tạm ảnh mẫu sẵn có.'}</p>
+       </>}
+       <PFSelect label="Tag chiết khấu (CMS / đồng loạt)" value={discountConfig.mode} onChange={e=>updateDiscount(c=>({...c,mode:e.target.value}))} aria-label="Chế độ tag chiết khấu">
+        <option value="unit">Theo từng căn trong giỏ hàng</option>
+        <option value="custom">Áp dụng đồng loạt toàn dự án</option>
+        <option value="hidden">Ẩn tag chiết khấu</option>
+       </PFSelect>
+       {discountConfig.mode==='custom'&&<>
+        <div className="pf-spotlight-presets">
+         {['2','3','4','5'].map(pct=><PFButton key={pct} onClick={()=>updateDiscount(c=>({...c,value:pct}))}>{pct}%</PFButton>)}
+        </div>
+        <Input name="Mức chiết khấu (%)" value={discountConfig.value} maxLength={12} onChange={v=>updateDiscount(c=>({...c,value:v}))}/>
+        <Input name="Nhãn tag" value={discountConfig.label} maxLength={24} onChange={v=>updateDiscount(c=>({...c,label:v}))}/>
+       </>}
+       <p className="pf-workspace-note">Tiện ích cố định theo dự án · Chính sách bán hàng thay trong mục Hình ảnh khi CĐT cập nhật.</p>
+      </div>
      </div>}
      {design&&<PriceLayoutPreview custom count={draft.count} disabled={!design.editable} onChange={count=>update(d=>({...d,count}))}/>}
      <nav className="pf-workspace-inspector-tabs"  aria-label="Điều chỉnh artboard">{panels.filter(([id])=>!embedded||id==='content'||id==='prices').map(([id,label])=><PFButton key={id} aria-pressed={panel===id} onClick={()=>setPanel(id)}>{label}</PFButton>)}</nav>

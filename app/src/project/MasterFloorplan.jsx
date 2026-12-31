@@ -1,22 +1,55 @@
 import {DesignActions} from './WorkspaceDesign.jsx';
 import {useFloorTools} from './FloorTools.jsx';
 import {useViewportPan} from '../product/ViewportTools.jsx';
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useId,useRef,useState} from 'react';
 import {polygonPoints,masterAssetUrl} from './master-data.mjs';
 import {PFSelect,PFButton,PFTextField,PFInspectorSection} from '../design-system/PlotFlowControls.jsx';
 import {OverviewWorkspaceHeader,OverviewWorkspaceFrame,OverviewWireframe,WorkspaceZoomControls} from '../product/WorkspaceFrames.jsx';
 import './MasterFloorplan.css';
-export function Floorplan({unit,assets,root,units=[],onSelect,overlay}){
+
+function polygonGlowGeometry(unit,width,height){
+ const pts=unit?.points_combined_normalized;
+ if(!Array.isArray(pts)||pts.length<3||!width||!height)return null;
+ let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+ for(const p of pts){
+  const x=(Array.isArray(p)?p[0]:p?.x)*width,y=(Array.isArray(p)?p[1]:p?.y)*height;
+  if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+  if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;
+ }
+ if(!Number.isFinite(minX))return null;
+ const cx=(minX+maxX)/2,cy=(minY+maxY)/2;
+ const span=Math.max(maxX-minX,maxY-minY);
+ const minDim=Math.min(width,height);
+ const r=Math.max(span*1.75,minDim*0.14);
+ return {cx,cy,r,ringR:r*0.72,strokeWidth:Math.max(2,+(minDim*0.0024).toFixed(1)),ringWidth:Math.max(1.2,+(minDim*0.0014).toFixed(1))};
+}
+
+export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=true}){
  const descriptor=assets.find(a=>a.asset_id===unit?.floor_asset);
  const [failed,setFailed]=useState('');
+ const uid=useId().replace(/[^a-zA-Z0-9_-]/g,'');
  if(!descriptor)return <p>Chưa có mặt bằng tầng.</p>;
  const {width,height,asset_id}=descriptor;
+ const glow=showGlow?polygonGlowGeometry(unit,width,height):null;
+ const glowId='pf-2d-glow-'+uid;
  return <div className="pf-master-plan" style={{aspectRatio:width+'/'+height}}>
   {failed===asset_id?<div role="alert" className="pf-master-placeholder">Không tải được ảnh mặt bằng.</div>:<>
    <img src={masterAssetUrl(root,asset_id)} alt={'Mặt bằng '+unit.source_group} onError={()=>setFailed(asset_id)} onLoad={()=>setFailed('')}/>
-   <svg viewBox={'0 0 '+width+' '+height} aria-label={'Vị trí căn '+unit.unit_code} className="pf-master-polygons">
+   <svg xmlns="http://www.w3.org/2000/svg" viewBox={'0 0 '+width+' '+height} aria-label={'Vị trí căn '+unit.unit_code} className="pf-master-polygons">
+    {glow&&<defs>
+     <radialGradient id={glowId} gradientUnits="userSpaceOnUse" cx={glow.cx} cy={glow.cy} r={glow.r}>
+      <stop offset="0%" stopColor="#ffffff" stopOpacity="0.58"/>
+      <stop offset="28%" stopColor="#ffe45e" stopOpacity="0.48"/>
+      <stop offset="68%" stopColor="#f7c948" stopOpacity="0.18"/>
+      <stop offset="100%" stopColor="#ffd166" stopOpacity="0"/>
+     </radialGradient>
+    </defs>}
     {units.filter(u=>u.unit_code!==unit.unit_code&&u.floor_asset===asset_id).map(u=><polygon key={u.unit_code} points={polygonPoints(u,width,height)} className="pf-master-pick" role="button" tabIndex={0} aria-label={u.unit_code} onClick={()=>onSelect?.(u.unit_code)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect?.(u.unit_code)}}}/>)}
-    <polygon points={polygonPoints(unit,width,height)} className="pf-master-selected" data-position-id={unit.position_id}/>
+    {glow&&<g className="pf-master-glow" style={{pointerEvents:'none'}}>
+     <circle cx={glow.cx} cy={glow.cy} r={glow.r} fill={'url(#'+glowId+')'}/>
+     <circle cx={glow.cx} cy={glow.cy} r={glow.ringR} fill="none" stroke="#ffe45e" strokeOpacity="0.45" strokeWidth={glow.ringWidth}/>
+    </g>}
+    <polygon points={polygonPoints(unit,width,height)} className="pf-master-selected" fill="rgba(224, 0, 0, 0.28)" stroke="rgb(224, 0, 0)" strokeWidth={glow?.strokeWidth||4} data-position-id={unit.position_id}/>
    </svg>{overlay}
   </>}
  </div>
