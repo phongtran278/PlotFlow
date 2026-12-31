@@ -25,3 +25,29 @@ export function ispPriceFontSize(formatted,columns,requested){
  const units=[...String(formatted)].reduce((sum,ch)=>sum+(ISP_GLYPH_WIDTHS[ch]??.8),0);
  return Math.min(max,Math.floor(space/Math.max(1,units*1.04)));
 }
+
+// Choose 0/90/180/270 deg rotation for apartment layout images so the floorplan renders
+// as large as possible inside its frame while keeping a comfortable inner margin (never clipped).
+export function computeLayoutFit(naturalWidth,naturalHeight,boxWidth=235,boxHeight=403,mode='auto',paddingRatio=0.06){
+ if(!Number.isFinite(naturalWidth)||naturalWidth<=0||!Number.isFinite(naturalHeight)||naturalHeight<=0)return {angle:0,width:null,height:null};
+ const availW=Math.max(20,boxWidth*(1-paddingRatio*2));
+ const availH=Math.max(20,boxHeight*(1-paddingRatio*2));
+ let angle=0;
+ if(mode==='90'||mode==='180'||mode==='270'||mode==='0'){
+  angle=Number(mode);
+ }else{
+  const scale0=Math.min(availW/naturalWidth,availH/naturalHeight);
+  const scale90=Math.min(availW/naturalHeight,availH/naturalWidth);
+  angle=scale90>scale0*1.06?90:0;
+ }
+ const swapped=angle===90||angle===270;
+ const scale=swapped?Math.min(availW/naturalHeight,availH/naturalWidth):Math.min(availW/naturalWidth,availH/naturalHeight);
+ return {angle,width:Math.round(naturalWidth*scale),height:Math.round(naturalHeight*scale)};
+}
+
+// Normalize discount tag display so "3%" or "3" never renders "3%%".
+export function formatDiscountValue(value){
+ const raw=String(value??'').trim();
+ if(!raw)return '';
+ return raw.endsWith('%')?raw:raw+'%';
+}
