@@ -3,12 +3,34 @@ import {normalizedPolygonsToSvgStrings} from './hero-view-mapping.mjs';
 
 export const DEFAULT_SPOTLIGHT_CONFIG = Object.freeze({
  enabled: true,
- direction: 'fan', // 'fan' (horizontal 3D perspective fan like reference) | 'left' | 'right'
- spread: 0.85,     // 0.45 (squeezed for tight gaps) .. 1.25 (wide)
- length: 1.0
+ angle: 90,        // -180..180 deg (90 = wide horizontal front fan like reference, 180 = left, 0 = right)
+ spread: 135,      // 20..170 deg opening angle
+ length: 1.0,      // 0.3..1.6 reach multiplier
+ perspective: 0.42,// 0.2..1.0 vertical foreshortening (lower = flatter, parallel to ground)
+ tilt: 0           // -30..30 deg horizon tilt
 });
 
-function computeSpotlightGeometry(polygons, width, height, config = DEFAULT_SPOTLIGHT_CONFIG) {
+export const SPOTLIGHT_PRESETS = Object.freeze({
+ fan: Object.freeze({angle: 90, spread: 135, length: 1.0, perspective: 0.42, tilt: 0}),
+ left: Object.freeze({angle: 168, spread: 58, length: 1.05, perspective: 0.48, tilt: 0}),
+ right: Object.freeze({angle: 12, spread: 58, length: 1.05, perspective: 0.48, tilt: 0}),
+ tight: Object.freeze({angle: 90, spread: 64, length: 0.72, perspective: 0.38, tilt: 0})
+});
+
+export function normalizeSpotlightConfig(raw) {
+ const c = raw && typeof raw === 'object' ? raw : {};
+ const clamp = (v, min, max, fallback) => Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Number(v))) : fallback;
+ return {
+  enabled: c.enabled !== false,
+  angle: clamp(c.angle, -180, 180, DEFAULT_SPOTLIGHT_CONFIG.angle),
+  spread: clamp(c.spread, 20, 170, DEFAULT_SPOTLIGHT_CONFIG.spread),
+  length: clamp(c.length, 0.3, 1.6, DEFAULT_SPOTLIGHT_CONFIG.length),
+  perspective: clamp(c.perspective, 0.2, 1.0, DEFAULT_SPOTLIGHT_CONFIG.perspective),
+  tilt: clamp(c.tilt, -30, 30, DEFAULT_SPOTLIGHT_CONFIG.tilt)
+ };
+}
+
+function computeSpotlightGeometry(polygons, width, height, rawConfig = DEFAULT_SPOTLIGHT_CONFIG) {
  if (!Array.isArray(polygons) || !polygons.length || !width || !height) return null;
  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
  for (const poly of polygons) {
@@ -26,46 +48,46 @@ function computeSpotlightGeometry(polygons, width, height, config = DEFAULT_SPOT
  const unitSpan = Math.max(maxX - minX, maxY - minY);
  const minDim = Math.min(width, height);
 
- // Auto-tighten slightly for very narrow/small units (e.g. courtyard gap units)
- const sizeFactor = Math.min(1, Math.max(0.55, unitSpan / (minDim * 0.05)));
- const spread = Number.isFinite(config?.spread) ? Math.min(1.4, Math.max(0.35, config.spread)) : 0.85;
- const lenScale = Number.isFinite(config?.length) ? Math.min(1.5, Math.max(0.4, config.length)) : 1.0;
- const radius = minDim * 0.34 * sizeFactor * lenScale;
- const dir = config?.direction || 'fan';
+ const cfg = normalizeSpotlightConfig(rawConfig);
+ // Auto-scale slightly for very narrow/small units while honoring user's length slider
+ const sizeFactor = Math.min(1, Math.max(0.6, unitSpan / (minDim * 0.045)));
+ const radius = minDim * 0.38 * sizeFactor * cfg.length;
 
- // Build a horizontal 3D-perspective light fan (parallel to the ground plane)
- // with apex at (cx, cy), two crisp glowing edge rays, and seamless radial fade-out.
- let x1, y1, x2, y2, midX, midY;
- if (dir === 'left') {
-  const reachX = radius * 1.15;
-  const fanY = radius * 0.28 * spread;
-  x1 = cx - reachX; y1 = cy - fanY * 0.35;
-  x2 = cx - reachX; y2 = cy + fanY * 0.95;
-  midX = cx - reachX * 1.08; midY = cy + fanY * 0.3;
- } else if (dir === 'right') {
-  const reachX = radius * 1.15;
-  const fanY = radius * 0.28 * spread;
-  x1 = cx + reachX; y1 = cy - fanY * 0.35;
-  x2 = cx + reachX; y2 = cy + fanY * 0.95;
-  midX = cx + reachX * 1.08; midY = cy + fanY * 0.3;
- } else {
-  // 'fan' — wide 3D perspective horizontal light-fan radiating left & right parallel to the ground
-  const reachX = radius * 1.15 * spread;
-  const dropY = radius * 0.22;
-  const frontY = radius * 0.68;
-  x1 = cx - reachX; y1 = cy + dropY;
-  x2 = cx + reachX; y2 = cy + dropY;
-  midX = cx; midY = cy + frontY;
- }
+ const theta = (cfg.angle * Math.PI) / 180;
+ const halfSpread = ((cfg.spread / 2) * Math.PI) / 180;
+ const a1 = theta - halfSpread;
+ const a2 = theta + halfSpread;
+ const tiltRad = (cfg.tilt * Math.PI) / 180;
+ const cosT = Math.cos(tiltRad);
+ const sinT = Math.sin(tiltRad);
 
- const fmt = (x, y) => `${x.toFixed(1)},${y.toFixed(1)}`;
- const fanPath = `M ${fmt(cx, cy)} L ${fmt(x1, y1)} Q ${fmt(midX, midY)} ${fmt(x2, y2)} Z`;
+ // Local circular sector in unprojected ground-plane coordinates (origin at 0,0)
+ // SVG <g transform="translate(cx,cy) rotate(tilt) scale(1,perspective)"> turns both the sector
+ // AND its radialGradient into a true 3D-foreshortened elliptical light fan.
+ const u1 = radius * Math.cos(a1);
+ const v1 = radius * Math.sin(a1);
+ const u2 = radius * Math.cos(a2);
+ const v2 = radius * Math.sin(a2);
+ const largeArc = cfg.spread > 180 ? 1 : 0;
+ const localSectorPath = `M 0,0 L ${u1.toFixed(1)},${v1.toFixed(1)} A ${radius.toFixed(1)},${radius.toFixed(1)} 0 ${largeArc} 1 ${u2.toFixed(1)},${v2.toFixed(1)} Z`;
+
+ // Project the two edge endpoints to screen coordinates so edge rays keep crisp uniform strokeWidth
+ const project = (u, v) => {
+  const sx = u;
+  const sy = v * cfg.perspective;
+  return [cx + sx * cosT - sy * sinT, cy + sx * sinT + sy * cosT];
+ };
+ const [x1, y1] = project(u1, v1);
+ const [x2, y2] = project(u2, v2);
 
  return {
   cx, cy,
   x1, y1, x2, y2,
-  radius: Math.max(Math.hypot(x1 - cx, y1 - cy), Math.hypot(x2 - cx, y2 - cy), Math.hypot(midX - cx, midY - cy)),
-  fanPath,
+  radius,
+  perspective: cfg.perspective,
+  tilt: cfg.tilt,
+  localSectorPath,
+  fanTransform: `translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${cfg.tilt.toFixed(1)}) scale(1 ${cfg.perspective.toFixed(3)})`,
   rayWidth: Math.max(1.2, +(minDim * 0.0018).toFixed(1))
  };
 }
@@ -146,7 +168,7 @@ export default function HeroPerspective({
       >
        {spotlight && (
         <defs>
-         <radialGradient id={fanGradId} gradientUnits="userSpaceOnUse" cx={spotlight.cx} cy={spotlight.cy} r={spotlight.radius}>
+         <radialGradient id={fanGradId} gradientUnits="userSpaceOnUse" cx="0" cy="0" r={spotlight.radius}>
           <stop offset="0%" stopColor={beamCore} stopOpacity="0.62" />
           <stop offset="18%" stopColor={beamStart} stopOpacity="0.52" />
           <stop offset="55%" stopColor={beamMid} stopOpacity="0.24" />
@@ -195,7 +217,9 @@ export default function HeroPerspective({
        ))}
        {spotlight && (
         <g className="pf-hero-spotlight" style={{pointerEvents: 'none'}}>
-         <path d={spotlight.fanPath} fill={`url(#${fanGradId})`} />
+         <g transform={spotlight.fanTransform}>
+          <path d={spotlight.localSectorPath} fill={`url(#${fanGradId})`} />
+         </g>
          <line x1={spotlight.cx} y1={spotlight.cy} x2={spotlight.x1} y2={spotlight.y1} stroke={`url(#${ray1GradId})`} strokeWidth={spotlight.rayWidth} strokeLinecap="round" />
          <line x1={spotlight.cx} y1={spotlight.cy} x2={spotlight.x2} y2={spotlight.y2} stroke={`url(#${ray2GradId})`} strokeWidth={spotlight.rayWidth} strokeLinecap="round" />
         </g>

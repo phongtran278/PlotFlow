@@ -7,7 +7,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {PFButton,PFSelect,PFTextField} from '../design-system/PlotFlowControls.jsx';
 import {HERO_VIEWS,heroCatalogPath,heroViewsFromCatalog,heroFrameHeight} from './hero-views.mjs';
 import {projectHeroMapping,resolveUnitHeroView,mappedUnitsForHeroView} from './hero-view-mapping.mjs';
-import HeroPerspective,{DEFAULT_SPOTLIGHT_CONFIG} from './HeroPerspective.jsx';
+import HeroPerspective,{DEFAULT_SPOTLIGHT_CONFIG,SPOTLIGHT_PRESETS,normalizeSpotlightConfig} from './HeroPerspective.jsx';
 import {WorkspaceInspectorHeading,DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector,WorkspaceUnitPicker,WorkspaceZoomControls} from '../product/WorkspaceFrames.jsx';
 import {PRICE_ROWS,SLOT_LABELS,FIXED_SLOTS,formatPrice,draftForUnit,ispPriceFontSize} from './detail-design.mjs';
 import './HighRiseDetailStudio.css';
@@ -81,7 +81,13 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
  const currentHero=resolveHero(unit,masterUnit);
  const effectiveAssets=assetsFor(unit,masterUnit,assets);
  const [showAxisGuide,setShowAxisGuide]=useState(false);
- const [spotlightConfig,setSpotlightConfig]=useState(DEFAULT_SPOTLIGHT_CONFIG);
+ const [spotlightEdit,setSpotlightEdit]=useState(null);
+ const spotlightConfig=spotlightEdit?.projectId===model.id?spotlightEdit.value:DEFAULT_SPOTLIGHT_CONFIG;
+ const updateSpotlight=updater=>setSpotlightEdit(prev=>{
+  const current=prev?.projectId===model.id?prev.value:DEFAULT_SPOTLIGHT_CONFIG;
+  const next=normalizeSpotlightConfig(typeof updater==='function'?updater(current):updater);
+  return {projectId:model.id,value:next};
+ });
  const showSpotlight=spotlightConfig.enabled;
  const [hoveredHeroUnit,setHoveredHeroUnit]=useState('');
  const unitTypeKey=type=>{
@@ -193,19 +199,36 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
       </PFSelect>
       {!heroCatalog||heroCatalog.state==='loading'?<p className="pf-workspace-note" role="status">Đang tải kho phối cảnh…</p>:heroCatalog.state==='error'||heroViews.length!==HERO_VIEWS.length?<><p className="pf-workspace-note" role="status">Đã tải {heroViews.length}/3 phối cảnh. Kiểm tra kho ảnh dự án.</p><PFButton onClick={()=>setCatalogRetry(n=>n+1)}>Tải lại phối cảnh</PFButton></>:<p className="pf-workspace-note">{currentHero.mode==='auto-mapped'?`Tự động · ${currentHero.asset.label}`+(currentHero.matchedViews.length>1?` · có trên ${currentHero.matchedViews.length} góc nhìn`:'')+(currentHero.geometryKind==='duplex'?' · Duplex':currentHero.geometryKind==='corner'?' · Căn góc':''):currentHero.mode==='manual-mapped'?`Thủ công · ${currentHero.asset.label} · đang hiện vị trí`:currentHero.mode==='manual-unmapped'?`Thủ công · ${currentHero.asset.label} · chưa có tọa độ trên góc này`:currentHero.mode==='overview-fallback'?`Phối cảnh tổng thể (${currentHero.asset.label}) · chưa có tọa độ highlight`:'Chưa có mapping phối cảnh cho căn này · chờ dữ liệu xác minh.'}</p>}
       {guideUnits.length>0&&<>
-       <PFButton aria-pressed={showSpotlight} onClick={()=>setSpotlightConfig(c=>({...c,enabled:!c.enabled}))}>{showSpotlight?'Tia sáng chỉ vị trí: Đang bật':'Tia sáng chỉ vị trí: Đang tắt'}</PFButton>
-       {showSpotlight&&<>
-        <PFSelect label="Kiểu tia sáng" value={spotlightConfig.direction} onChange={e=>setSpotlightConfig(c=>({...c,direction:e.target.value}))} aria-label="Kiểu tia sáng">
-         <option value="fan">Quạt sáng 2 bên (song song mặt đất)</option>
-         <option value="left">Tỏa ngang sang trái</option>
-         <option value="right">Tỏa ngang sang phải</option>
-        </PFSelect>
-        <PFSelect label="Độ mở tia sáng" value={String(spotlightConfig.spread)} onChange={e=>setSpotlightConfig(c=>({...c,spread:Number(e.target.value)}))} aria-label="Độ mở tia sáng">
-         <option value="0.45">Bóp gọn (khe nhỏ)</option>
-         <option value="0.85">Vừa (mặc định)</option>
-         <option value="1.25">Tỏa rộng</option>
-        </PFSelect>
-       </>}
+       <PFButton aria-pressed={showSpotlight} onClick={()=>updateSpotlight(c=>({...c,enabled:!c.enabled}))}>{showSpotlight?'Tia sáng chỉ vị trí: Đang bật':'Tia sáng chỉ vị trí: Đang tắt'}</PFButton>
+       {showSpotlight&&<div className="pf-spotlight-panel" aria-label="Tùy chỉnh tia sáng 3D">
+        <div className="pf-spotlight-presets">
+         {[['fan','Quạt ngang 3D'],['left','Tỏa trái'],['right','Tỏa phải'],['tight','Gọn khe hẹp']].map(([key,label])=>(
+          <PFButton key={key} onClick={()=>updateSpotlight(c=>({...c,...SPOTLIGHT_PRESETS[key]}))}>{label}</PFButton>
+         ))}
+        </div>
+        <label className="pf-spotlight-slider">
+         <span className="pf-spotlight-slider-head"><span>Hướng chiếu</span><strong>{Math.round(spotlightConfig.angle)}°</strong></span>
+         <input type="range" min="-180" max="180" step="1" value={spotlightConfig.angle} onChange={e=>updateSpotlight(c=>({...c,angle:Number(e.target.value)}))}/>
+        </label>
+        <label className="pf-spotlight-slider">
+         <span className="pf-spotlight-slider-head"><span>Độ mở quạt</span><strong>{Math.round(spotlightConfig.spread)}°</strong></span>
+         <input type="range" min="20" max="170" step="1" value={spotlightConfig.spread} onChange={e=>updateSpotlight(c=>({...c,spread:Number(e.target.value)}))}/>
+        </label>
+        <label className="pf-spotlight-slider">
+         <span className="pf-spotlight-slider-head"><span>Tầm xa</span><strong>{Math.round(spotlightConfig.length*100)}%</strong></span>
+         <input type="range" min="0.3" max="1.6" step="0.05" value={spotlightConfig.length} onChange={e=>updateSpotlight(c=>({...c,length:Number(e.target.value)}))}/>
+        </label>
+        <label className="pf-spotlight-slider">
+         <span className="pf-spotlight-slider-head"><span>Phối cảnh 3D</span><strong>{Math.round(spotlightConfig.perspective*100)}%</strong></span>
+         <input type="range" min="0.2" max="1.0" step="0.02" value={spotlightConfig.perspective} onChange={e=>updateSpotlight(c=>({...c,perspective:Number(e.target.value)}))}/>
+        </label>
+        <label className="pf-spotlight-slider">
+         <span className="pf-spotlight-slider-head"><span>Nghiêng chân trời</span><strong>{Math.round(spotlightConfig.tilt)}°</strong></span>
+         <input type="range" min="-30" max="30" step="1" value={spotlightConfig.tilt} onChange={e=>updateSpotlight(c=>({...c,tilt:Number(e.target.value)}))}/>
+        </label>
+        <PFButton onClick={()=>updateSpotlight(DEFAULT_SPOTLIGHT_CONFIG)}>Đặt lại mặc định</PFButton>
+        <p className="pf-workspace-note">Áp dụng đồng bộ cho toàn bộ căn hộ khi xem trước và xuất PNG/ZIP hàng loạt.</p>
+       </div>}
        <PFButton aria-pressed={showAxisGuide} onClick={()=>{setShowAxisGuide(v=>!v);setHoveredHeroUnit('')}}>{showAxisGuide?'Ẩn lưới phân loại căn 3D':'Hiện lưới phân loại căn 3D ('+guideUnits.length+' căn)'}</PFButton>
        {showAxisGuide&&<>
         <div className="pf-hero-legend" aria-label="Chú thích màu loại căn">

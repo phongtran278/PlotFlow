@@ -225,4 +225,41 @@
 .pf-hero-legend-dot[data-unit-type="2pn+"] { background:var(--pf-hero-type-2pn-plus); }
 .pf-hero-legend-dot[data-unit-type="3pn"] { background:var(--pf-hero-type-3pn); }
 .pf-hero-legend-dot[data-unit-type="duplex"] { background:var(--pf-hero-type-duplex); }
+.pf-spotlight-panel {
+ display:grid;
+ gap:8px;
+ padding:10px;
+ border:1px solid var(--pf-line);
+ border-radius:10px;
+ background:var(--pf-surface);
+}
+.pf-spotlight-presets {
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:6px;
+}
+.pf-spotlight-slider {
+ display:grid;
+ gap:3px;
+ font-size:12px;
+ color:var(--pf-ink-2);
+}
+.pf-spotlight-slider-head {
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:8px;
+}
+.pf-spotlight-slider-head strong {
+ color:var(--pf-ink);
+ font-weight:600;
+ font-variant-numeric:tabular-nums;
+}
+.pf-spotlight-slider input[type="range"] {
+ width:100%;
+ margin:0;
+ accent-color:var(--pf-brand-accent);
+ cursor:pointer;
+}
+
 
