@@ -138,10 +138,28 @@ export function computePinRectForTarget(target, basePin) {
 }
 
 /**
+ * Resize a pin box to (nextW x nextH) while keeping the red pin's pixel tip
+ * stationary on the exact same artboard coordinate.
+ */
+export function scalePinAroundTip(pin, nextW, nextH, tipAnchor = DEFAULT_PIN_TIP_ANCHOR) {
+  const prevW = Number(pin?.w) || 62;
+  const prevH = Number(pin?.h) || 86;
+  const prevTip = pinTipOffsetInBox(prevW, prevH, tipAnchor);
+  const nextTip = pinTipOffsetInBox(nextW, nextH, tipAnchor);
+  return {
+    ...pin,
+    x: Math.round((Number(pin?.x) || 0) + prevTip.dx - nextTip.dx),
+    y: Math.round((Number(pin?.y) || 0) + prevTip.dy - nextTip.dy),
+    w: nextW,
+    h: nextH,
+  };
+}
+
+/**
  * Resolve the automatic 3D pin layout for a unit if it exists in the calibrated map.
  */
 export function resolveAutoUnitPin(unitCode, basePin, projectId = "vinhomes-saigon-park") {
   const target = lookupAutoPin3dTarget(unitCode, projectId);
   if (!target) return null;
-  return computePinRectForTarget(target, basePin);
+  return { ...computePinRectForTarget(target, basePin), source: "auto" };
 }

@@ -1,6 +1,6 @@
 import { readPosterValue } from "../project/InventoryPoster.js";
 import { getActiveProjectStorage } from "../project/ProjectStorage.js";
-import { pinTipOffsetInBox, resolveAutoUnitPin } from "../data/pin3dAutoLookup.js";
+import { pinTipOffsetInBox, resolveAutoUnitPin, scalePinAroundTip } from "../data/pin3dAutoLookup.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 
@@ -116,6 +116,7 @@ export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitC
       if (gesture.type === "drag") {
         setPin({
           ...gesture.pin,
+          source: "manual",
           x: Math.round(Math.max(-gesture.pin.w / 2, Math.min(ARTBOARD_W - gesture.pin.w / 2, gesture.pin.x + dx))),
           y: placementHeight
             ? Math.max(0, Math.min(placementHeight, gesture.pin.y + gesture.pin.h * tipRatio + dy)) - gesture.pin.h * tipRatio
@@ -126,10 +127,11 @@ export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitC
         const nextW = Math.round(Math.max(36, Math.min(320, gesture.pin.w + dx)));
         const nextH = Math.round(nextW * ratio);
         const { x, y, w, h } = gesture.pin;
-        setPin({
-          ...gesture.pin, w: nextW, h: nextH,
-          ...(placementHeight && { x: x + (w - nextW) / 2, y: y + (h - nextH) * tipRatio }),
-        });
+        setPin(
+          placementHeight
+            ? { ...gesture.pin, w: nextW, h: nextH, x: x + (w - nextW) / 2, y: y + (h - nextH) * tipRatio }
+            : scalePinAroundTip(gesture.pin, nextW, nextH)
+        );
       }
     }
 
@@ -162,6 +164,7 @@ export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitC
       const tipOffset = placementHeight ? null : pinTipOffsetInBox(pin.w, pin.h);
       const next = {
         ...pin,
+        source: "manual",
         x: Math.round(x - (tipOffset ? tipOffset.dx : pin.w / 2)),
         y: placementHeight ? y - pin.h * tipRatio : Math.round(y - tipOffset.dy),
         ...(placementHeight && { placed: true }),
