@@ -11,6 +11,9 @@ import MasterFloorplan from './MasterFloorplan.jsx';
 import {masterRows,matchMasterOriginals,uploadMasterOriginal,syncMasterOriginal} from './master-data.mjs';
 import HighRiseDetailStudio from './HighRiseDetailStudio.jsx';
 import {InventorySourceButton,InventorySourceDialog} from '../product/InventorySourceDialog.jsx';
+import ConfiguredGoogleSheetSource from './ConfiguredGoogleSheetSource.jsx';
+import {prepareConfiguredSheet} from './configured-sheet.mjs';
+import {ISP_PROJECT} from './detail-design.mjs';
 import {t as uiText} from '../i18n/language.js';
 import ProjectScopeControls from '../product/ProjectScopeControls.jsx';
 import {OverviewWorkspaceFrame,OverviewWorkspaceHeader,OverviewWireframe,WireframeDetail,WorkspaceUnitPicker} from '../product/WorkspaceFrames.jsx';
@@ -111,6 +114,27 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
   }catch(e){setStorageError(e.message);}
   finally{setInventoryBusy(false);}
  };
+ const syncFromSheet=async sourceCsv=>{
+  // Keep the versioned sales inventory separate from the physical master and design.
+  if(!stored?.canEdit||rawCsv!==null||inventoryBusy||stored.configurationVersion!==model.version||
+     (stored.version>0&&stored.storedConfigurationVersion!==model.version)||masterBusy||masterError)throw Error('configuration_changed');
+  if(model.id===ISP_PROJECT&&!master)throw Error('configuration_changed');
+  const epoch=importEpoch.current;
+  const savedRows=stored.csv===null?[]:importInventoryCsv(model,inventoryId,stored.csv);
+  const next=prepareConfiguredSheet(model,inventoryId,sourceCsv,savedRows,master);
+  setInventoryBusy(true);setStorageError('');
+  try{
+   await api(inventoryPath,{method:'PUT',body:{configurationVersion:model.version,expectedVersion:stored.version,csv:next.csv}});
+   let confirmed;try{confirmed=await api(inventoryPath)}catch{throw Error('sheet_save_unconfirmed')}
+   if(confirmed.version!==stored.version+1||confirmed.storedConfigurationVersion!==model.version||
+      JSON.stringify(importInventoryCsv(model,inventoryId,confirmed.csv))!==JSON.stringify(next.rows))throw Error('sheet_save_unconfirmed');
+   if(epoch===importEpoch.current){
+    setStored(confirmed);setRows(next.rows);setRawCsv(null);setFileName(t('Saved inventory','Giỏ hàng đã lưu'));
+   }
+   return {matched:next.matched,version:confirmed.version};
+  }catch(e){if(epoch===importEpoch.current)setStorageError(e.message);throw e;}
+  finally{if(epoch===importEpoch.current)setInventoryBusy(false);}
+ };
  const clearRows=()=>{importEpoch.current++;setRawCsv(null);setRows([]);setFileName('');setScope({});setSelected('');setPage(0);setFileError('');};
  const importFile=async e=>{
   const file=e.target.files?.[0];e.target.value='';if(!file)return;
@@ -143,8 +167,13 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
  const label=(id,value)=>displayField(fields.get(id),value,lang);
  const openUnit=id=>{if(hasDetail){setSelected(id);setMode('detail');}};
  const inventorySelector=embedded?<ProjectScopeControls inventories={model.inventories} inventoryId={inventoryId} onInventory={id=>{if(design?.dirty&&!window.confirm("Đổi giỏ và bỏ thay đổi chưa lưu?"))return;clearRows();setInventory(id);}} disabled={inventoryBusy||design?.saving} showSingle showInventoryLabel={mode==="overview"}/>:<PFSelect label={t('Inventory','Giỏ hàng')} aria-label={t('Inventory','Giỏ hàng')} value={inventoryId} disabled={inventoryBusy} onChange={e=>{clearRows();setInventory(e.target.value);}}>{model.inventories.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</PFSelect>;
- const sourceControls=embedded&&<><InventorySourceButton disabled={inventoryBusy}/><InventorySourceDialog scope={model.name+' · '+(model.inventories.find(i=>i.id===inventoryId)?.label||'')}>
-   <p>{rows.length?rows.length+' '+t('saved units','căn đã lưu'):t('No saved inventory yet.','Chưa có giỏ hàng đã lưu.')}</p>
+ const sourceControls=<><InventorySourceButton disabled={inventoryBusy}/><InventorySourceDialog scope={model.name+' · '+(model.inventories.find(i=>i.id===inventoryId)?.label||'')}>
+   <p>{rows.length?rows.length+' '+t('inventory units','căn trong giỏ'):t('No saved inventory yet.','Chưa có giỏ hàng đã lưu.')}{stored&&' · '+t('Revision','Phiên bản')+' '+stored.version}</p>
+   {stored?.canEdit&&<ConfiguredGoogleSheetSource key={teamId+'/'+projectId+'/'+inventoryId+'/'+model.version}
+    scope={teamId+'/'+projectId+'/'+inventoryId} lang={lang}
+    disabled={inventoryBusy||rawCsv!==null||masterBusy||!!masterError||!!design?.saving||!!design?.dirty||
+      (stored.version>0&&stored.storedConfigurationVersion!==model.version)}
+    onSync={syncFromSheet}/>}
    <p>{t('Inventory sources are managed in project settings.','Nguồn dữ liệu được quản lý trong cấu hình dự án.')}</p>
    {stored?.canEdit&&<a className="pf-ds-button is-secondary" href={'/admin?'+new URLSearchParams({workspace:model.id,team:model.teamId,lang})}>{t('Manage project data','Quản lý dữ liệu dự án')} ↗</a>}
    {storageError&&<p role="alert">{message(storageError)}</p>}
@@ -197,6 +226,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
   <div className="pf-cw-toolbar">
    {inventorySelector}{masterStatus}
    {embedded?sourceControls:<>
+   {sourceControls}
    <PFButton onClick={download}>{t('Download CSV template','Tải CSV mẫu')}</PFButton>
    <label className="pf-cw-upload">{t('Import inventory CSV','Nhập giỏ hàng CSV')}<input type="file" accept=".csv,text/csv" disabled={inventoryBusy} onChange={importFile}/></label>
    {rows.length>0&&<PFButton disabled={inventoryBusy} onClick={clearRows}>{t('Clear imported data','Xóa dữ liệu đã nhập')}</PFButton>}
@@ -228,4 +258,5 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
   </div>
  </main>;
 }
+
 

@@ -20,6 +20,7 @@ import {
   writeSalesSource,
 } from "../core/sales/projectSalesSource.js";
 import { getGoogleSheetCSVUrl } from "../core/sales/unitImport.js";
+import { requestGoogleSheetCsv, requestGoogleSheetTabs } from "../core/sales/googleSheetReader.js";
 import { resolveRoadWidth } from "../core/sales/roadWidth.js";
 import { readQuickTextOverride, readQuickTextOverrides } from "../components/QuickTextOverride.jsx";
 import { withUnitProfile } from "../core/sales/unitProfiles.js";
@@ -214,13 +215,9 @@ export function useProjectSalesInventory({
     tabRequestRef.current = request;
     setTabLookup("loading");
     try {
-      const response = await fetch(`/v1/google-sheet-tabs?id=${encodeURIComponent(selection.id)}`, {
-        cache: "no-store", signal: request.signal,
-      });
-      const payload = response.ok ? await response.json() : null;
-      if (!Array.isArray(payload?.tabs) || !payload.tabs.length) throw new Error("Tabs unavailable");
+      const tabs = await requestGoogleSheetTabs(selection.id, request.signal);
       if (request.signal.aborted) return;
-      const loaded = { id: selection.id, tabs: payload.tabs };
+      const loaded = { id: selection.id, tabs };
       setSheetDirectory(loaded);
       setTabLookup("");
     } catch {
@@ -255,7 +252,7 @@ export function useProjectSalesInventory({
     }
     let response;
     try {
-      response = await fetch(csvUrl, { cache: "no-store", signal });
+      response = await requestGoogleSheetCsv(csvUrl, signal);
     } catch {
       throw new Error(uiText("Check your connection and the Google Sheet viewing permissions, then try again."));
     }
@@ -422,3 +419,4 @@ export function useProjectSalesInventory({
     removeSheetHistory,
   };
 }
+
