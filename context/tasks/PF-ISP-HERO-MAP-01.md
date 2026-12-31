@@ -3,22 +3,29 @@
 - Status: VERIFY
 - Updated: 2026-12-31
 - Branch: task/PF-ISP-HERO-MAP-01
-- Source commit: Pending commit on task/PF-ISP-HERO-MAP-01 (base: qa/direct-staging-deploy @ 119aebdc)
-- PR: Pending (target: qa/direct-staging-deploy)
-- Goal: Build the reusable, CMS-ready automatic 3D apartment position mapping system (unit code parser, multi-view priority resolver, overview fallback, normalized red polygon highlight renderer for standard/corner/duplex units) shared across Detail Poster preview and PNG/ZIP export, without guessing unverified Imperia coordinates or modifying production.
+- PR: #433 (target: qa/direct-staging-deploy)
+- Goal: Complete automatic 3D apartment position mapping for Imperia Sensa Park starting with View 1 (Discovery perspective) on a reusable, CMS-ready architecture shared across Detail Poster preview and single/batch PNG export.
 - Completed:
-  - Implemented canonical, project-agnostic, CMS-ready `app/src/project/hero-view-mapping.mjs` (`parseApartmentCode`, `validateHeroViewMapping`, `resolveUnitHeroView`, `normalizedPolygonsToSvgStrings`, `auditHeroMapping`, `projectHeroMapping`, `ISP_HERO_VIEW_MAPPING`).
-  - Implemented canonical `app/src/project/HeroPerspective.jsx` + tokenized styles (`--pf-hero-highlight-fill`, `--pf-hero-highlight-stroke`, `--pf-hero-highlight-glow` in `app/src/styles/plotflow-tokens.css` and `.pf-hero-perspective` / `.pf-hero-highlight-*` in `app/src/project/HighRiseDetailStudio.css`).
-  - Wired `HighRiseDetailStudio.jsx` so preview (`effectiveAssets`) and single/batch PNG export (`posterFor(row)`) share the exact same resolver and highlight renderer, with per-unit manual view override and Auto mode.
-  - Updated `heroFrameHeight` in `app/src/project/hero-views.mjs` to support future CMS-added keyed views without code changes while keeping unkeyed/blob uploads returning `undefined`.
-  - Added comprehensive unit and 922-unit Imperia master-data audit tests in `app/tests/hero-view-mapping.test.mjs`.
-  - Extended `app/tools/fixtures/isp-detail-style.jsx` and `app/tools/browser-isp-detail-style.mjs` with a synthetic `?highlight=1` preview + PNG export pixel parity test (`isp-detail-hero-highlight.png`).
-  - Updated `PROJECT_CONTEXT.md` (Section 24).
+  - Implemented canonical, project-agnostic, CMS-ready `app/src/project/hero-view-mapping.mjs` (`parseApartmentCode`, `validateHeroViewMapping`, `resolveUnitHeroView`, `normalizedPolygonsToSvgStrings`, `auditHeroMapping`, `projectHeroMapping`).
+  - Implemented canonical `app/src/project/HeroPerspective.jsx` + tokenized highlight colors (`plotflow-tokens.css` `--pf-hero-highlight-*`), resolving tokens onto SVG polygon attributes so `html-to-image` PNG exports match live preview pixel-for-pixel.
+  - Wired `HighRiseDetailStudio.jsx` so preview and single/batch PNG export (`posterFor`) share the exact same resolver and highlight renderer, with Auto mode and per-unit manual override.
+  - Owner confirmed **View 1 (1920×1080)** as both the Discovery 3D perspective and the default overview fallback (`defaultOverviewViewKey: 'view-1'`).
+  - Built verified View 1 normalized polygon dataset (`app/src/project/hero-mappings/isp-view-1.mjs`) from official Discovery 4096×2304 floor slices & facade stacks cross-verified by `position_id` against all 922 master units:
+    - **221/922 visible units mapped on View 1** (134 Tower A, 87 Tower B), including:
+      - 16 Duplex units spanning 2 floors (`A.10.18..A.24.18` × 8, `B.10.03..B.24.03` × 8)
+      - Courtyard-visible units (`B.xx.02`, `Công viên nội khu, kênh 1 tấn`)
+      - Odd-floor shifted `position_id` units (`B.11.03`, `B.11.03A`, etc.)
+      - Special floors/axes (`03A`, `12A`, `12B`) and Floor 25 merged 3PN units (`A.25.12`, `A.25.12A`, `A.25.11`, `B.25.03`)
+    - **701/922 unmapped units** safely fall back to View 1 overview with **no red highlight** pending View 2 and View 3 mapping.
+  - Visually verified 6 rendered sample PNGs on View 1 (standard, courtyard-visible, Tower A/B Duplexes, Floor 25 merged 3PN, full multi-stack grid).
+  - Updated `app/tests/hero-view-mapping.test.mjs`, `app/tools/fixtures/isp-detail-style.jsx`, `app/tools/browser-isp-detail-style.mjs`, and `PROJECT_CONTEXT.md` (Section 24).
 - Remaining:
-  - Verify GitHub Actions CI (full unit suite, build, and headless Chromium browser + PNG highlight parity test) on the staging PR.
-  - Owner verification of which private Azure Blob perspective (`View 1` 1920×1080, `View 2` 1920×1080, `View 3` 1920×1341) corresponds to Discovery, which view serves as the confirmed generic overview fallback, and authorized Discovery polygon coordinates to populate `ISP_HERO_VIEW_MAPPING` (zero coordinates inferred).
+  - Confirm green GitHub Actions CI on PR #433 with the 221-unit View 1 dataset.
+  - Owner review of PR #433 and sample PNGs before merging to `qa/direct-staging-deploy`.
+  - Future wave: map View 2 (1920×1080) and View 3 (1920×1341) using the exact same schema.
 - Changed files:
   - `app/src/project/hero-view-mapping.mjs`
+  - `app/src/project/hero-mappings/isp-view-1.mjs`
   - `app/src/project/HeroPerspective.jsx`
   - `app/src/project/hero-views.mjs`
   - `app/src/project/HighRiseDetailStudio.jsx`
@@ -29,9 +36,5 @@
   - `app/tools/browser-isp-detail-style.mjs`
   - `PROJECT_CONTEXT.md`
   - `context/tasks/PF-ISP-HERO-MAP-01.md`
-- Tests: Local Node tests passed: 24/24 focused + contract + token tests (`hero-views`, `hero-view-mapping`, `detail-design`, `workspace-frame-contract`, all CSS token contracts), 11/11 CMS API tests (`project-master`, `workspace-design`), secret scan passed (342 text files), JS syntax check passed. Full `npm ci` + Chromium browser/PNG test runs in GitHub Actions CI.
-- Staging: Based on `qa/direct-staging-deploy` (`119aebdc`); staging PR pending CI.
-- Production: No changes; untouched.
-- Blockers: Remote VM cannot access authenticated private Azure Blob perspectives (`View 1`/`View 2`/`View 3`) or authenticated Discovery 3D floor-plan data (and DevTools protection must not be bypassed). Actual Imperia Discovery mapping data and overview fallback remain owner-verified inputs; all 922 units safely stay unmapped until supplied.
-- Dependencies: Existing private hero catalog (`hero-views.mjs`), Imperia 922-unit master data (`isp-2026-12-29.js`), canonical `HighRiseDetailStudio` + `ConfiguredExport` pipeline.
-- Next action: Open staging PR to `qa/direct-staging-deploy`, verify green CI (including browser highlight PNG parity), and hand over mapping schema + audit summary for owner-verified Discovery coordinates.
+- Staging: PR #433 targeting `qa/direct-staging-deploy`; no production changes.
+- Production: Untouched.

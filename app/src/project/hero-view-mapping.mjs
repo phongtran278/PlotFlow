@@ -1,5 +1,6 @@
 import {ISP_PROJECT} from './detail-design.mjs';
 import {HERO_VIEWS} from './hero-views.mjs';
+import {ISP_VIEW_1_UNITS} from './hero-mappings/isp-view-1.mjs';
 
 export const HERO_MAPPING_SCHEMA_VERSION = 1;
 export const GEOMETRY_KINDS = Object.freeze(['standard', 'corner', 'duplex']);
@@ -133,10 +134,23 @@ export function createEmptyHeroMapping(projectId, views = []) {
  });
 }
 
-// Verified baseline for Imperia Sensa Park:
-// No coordinates or overview fallback are inferred before owner verification
-// against the private Azure Blob perspectives (View 1 / View 2 / View 3) and Discovery source.
-export const ISP_HERO_VIEW_MAPPING = createEmptyHeroMapping(ISP_PROJECT, HERO_VIEWS);
+// Verified mapping for Imperia Sensa Park:
+// - View 1 (1920x1080) is confirmed as the Discovery 3D perspective (221 visible units mapped)
+//   and as the default overview fallback (no red highlight) for the remaining 701 unmapped units.
+// - View 2 and View 3 remain ready to be added in the same schema without code changes.
+export const ISP_HERO_VIEW_MAPPING = Object.freeze({
+ schemaVersion: HERO_MAPPING_SCHEMA_VERSION,
+ projectId: ISP_PROJECT,
+ defaultOverviewViewKey: 'view-1',
+ views: Object.freeze(HERO_VIEWS.map((view, index) => Object.freeze({
+  key: view.key,
+  label: view.label,
+  priority: index + 1,
+  isOverviewFallback: view.key === 'view-1'
+ }))),
+ units: ISP_VIEW_1_UNITS,
+ rules: Object.freeze([])
+});
 
 export function projectHeroMapping(model, overrideMapping = null) {
  if (!model?.id) return null;
