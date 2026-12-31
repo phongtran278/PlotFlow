@@ -995,7 +995,7 @@ function InventoryWorkspace() {
                 {selectedUnit && !isLayoutEditing && (
                   <DetailAutoStatusPill
                     unit={selectedUnit}
-                    posterCode={selectedCode}
+                    posterCode={selectedUnit.posterCode || posterUnitCode(inventoryId, selectedCode)}
                     projectId={projectId}
                     designAssignments={designAssignments}
                     lotOverlays={lotOverlays}
