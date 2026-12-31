@@ -142,7 +142,7 @@
   --pf-isp-poster-policy-bg: #f3f1d6;
 
   /* 3D perspective apartment highlight tokens (shared across Detail preview & PNG export). */
-  --pf-hero-highlight-fill: rgba(224, 0, 0, 0.34);
+  --pf-hero-highlight-fill: rgba(224, 0, 0, 0.28);
   --pf-hero-highlight-stroke: #e00000;
   --pf-hero-highlight-glow: rgba(224, 0, 0, 0.55);
   --pf-hero-guide-fill: rgba(255, 255, 255, 0.12);
