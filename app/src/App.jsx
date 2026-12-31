@@ -17,6 +17,7 @@ import { extractSheetId, fallbackSheetName, useProjectSalesInventory } from "./p
 
 import "./App.css";
 import PosterCanvas from "./components/PosterCanvas";
+import DetailAutoStatusPill from "./components/DetailAutoStatusPill.jsx";
 import {
   VGP_ARCH_DEFAULT_HOUSE,
   VGP_DEFAULT_AMENITY_IDS,
@@ -991,6 +992,15 @@ function InventoryWorkspace() {
               <div><span>{isLayoutEditing ? "LAYOUT CALIBRATION" : "COMPONENT PREVIEW"}</span><h2>{isLayoutEditing ? "Edit Layout" : "PlotFlow Preview"}</h2></div>
               <div className="stage-actions">
                 <strong>{selectedUnit?.unitCode || "NO DATA"}</strong>
+                {selectedUnit && !isLayoutEditing && (
+                  <DetailAutoStatusPill
+                    unit={selectedUnit}
+                    posterCode={selectedCode}
+                    projectId={projectId}
+                    designAssignments={designAssignments}
+                    lotOverlays={lotOverlays}
+                  />
+                )}
                 {unitPresence}
                 {selectedUnit && !isLayoutEditing && <ArtworkProfile inventoryId={inventoryId} projectId={projectId} unit={selectedCode} canvasRef={componentCanvasRef} disabled={pricePreviewCount > 0} />}
                 {selectedUnit && !isLayoutEditing && <ArtworkVersions projectId={projectId} code={selectedCode} inventoryId={inventoryId}

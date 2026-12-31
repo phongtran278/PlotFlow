@@ -1,0 +1,210 @@
+import { readPosterValue } from "../project/InventoryPoster.js";
+import { lookupAutoPin3dTarget, resolveAutoUnitPin } from "./pin3dAutoLookup.js";
+
+const QUICK_TEXT_KEY = "plotflow-quick-text-overrides-v1";
+const DESIGN_ASSIGNMENT_KEY = "plotflow-design-assignments-r1";
+const LOT_OVERLAY_KEY = "plotflow-lot-overlays-r1-v9";
+const UNIT_PIN_KEY = "plotflow-unit-pin-layouts-v1";
+const CAMPAIGN_BADGES_KEY = "plotflow-campaign-badges-by-unit-v2";
+const DEFAULT_PIN = { x: 518, y: 1120, w: 62, h: 86 };
+
+function normalizeTextKey(value = "") {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[Đđ]/g, "D")
+    .toUpperCase()
+    .replace(/\s+/g, "")
+    .trim();
+}
+
+function normalizePinCode(value = "") {
+  return String(value || "").toUpperCase().replace(/\s+/g, "").trim();
+}
+
+function hasTextOverrides(entry) {
+  if (!entry || typeof entry !== "object") return false;
+  return Object.keys(entry).length > 0;
+}
+
+function hasManualCampaignBadgeOverride(config) {
+  if (!config || !Array.isArray(config.badges)) return false;
+  return config.badges.some((badge) => {
+    if (typeof badge?.visibilityOverride === "boolean") return true;
+    if (String(badge?.id || "").startsWith("gold") && badge?.enabled) return true;
+    return false;
+  });
+}
+
+function isManualLotOverlay(overlay) {
+  if (!overlay || typeof overlay !== "object") return false;
+  const status = String(overlay.status || "").toLowerCase();
+  if (status === "manual" || status === "confirmed" || status === "edited") return true;
+  if (overlay.pin?.manual || overlay.pin?.userMoved) return true;
+  return false;
+}
+
+/**
+ * Compute the Auto vs Manual status of all 6 Detail poster layers for a unit.
+ */
+export function evaluateDetailAutoStatus({
+  unit,
+  posterCode,
+  projectId = "vinhomes-saigon-park",
+  quickTextOverrides = {},
+  designAssignments = {},
+  lotOverlays = {},
+  unitPins = {},
+  campaignBadges = {},
+}) {
+  const code = posterCode || unit?.posterCode || unit?.unitCode || "";
+  const textCode = normalizeTextKey(code);
+  const pinCode = normalizePinCode(code);
+
+  const textEntry = textCode ? readPosterValue(quickTextOverrides, textCode) : null;
+  const assignment = code ? (readPosterValue(designAssignments, code) || readPosterValue(designAssignments, pinCode)) : null;
+  const lotOverlay = code ? (readPosterValue(lotOverlays, code) || readPosterValue(lotOverlays, pinCode)) : null;
+  const savedPin = pinCode ? readPosterValue(unitPins, pinCode) : null;
+  const badgeConfig = textCode ? readPosterValue(campaignBadges, textCode) : null;
+
+  const infoManual = hasTextOverrides(textEntry) || unit?.roadWidthState?.mode === "manual";
+  const houseManual = Boolean(assignment?.houseId);
+  const lotManual = isManualLotOverlay(lotOverlay);
+  const hasAutoPin3d = Boolean(lookupAutoPin3dTarget(pinCode, projectId));
+  const pin3dManual = savedPin ? !(savedPin.source === "auto" && hasAutoPin3d) : !hasAutoPin3d;
+  const amenitiesManual = Boolean(assignment?.amenity1Id || assignment?.amenity2Id);
+  const badgesManual = hasManualCampaignBadgeOverride(badgeConfig);
+
+  const layers = [
+    {
+      id: "info",
+      label: "Thông tin căn",
+      source: "Từ bảng hàng",
+      mode: infoManual ? "manual" : "auto",
+      canReset: infoManual,
+    },
+    {
+      id: "house",
+      label: "Mẫu nhà / Kiến trúc",
+      source: "Từ Masterplan",
+      mode: houseManual ? "manual" : "auto",
+      canReset: houseManual,
+    },
+    {
+      id: "lot2d",
+      label: "Bản đồ lô & Pin 2D",
+      source: "Từ Masterplan",
+      mode: lotManual ? "manual" : "auto",
+      canReset: lotManual,
+    },
+    {
+      id: "pin3d",
+      label: "Pin 3D",
+      source: hasAutoPin3d ? "Tọa độ 3D" : "Chưa có tọa độ 3D",
+      mode: pin3dManual ? "manual" : "auto",
+      canReset: pin3dManual && hasAutoPin3d,
+    },
+    {
+      id: "amenities",
+      label: "Tiện ích (2 ảnh)",
+      source: "Gợi ý tự động",
+      mode: amenitiesManual ? "manual" : "auto",
+      canReset: amenitiesManual,
+    },
+    {
+      id: "badges",
+      label: "Nhãn chiến dịch",
+      source: "Từ bảng hàng",
+      mode: badgesManual ? "manual" : "auto",
+      canReset: badgesManual,
+    },
+  ];
+
+  const autoCount = layers.filter((layer) => layer.mode === "auto").length;
+  const manualCount = layers.length - autoCount;
+  const resettableCount = layers.filter((layer) => layer.canReset).length;
+
+  return {
+    layers,
+    total: layers.length,
+    autoCount,
+    manualCount,
+    resettableCount,
+    allAuto: manualCount === 0,
+  };
+}
+
+/**
+ * Reset a single Detail layer (or all layers) back to Auto for a given unit.
+ */
+export function resetDetailLayerToAuto({ layerId, posterCode, storage, projectId }) {
+  if (!posterCode || !storage) return false;
+  const textCode = normalizeTextKey(posterCode);
+  const pinCode = normalizePinCode(posterCode);
+  const activeProjectId = projectId || storage.projectId;
+
+  if (layerId === "info") {
+    const all = storage.readJson("quick-text-overrides", { legacyKey: QUICK_TEXT_KEY, preserveLegacyKey: true, fallback: {} }) || {};
+    all[textCode] = {};
+    storage.writeJson("quick-text-overrides", all, { legacyKey: QUICK_TEXT_KEY, preserveLegacyKey: true });
+    window.dispatchEvent(new CustomEvent("plotflow-quick-text-updated", { detail: { unitCode: textCode, override: {} } }));
+    return true;
+  }
+
+  if (layerId === "house") {
+    const all = storage.readJson("design-assignments", { legacyKey: DESIGN_ASSIGNMENT_KEY, preserveLegacyKey: true, fallback: {} }) || {};
+    const current = readPosterValue(all, posterCode) || {};
+    const next = { ...current };
+    delete next.houseId;
+    all[posterCode] = next;
+    storage.writeJson("design-assignments", all, { legacyKey: DESIGN_ASSIGNMENT_KEY, preserveLegacyKey: true });
+    window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+    return true;
+  }
+
+  if (layerId === "amenities") {
+    const all = storage.readJson("design-assignments", { legacyKey: DESIGN_ASSIGNMENT_KEY, preserveLegacyKey: true, fallback: {} }) || {};
+    const current = readPosterValue(all, posterCode) || {};
+    const next = { ...current };
+    delete next.amenity1Id;
+    delete next.amenity2Id;
+    all[posterCode] = next;
+    storage.writeJson("design-assignments", all, { legacyKey: DESIGN_ASSIGNMENT_KEY, preserveLegacyKey: true });
+    window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+    return true;
+  }
+
+  if (layerId === "lot2d") {
+    const all = storage.readJson("lot-overlays", { version: 9, legacyKey: LOT_OVERLAY_KEY, preserveLegacyKey: true, fallback: {} }) || {};
+    delete all[posterCode];
+    delete all[pinCode];
+    storage.writeJson("lot-overlays", all, { version: 9, legacyKey: LOT_OVERLAY_KEY, preserveLegacyKey: true });
+    window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+    return true;
+  }
+
+  if (layerId === "pin3d") {
+    const all = storage.readJson("unit-pin-layouts", { legacyKey: UNIT_PIN_KEY, preserveLegacyKey: true, fallback: {} }) || {};
+    const current = readPosterValue(all, pinCode) || DEFAULT_PIN;
+    const autoPin = resolveAutoUnitPin(
+      pinCode,
+      { ...DEFAULT_PIN, w: Number(current.w) || DEFAULT_PIN.w, h: Number(current.h) || DEFAULT_PIN.h },
+      activeProjectId
+    );
+    if (!autoPin) return false;
+    all[pinCode] = autoPin;
+    storage.writeJson("unit-pin-layouts", all, { legacyKey: UNIT_PIN_KEY, preserveLegacyKey: true });
+    window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated", { detail: { unitCode: pinCode, pin: autoPin } }));
+    return true;
+  }
+
+  if (layerId === "badges") {
+    const all = storage.readJson("campaign-badges", { version: 2, legacyKey: CAMPAIGN_BADGES_KEY, preserveLegacyKey: true, fallback: {} }) || {};
+    delete all[textCode];
+    storage.writeJson("campaign-badges", all, { version: 2, legacyKey: CAMPAIGN_BADGES_KEY, preserveLegacyKey: true });
+    window.dispatchEvent(new CustomEvent("plotflow-campaign-badges-updated", { detail: { unitCode: textCode } }));
+    return true;
+  }
+
+  return false;
+}
