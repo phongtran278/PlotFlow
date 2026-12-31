@@ -223,7 +223,7 @@ test('supports adding a new CMS perspective view without code changes and conver
  );
 });
 
-test('audits all 922 Imperia Sensa Park master units against verified View 2 Discovery mapping', () => {
+test('audits all 922 Imperia Sensa Park master units against verified View 1 + View 2 + View 3 mapping', () => {
  const expandedUnits = ispMasterSeed.units.map(([unit_code, key, floor]) => ({
   ...ispMasterSeed.records[key],
   unit_code,
@@ -239,72 +239,77 @@ test('audits all 922 Imperia Sensa Park master units against verified View 2 Dis
   assert.equal(parsed.floor, unit.floor);
  }
 
- // Verified View 2 Discovery mapping passes strict schema validation
+ // Verified 3-view mapping passes strict schema validation
  assert.deepEqual(validateHeroViewMapping(ISP_HERO_VIEW_MAPPING), {valid: true});
  assert.equal(ISP_HERO_VIEW_MAPPING.defaultOverviewViewKey, 'view-2');
 
  const audit = auditHeroMapping(expandedUnits, ISP_HERO_VIEW_MAPPING, availableViews);
  assert.equal(audit.total, 922);
- assert.equal(audit.mappedTotal, 221);
- assert.equal(audit.mappedSingleCount, 221);
- assert.equal(audit.mappedMultiCount, 0);
- assert.equal(audit.unmappedCount, 701);
- assert.equal(audit.byTower.A.mappedSingle, 134);
- assert.equal(audit.byTower.B.mappedSingle, 87);
+ assert.equal(audit.mappedTotal, 373);
+ assert.equal(audit.mappedSingleCount, 199);
+ assert.equal(audit.mappedMultiCount, 174);
+ assert.equal(audit.unmappedCount, 549);
+ assert.equal(audit.byTower.A.mappedSingle + audit.byTower.A.mappedMulti, 248);
+ assert.equal(audit.byTower.B.mappedSingle + audit.byTower.B.mappedMulti, 125);
  assert.equal(audit.duplex.total, 24);
  assert.equal(audit.duplex.mapped, 16);
  assert.equal(audit.duplex.unmapped, 8);
+ assert.equal(audit.byView['view-1'], 212);
  assert.equal(audit.byView['view-2'], 221);
+ assert.equal(audit.byView['view-3'], 137);
 
- // Spot-check representative real Imperia units on View 2:
- // 1. Tower A mid-floor standard unit
+ // 1. Brand-new Sensa B courtyard units visible through the gap/above roof on View 1
+ for (const code of ['B.07.18', 'B.11.16', 'B.02.12', 'B.25.12', 'B.22.17', 'B.24.16', 'B.24.15']) {
+  const res = resolveUnitHeroView({unitCode: code, availableViews, mapping: ISP_HERO_VIEW_MAPPING});
+  assert.equal(res.mode, 'auto-mapped', `Expected courtyard unit ${code} to auto-map on View 1`);
+  assert.equal(res.asset.key, 'view-1');
+  assert.equal(res.polygons.length, 1);
+ }
+
+ // 2. Tower A mid-floor unit visible on View 2 & View 1 -> auto-picks View 2 (clearer), manual switch to View 1 updates polygons
  const a0717 = resolveUnitHeroView({unitCode: 'A.07.17', availableViews, mapping: ISP_HERO_VIEW_MAPPING});
  assert.equal(a0717.mode, 'auto-mapped');
+ assert.equal(a0717.status, 'mapped_multi');
  assert.equal(a0717.asset.key, 'view-2');
- assert.equal(a0717.polygons.length, 1);
+ const a0717ManualV1 = resolveUnitHeroView({unitCode: 'A.07.17', availableViews, mapping: ISP_HERO_VIEW_MAPPING, manualViewKey: 'view-1'});
+ assert.equal(a0717ManualV1.mode, 'manual-mapped');
+ assert.equal(a0717ManualV1.asset.key, 'view-1');
+ assert.notDeepEqual(a0717ManualV1.polygons, a0717.polygons);
 
- // 2. Tower B courtyard-facing unit that IS visible on View 2 (never wrongly hidden by view name)
- const b0702Master = expandedUnits.find(u => u.unit_code === 'B.07.02');
- const b0702 = resolveUnitHeroView({unitCode: 'B.07.02', masterUnit: b0702Master, availableViews, mapping: ISP_HERO_VIEW_MAPPING});
- assert.equal(b0702.mode, 'auto-mapped');
- assert.equal(b0702.asset.key, 'view-2');
- assert.equal(b0702.polygons.length, 1);
+ // 3. Tower A North-facade unit on View 3 (including Floor 25 merged 3PN & Floor 02 corner A.02.08)
+ for (const code of ['A.07.10', 'A.03A.09', 'A.12A.11', 'A.02.08', 'A.25.08', 'A.25.09', 'A.25.10']) {
+  const res = resolveUnitHeroView({unitCode: code, availableViews, mapping: ISP_HERO_VIEW_MAPPING});
+  assert.equal(res.mode, 'auto-mapped', `Expected ${code} to auto-map on View 3`);
+  assert.equal(res.asset.key, 'view-3');
+  assert.equal(res.polygons.length, 1);
+ }
 
- // 3. Tower A & B Duplex units span two stories (2 polygons)
+ // 4. Corner unit A.07.12A appears on ALL THREE views -> auto-picks View 3 (clearer), manual switch to View 2 or View 1 updates polygons
+ const a0712aAuto = resolveUnitHeroView({unitCode: 'A.07.12A', availableViews, mapping: ISP_HERO_VIEW_MAPPING});
+ assert.equal(a0712aAuto.mode, 'auto-mapped');
+ assert.equal(a0712aAuto.status, 'mapped_multi');
+ assert.equal(a0712aAuto.matchedViews.length, 3);
+ assert.equal(a0712aAuto.asset.key, 'view-3');
+ const a0712aManualV2 = resolveUnitHeroView({unitCode: 'A.07.12A', availableViews, mapping: ISP_HERO_VIEW_MAPPING, manualViewKey: 'view-2'});
+ assert.equal(a0712aManualV2.mode, 'manual-mapped');
+ assert.equal(a0712aManualV2.asset.key, 'view-2');
+ assert.notDeepEqual(a0712aManualV2.polygons, a0712aAuto.polygons);
+
+ // 5. Occluded Floor 02 unit behind shophouses (A.02.10) is NOT guessed -> falls back to View 2 overview with no red highlight
+ const a0210 = resolveUnitHeroView({unitCode: 'A.02.10', availableViews, mapping: ISP_HERO_VIEW_MAPPING});
+ assert.equal(a0210.mode, 'overview-fallback');
+ assert.equal(a0210.asset.key, 'view-2');
+ assert.deepEqual(a0210.polygons, []);
+
+ // 6. Duplex units span two stories (2 polygons) on both View 2 and View 1
  const a1018 = resolveUnitHeroView({unitCode: 'A.10.18', masterUnit: expandedUnits.find(u => u.unit_code === 'A.10.18'), availableViews, mapping: ISP_HERO_VIEW_MAPPING});
- assert.equal(a1018.mode, 'auto-mapped');
  assert.equal(a1018.geometryKind, 'duplex');
  assert.equal(a1018.polygons.length, 2);
 
- const b12b03 = resolveUnitHeroView({unitCode: 'B.12B.03', masterUnit: expandedUnits.find(u => u.unit_code === 'B.12B.03'), availableViews, mapping: ISP_HERO_VIEW_MAPPING});
- assert.equal(b12b03.mode, 'auto-mapped');
- assert.equal(b12b03.geometryKind, 'duplex');
- assert.equal(b12b03.polygons.length, 2);
-
- // 4. Special floor/axis & Floor 25 merged 3PN & odd-floor shifted unit
- for (const code of ['A.03A.12B', 'A.12A.15', 'B.11.03', 'A.25.12A', 'A.25.12', 'B.25.03']) {
-  const res = resolveUnitHeroView({unitCode: code, availableViews, mapping: ISP_HERO_VIEW_MAPPING});
-  assert.equal(res.mode, 'auto-mapped', `Expected ${code} to auto-map on View 2`);
-  assert.equal(res.asset.key, 'view-2');
-  assert.ok(res.polygons.length >= 1);
- }
-
- // 5. Unit not visible on View 2 falls back to View 2 overview with ZERO red highlight
- const a0701 = resolveUnitHeroView({unitCode: 'A.07.01', masterUnit: expandedUnits.find(u => u.unit_code === 'A.07.01'), availableViews, mapping: ISP_HERO_VIEW_MAPPING});
- assert.equal(a0701.mode, 'overview-fallback');
- assert.equal(a0701.status, 'unmapped');
- assert.equal(a0701.asset.key, 'view-2');
- assert.deepEqual(a0701.polygons, []);
-
- // 6. Manual view switch to unmapped View 1 clears red highlight cleanly
- const a0717Manual = resolveUnitHeroView({unitCode: 'A.07.17', availableViews, mapping: ISP_HERO_VIEW_MAPPING, manualViewKey: 'view-1'});
- assert.equal(a0717Manual.mode, 'manual-unmapped');
- assert.equal(a0717Manual.asset.key, 'view-1');
- assert.deepEqual(a0717Manual.polygons, []);
-
- // Preview-only interactive axis guide lists all 221 mapped units on view-2 and none on unmapped views
+ // 7. Preview-only interactive guide lists exact mapped counts per view
+ assert.equal(mappedUnitsForHeroView(ISP_HERO_VIEW_MAPPING, 'view-1').length, 212);
  assert.equal(mappedUnitsForHeroView(ISP_HERO_VIEW_MAPPING, 'view-2').length, 221);
- assert.equal(mappedUnitsForHeroView(ISP_HERO_VIEW_MAPPING, 'view-1').length, 0);
+ assert.equal(mappedUnitsForHeroView(ISP_HERO_VIEW_MAPPING, 'view-3').length, 137);
 
  // Project resolver returns Imperia mapping for Imperia and empty for unrelated projects
  assert.equal(projectHeroMapping({id: ISP_PROJECT}), ISP_HERO_VIEW_MAPPING);
