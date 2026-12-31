@@ -70,7 +70,7 @@ jobs:
       - name: Configure cache for repeated media builds in this job
         run: echo "PLOTFLOW_MEDIA_CACHE_DIR=$RUNNER_TEMP/plotflow-optimized-media" >> "$GITHUB_ENV"
       - name: Cache optimized media across CI runs
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/plotflow-optimized-media
           key: plotflow-media-${{ runner.os }}-${{ hashFiles('assets/**', 'app/tools/optimize-*.mjs', 'app/tools/prepare-cloudflare-staging.mjs') }}
@@ -126,7 +126,7 @@ jobs:
           fi
       - name: Cache isolated Playwright browser tooling
         id: playwright-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.cache/ms-playwright
@@ -143,23 +143,24 @@ jobs:
           else
             "$RUNNER_TEMP/plotflow-browser/node_modules/.bin/playwright" install-deps chromium
           fi
-      - name: Browser regression checks (parallel)
+      - name: Browser raster and navigation regression
         env:
           VITE_PROJECT_STATE_URL: ''
           VITE_STATE_API_BASE_URL: ''
         run: |
           export PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/plotflow-browser/node_modules/playwright/index.mjs"
-          node tools/browser-smoke-memory.mjs &
-          pid1=$!
-          node tools/browser-detail-raster.mjs &
-          pid2=$!
-          node tools/browser-isp-detail-style.mjs &
-          pid3=$!
-          fail=0
-          wait "$pid1" || fail=1
-          wait "$pid2" || fail=1
-          wait "$pid3" || fail=1
-          exit "$fail"
+          node tools/browser-smoke-memory.mjs
+      - name: Detail raster and cancellation regression
+        env:
+          VITE_PROJECT_STATE_URL: ''
+          VITE_STATE_API_BASE_URL: ''
+        run: |
+          export PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/plotflow-browser/node_modules/playwright/index.mjs"
+          node tools/browser-detail-raster.mjs
+      - name: Imperia Detail poster style and 1–6 price layout regression
+        run: |
+          export PLOTFLOW_PLAYWRIGHT_MODULE="$RUNNER_TEMP/plotflow-browser/node_modules/playwright/index.mjs"
+          node tools/browser-isp-detail-style.mjs
       - name: Verify same-origin production build (no deployment)
         if: github.event_name != 'push' || github.ref != 'refs/heads/qa/direct-staging-deploy'
         env:
