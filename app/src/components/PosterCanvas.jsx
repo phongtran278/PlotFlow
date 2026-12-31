@@ -345,7 +345,7 @@ export default function PosterCanvas({
             sourceBadges={baseAssets.badges}
             automaticBranding={automaticBranding ?? props.projectId === "vinhomes-saigon-park"}
           />
-          <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} onPlaced={() => setQuickPinMode(false)} unitCode={unit?.posterCode || unit?.unitCode} />
+          <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} onPlaced={() => setQuickPinMode(false)} unitCode={unit?.posterCode || unit?.unitCode} projectId={props.projectId} />
           <PolicyImageOverlay handover={unit?.handover} exportImage={props.policyExportImage} />
         </>,
         posterTarget

@@ -1,5 +1,6 @@
 import { posterUnitCode, readPosterValue } from "../project/InventoryPoster.js";
 import { getActiveProjectStorage } from "../project/ProjectStorage.js";
+import { pinTipOffsetInBox, resolveAutoUnitPin } from "../data/pin3dAutoLookup.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -23,17 +24,24 @@ function scaleFromPin(pin) {
   return Math.round(((Number(pin?.w) || DEFAULT_PIN.w) / DEFAULT_PIN.w) * 100);
 }
 
+function basePinForUnit(all, scopedCode) {
+  const saved = readPosterValue(all, scopedCode);
+  if (saved) return { ...DEFAULT_PIN, ...saved };
+  const autoPin = resolveAutoUnitPin(scopedCode, DEFAULT_PIN, getActiveProjectStorage().projectId);
+  return autoPin || DEFAULT_PIN;
+}
+
 function pinAtScale(existing, scale) {
   const current = { ...DEFAULT_PIN, ...(existing || {}) };
   const safeScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.round(Number(scale) || 100)));
   const nextW = Math.round(DEFAULT_PIN.w * safeScale / 100);
   const nextH = Math.round(DEFAULT_PIN.h * safeScale / 100);
-  const cx = current.x + current.w / 2;
-  const cy = current.y + current.h / 2;
+  const prevTip = pinTipOffsetInBox(current.w, current.h);
+  const nextTip = pinTipOffsetInBox(nextW, nextH);
   return {
     ...current,
-    x: Math.round(cx - nextW / 2),
-    y: Math.round(cy - nextH / 2),
+    x: Math.round(current.x + prevTip.dx - nextTip.dx),
+    y: Math.round(current.y + prevTip.dy - nextTip.dy),
     w: nextW,
     h: nextH,
   };
@@ -108,7 +116,7 @@ export default function PinScaleControl() {
     const safe = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.round(Number(nextScale) || 100)));
     const all = readAll();
     const scoped = pinStorageCode(code);
-    const nextPin = pinAtScale(readPosterValue(all, scoped) || DEFAULT_PIN, safe);
+    const nextPin = pinAtScale(basePinForUnit(all, scoped), safe);
     all[scoped] = nextPin;
     getActiveProjectStorage().writeJson("unit-pin-layouts", all, { legacyKey: UNIT_PIN_KEY, preserveLegacyKey: true });
     setScale(safe);
@@ -121,7 +129,7 @@ export default function PinScaleControl() {
     const all = readAll();
     codes.forEach((code) => {
       const scoped = pinStorageCode(code);
-      all[scoped] = pinAtScale(readPosterValue(all, scoped) || DEFAULT_PIN, scale);
+      all[scoped] = pinAtScale(basePinForUnit(all, scoped), scale);
     });
     getActiveProjectStorage().writeJson("unit-pin-layouts", all, { legacyKey: UNIT_PIN_KEY, preserveLegacyKey: true });
     const current = pinStorageCode(selectedUnitCode() || unitCode);
