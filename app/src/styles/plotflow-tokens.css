@@ -154,4 +154,8 @@
   --pf-hero-type-2pn-plus: #a855f7;
   --pf-hero-type-3pn: #f59e0b;
   --pf-hero-type-duplex: #ec4899;
+  --pf-hero-beam-start: #ff2e2e;
+  --pf-hero-beam-mid: #ff6b4a;
+  --pf-hero-beam-end: #ffd166;
+  --pf-hero-beam-core: #ffffff;
 }
