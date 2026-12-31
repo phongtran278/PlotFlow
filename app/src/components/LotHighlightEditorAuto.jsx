@@ -530,21 +530,33 @@ export default function LotHighlightEditor({
                 <i key={`draft-${index}`} className="lot-draft-node" style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / cameraScale})` }} />
               ))}
 
-              {overlay.pin?.visible && pinSrc && (
-                <button
-                  type="button"
-                  className="lot-pin"
-                  style={{
-                    left: `${clamp01(overlay.pin.x) * 100}%`,
-                    top: `${clamp01(overlay.pin.y) * 100}%`,
-                    transform: `translate(-50%, -100%) scale(${1 / cameraScale})`,
-                  }}
-                  onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); setDragPin(true); }}
-                  title={uiText("Drag 2D pin")}
-                >
-                  <img src={pinSrc} alt={uiText("2D pin")} draggable="false" style={{ transform: `rotate(${overlay.pin?.rotation || 0}deg) scale(${overlay.pin?.scale || 1})` }} />
-                </button>
-              )}
+              {overlay.pin?.visible && pinSrc && (() => {
+                const pin2dTipY = String(pinSrc).includes("pin_2d") ? 86 : 100;
+                return (
+                  <button
+                    type="button"
+                    className="lot-pin"
+                    style={{
+                      left: `${clamp01(overlay.pin.x) * 100}%`,
+                      top: `${clamp01(overlay.pin.y) * 100}%`,
+                      transform: `translate(-50%, -${pin2dTipY}%) scale(${1 / cameraScale})`,
+                      transformOrigin: `50% ${pin2dTipY}%`,
+                    }}
+                    onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); setDragPin(true); }}
+                    title={uiText("Drag 2D pin")}
+                  >
+                    <img
+                      src={pinSrc}
+                      alt={uiText("2D pin")}
+                      draggable="false"
+                      style={{
+                        transform: `rotate(${overlay.pin?.rotation || 0}deg) scale(${overlay.pin?.scale || 1})`,
+                        transformOrigin: `50% ${pin2dTipY}%`,
+                      }}
+                    />
+                  </button>
+                );
+              })()}
             </div>
           </div>
         </main>

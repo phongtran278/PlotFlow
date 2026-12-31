@@ -743,18 +743,22 @@ export default function PosterCanvas({
                     />
                   </svg>
                 )}
-                {lotOverlay?.pin?.visible && assets.pin2D && (
-                  <img
-                    className="poster-pin-2d"
-                    src={assets.pin2D}
-                    alt={uiText("2D pin")}
-                    style={{
-                      left: `${lotOverlay.pin.x * 100}%`,
-                      top: `${lotOverlay.pin.y * 100}%`,
-                      transform: `translate(-50%, -100%) rotate(${lotOverlay.pin.rotation || 0}deg) scale(${lotOverlay.pin.scale || 1})`,
-                    }}
-                  />
-                )}
+                {lotOverlay?.pin?.visible && assets.pin2D && (() => {
+                  const pin2dTipY = String(assets.pin2D).includes("pin_2d") ? 86 : 100;
+                  return (
+                    <img
+                      className="poster-pin-2d"
+                      src={assets.pin2D}
+                      alt={uiText("2D pin")}
+                      style={{
+                        left: `${lotOverlay.pin.x * 100}%`,
+                        top: `${lotOverlay.pin.y * 100}%`,
+                        transform: `translate(-50%, -${pin2dTipY}%) rotate(${lotOverlay.pin.rotation || 0}deg) scale(${lotOverlay.pin.scale || 1})`,
+                        transformOrigin: `50% ${pin2dTipY}%`,
+                      }}
+                    />
+                  );
+                })()}
                 {assets.floorplanImage && (
                   <FloorplanCompass
                     key={unit?.unitCode}
