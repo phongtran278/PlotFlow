@@ -9,7 +9,7 @@ import { resolvePosterSalesDefaults } from "./data/posterSalesDefaults.js";
 import { posterUnitCode, readInventoryPosterMap } from "./project/InventoryPoster.js";
 import ArtworkVersions from "./project/ArtworkVersions.jsx";
 import { t as uiText } from "./i18n/language.js";
-import ArtworkProfile, { artworkSnapshot } from "./project/ArtworkProfile.jsx";
+import { artworkSnapshot } from "./project/ArtworkProfile.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { exportDetailPngBatch, getAssetsForUnit, renderArtworkVersionBlob } from "./product/detailPosterExport.jsx";
 import { DEFAULT_MASTER_PDF_URL, useFloorplanLocator } from "./product/useFloorplanLocator.js";
@@ -1002,7 +1002,6 @@ function InventoryWorkspace() {
                   />
                 )}
                 {unitPresence}
-                {selectedUnit && !isLayoutEditing && <ArtworkProfile inventoryId={inventoryId} projectId={projectId} unit={selectedCode} canvasRef={componentCanvasRef} disabled={pricePreviewCount > 0} />}
                 {selectedUnit && !isLayoutEditing && <ArtworkVersions projectId={projectId} code={selectedCode} inventoryId={inventoryId}
                   readSnapshot={readArtworkVersion} capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} disabled={pricePreviewCount > 0} />}
                 {!isLayoutEditing && (
