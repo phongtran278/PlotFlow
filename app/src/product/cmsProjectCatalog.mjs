@@ -3,7 +3,7 @@ const isWorkspaceId=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0
 const ROOT='/configuration/teams';
 export const cmsRouteId=id=>isWorkspaceId(id)?'cms-'+id.toLowerCase():'';
 export const isCmsProjectRoute=id=>typeof id==='string'&&id.startsWith('cms-')&&isWorkspaceId(id.slice(4));
-export const cmsProductEnabled=hostname=>hostname==='plotflow-ui-staging.phongtran7076.workers.dev';
+export const cmsProductEnabled=hostname=>hostname==='plotflow-ui-staging.phongtran7076.workers.dev'||hostname==='plotflow.phongtran.tech';
 export async function cmsProjectApi(path,{signal,method='GET',body}={}){
   const r=await fetch('/v1/cms/admin'+path,{method,credentials:'same-origin',cache:'no-store',signal:signal??AbortSignal.timeout(8000),...(body===undefined?{}:{headers:{'content-type':'application/json'},body:JSON.stringify(body)})});
   let data;try{data=await r.json()}catch{throw Error('cms_unavailable')}
