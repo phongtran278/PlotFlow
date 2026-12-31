@@ -172,8 +172,6 @@
  pointer-events:none;
 }
 .pf-hero-highlight-polygon {
- fill:var(--pf-hero-highlight-fill);
- stroke:var(--pf-hero-highlight-stroke);
  stroke-linejoin:round;
  stroke-linecap:round;
 }

@@ -16,6 +16,9 @@ export default function HeroPerspective({
  const hasDimensions = Number.isFinite(asset?.width) && asset.width > 0 && Number.isFinite(asset?.height) && asset.height > 0;
  const svgPolygons = loaded && hasDimensions ? normalizedPolygonsToSvgStrings(polygons, asset.width, asset.height) : [];
  const strokeWidth = hasDimensions ? Math.max(2, Math.round(Math.min(asset.width, asset.height) * 0.0035)) : 3;
+ const rootStyle = typeof document !== 'undefined' && typeof getComputedStyle === 'function' ? getComputedStyle(document.documentElement) : null;
+ const highlightFill = rootStyle?.getPropertyValue('--pf-hero-highlight-fill').trim() || 'rgba(224, 0, 0, 0.34)';
+ const highlightStroke = rootStyle?.getPropertyValue('--pf-hero-highlight-stroke').trim() || 'rgb(224, 0, 0)';
 
  return (
   <div className={'isp-asset pf-hero-perspective' + (loaded ? ' loaded' : '')} data-hero-view={asset?.key || ''} data-hero-highlight-count={svgPolygons.length}>
@@ -41,6 +44,8 @@ export default function HeroPerspective({
          key={index}
          points={points}
          className="pf-hero-highlight-polygon"
+         fill={highlightFill}
+         stroke={highlightStroke}
          strokeWidth={strokeWidth}
          data-geometry-kind={geometryKind || 'standard'}
         />
