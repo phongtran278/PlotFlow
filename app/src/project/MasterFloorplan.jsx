@@ -56,7 +56,7 @@ export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=t
 }
 const NO_UNITS=[];
 const boundedZoom=value=>Math.min(2.5,Math.max(.12,value));
-export default function MasterFloorplan({design,projectName,master,root,selected,onSelect,onDetail,inventoryControls,status,loading=false,emptyRail}){
+export default function MasterFloorplan({design,projectName,master,root,selected,onSelect,onDetail,inventoryControls,sourceControls,status,loading=false,emptyRail}){
  const all=React.useMemo(()=>(master?.units??NO_UNITS).map(u=>{
   const points=design?.data?.units[u.unit_code]?.points;
   return points?{...u,points_combined_normalized:points}:u;
@@ -93,6 +93,7 @@ export default function MasterFloorplan({design,projectName,master,root,selected
    <PFSelect className="pf-animated-select" label="Tầng" value={activeFloor} disabled={!all.length} onChange={event=>choose(all.find(u=>u.tower===activeTower&&u.floor===event.target.value))}>
     {!all.length&&<option value="">—</option>}{floors.map(f=><option key={f}>{f}</option>)}
    </PFSelect>
+   {sourceControls}
   </div>
   <div className="pf-overview-header-actions" aria-label="Công cụ Tổng quan">
    <div className="pf-overview-header-commandbar">

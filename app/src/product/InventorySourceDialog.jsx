@@ -11,11 +11,20 @@ export function openInventorySource() {
   if (dialog && !dialog.open) dialog.showModal();
 }
 
-export function InventorySourceButton({ disabled }) {
-  return <PFButton className="pf-inventory-source-button" aria-haspopup="dialog" aria-controls={id}
-    icon={<PlotFlowIcon name="refresh" />} onClick={openInventorySource} disabled={disabled}>
-    {t("Nguồn dữ liệu giỏ")}
-  </PFButton>;
+export function InventorySourceButton({ disabled, compact = false }) {
+  const fullLabel = t("Nguồn dữ liệu giỏ");
+  return <PFButton
+    className={["pf-inventory-source-button", compact ? "is-compact" : ""].filter(Boolean).join(" ")}
+    variant="secondary"
+    iconOnly
+    aria-haspopup="dialog"
+    aria-controls={id}
+    aria-label={fullLabel}
+    title={fullLabel}
+    icon={<PlotFlowIcon name="refresh" />}
+    onClick={openInventorySource}
+    disabled={disabled}
+  />;
 }
 
 export function InventorySourceDialog({ scope, children }) {

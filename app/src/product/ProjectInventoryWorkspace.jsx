@@ -187,7 +187,7 @@ function InventoryScope({ project, zone, inventory, mode, onMode }) {
         <div className="pf-inventory-detail">
           <aside className="pf-inventory-sidebar" aria-label="Nguồn dữ liệu, chọn căn và xuất ảnh">
             <div className="pf-inventory-sidebar-actions">
-              {workspaceDesignEnabled ? snapshot && <InventorySourceButton /> : sheetForm}
+              {workspaceDesignEnabled ? snapshot && <InventorySourceButton compact /> : sheetForm}
               <button className="pf-inventory-action" type="button" onClick={reloadInventory} disabled={loading || importing}>Tải lại giỏ</button>
             </div>
             {loading && <p role="status">Đang tải giỏ hàng…</p>}
