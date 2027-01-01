@@ -23,9 +23,9 @@ const errorLabels={
  configuration_changed:['Configuration changed. Reload before syncing.','Cấu hình đã thay đổi. Tải lại trước khi đồng bộ.'],
  file_too_large:['Sheet exceeds the 512 KiB inventory limit.','Sheet vượt quá giới hạn 512 KiB.'],
 };
-export default function ConfiguredGoogleSheetSource({scope,lang,disabled,onSync}){
+export default function ConfiguredGoogleSheetSource({scope,lang,disabled,onSync,defaultUrl=''}){
  const vi=lang==='vi',t=(en,v)=>vi?v:en;
- const [url,setUrl]=useState(()=>readLink(scope)),[active,setActive]=useState(()=>readLink(scope));
+ const [url,setUrl]=useState(()=>readLink(scope)||defaultUrl),[active,setActive]=useState(()=>readLink(scope)||defaultUrl);
  const [tabs,setTabs]=useState([]),[gid,setGid]=useState(''),[busy,setBusy]=useState(false);
  const [error,setError]=useState(''),[result,setResult]=useState(null);
  const pending=useRef(null),mounted=useRef(false);

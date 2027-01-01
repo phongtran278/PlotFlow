@@ -12,13 +12,16 @@ import {masterRows,matchMasterOriginals,uploadMasterOriginal,syncMasterOriginal}
 import HighRiseDetailStudio from './HighRiseDetailStudio.jsx';
 import {InventorySourceButton,InventorySourceDialog} from '../product/InventorySourceDialog.jsx';
 import ConfiguredGoogleSheetSource from './ConfiguredGoogleSheetSource.jsx';
-import {prepareConfiguredSheet} from './configured-sheet.mjs';
+import {fetchConfiguredSheet,prepareConfiguredSheet} from './configured-sheet.mjs';
 import {ISP_PROJECT} from './detail-design.mjs';
 import {t as uiText} from '../i18n/language.js';
 import ProjectScopeControls from '../product/ProjectScopeControls.jsx';
 import {OverviewWorkspaceFrame,OverviewWorkspaceHeader,OverviewWireframe,WireframeDetail,WorkspaceUnitPicker} from '../product/WorkspaceFrames.jsx';
 
 const ROOT='/configuration/teams';
+const DEFAULT_SHEET_URLS={
+ ['b568beb3-7c11-4ae2-8abf-46325270ac38/'+ISP_PROJECT+'/common']:'https://docs.google.com/spreadsheets/d/1BPa4Uk08B8fCWpBF1Vr2Aottq4fU8qn60Ba2vH_zgXo/edit#gid=406760404'
+};
 const errors={
  invalid_workspace:['Invalid project or configuration.','Dự án hoặc cấu hình không hợp lệ.'],
  file_too_large:['CSV is larger than 512 KiB.','CSV vượt quá 512 KiB.'],
@@ -104,6 +107,18 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
   }).catch(e=>{if(live&&e.message!=='not_found')setStorageError(e.message);}).finally(()=>{if(live)setInventoryBusy(false);});
   return()=>{live=false;};
  },[api,model,inventoryId,inventoryPath]);
+ const defaultSheetUrl=DEFAULT_SHEET_URLS[teamId+'/'+projectId+'/'+inventoryId]||'';
+ useEffect(()=>{
+  if(!defaultSheetUrl||!model||!master||inventoryBusy||rows.length>0||rawCsv!==null||storageError)return;
+  const controller=new AbortController();
+  let live=true;
+  fetchConfiguredSheet(defaultSheetUrl,controller.signal).then(csv=>{
+   if(!live)return;
+   const prepared=prepareConfiguredSheet(model,inventoryId,csv,[],master);
+   if(live&&prepared.rows.length){setRows(prepared.rows);setFileName(t('Google Sheet (default)','Google Sheet (mặc định)'));}
+  }).catch(()=>{/* keep master fallback if sheet is unreachable */});
+  return()=>{live=false;controller.abort();};
+ },[defaultSheetUrl,model,master,inventoryId,inventoryBusy,rows.length,rawCsv,storageError]);
  const persist=async()=>{
   if(!stored?.canEdit||!rawCsv||inventoryBusy||stored.configurationVersion!==model.version)return;
   if(stored.version>0&&!window.confirm(t('Save a new inventory revision?','Lưu phiên bản giỏ hàng mới?')))return;
@@ -173,7 +188,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
  const sourceDialog=<InventorySourceDialog scope={model.name+' · '+(model.inventories.find(i=>i.id===inventoryId)?.label||'')}>
    <p>{rows.length?rows.length+' '+t('inventory units','căn trong giỏ'):t('No saved inventory yet.','Chưa có giỏ hàng đã lưu.')}{stored&&' · '+t('Revision','Phiên bản')+' '+stored.version}</p>
    {stored?.canEdit&&<ConfiguredGoogleSheetSource key={teamId+'/'+projectId+'/'+inventoryId+'/'+model.version}
-    scope={teamId+'/'+projectId+'/'+inventoryId} lang={lang}
+    scope={teamId+'/'+projectId+'/'+inventoryId} defaultUrl={defaultSheetUrl} lang={lang}
     disabled={inventoryBusy||rawCsv!==null||masterBusy||!!masterError||!!design?.saving||!!design?.dirty||
       (stored.version>0&&stored.storedConfigurationVersion!==model.version)}
     onSync={syncFromSheet}/>}
