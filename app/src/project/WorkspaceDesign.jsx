@@ -53,11 +53,16 @@ export function useWorkspaceDesign(api,path){
 }
 export function DesignActions({design}){
  if(!design)return null;
+ const showHistory=Boolean(design.editable&&(design.undo||design.redo));
+ const showSave=Boolean(design.dirty||design.saving);
+ if(!showHistory&&!showSave&&!design.message)return null;
  return <div className="pf-design-actions">
-  <span role="status">{design.message}</span>
-  <button type="button" aria-label="Hoàn tác" title="Hoàn tác" disabled={!design.editable||!design.undo} onClick={design.undo}>↶</button>
-  <button type="button" aria-label="Làm lại" title="Làm lại" disabled={!design.editable||!design.redo} onClick={design.redo}>↷</button>
-  <SaveDesignButton dirty={design.dirty} disabled={!design.dirty||!design.editable} onClick={design.save}>{design.saving?'Đang lưu…':'Lưu'}</SaveDesignButton>
+  {design.message&&<span role="status">{design.message}</span>}
+  {showHistory&&<>
+   <button type="button" aria-label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" disabled={!design.undo} onClick={design.undo}>↶</button>
+   <button type="button" aria-label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" disabled={!design.redo} onClick={design.redo}>↷</button>
+  </>}
+  {showSave&&<SaveDesignButton dirty={design.dirty} disabled={!design.dirty||!design.editable} onClick={design.save}>{design.saving?'Đang lưu…':'Lưu'}</SaveDesignButton>}
  </div>
 }
 export function applyDesign(base,patch){
