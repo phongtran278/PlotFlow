@@ -154,9 +154,11 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
   }catch(e){setFileError(e.message);}
  };
  if(!model)return <main className="pf-configured-workspace">{!embedded&&<a href="/admin">{t('Back to CMS','Về CMS')}</a>}<p role={error?'alert':'status'}>{busy?t('Loading saved configuration…','Đang tải cấu hình đã lưu…'):message(error)}</p>{error&&<PFButton onClick={()=>setReload(v=>v+1)}>{t('Retry','Thử lại')}</PFButton>}</main>;
- const detailRows=master?masterRows(master,rows):rows;
+ const allMasterRows=master?masterRows(master,rows):rows;
+ const inventoryCodes=rows.length?new Set(rows.map(r=>String(r.values.unit_code??'').trim().toUpperCase()).filter(Boolean)):null;
+ const detailRows=inventoryCodes?allMasterRows.filter(r=>inventoryCodes.has(String(r.master?.unit_code??r.values.unit_code??'').trim().toUpperCase())):allMasterRows;
  const masterSyncTools=master&&master.storage!=='azure'&&master.canSync&&<div className="pf-master-sync"><PFButton disabled={!!syncProgress} onClick={syncMaster}>{syncProgress||'Đồng bộ kho dự án'}</PFButton><label className="pf-cw-upload">Nhập ảnh gốc WebP<input type="file" multiple accept=".webp,image/webp" disabled={!!syncProgress} onChange={importOriginals}/></label>{importStatus&&<span role="status">{importStatus}</span>}</div>;
- const masterStatus=<>{masterBusy&&<small role="status">Đang tải dữ liệu căn hộ…</small>}{master&&<small>{master.units.length} căn · {master.storage==='azure'?'Kho dự án':'Bản staging'}</small>}{masterError&&<small role="alert">Lỗi đồng bộ ({masterError})</small>}</>;
+ const masterStatus=<>{masterBusy&&<small role="status">Đang tải dữ liệu căn hộ…</small>}{master&&<small>{rows.length?`${detailRows.length} căn trong giỏ`:`${master.units.length} căn · ${master.storage==='azure'?'Kho dự án':'Bản staging'}`}</small>}{masterError&&<small role="alert">Lỗi đồng bộ ({masterError})</small>}</>;
  const canDesign=model.kind==='high-rise'&&model.modules.includes('detail');
  const stagingDesign=!embedded&&canDesign&&new URLSearchParams(window.location.search).get('view')==='detail-design';
  if(stagingDesign)return <HighRiseDetailStudio api={api} model={model} rows={detailRows} master={master} masterRoot={masterPath} inventoryBusy={inventoryBusy} fileName={fileName} onImport={importFile} onDownload={download} fileError={fileError?message(fileError):''} storageError={storageError?message(storageError):''}/>;

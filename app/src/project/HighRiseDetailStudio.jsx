@@ -2,6 +2,7 @@ import {projectPosterArt,projectInteriorLibrary} from './PosterArt.jsx';
 import AssetChip from '../components/AssetChip.jsx';
 import AssetPicker from '../components/AssetPicker';
 import ConfiguredExport from './ConfiguredExport.jsx';
+import ImperiaAutoStatusPill from './ImperiaAutoStatusPill.jsx';
 import PriceLayoutPreview from '../components/PriceLayoutPreview.jsx';
 import {DesignActions,applyDesign,updatePoster} from './WorkspaceDesign.jsx';
 import {useViewportPan} from '../product/ViewportTools.jsx';
@@ -246,6 +247,21 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
  const pan=useViewportPan();
  const boundedZoom=value=>Math.min(2.5,Math.max(.12,value));
  const missing=Object.keys(SLOT_LABELS).filter(k=>!effectiveAssets[k]&&!(k==='floor'&&masterUnit)).length;
+ const hasContentOverride=Boolean(design?(patches?.[code]?.fields&&Object.keys(patches[code].fields).length)||(patches?.[code]?.prices?.some(p=>Object.keys(p||{}).length))||patches?.[code]?.count!==undefined:edit?.key===selection);
+ const hasHeroManual=Boolean(heroSelections.get(selection)||files.current.hero||!showHeroOutline||JSON.stringify(spotlightConfig)!==JSON.stringify(DEFAULT_SPOTLIGHT_CONFIG));
+ const hasFloorManual=Boolean(patches?.[code]?.points||files.current.floor||!showFloorOutline||!showFloorGlow);
+ const hasLayoutManual=Boolean(layoutRotation!=='auto'||files.current.layout);
+ const hasInteriorsManual=Boolean(files.current.interior1||files.current.interior2||interiorConfig.slot1!==defaultInteriors.slot1||interiorConfig.slot2!==defaultInteriors.slot2);
+ const hasDiscountManual=discountConfig.mode!=='unit';
+ const autoLayers=useMemo(()=>!code?[]:[
+  {id:'content',label:'Thông tin & Giá căn',status:hasContentOverride?'manual':'auto',detail:hasContentOverride?'Đã chỉnh tay trên artboard':'Tự động từ giỏ hàng & kho dự án',canReset:hasContentOverride&&(!design||design.editable),onReset:()=>design?design.change(data=>updatePoster(data,code,base,null)):setEdit(null)},
+  {id:'hero',label:'Phối cảnh 3D & Tia sáng',status:hasHeroManual?'manual':currentHero.asset?'auto':'pending',detail:hasHeroManual?'Đang dùng góc/tùy chỉnh thủ công':currentHero.mode==='auto-mapped'?`Tự động · ${currentHero.asset.label}`:currentHero.mode==='overview-fallback'?`Mặt khuất · tổng thể ${currentHero.asset.label}`:'Chưa có ảnh phối cảnh',canReset:hasHeroManual,onReset:()=>{selectHero('');if(files.current.hero)remove('hero');setShowHeroOutline(true);updateSpotlight(DEFAULT_SPOTLIGHT_CONFIG);}},
+  {id:'floor',label:'Mặt bằng 2D & Line đỏ',status:hasFloorManual?'manual':masterUnit?.points_combined_normalized?.length>=3?'auto':'pending',detail:hasFloorManual?'Đã tùy chỉnh hiển thị mặt bằng 2D':masterUnit?.points_combined_normalized?.length>=3?'Tự động khớp tọa độ 2D theo mã căn':'Chưa có tọa độ 2D',canReset:hasFloorManual,onReset:()=>{if(files.current.floor)remove('floor');setShowFloorOutline(true);setShowFloorGlow(true);}},
+  {id:'layout',label:'Layout căn hộ',status:hasLayoutManual?'manual':effectiveAssets.layout?'auto':'pending',detail:hasLayoutManual?'Đang dùng góc xoay/ảnh thủ công':effectiveAssets.layout?'Tự động xoay tối ưu trong khung':'Chưa có ảnh layout riêng',canReset:hasLayoutManual,onReset:()=>{setLayoutRotation('auto');if(files.current.layout)remove('layout');}},
+  {id:'interiors',label:'Căn hộ mẫu (2 ảnh)',status:hasInteriorsManual?'manual':interiorCatalog.length?'auto':'pending',detail:hasInteriorsManual?'Đã đổi hoặc ẩn ảnh mẫu':'Dùng 2 ảnh mẫu mặc định Imperia',canReset:hasInteriorsManual,onReset:()=>{if(files.current.interior1)remove('interior1');if(files.current.interior2)remove('interior2');updateInteriors(defaultInteriors);}},
+  {id:'discount',label:'Khuyến mãi / Chiết khấu',status:hasDiscountManual?'manual':'auto',detail:hasDiscountManual?(discountConfig.mode==='hidden'?'Đang ẩn tag chiết khấu':'Áp dụng đồng loạt thủ công'):'Tự động theo từng căn trong giỏ',canReset:hasDiscountManual,onReset:()=>updateDiscount(defaultDiscount)}
+ ],[code,hasContentOverride,hasHeroManual,hasFloorManual,hasLayoutManual,hasInteriorsManual,hasDiscountManual,currentHero,masterUnit,effectiveAssets.layout,interiorCatalog.length,discountConfig.mode,design,base,defaultInteriors,defaultDiscount]);
+ const resetAllAuto=()=>{autoLayers.forEach(layer=>{if(layer.canReset)layer.onReset?.();});};
  const normalUrl='/admin?'+new URLSearchParams({workspace:model.id,team:model.teamId,lang:'vi'});
  return <DetailWorkspaceFrame data-workspace-adapter="configured" data-detail-inventory={inventoryId||''} className={embedded?"":"pf-workspace-standalone"}>
   <DetailWorkspaceSidebar aria-label="Danh sách căn">
@@ -261,7 +277,7 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
   </DetailWorkspaceSidebar>
   <DetailWorkspaceStage className="detail-preview-stage">
    <DetailWorkspaceToolbar><div><span>COMPONENT PREVIEW</span><h2>PlotFlow Preview</h2></div>
-    <div className="stage-actions"><strong>{draft.fields.code||'Wireframe'}</strong><DesignActions design={design}/><WorkspaceZoomControls scale={activeScale} onFit={()=>{setZoom('fit');if(canvasRef.current){canvasRef.current.scrollLeft=0;canvasRef.current.scrollTop=0;}}} pan={pan} onScale={value=>setZoom(boundedZoom(value))}/></div>
+    <div className="stage-actions"><strong>{draft.fields.code||'Wireframe'}</strong><ImperiaAutoStatusPill unitCode={draft.fields.code} layers={autoLayers} onResetAll={resetAllAuto}/><DesignActions design={design}/><WorkspaceZoomControls scale={activeScale} onFit={()=>{setZoom('fit');if(canvasRef.current){canvasRef.current.scrollLeft=0;canvasRef.current.scrollTop=0;}}} pan={pan} onScale={value=>setZoom(boundedZoom(value))}/></div>
    </DetailWorkspaceToolbar>
    <DetailWorkspaceCanvas>
     <div className="plotflow-poster-host" style={{display:'contents'}}>

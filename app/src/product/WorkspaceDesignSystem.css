@@ -5,11 +5,11 @@
 
 body.pf-workspace-design .pf-overview-header-actions .pf-overview-header-view.pf-glass-control,
 body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-glass-control {
-  background: var(--pf-workspace-glass) !important;
-  border: 1px solid var(--pf-workspace-glass-border) !important;
+  background: var(--pf-surface-raised) !important;
+  border: 1px solid var(--pf-line) !important;
   border-radius: var(--pf-radius-control);
-  backdrop-filter: var(--pf-workspace-glass-filter);
-  box-shadow: var(--pf-workspace-glass-shadow) !important;
+  backdrop-filter: none;
+  box-shadow: none !important;
 }
 
 .pf-workspace-design .pf-editor-tools button:has(.pf-ds-icon) { display: inline-grid; place-items: center; }
@@ -158,8 +158,9 @@ body.pf-product-detail .plotflow-shell[data-workspace-adapter="configured"]{heig
 .plotflow-shell[data-workspace-adapter="configured"].pf-workspace-standalone{height:calc(100dvh - 16px);min-height:480px}
 .plotflow-shell[data-workspace-adapter="configured"] > .unit-sidebar{grid-column:span var(--pf-workspace-grid-rail-span);min-width:0;min-height:0;height:100%;display:flex;flex-direction:column;gap:var(--pf-space-3);padding:var(--pf-space-4);overflow:auto;box-sizing:border-box;border-right:1px solid var(--pf-line);background:var(--pf-surface)}
 .plotflow-shell[data-workspace-adapter="configured"] > .detail-preview-stage{grid-column:span var(--pf-workspace-grid-stage-span);display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0;height:100%;padding:var(--pf-space-3) 0 var(--pf-space-4);box-sizing:border-box;overflow:hidden}
-.plotflow-shell[data-workspace-adapter="configured"] .stage-actions{display:flex;align-items:center;gap:var(--pf-space-3);flex:1;min-width:0;flex-wrap:wrap}
-.plotflow-shell[data-workspace-adapter="configured"] .stage-actions > strong{margin-inline-end:auto;font-size:14px;color:var(--pf-ink)}
+.plotflow-shell[data-workspace-adapter="configured"] .stage-actions{display:flex;align-items:center;gap:var(--pf-space-2);flex:1;min-width:0;flex-wrap:wrap}
+.plotflow-shell[data-workspace-adapter="configured"] .stage-actions > strong{font-size:14px;color:var(--pf-ink)}
+.plotflow-shell[data-workspace-adapter="configured"] .stage-actions > .workspace-controls{margin-inline-start:auto}
 .plotflow-shell[data-workspace-adapter="configured"] .stage-header{margin:0 0 var(--pf-space-3);min-width:0;min-height:var(--pf-toolbar-h);padding:0;display:flex;align-items:center;justify-content:space-between;gap:var(--pf-space-3);background:transparent;border:0;border-radius:0}
 .plotflow-shell[data-workspace-adapter="configured"] .stage-header h2{font-size:var(--pf-type-title-3);margin:0}
 .plotflow-shell[data-workspace-adapter="configured"] .unit-list-header{display:flex;align-items:center;justify-content:space-between;gap:var(--pf-space-2);font-size:var(--pf-type-label);color:var(--pf-muted)}
