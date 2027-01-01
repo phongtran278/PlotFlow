@@ -55,13 +55,15 @@ export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=t
   return <div className="pf-master-plan isp-floor-framed">
    <div className="isp-floor-title">{formatFloorGroupTitle(unit.source_group)}</div>
    <div className="isp-floor-compass-body">
-    <div className="isp-floor-view-top"><span className="isp-floor-view-pill">↑ VIEW KÊNH MỘT TẤN</span></div>
-    <div className="isp-floor-view-left" aria-label="View Sông Rạch Chiếc"><span className="isp-floor-view-arrow" aria-hidden="true">←</span><b>VIEW SÔNG RẠCH CHIẾC</b></div>
+    <div className="isp-floor-view-top"><i aria-hidden="true"/><span>↑ VIEW KÊNH MỘT TẤN</span><i aria-hidden="true"/></div>
+    <div className="isp-floor-view-left" aria-label="View Sông Rạch Chiếc"><i aria-hidden="true"/><span className="isp-floor-view-arrow" aria-hidden="true">←</span><b>VIEW SÔNG RẠCH CHIẾC</b><i aria-hidden="true"/></div>
     <div className="isp-floor-center">
      {failed===asset_id?<div role="alert" className="pf-master-placeholder">Không tải được ảnh mặt bằng.</div>:
      <div className="isp-floor-crop-viewport" style={{aspectRatio:width+'/'+cropHeight}}>
-      <img src={masterAssetUrl(root,asset_id)} alt={'Mặt bằng '+unit.source_group} style={{height:(height/cropHeight)*100+'%'}} onError={()=>setFailed(asset_id)} onLoad={()=>setFailed('')}/>
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox={'0 0 '+width+' '+cropHeight} preserveAspectRatio="none" aria-label={'Vị trí căn '+unit.unit_code} className="pf-master-polygons">
+      <div className="isp-floor-crop-img-wrap">
+       <img src={masterAssetUrl(root,asset_id)} alt={'Mặt bằng '+unit.source_group} style={{height:(height/cropHeight)*100+'%'}} onError={()=>setFailed(asset_id)} onLoad={()=>setFailed('')}/>
+      </div>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox={'0 0 '+width+' '+cropHeight} preserveAspectRatio="none" aria-label={'Vị trí căn '+unit.unit_code} className="pf-master-polygons isp-floor-overlay-svg">
        {glow&&<defs>
         <radialGradient id={glowId} gradientUnits="userSpaceOnUse" cx={glow.cx} cy={glow.cy} r={glow.r}>
          <stop offset="0%" stopColor="#ff3b30" stopOpacity="0.36"/>
@@ -83,8 +85,8 @@ export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=t
      </div>}
      <div className="isp-floor-towers"><span className="isp-floor-tower-pill">SENSA A</span><span className="isp-floor-tower-pill">SENSA B</span></div>
     </div>
-    <div className="isp-floor-view-right" aria-label="View Đường Liên Phường"><b>VIEW ĐƯỜNG LIÊN PHƯỜNG</b><span className="isp-floor-view-arrow" aria-hidden="true">→</span></div>
-    <div className="isp-floor-view-bottom"><span className="isp-floor-view-pill">↓ VIEW TRUNG TÂM TP. HCM</span></div>
+    <div className="isp-floor-view-right" aria-label="View Đường Liên Phường"><i aria-hidden="true"/><b>VIEW ĐƯỜNG LIÊN PHƯỜNG</b><span className="isp-floor-view-arrow" aria-hidden="true">→</span><i aria-hidden="true"/></div>
+    <div className="isp-floor-view-bottom"><i aria-hidden="true"/><span>↓ VIEW TRUNG TÂM TP. HCM</span><i aria-hidden="true"/></div>
    </div>
   </div>;
  }
