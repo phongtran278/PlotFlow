@@ -1,4 +1,6 @@
 import {projectPosterArt,projectInteriorLibrary} from './PosterArt.jsx';
+import AssetChip from '../components/AssetChip.jsx';
+import AssetPicker from '../components/AssetPicker';
 import ConfiguredExport from './ConfiguredExport.jsx';
 import PriceLayoutPreview from '../components/PriceLayoutPreview.jsx';
 import {DesignActions,applyDesign,updatePoster} from './WorkspaceDesign.jsx';
@@ -104,13 +106,17 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
   manualViewKey:heroSelections.get(row?.id??'wireframe')??''
  });
  const interiorLibrary=useMemo(()=>projectInteriorLibrary(model),[model]);
+ const interiorCatalog=useMemo(()=>interiorLibrary.map(item=>({id:item.id,name:item.label,src:item.url,thumbnailSrc:item.url,group:'Căn hộ mẫu'})),[interiorLibrary]);
  const defaultInteriors=useMemo(()=>({slot1:interiorLibrary[0]?.id||'',slot2:interiorLibrary[1]?.id||''}),[interiorLibrary]);
  const [interiorEdit,setInteriorEdit]=useState(null);
+ const [interiorPickerSlot,setInteriorPickerSlot]=useState(null);
  const interiorConfig=interiorEdit?.projectId===model.id?interiorEdit.value:defaultInteriors;
  const updateInteriors=updater=>setInteriorEdit(prev=>{
   const current=prev?.projectId===model.id?prev.value:defaultInteriors;
   return {projectId:model.id,value:typeof updater==='function'?updater(current):updater};
  });
+ const selectedInterior1=interiorCatalog.find(item=>item.id===interiorConfig.slot1)||null;
+ const selectedInterior2=interiorCatalog.find(item=>item.id===interiorConfig.slot2)||null;
  const [showHeroOutline,setShowHeroOutline]=useState(true);
  const [showFloorGlow,setShowFloorGlow]=useState(true);
  const [showFloorOutline,setShowFloorOutline]=useState(true);
@@ -310,33 +316,52 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
         <option value="180">Xoay 180°</option>
         <option value="270">Xoay 270°</option>
        </PFSelect>
-       {interiorLibrary.length>0&&<>
-        <PFSelect label="Căn hộ mẫu 1 (gợi ý sẵn có)" value={interiorConfig.slot1} onChange={e=>updateInteriors(c=>({...c,slot1:e.target.value}))} aria-label="Căn hộ mẫu 1">
-         <option value="">Để trống (chưa có ảnh riêng)</option>
-         {interiorLibrary.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
-        </PFSelect>
-        <PFSelect label="Căn hộ mẫu 2 (gợi ý sẵn có)" value={interiorConfig.slot2} onChange={e=>updateInteriors(c=>({...c,slot2:e.target.value}))} aria-label="Căn hộ mẫu 2">
-         <option value="">Để trống (chưa có ảnh riêng)</option>
-         {interiorLibrary.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
-        </PFSelect>
-        <div className="pf-spotlight-presets">
-         <PFButton onClick={()=>updateInteriors(defaultInteriors)}>Dùng 2 ảnh đẹp nhất</PFButton>
-         <PFButton onClick={()=>updateInteriors({slot1:'',slot2:''})}>Để trống nội thất</PFButton>
-        </div>
-        <p className="pf-workspace-note">{interiorConfig.slot1||interiorConfig.slot2?'Chủ đầu tư chưa cung cấp ảnh nội thất riêng từng căn · đang dùng tạm ảnh mẫu Imperia (có thể đổi hoặc bỏ bất cứ lúc nào).':'Hiện tại chưa có ảnh nội thất riêng · bấm "Dùng 2 ảnh đẹp nhất" để dùng tạm ảnh mẫu sẵn có.'}</p>
+       {interiorCatalog.length>0&&<>
+        <AssetChip
+         label="Căn hộ mẫu 01"
+         asset={selectedInterior1}
+         expanded={interiorPickerSlot==='slot1'}
+         onClick={()=>setInteriorPickerSlot(slot=>slot==='slot1'?null:'slot1')}
+         emptyLabel="Chọn căn hộ mẫu"
+        />
+        <AssetChip
+         label="Căn hộ mẫu 02"
+         asset={selectedInterior2}
+         expanded={interiorPickerSlot==='slot2'}
+         onClick={()=>setInteriorPickerSlot(slot=>slot==='slot2'?null:'slot2')}
+         emptyLabel="Chọn căn hộ mẫu"
+        />
        </>}
-       <PFSelect label="Tag chiết khấu (CMS / đồng loạt)" value={discountConfig.mode} onChange={e=>updateDiscount(c=>({...c,mode:e.target.value}))} aria-label="Chế độ tag chiết khấu">
-        <option value="unit">Theo từng căn trong giỏ hàng</option>
-        <option value="custom">Áp dụng đồng loạt toàn dự án</option>
-        <option value="hidden">Ẩn tag chiết khấu</option>
-       </PFSelect>
-       {discountConfig.mode==='custom'&&<>
-        <div className="pf-spotlight-presets">
-         {['2','3','4','5'].map(pct=><PFButton key={pct} onClick={()=>updateDiscount(c=>({...c,value:pct}))}>{pct}%</PFButton>)}
+       <div className="campaign-control-card" role="group" aria-label="Khuyến mãi">
+        <div className="campaign-control-heading">
+         <div>
+          <span>KHUYẾN MÃI</span>
+          <strong>
+           {discountConfig.mode==='unit'?'Theo từng căn trong giỏ':discountConfig.mode==='custom'?`${(discountConfig.label||'CHIẾT KHẤU').trim()} ${formatDiscountValue(discountConfig.value)||'—'}`:'Đang ẩn tag'}
+          </strong>
+         </div>
         </div>
-        <Input name="Mức chiết khấu (%)" value={discountConfig.value} maxLength={12} onChange={v=>updateDiscount(c=>({...c,value:v}))}/>
-        <Input name="Nhãn tag" value={discountConfig.label} maxLength={24} onChange={v=>updateDiscount(c=>({...c,label:v}))}/>
-       </>}
+        <div className="campaign-toggle-grid">
+         {[['unit','Theo từng căn'],['custom','Đồng loạt'],['hidden','Ẩn tag']].map(([mode,label])=>{
+          const active=discountConfig.mode===mode;
+          return <button key={mode} type="button" className={active?'active':''} aria-pressed={active} onClick={()=>updateDiscount(c=>({...c,mode}))}>
+           <span>{active?'✓':'+'}</span>{label}
+          </button>;
+         })}
+        </div>
+        {discountConfig.mode==='custom'&&<>
+         <div className="campaign-toggle-grid">
+          {['2','3','4','5'].map(pct=>{
+           const active=String(discountConfig.value).trim()===pct;
+           return <button key={pct} type="button" className={active?'active':''} aria-pressed={active} onClick={()=>updateDiscount(c=>({...c,value:pct}))}>
+            <span>{active?'✓':'+'}</span>{pct}%
+           </button>;
+          })}
+         </div>
+         <Input name="Mức chiết khấu (%)" value={discountConfig.value} maxLength={12} onChange={v=>updateDiscount(c=>({...c,value:v}))}/>
+         <Input name="Nhãn tag" value={discountConfig.label} maxLength={24} onChange={v=>updateDiscount(c=>({...c,label:v}))}/>
+        </>}
+       </div>
        <p className="pf-workspace-note">Tiện ích cố định theo dự án · Chính sách bán hàng thay trong mục Hình ảnh khi CĐT cập nhật.</p>
       </div>
      </div>}
@@ -353,5 +378,19 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
    </DetailWorkspaceCanvas>
    <div className="pf-workspace-canvas-status"><span>1152 × {height} px · chiều cao tự động</span><span>{missing} ảnh chưa nạp</span></div>
   </DetailWorkspaceStage>
+  {interiorCatalog.length>0&&<AssetPicker
+   open={interiorPickerSlot==='slot1'||interiorPickerSlot==='slot2'}
+   title={interiorPickerSlot==='slot1'?'Chọn Căn hộ mẫu 01':'Chọn Căn hộ mẫu 02'}
+   subtitle="Ảnh nội thất mẫu Imperia · có thể đổi hoặc ẩn bất cứ lúc nào."
+   catalog={interiorCatalog}
+   value={interiorPickerSlot?interiorConfig[interiorPickerSlot]:''}
+   allowNone
+   onSelect={id=>{
+    if(!interiorPickerSlot)return;
+    updateInteriors(c=>({...c,[interiorPickerSlot]:id??''}));
+    setInteriorPickerSlot(null);
+   }}
+   onClose={()=>setInteriorPickerSlot(null)}
+  />}
  </DetailWorkspaceFrame>
 }

@@ -39,6 +39,7 @@ import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/Floorpla
 import DetailUnitSelection from "./components/DetailUnitSelection.jsx";
 import PriceLayoutPreview from "./components/PriceLayoutPreview.jsx";
 import UnitReviewBar from "./components/UnitReviewBar.jsx";
+import AssetChip from "./components/AssetChip.jsx";
 import AssetPicker from "./components/AssetPicker";
 import { readSavedUnitPin } from "./components/QuickPinOverlay.jsx";
 import { readQuickTextOverride } from "./components/QuickTextOverride.jsx";
@@ -1262,16 +1263,6 @@ function InventoryWorkspace() {
         </>
       )}
     </DetailWorkspaceFrame>
-  );
-}
-
-function AssetChip({ label, asset, onClick, expanded, emptyLabel = "Choose" }) {
-  return (
-    <button type="button" className="design-asset-chip" data-asset-picker-trigger aria-haspopup="dialog" aria-expanded={expanded} onClick={onClick}>
-      <span>{label}</span>
-      <div>{asset ? <img src={asset.thumbnailSrc || asset.src} alt="" /> : <i>＋</i>}<strong>{asset?.name || emptyLabel}</strong></div>
-      <b aria-hidden="true">›</b>
-    </button>
   );
 }
 
