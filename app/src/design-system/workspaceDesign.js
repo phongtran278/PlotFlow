@@ -1,6 +1,7 @@
 import { plotFlowSymbolPaths } from "./plotFlowSymbolPaths.js";
 
-export const workspaceDesignEnabled = import.meta.env.VITE_PLOTFLOW_PRIVATE_STAGING === "1";
+export const workspaceDesignEnabled = import.meta.env.VITE_PLOTFLOW_PRIVATE_STAGING === "1"
+  || import.meta.env.VITE_PLOTFLOW_PRIVATE_PRODUCTION === "1";
 
 export function setWorkspaceSymbol(button, name) {
   if (!button || button.dataset.workspaceSymbol === name) return;
