@@ -98,6 +98,28 @@ export default function MasterFloorplan({design,projectName,master,root,selected
   const observer=new ResizeObserver(measure);observer.observe(node);measure();return()=>observer.disconnect();
  },[descriptor?.asset_id,descriptor?.width,descriptor?.height]);
  const scale=zoom==='fit'?fit:zoom;
+ const scaleRef=useRef(scale);
+ useEffect(()=>{scaleRef.current=scale;},[scale]);
+ useEffect(()=>{
+  const node=viewport.current;if(!node)return;
+  const onWheel=event=>{
+   if(!event.ctrlKey&&!event.metaKey)return;
+   event.preventDefault();
+   const prev=scaleRef.current;
+   const factor=event.deltaY<0?1.1:1/1.1;
+   const next=boundedZoom(+(prev*factor).toFixed(3));
+   if(next===prev)return;
+   const rect=node.getBoundingClientRect();
+   const ox=event.clientX-rect.left,oy=event.clientY-rect.top;
+   const ratio=next/prev;
+   const targetLeft=(node.scrollLeft+ox)*ratio-ox;
+   const targetTop=(node.scrollTop+oy)*ratio-oy;
+   setZoom(next);
+   requestAnimationFrame(()=>{node.scrollLeft=Math.max(0,targetLeft);node.scrollTop=Math.max(0,targetTop);});
+  };
+  node.addEventListener('wheel',onWheel,{passive:false});
+  return()=>node.removeEventListener('wheel',onWheel);
+ },[]);
  const fitView=()=>{setZoom('fit');if(viewport.current){viewport.current.scrollLeft=0;viewport.current.scrollTop=0;}};
  const header=<OverviewWorkspaceHeader title={projectName} className="pf-overview-hierarchy">
   <div className="pf-overview-inventory-context">{inventoryControls}

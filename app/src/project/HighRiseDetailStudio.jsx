@@ -205,6 +205,28 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
   const observer=new ResizeObserver(measure);observer.observe(p);observer.observe(c);measure();return()=>observer.disconnect();
  },[]);
  const activeScale=zoom==='fit'?scale:Number(zoom);
+ const activeScaleRef=useRef(activeScale);
+ useEffect(()=>{activeScaleRef.current=activeScale;},[activeScale]);
+ useEffect(()=>{
+  const node=canvasRef.current;if(!node)return;
+  const onWheel=event=>{
+   if(!event.ctrlKey&&!event.metaKey)return;
+   event.preventDefault();
+   const prev=activeScaleRef.current;
+   const factor=event.deltaY<0?1.1:1/1.1;
+   const next=Math.min(2.5,Math.max(.12,+(prev*factor).toFixed(3)));
+   if(next===prev)return;
+   const rect=node.getBoundingClientRect();
+   const ox=event.clientX-rect.left,oy=event.clientY-rect.top;
+   const ratio=next/prev;
+   const targetLeft=(node.scrollLeft+ox)*ratio-ox;
+   const targetTop=(node.scrollTop+oy)*ratio-oy;
+   setZoom(next);
+   requestAnimationFrame(()=>{node.scrollLeft=Math.max(0,targetLeft);node.scrollTop=Math.max(0,targetTop);});
+  };
+  node.addEventListener('wheel',onWheel,{passive:false});
+  return()=>node.removeEventListener('wheel',onWheel);
+ },[]);
  const upload=(key,file)=>{
   setAssetError('');if(!file)return;
   if(!['image/png','image/webp','image/jpeg'].includes(file.type)||file.size>25*1024*1024){setAssetError('Chọn PNG, WebP hoặc JPEG không quá 25 MB.');return}
