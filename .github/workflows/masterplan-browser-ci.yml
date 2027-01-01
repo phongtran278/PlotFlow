@@ -423,15 +423,47 @@ jobs:
           node --input-type=module -e 'await import("./workers/production.mjs")'
       - name: Install Wrangler without deployment credentials
         run: npm install --prefix "$RUNNER_TEMP/plotflow-wrangler" --no-audit --no-fund wrangler@4.102.0
+      - name: Checkout exact CMS production source
+        if: vars.PLOTFLOW_CMS_PRODUCTION_DEPLOY == '1'
+        uses: actions/checkout@v5
+        with:
+          path: cms-prod-source
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build and test isolated Production CMS Worker
+        if: vars.PLOTFLOW_CMS_PRODUCTION_DEPLOY == '1'
+        run: |
+          test "$(git -C cms-prod-source rev-parse HEAD)" = "$GITHUB_SHA"
+          (cd cms-prod-source/app && npm ci --no-audit --no-fund && npx --no-install vite build --config vite.cms.config.js)
+          (cd cms-prod-source/services/cms-api && npm ci --omit=dev --no-audit --no-fund && npm test)
+          test -f cms-prod-source/services/cms-api/dist/index.html
+      - name: Deploy isolated Production CMS Worker (plotflow-cms-api-production)
+        if: vars.PLOTFLOW_CMS_PRODUCTION_DEPLOY == '1'
+        working-directory: cms-prod-source/services/cms-api
+        env:
+          CMS_PRODUCTION_HYPERDRIVE_ID: ${{ vars.CMS_PRODUCTION_HYPERDRIVE_ID }}
+          CMS_PRODUCTION_ACCESS_TEAM_DOMAIN: ${{ vars.CMS_PRODUCTION_ACCESS_TEAM_DOMAIN }}
+          CMS_PRODUCTION_ACCESS_AUD: ${{ vars.CMS_PRODUCTION_ACCESS_AUD }}
+          CMS_PRODUCTION_MEDIA_ENDPOINT: ${{ vars.CMS_PRODUCTION_MEDIA_ENDPOINT }}
+          CMS_PRODUCTION_ORIGIN: ${{ vars.CMS_PRODUCTION_ORIGIN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Missing production deployment token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing production account ID}"
+          node tools/configure-production.mjs
+          "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.production.generated.json --message "PlotFlow CMS production CI $GITHUB_SHA"
       - name: Deploy the approved production UI (never the staging State API)
         working-directory: release-build/app
         env:
           PLOTFLOW_CMS_PRODUCTION_ENABLED: ${{ vars.PLOTFLOW_CMS_PRODUCTION_ENABLED }}
+          PLOTFLOW_CMS_PRODUCTION_ISOLATED: ${{ vars.PLOTFLOW_CMS_PRODUCTION_ISOLATED }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
         run: |
           : "${CLOUDFLARE_API_TOKEN:?Missing production token}"
           : "${CLOUDFLARE_ACCOUNT_ID:?Missing production account}"
-          node -e 'const fs=require("node:fs");const c=JSON.parse(fs.readFileSync("wrangler.production.jsonc","utf8"));if(process.env.PLOTFLOW_CMS_PRODUCTION_ENABLED==="1"){c.services.push({binding:"CMS_API",service:"plotflow-cms-api-staging"});c.vars={...c.vars,PLOTFLOW_CMS_PRODUCTION_ENABLED:"1"};fs.writeFileSync("wrangler.production.jsonc",JSON.stringify(c,null,2));}'
+          node -e 'const fs=require("node:fs");const c=JSON.parse(fs.readFileSync("wrangler.production.jsonc","utf8"));if(process.env.PLOTFLOW_CMS_PRODUCTION_ENABLED==="1"){const svc=process.env.PLOTFLOW_CMS_PRODUCTION_ISOLATED==="1"?"plotflow-cms-api-production":"plotflow-cms-api-staging";c.services.push({binding:"CMS_API",service:svc});c.vars={...c.vars,PLOTFLOW_CMS_PRODUCTION_ENABLED:"1"};fs.writeFileSync("wrangler.production.jsonc",JSON.stringify(c,null,2));}'
           "$RUNNER_TEMP/plotflow-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.production.jsonc --message "PlotFlow production CI $GITHUB_SHA"

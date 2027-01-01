@@ -68,7 +68,8 @@ export function expandMaster(data){
 }
 export async function handleProjectMaster({request,env,repo,actor,team,project,assetId,reply,allowedMethod}){
  const row=await repo.configurationGet(actor,team,project);
- if(env?.CMS_ENV!=='staging'||project!==ISP||team!==TEAM||row.kind!=='high-rise')fail(404,'not_found');
+ const envOk=env?.CMS_ENV==='staging'||(env?.CMS_ENV==='production'&&env?.CMS_PRODUCTION_READY==='1');
+ if(!envOk||project!==ISP||team!==TEAM||row.kind!=='high-rise')fail(404,'not_found');
  const canEdit=row.can_edit===true;
  const store=azureMediaConfigured(env)?createAzureMediaStore(env):null;
  const prefix='tenants/'+team+'/projects/'+project+'/master-data/'+seed.version+'/';

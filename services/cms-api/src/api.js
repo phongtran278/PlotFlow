@@ -52,7 +52,16 @@ async function readJson(request,limit=MAX_BODY){
 }
 function revision(request){const h=request.headers.get('if-match'); if(!h)fail(428,'version_required'); const m=/^"([1-9][0-9]{0,9})"$/.exec(h); if(!m||!Number.isSafeInteger(Number(m[1]))||Number(m[1])>2147483647)fail(400,'invalid_version');return Number(m[1]);}
 function etag(entry){return {'etag':`"${entry.lock_version}"`};}
-function isAllowedCmsOrigin(origin, env){ return origin===STAGING_ORIGIN || (env?.CMS_PRODUCTION_ENABLED==='1' && origin===PRODUCTION_ORIGIN); }
+function isAllowedCmsOrigin(origin, env){
+ if(env?.CMS_ENV==='production'){
+  const adminOrigin=String(env?.CMS_PRODUCTION_ORIGIN||'').trim();
+  return origin===PRODUCTION_ORIGIN || (!!adminOrigin && origin===adminOrigin);
+ }
+ return origin===STAGING_ORIGIN || (env?.CMS_PRODUCTION_ENABLED==='1' && origin===PRODUCTION_ORIGIN);
+}
+function isCmsEnvEnabled(env){
+ return env?.CMS_ENABLED==='1' && (env?.CMS_ENV==='staging' || (env?.CMS_ENV==='production' && env?.CMS_PRODUCTION_READY==='1'));
+}
 function assertOrigin(request, env){ if(!isAllowedCmsOrigin(request.headers.get('origin'), env) || request.headers.get('sec-fetch-site')==='cross-site')fail(403,'origin_not_allowed'); }
 function allowedMethod(request,methods){if(!methods.includes(request.method))fail(405,'method_not_allowed');}
 function safeAsset(path){return /^\/admin\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path);}
@@ -60,7 +69,7 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
   return {async fetch(request,env){
     try {
       const url=new URL(request.url),path=url.pathname;
-      if(!isAllowedCmsOrigin(url.origin, env)||env.CMS_ENV!=='staging'||env.CMS_ENABLED!=='1')return reply({error:'not_found'},404);
+      if(!isAllowedCmsOrigin(url.origin, env)||!isCmsEnvEnabled(env))return reply({error:'not_found'},404);
       if(publicMediaRoute(path))return await handleMedia(request,env,await repositoryFactory(env),null,false,true);
       if(isLandingRoute(path))return await landingResponse(request,await repositoryFactory(env));
       if(isBlogRoute(path))return await blogResponse(request,await repositoryFactory(env));

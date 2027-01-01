@@ -1,9 +1,18 @@
-// Private staging container; no account key, SAS, user credential, or public URL.
+// Private per-environment Azure Blob container; no account key, SAS, user credential, or public URL.
 import {createHash} from 'node:crypto';
-const endpoint='https://plotflowstaging.blob.core.windows.net/plotflow-cms-media-staging/';
+const STAGING_ENDPOINT='https://plotflowstaging.blob.core.windows.net/plotflow-cms-media-staging/';
+const ENDPOINT_PATTERN=/^https:\/\/[a-z0-9-]+\.blob\.core\.windows\.net\/[a-z0-9-]+\/$/;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const maxBytes=3*1024*1024;
-export const azureMediaConfigured=env=>env.CMS_ENV==='staging'&&env.CMS_MEDIA_PROVIDER==='azure'&&uuid.test(env.CMS_AZURE_TENANT_ID||'')&&uuid.test(env.CMS_AZURE_CLIENT_ID||'')&&typeof env.CMS_AZURE_CLIENT_SECRET==='string'&&env.CMS_AZURE_CLIENT_SECRET.length>0;
+export function azureMediaEndpoint(env){
+ if(env?.CMS_ENV==='staging')return STAGING_ENDPOINT;
+ if(env?.CMS_ENV==='production'&&env?.CMS_PRODUCTION_READY==='1'){
+  const prod=String(env.CMS_PRODUCTION_MEDIA_ENDPOINT||'').trim();
+  if(ENDPOINT_PATTERN.test(prod))return prod;
+ }
+ return '';
+}
+export const azureMediaConfigured=env=>Boolean(azureMediaEndpoint(env))&&env.CMS_MEDIA_PROVIDER==='azure'&&uuid.test(env.CMS_AZURE_TENANT_ID||'')&&uuid.test(env.CMS_AZURE_CLIENT_ID||'')&&typeof env.CMS_AZURE_CLIENT_SECRET==='string'&&env.CMS_AZURE_CLIENT_SECRET.length>0;
 let cached=null;
 export class AzureMediaUnavailable extends Error { constructor(stage){super('Azure media storage unavailable');this.stage=stage;} }
 const unavailable=(stage='storage')=>new AzureMediaUnavailable(stage);
@@ -20,6 +29,7 @@ const boundedFetch=async(request,url,options,timeout,consume=async response=>res
 };
 export function createAzureMediaStore(env,request=workerFetch){
  if(!azureMediaConfigured(env))throw unavailable();
+ const endpoint=azureMediaEndpoint(env);
  const token=async()=>{
   const now=Date.now();
   if(cached?.env===env&&cached.until>now+60000)return cached.value;
