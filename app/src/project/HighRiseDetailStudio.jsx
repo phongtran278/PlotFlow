@@ -68,7 +68,7 @@ export function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoo
   <Asset id="amenities" assets={assets} extra="isp-amenities"/><Asset id="policy" assets={assets} extra="isp-policy"/>
  </article>
 }
-export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileName,onImport,onDownload,fileError,storageError,embedded=false,selectedId,onSelect,master,masterRoot,inventoryControls,status,inventoryId,design,heroMapping}){
+export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileName,onImport,onDownload,fileError,storageError,embedded=false,selectedId,onSelect,master,masterRoot,inventoryControls,sourceControls,status,inventoryId,design,heroMapping}){
  const artwork=projectPosterArt(model),imperia=!!artwork.header,defaultStyle=imperia?imperiaStyle:initialStyle;
  const [styleEdit,setStyleEdit]=useState(null);
  const style=styleEdit?.projectId===model.id?styleEdit.value:defaultStyle;
@@ -221,7 +221,7 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
   <DetailWorkspaceSidebar aria-label="Danh sách căn">
    <div><h1>PlotFlow</h1><p>{model.name}</p></div>
    {!embedded&&<a className="pf-ds-button is-secondary" href={normalUrl}>Giỏ hàng & mặt bằng</a>}
-   {inventoryControls}<div className="pf-detail-source-entry">{status}</div>
+   {inventoryControls}{(status||sourceControls)&&<div className="pf-detail-source-entry">{status}{sourceControls&&<div className="pf-detail-source-actions">{sourceControls}</div>}</div>}
    {!embedded&&<><label className="pf-workspace-field">Nhập giỏ hàng CSV<input type="file" accept=".csv,text/csv" disabled={inventoryBusy} onChange={onImport}/></label><PFButton onClick={onDownload}>Tải mẫu CSV</PFButton></>}
    {fileError&&<p role="alert" className="pf-workspace-error">{fileError}</p>}{storageError&&<p role="alert" className="pf-workspace-error">{storageError}</p>}{fileName&&<p className="pf-workspace-note">{fileName}</p>}
    {design?<ConfiguredExport rows={rows} unit={unit} onOpen={onSelect} ready={!!design.data&&!inventoryBusy&&!storageError} poster={posterFor}/>:

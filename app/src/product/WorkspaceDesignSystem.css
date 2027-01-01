@@ -145,7 +145,8 @@ body.pf-workspace-design.pf-product-detail .stage-header .workspace-controls.pf-
 /* Configured data adapters use the canonical frame and its existing grid.
    These rules supply content sizing/scrolling where the legacy editor's
    imperative viewport and assignment runtimes are intentionally not mounted. */
-.pf-overview[data-workspace-adapter="configured"] .pf-overview-inventory-context{display:flex;align-items:end;justify-content:flex-end;flex-wrap:wrap;gap:var(--pf-space-2);min-width:0}
+.pf-overview[data-workspace-adapter="configured"] .pf-overview-inventory-context{display:flex;align-items:end;justify-content:flex-start;flex-wrap:wrap;gap:var(--pf-space-2) var(--pf-space-4);min-width:0}
+.plotflow-shell[data-workspace-adapter="configured"] > .unit-sidebar .pf-detail-source-entry{margin:0}
 .pf-overview[data-workspace-adapter="configured"] .pf-overview-control-rail .pf-ds-field,.pf-overview[data-workspace-adapter="configured"] .pf-overview-control-rail .pf-ds-select{width:100%}
 .pf-overview[data-workspace-adapter="configured"] .pf-overview-control-rail .pf-ds-inspector-body{display:grid;gap:var(--pf-space-2)}
 .pf-workspace-layer-row{display:flex;align-items:center;justify-content:space-between;gap:var(--pf-space-2);font-size:var(--pf-type-body)}

@@ -1,23 +1,44 @@
 .pf-inventory-tabs {
   display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--pf-space-1);
+  flex-wrap: nowrap;
+  gap: var(--pf-space-0-5);
   align-items: center;
+  padding: var(--pf-space-0-5);
+  border: 1px solid var(--pf-line);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-surface-soft);
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .pf-inventory-tabs button {
-  min-height: var(--pf-control-h-comfortable);
+  min-height: var(--pf-control-h-compact);
   padding: var(--pf-space-1) var(--pf-control-padding-x);
   border: 1px solid transparent;
   border-radius: var(--pf-radius-sm);
   background: transparent;
   color: var(--pf-ink-2);
   font: inherit;
-  font-size: var(--pf-type-body);
-  font-weight: 650;
-  text-align: start;
+  font-size: var(--pf-type-callout);
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
   cursor: pointer;
   transition: background var(--pf-duration-fast) var(--pf-ease-standard), border-color var(--pf-duration-fast) var(--pf-ease-standard), color var(--pf-duration-fast) var(--pf-ease-standard);
+}
+
+.unit-sidebar .pf-inventory-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  width: 100%;
+}
+
+.unit-sidebar .pf-inventory-tabs button {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: var(--pf-space-1) var(--pf-space-2);
 }
 
 .pf-inventory-tabs button:hover:not(:disabled) {
@@ -113,10 +134,10 @@ body.pf-product-overview .pf-overview-hierarchy > .pf-overview-header-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: var(--pf-space-3) var(--pf-space-5);
+  gap: var(--pf-space-2) var(--pf-space-4);
 }
 
-.pf-overview-inventory-parent { display: grid; gap: 6px; }
+.pf-overview-inventory-parent { display: grid; gap: var(--pf-space-1); }
 .pf-overview-inventory-parent > span,
 .pf-overview-inventory-context .pf-ds-field-label {
   color: var(--pf-muted);
@@ -127,12 +148,12 @@ body.pf-product-overview .pf-overview-hierarchy > .pf-overview-header-actions {
 }
 .pf-overview-inventory-context .pf-ds-select {
   width: auto;
-  min-width: 168px;
+  min-width: 148px;
   max-width: 248px;
 }
 .pf-overview-inventory-context .pf-ds-select select {
   width: 100%;
-  min-height: var(--pf-control-h-comfortable);
+  min-height: var(--pf-control-h);
   padding-inline: var(--pf-space-3) var(--pf-space-8);
 }
 .pf-overview-inventory-context .pf-inventory-source-button { margin-inline-start: auto; }

@@ -51,6 +51,8 @@ export const interfaceMessages = {
   "Please wait for the current design save to finish.": {"en":"Please wait for the current design save to finish.","vi":"Vui lòng chờ lượt lưu thiết kế hiện tại hoàn tất."},
   "This design has unsaved changes. Switch anyway? Your draft stays in this tab, but will be lost if you reload without saving.": {"en":"This design has unsaved changes. Switch anyway? Your draft stays in this tab, but will be lost if you reload without saving.","vi":"Thiết kế chưa được lưu. Bạn vẫn muốn chuyển? Bản nháp còn trong tab này nhưng sẽ mất nếu tải lại mà chưa lưu."},
   "Nguồn dữ liệu giỏ": {"en": "Inventory data source", "vi": "Nguồn dữ liệu giỏ"},
+  "Nguồn dữ liệu": {"en": "Data source", "vi": "Nguồn dữ liệu"},
+  "Nguồn": {"en": "Source", "vi": "Nguồn"},
   "Tiêu chuẩn bàn giao trong giỏ {{1}}": {"en": "Handover standard in {{1}}", "vi": "Tiêu chuẩn bàn giao trong {{1}}"},
   "Chọn tab Google Sheet": {"en": "Choose Google Sheets tab", "vi": "Chọn tab Google Sheet"},
   "Dùng file chung": {"en": "Use shared spreadsheet", "vi": "Dùng file chung"},

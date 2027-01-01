@@ -858,9 +858,11 @@ function InventoryWorkspace() {
           disabled={sourceClass === "loading" || isExporting || Boolean(fineTuneUnitCode)} />
         {workspaceDesignEnabled ? <>
           <div className="pf-detail-source-entry">
-            <InventorySourceButton disabled={isExporting || Boolean(fineTuneUnitCode)} />
-            {freestyleAllowed && <FreestyleUnitButton disabled={isExporting || Boolean(fineTuneUnitCode)} />}
             <small>{connectionLabel}{activeDataset ? " · " + selectableUnits.length + " " + uiText("căn") : ""}</small>
+            <div className="pf-detail-source-actions">
+              <InventorySourceButton compact disabled={isExporting || Boolean(fineTuneUnitCode)} />
+              {freestyleAllowed && <FreestyleUnitButton disabled={isExporting || Boolean(fineTuneUnitCode)} />}
+            </div>
           </div>
           <InventorySourceDialog scope={inventoryLabel}>{sheetConnection}</InventorySourceDialog>
         </> : sheetConnection}
