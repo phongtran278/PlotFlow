@@ -14,7 +14,9 @@
   },
   "vars": {
     "ACCESS_TEAM_DOMAIN": "https://white-flower-20f9.cloudflareaccess.com",
-    "ACCESS_AUD": "efbb9635b383824c6c92ad9bc7dbcd591ef8557c15507c355aa06050e55f22b3"
+    "ACCESS_AUD": "efbb9635b383824c6c92ad9bc7dbcd591ef8557c15507c355aa06050e55f22b3",
+    "PLOTFLOW_FEATURE_CONNECTOR_EDITOR": "1",
+    "PLOTFLOW_FEATURE_DAILY_INSIGHT": "1"
   },
   "services": [
     { "binding": "STATE_API", "service": "plotflow-state-api-staging" }
