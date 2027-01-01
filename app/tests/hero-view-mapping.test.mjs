@@ -241,7 +241,7 @@ test('audits all 922 Imperia Sensa Park master units against verified View 1 + V
 
  // Verified 3-view mapping passes strict schema validation
  assert.deepEqual(validateHeroViewMapping(ISP_HERO_VIEW_MAPPING), {valid: true});
- assert.equal(ISP_HERO_VIEW_MAPPING.defaultOverviewViewKey, 'view-2');
+ assert.equal(ISP_HERO_VIEW_MAPPING.defaultOverviewViewKey, 'view-1');
 
  const audit = auditHeroMapping(expandedUnits, ISP_HERO_VIEW_MAPPING, availableViews);
  assert.equal(audit.total, 922);
@@ -295,10 +295,10 @@ test('audits all 922 Imperia Sensa Park master units against verified View 1 + V
  assert.equal(a0712aManualV2.asset.key, 'view-2');
  assert.notDeepEqual(a0712aManualV2.polygons, a0712aAuto.polygons);
 
- // 5. Occluded Floor 02 unit behind shophouses (A.02.10) is NOT guessed -> falls back to View 2 overview with no red highlight
+ // 5. Occluded Floor 02 unit behind shophouses (A.02.10) is NOT guessed -> falls back to View 1 overview with no red highlight
  const a0210 = resolveUnitHeroView({unitCode: 'A.02.10', availableViews, mapping: ISP_HERO_VIEW_MAPPING});
  assert.equal(a0210.mode, 'overview-fallback');
- assert.equal(a0210.asset.key, 'view-2');
+ assert.equal(a0210.asset.key, 'view-1');
  assert.deepEqual(a0210.polygons, []);
 
  // 6. Duplex units span two stories (2 polygons) on both View 2 and View 1
