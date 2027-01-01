@@ -4,17 +4,17 @@ import {normalizedPolygonsToSvgStrings} from './hero-view-mapping.mjs';
 export const DEFAULT_SPOTLIGHT_CONFIG = Object.freeze({
  enabled: true,
  angle: 90,        // -180..180 deg (90 = wide horizontal front fan like reference, 180 = left, 0 = right)
- spread: 135,      // 20..170 deg opening angle
- length: 1.0,      // 0.3..1.6 reach multiplier
- perspective: 0.42,// 0.2..1.0 vertical foreshortening (lower = flatter, parallel to ground)
+ spread: 145,      // 20..170 deg opening angle
+ length: 1.45,     // 0.3..2.2 reach multiplier
+ perspective: 0.44,// 0.2..1.0 vertical foreshortening (lower = flatter, parallel to ground)
  tilt: 0           // -30..30 deg horizon tilt
 });
 
 export const SPOTLIGHT_PRESETS = Object.freeze({
- fan: Object.freeze({angle: 90, spread: 135, length: 1.0, perspective: 0.42, tilt: 0}),
- left: Object.freeze({angle: 168, spread: 58, length: 1.05, perspective: 0.48, tilt: 0}),
- right: Object.freeze({angle: 12, spread: 58, length: 1.05, perspective: 0.48, tilt: 0}),
- tight: Object.freeze({angle: 90, spread: 64, length: 0.72, perspective: 0.38, tilt: 0})
+ fan: Object.freeze({angle: 90, spread: 145, length: 1.45, perspective: 0.44, tilt: 0}),
+ left: Object.freeze({angle: 168, spread: 64, length: 1.4, perspective: 0.48, tilt: 0}),
+ right: Object.freeze({angle: 12, spread: 64, length: 1.4, perspective: 0.48, tilt: 0}),
+ tight: Object.freeze({angle: 90, spread: 72, length: 1.0, perspective: 0.4, tilt: 0})
 });
 
 export function normalizeSpotlightConfig(raw) {
@@ -24,7 +24,7 @@ export function normalizeSpotlightConfig(raw) {
   enabled: c.enabled !== false,
   angle: clamp(c.angle, -180, 180, DEFAULT_SPOTLIGHT_CONFIG.angle),
   spread: clamp(c.spread, 20, 170, DEFAULT_SPOTLIGHT_CONFIG.spread),
-  length: clamp(c.length, 0.3, 1.6, DEFAULT_SPOTLIGHT_CONFIG.length),
+  length: clamp(c.length, 0.3, 2.2, DEFAULT_SPOTLIGHT_CONFIG.length),
   perspective: clamp(c.perspective, 0.2, 1.0, DEFAULT_SPOTLIGHT_CONFIG.perspective),
   tilt: clamp(c.tilt, -30, 30, DEFAULT_SPOTLIGHT_CONFIG.tilt)
  };
@@ -50,8 +50,8 @@ function computeSpotlightGeometry(polygons, width, height, rawConfig = DEFAULT_S
 
  const cfg = normalizeSpotlightConfig(rawConfig);
  // Auto-scale slightly for very narrow/small units while honoring user's length slider
- const sizeFactor = Math.min(1, Math.max(0.6, unitSpan / (minDim * 0.045)));
- const radius = minDim * 0.38 * sizeFactor * cfg.length;
+ const sizeFactor = Math.min(1.15, Math.max(0.75, unitSpan / (minDim * 0.042)));
+ const radius = minDim * 0.5 * sizeFactor * cfg.length;
 
  const theta = (cfg.angle * Math.PI) / 180;
  const halfSpread = ((cfg.spread / 2) * Math.PI) / 180;
@@ -88,13 +88,13 @@ function computeSpotlightGeometry(polygons, width, height, rawConfig = DEFAULT_S
   tilt: cfg.tilt,
   localSectorPath,
   fanTransform: `translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${cfg.tilt.toFixed(1)}) scale(1 ${cfg.perspective.toFixed(3)})`,
-  rayWidth: Math.max(1.2, +(minDim * 0.0018).toFixed(1))
+  rayWidth: Math.max(2.0, +(minDim * 0.0026).toFixed(1))
  };
 }
 
 // Canonical 3D perspective highlight renderer.
-// Renders the unmodified original perspective image plus crisp thin normalized SVG red polygon(s)
-// and a horizontal 3D-perspective golden-white gradient light fan radiating from the selected apartment.
+// Renders the unmodified original perspective image plus crisp toggleable normalized SVG red polygon(s)
+// and a bold horizontal 3D-perspective red gradient light fan radiating from the selected apartment.
 // Optional preview-only interactiveUnits enable hovering/clicking mapped units on the 3D facade;
 // exports never pass interactiveUnits so exported PNGs stay clean.
 export default function HeroPerspective({
@@ -103,6 +103,7 @@ export default function HeroPerspective({
  geometryKind = null,
  unitCode = '',
  slotLabel = 'Phối cảnh',
+ showOutline = true,
  showSpotlight = true,
  spotlightConfig = DEFAULT_SPOTLIGHT_CONFIG,
  interactiveUnits = [],
@@ -130,18 +131,19 @@ export default function HeroPerspective({
    }))
    .filter(item => item.svgList.length > 0)
   : [];
- const hasOverlay = svgPolygons.length > 0 || guideItems.length > 0;
- // Thin, refined architectural stroke for the red apartment outline.
- const strokeWidth = hasDimensions ? Math.max(1.2, +(Math.min(asset.width, asset.height) * 0.0016).toFixed(1)) : 1.8;
+ const hasOverlay = (showOutline && svgPolygons.length > 0) || Boolean(spotlight) || guideItems.length > 0;
+ // Crisp architectural stroke for the red apartment outline with white contrast halo.
+ const strokeWidth = hasDimensions ? Math.max(3, +(Math.min(asset.width, asset.height) * 0.0036).toFixed(1)) : 3.5;
+ const haloWidth = +(strokeWidth * 1.65).toFixed(1);
  const guideStrokeWidth = hasDimensions ? Math.max(0.8, +(Math.min(asset.width, asset.height) * 0.001).toFixed(1)) : 1;
  const rootStyle = typeof document !== 'undefined' && typeof getComputedStyle === 'function' ? getComputedStyle(document.documentElement) : null;
  const token = (name, fallback) => rootStyle?.getPropertyValue(name).trim() || fallback;
  const highlightFill = token('--pf-hero-highlight-fill', 'rgba(224, 0, 0, 0.28)');
- const highlightStroke = token('--pf-hero-highlight-stroke', 'rgb(224, 0, 0)');
- const beamStart = token('--pf-hero-beam-start', '#ffe45e');
- const beamMid = token('--pf-hero-beam-mid', '#f7c948');
- const beamEnd = token('--pf-hero-beam-end', '#ffd166');
- const beamCore = token('--pf-hero-beam-core', '#ffffff');
+ const highlightStroke = token('--pf-hero-highlight-stroke', '#e00000');
+ const beamStart = token('--pf-hero-beam-start', '#ff2d2d');
+ const beamMid = token('--pf-hero-beam-mid', '#e00000');
+ const beamEnd = token('--pf-hero-beam-end', '#ff5252');
+ const beamCore = token('--pf-hero-beam-core', '#fff0f0');
  const fanGradId = 'pf-fan-grad-' + uid;
  const ray1GradId = 'pf-ray1-grad-' + uid;
  const ray2GradId = 'pf-ray2-grad-' + uid;
@@ -169,20 +171,20 @@ export default function HeroPerspective({
        {spotlight && (
         <defs>
          <radialGradient id={fanGradId} gradientUnits="userSpaceOnUse" cx="0" cy="0" r={spotlight.radius}>
-          <stop offset="0%" stopColor={beamCore} stopOpacity="0.62" />
-          <stop offset="18%" stopColor={beamStart} stopOpacity="0.52" />
-          <stop offset="55%" stopColor={beamMid} stopOpacity="0.24" />
-          <stop offset="85%" stopColor={beamEnd} stopOpacity="0.06" />
+          <stop offset="0%" stopColor={beamCore} stopOpacity="0.82" />
+          <stop offset="16%" stopColor={beamStart} stopOpacity="0.72" />
+          <stop offset="48%" stopColor={beamMid} stopOpacity="0.42" />
+          <stop offset="78%" stopColor={beamEnd} stopOpacity="0.16" />
           <stop offset="100%" stopColor={beamEnd} stopOpacity="0" />
          </radialGradient>
          <linearGradient id={ray1GradId} gradientUnits="userSpaceOnUse" x1={spotlight.cx} y1={spotlight.cy} x2={spotlight.x1} y2={spotlight.y1}>
-          <stop offset="0%" stopColor={beamCore} stopOpacity="0.9" />
-          <stop offset="45%" stopColor={beamStart} stopOpacity="0.55" />
+          <stop offset="0%" stopColor={beamCore} stopOpacity="0.95" />
+          <stop offset="40%" stopColor={beamStart} stopOpacity="0.78" />
           <stop offset="100%" stopColor={beamEnd} stopOpacity="0" />
          </linearGradient>
          <linearGradient id={ray2GradId} gradientUnits="userSpaceOnUse" x1={spotlight.cx} y1={spotlight.cy} x2={spotlight.x2} y2={spotlight.y2}>
-          <stop offset="0%" stopColor={beamCore} stopOpacity="0.9" />
-          <stop offset="45%" stopColor={beamStart} stopOpacity="0.55" />
+          <stop offset="0%" stopColor={beamCore} stopOpacity="0.95" />
+          <stop offset="40%" stopColor={beamStart} stopOpacity="0.78" />
           <stop offset="100%" stopColor={beamEnd} stopOpacity="0" />
          </linearGradient>
         </defs>
@@ -224,16 +226,26 @@ export default function HeroPerspective({
          <line x1={spotlight.cx} y1={spotlight.cy} x2={spotlight.x2} y2={spotlight.y2} stroke={`url(#${ray2GradId})`} strokeWidth={spotlight.rayWidth} strokeLinecap="round" />
         </g>
        )}
-       {svgPolygons.map((points, index) => (
-        <polygon
-         key={index}
-         points={points}
-         className="pf-hero-highlight-polygon"
-         fill={highlightFill}
-         stroke={highlightStroke}
-         strokeWidth={strokeWidth}
-         data-geometry-kind={geometryKind || 'standard'}
-        />
+       {showOutline && svgPolygons.map((points, index) => (
+        <g key={index} style={{pointerEvents: 'none'}}>
+         <polygon
+          points={points}
+          fill="none"
+          stroke="#ffffff"
+          strokeOpacity="0.86"
+          strokeWidth={haloWidth}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+         />
+         <polygon
+          points={points}
+          className="pf-hero-highlight-polygon"
+          fill={highlightFill}
+          stroke={highlightStroke}
+          strokeWidth={strokeWidth}
+          data-geometry-kind={geometryKind || 'standard'}
+         />
+        </g>
        ))}
       </svg>
      )}

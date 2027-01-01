@@ -50,7 +50,7 @@ function resolveDiscountTag(unitDiscount,discountConfig){
  const val=formatDiscountValue(unitDiscount);
  return {show:Boolean(val),label:'CHIẾT KHẤU',value:val};
 }
-export function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoot,imperia=false,heroGuide=null,showSpotlight=true,spotlightConfig=DEFAULT_SPOTLIGHT_CONFIG,showFloorGlow=true,layoutRotation='auto',discountConfig=null}){
+export function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoot,imperia=false,heroGuide=null,showHeroOutline=true,showSpotlight=true,spotlightConfig=DEFAULT_SPOTLIGHT_CONFIG,showFloorGlow=true,showFloorOutline=true,layoutRotation='auto',discountConfig=null}){
  const {fields:f,prices,count}=draft;let at=0;
  const priceText=(p,columns)=>{const value=formatPrice(p.amount);return <b style={imperia?{fontSize:ispPriceFontSize(value,columns,count===1?style.singlePrice:style.multiPrice)+'px'}:undefined}>{value}</b>};
  const css={'--isp-code-font':style.codeFont,'--isp-body-font':style.bodyFont,'--isp-code-size':style.codeSize+'px','--isp-fact-size':style.factSize+'px','--isp-view-size':style.viewSize+'px','--isp-single-price':style.singlePrice+'px','--isp-multi-price':style.multiPrice+'px'};
@@ -58,13 +58,13 @@ export function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoo
  const tagInfo=resolveDiscountTag(f.discount,discountConfig);
  return <article className={'isp-poster is-wireframe-artwork'+(imperia?' is-isp-branded':'')} ref={posterRef} style={css} aria-label="Bản xem trước artboard">
   <Asset id="header" assets={assets} extra="isp-poster-header"/>
-  <div className="isp-hero" style={{height:heroFrameHeight(assets.hero)}}><HeroPerspective key={assets.hero?.url||'blank'} asset={assets.hero} polygons={assets.hero?.polygons} geometryKind={assets.hero?.geometryKind} unitCode={f.code} slotLabel={SLOT_LABELS.hero} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig} interactiveUnits={heroGuide?.units} onSelectUnit={heroGuide?.onSelectUnit} onHoverUnit={heroGuide?.onHoverUnit}/>{tagInfo.show&&<div className={'isp-ribbon'+(assets.tag?' has-art':'')}>
+  <div className="isp-hero" style={{height:heroFrameHeight(assets.hero)}}><HeroPerspective key={assets.hero?.url||'blank'} asset={assets.hero} polygons={assets.hero?.polygons} geometryKind={assets.hero?.geometryKind} unitCode={f.code} slotLabel={SLOT_LABELS.hero} showOutline={showHeroOutline} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig} interactiveUnits={heroGuide?.units} onSelectUnit={heroGuide?.onSelectUnit} onHoverUnit={heroGuide?.onHoverUnit}/>{tagInfo.show&&<div className={'isp-ribbon'+(assets.tag?' has-art':'')}>
    {assets.tag&&<img alt="" src={assets.tag.url}/>}
    <span>{tagInfo.label}</span><b style={{fontSize:Math.min(imperia?68:60,214/(tagInfo.value.length))+'px'}}>{tagInfo.value}</b>
   </div>}</div>
   <section className="isp-info"><div className="isp-code">{f.code||'—'}</div>{facts.map(([label,value],i)=><div className={'isp-fact '+(i===3?'view':'')} key={label}><span>{label}</span><b>{value||'—'}</b></div>)}</section>
   <section className="isp-poster-body"><div className={'isp-price-grid '+(count===1?'single':'')}>{PRICE_ROWS[count].map((n,i)=><div className="isp-price-row" data-columns={n} key={i}>{prices.slice(at,at+=n).map((p,j)=><div className="isp-price" key={j}>{count===1?<><div className="isp-price-heading"><span>{p.label||'GIÁ'}</span>{p.note&&<small>{p.note}</small>}</div>{priceText(p,n)}</>:<><span>{p.label||'GIÁ'}</span>{priceText(p,n)}{p.note&&<small>{p.note}</small>}</>}</div>)}</div>)}</div>
-  <div className="isp-art-media">{masterUnit?<Floorplan key={masterUnit.floor_asset} unit={masterUnit} assets={master.assets} root={masterRoot} showGlow={showFloorGlow}/>:<Asset id="floor" assets={assets}/>}<LayoutAsset file={assets.layout} rotation={layoutRotation}/><div className="isp-interior-col"><Asset id="interior1" assets={assets}/><Asset id="interior2" assets={assets}/></div></div></section>
+  <div className="isp-art-media">{masterUnit?<Floorplan key={masterUnit.floor_asset} unit={masterUnit} assets={master.assets} root={masterRoot} showGlow={showFloorGlow} showOutline={showFloorOutline}/>:<Asset id="floor" assets={assets}/>}<LayoutAsset file={assets.layout} rotation={layoutRotation}/><div className="isp-interior-col"><Asset id="interior1" assets={assets}/><Asset id="interior2" assets={assets}/></div></div></section>
   <Asset id="amenities" assets={assets} extra="isp-amenities"/><Asset id="policy" assets={assets} extra="isp-policy"/>
  </article>
 }
@@ -111,7 +111,9 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
   const current=prev?.projectId===model.id?prev.value:defaultInteriors;
   return {projectId:model.id,value:typeof updater==='function'?updater(current):updater};
  });
+ const [showHeroOutline,setShowHeroOutline]=useState(true);
  const [showFloorGlow,setShowFloorGlow]=useState(true);
+ const [showFloorOutline,setShowFloorOutline]=useState(true);
  const [layoutRotation,setLayoutRotation]=useState('auto');
  const defaultDiscount=useMemo(()=>({mode:'unit',value:'3',label:'CHIẾT KHẤU'}),[]);
  const [discountEdit,setDiscountEdit]=useState(null);
@@ -181,7 +183,7 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
  const posterFor=row=>{
   const source=adjusted(row),value=applyDesign(draftForUnit(model,row),patches?.[row.values.unit_code]);
   if(value.prices.slice(0,value.count).some(p=>formatPrice(p.amount)==='Không hợp lệ'))throw Error('Giá không hợp lệ · '+row.values.unit_code);
-  return <Poster imperia={imperia} draft={value} style={style} assets={assetsFor(row,source)} masterUnit={source} master={master} masterRoot={masterRoot} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig} showFloorGlow={showFloorGlow} layoutRotation={layoutRotation} discountConfig={discountConfig}/>;
+  return <Poster imperia={imperia} draft={value} style={style} assets={assetsFor(row,source)} masterUnit={source} master={master} masterRoot={masterRoot} showHeroOutline={showHeroOutline} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig} showFloorGlow={showFloorGlow} showFloorOutline={showFloorOutline} layoutRotation={layoutRotation} discountConfig={discountConfig}/>;
  };
  const update=fn=>design?design.change(data=>updatePoster(data,code,base,fn(applyDesign(base,data.units[code])))):setEdit({key:selection,value:fn(draft)});
  const changeField=(k,v)=>update(d=>({...d,fields:{...d.fields,[k]:v}}));
@@ -238,7 +240,7 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
      <div className="layout-studio pf-workspace-artwork">
       <div className="pf-workspace-artwork-scroll" ref={canvasRef} {...pan.bindings}>
        <div className="pf-workspace-artboard-paper" style={{width:1152*activeScale,height:height*activeScale}}>
-        <div className="pf-workspace-artboard-scale" style={{transform:'scale('+activeScale+')'}}><Poster imperia={imperia} draft={draft} assets={effectiveAssets} style={style} posterRef={posterRef} masterUnit={masterUnit} master={master} masterRoot={masterRoot} heroGuide={previewHeroGuide} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig} showFloorGlow={showFloorGlow} layoutRotation={layoutRotation} discountConfig={discountConfig}/></div>
+        <div className="pf-workspace-artboard-scale" style={{transform:'scale('+activeScale+')'}}><Poster imperia={imperia} draft={draft} assets={effectiveAssets} style={style} posterRef={posterRef} masterUnit={masterUnit} master={master} masterRoot={masterRoot} heroGuide={previewHeroGuide} showHeroOutline={showHeroOutline} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig} showFloorGlow={showFloorGlow} showFloorOutline={showFloorOutline} layoutRotation={layoutRotation} discountConfig={discountConfig}/></div>
        </div>
       </div>
      </div>
@@ -254,38 +256,41 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
         return <option key={view.key} value={view.key} disabled={!loaded}>{view.label}{mapped?' · có vị trí':''}</option>;
        })}
       </PFSelect>
-      {!heroCatalog||heroCatalog.state==='loading'?<p className="pf-workspace-note" role="status">Đang tải kho phối cảnh…</p>:heroCatalog.state==='error'||heroViews.length!==HERO_VIEWS.length?<><p className="pf-workspace-note" role="status">Đã tải {heroViews.length}/3 phối cảnh. Kiểm tra kho ảnh dự án.</p><PFButton onClick={()=>setCatalogRetry(n=>n+1)}>Tải lại phối cảnh</PFButton></>:<p className="pf-workspace-note">{currentHero.mode==='auto-mapped'?`Tự động · ${currentHero.asset.label}`+(currentHero.matchedViews.length>1?` · có trên ${currentHero.matchedViews.length} góc nhìn`:'')+(currentHero.geometryKind==='duplex'?' · Duplex':currentHero.geometryKind==='corner'?' · Căn góc':''):currentHero.mode==='manual-mapped'?`Thủ công · ${currentHero.asset.label} · đang hiện vị trí`:currentHero.mode==='manual-unmapped'?`Thủ công · ${currentHero.asset.label} · chưa có tọa độ trên góc này`:currentHero.mode==='overview-fallback'?`Phối cảnh tổng thể (${currentHero.asset.label}) · chưa có tọa độ highlight`:'Chưa có mapping phối cảnh cho căn này · chờ dữ liệu xác minh.'}</p>}
+      {!heroCatalog||heroCatalog.state==='loading'?<p className="pf-workspace-note" role="status">Đang tải kho phối cảnh…</p>:heroCatalog.state==='error'||heroViews.length!==HERO_VIEWS.length?<><p className="pf-workspace-note" role="status">Đã tải {heroViews.length}/3 phối cảnh. Kiểm tra kho ảnh dự án.</p><PFButton onClick={()=>setCatalogRetry(n=>n+1)}>Tải lại phối cảnh</PFButton></>:<p className="pf-workspace-note">{currentHero.mode==='auto-mapped'?`Tự động · ${currentHero.asset.label}`+(currentHero.matchedViews.length>1?` · có trên ${currentHero.matchedViews.length} góc nhìn`:'')+(currentHero.geometryKind==='duplex'?' · Duplex':currentHero.geometryKind==='corner'?' · Căn góc':''):currentHero.mode==='manual-mapped'?`Thủ công · ${currentHero.asset.label} · đang hiện vị trí`:currentHero.mode==='manual-unmapped'?`Thủ công · ${currentHero.asset.label} · căn ở mặt khuất trên góc này`:currentHero.mode==='overview-fallback'?`Mặt khuất trên 3 góc chụp · đang dùng phối cảnh tổng thể (${currentHero.asset.label})`:'Chưa có mapping phối cảnh cho căn này · chờ dữ liệu xác minh.'}</p>}
       {guideUnits.length>0&&<>
-       <PFButton aria-pressed={showSpotlight} onClick={()=>updateSpotlight(c=>({...c,enabled:!c.enabled}))}>{showSpotlight?'Tia sáng chỉ vị trí: Đang bật':'Tia sáng chỉ vị trí: Đang tắt'}</PFButton>
-       {showSpotlight&&<div className="pf-spotlight-panel" aria-label="Tùy chỉnh tia sáng 3D">
-        <div className="pf-spotlight-presets">
-         {[['fan','Quạt ngang 3D'],['left','Tỏa trái'],['right','Tỏa phải'],['tight','Gọn khe hẹp']].map(([key,label])=>(
-          <PFButton key={key} onClick={()=>updateSpotlight(c=>({...c,...SPOTLIGHT_PRESETS[key]}))}>{label}</PFButton>
-         ))}
-        </div>
-        <label className="pf-spotlight-slider">
-         <span className="pf-spotlight-slider-head"><span>Hướng chiếu</span><strong>{Math.round(spotlightConfig.angle)}°</strong></span>
-         <input type="range" min="-180" max="180" step="1" value={spotlightConfig.angle} onChange={e=>updateSpotlight(c=>({...c,angle:Number(e.target.value)}))}/>
-        </label>
-        <label className="pf-spotlight-slider">
-         <span className="pf-spotlight-slider-head"><span>Độ mở quạt</span><strong>{Math.round(spotlightConfig.spread)}°</strong></span>
-         <input type="range" min="20" max="170" step="1" value={spotlightConfig.spread} onChange={e=>updateSpotlight(c=>({...c,spread:Number(e.target.value)}))}/>
-        </label>
-        <label className="pf-spotlight-slider">
-         <span className="pf-spotlight-slider-head"><span>Tầm xa</span><strong>{Math.round(spotlightConfig.length*100)}%</strong></span>
-         <input type="range" min="0.3" max="1.6" step="0.05" value={spotlightConfig.length} onChange={e=>updateSpotlight(c=>({...c,length:Number(e.target.value)}))}/>
-        </label>
-        <label className="pf-spotlight-slider">
-         <span className="pf-spotlight-slider-head"><span>Phối cảnh 3D</span><strong>{Math.round(spotlightConfig.perspective*100)}%</strong></span>
-         <input type="range" min="0.2" max="1.0" step="0.02" value={spotlightConfig.perspective} onChange={e=>updateSpotlight(c=>({...c,perspective:Number(e.target.value)}))}/>
-        </label>
-        <label className="pf-spotlight-slider">
-         <span className="pf-spotlight-slider-head"><span>Nghiêng chân trời</span><strong>{Math.round(spotlightConfig.tilt)}°</strong></span>
-         <input type="range" min="-30" max="30" step="1" value={spotlightConfig.tilt} onChange={e=>updateSpotlight(c=>({...c,tilt:Number(e.target.value)}))}/>
-        </label>
-        <PFButton onClick={()=>updateSpotlight(DEFAULT_SPOTLIGHT_CONFIG)}>Đặt lại mặc định</PFButton>
-        <p className="pf-workspace-note">Áp dụng đồng bộ cho toàn bộ căn hộ khi xem trước và xuất PNG/ZIP hàng loạt.</p>
-       </div>}
+       {currentHero.polygons?.length>0&&<>
+        <PFButton aria-pressed={showHeroOutline} onClick={()=>setShowHeroOutline(v=>!v)}>{showHeroOutline?'Line đỏ vị trí 3D: Đang bật':'Line đỏ vị trí 3D: Đang tắt'}</PFButton>
+        <PFButton aria-pressed={showSpotlight} onClick={()=>updateSpotlight(c=>({...c,enabled:!c.enabled}))}>{showSpotlight?'Tia sáng chỉ vị trí: Đang bật':'Tia sáng chỉ vị trí: Đang tắt'}</PFButton>
+        {showSpotlight&&<div className="pf-spotlight-panel" aria-label="Tùy chỉnh tia sáng 3D">
+         <div className="pf-spotlight-presets">
+          {[['fan','Quạt ngang 3D'],['left','Tỏa trái'],['right','Tỏa phải'],['tight','Gọn khe hẹp']].map(([key,label])=>(
+           <PFButton key={key} onClick={()=>updateSpotlight(c=>({...c,...SPOTLIGHT_PRESETS[key]}))}>{label}</PFButton>
+          ))}
+         </div>
+         <label className="pf-spotlight-slider">
+          <span className="pf-spotlight-slider-head"><span>Hướng chiếu</span><strong>{Math.round(spotlightConfig.angle)}°</strong></span>
+          <input type="range" min="-180" max="180" step="1" value={spotlightConfig.angle} onChange={e=>updateSpotlight(c=>({...c,angle:Number(e.target.value)}))}/>
+         </label>
+         <label className="pf-spotlight-slider">
+          <span className="pf-spotlight-slider-head"><span>Độ mở quạt</span><strong>{Math.round(spotlightConfig.spread)}°</strong></span>
+          <input type="range" min="20" max="170" step="1" value={spotlightConfig.spread} onChange={e=>updateSpotlight(c=>({...c,spread:Number(e.target.value)}))}/>
+         </label>
+         <label className="pf-spotlight-slider">
+          <span className="pf-spotlight-slider-head"><span>Tầm xa</span><strong>{Math.round(spotlightConfig.length*100)}%</strong></span>
+          <input type="range" min="0.3" max="2.2" step="0.05" value={spotlightConfig.length} onChange={e=>updateSpotlight(c=>({...c,length:Number(e.target.value)}))}/>
+         </label>
+         <label className="pf-spotlight-slider">
+          <span className="pf-spotlight-slider-head"><span>Phối cảnh 3D</span><strong>{Math.round(spotlightConfig.perspective*100)}%</strong></span>
+          <input type="range" min="0.2" max="1.0" step="0.02" value={spotlightConfig.perspective} onChange={e=>updateSpotlight(c=>({...c,perspective:Number(e.target.value)}))}/>
+         </label>
+         <label className="pf-spotlight-slider">
+          <span className="pf-spotlight-slider-head"><span>Nghiêng chân trời</span><strong>{Math.round(spotlightConfig.tilt)}°</strong></span>
+          <input type="range" min="-30" max="30" step="1" value={spotlightConfig.tilt} onChange={e=>updateSpotlight(c=>({...c,tilt:Number(e.target.value)}))}/>
+         </label>
+         <PFButton onClick={()=>updateSpotlight(DEFAULT_SPOTLIGHT_CONFIG)}>Đặt lại mặc định</PFButton>
+         <p className="pf-workspace-note">Áp dụng đồng bộ cho toàn bộ căn hộ khi xem trước và xuất PNG/ZIP hàng loạt.</p>
+        </div>}
+       </>}
        <PFButton aria-pressed={showAxisGuide} onClick={()=>{setShowAxisGuide(v=>!v);setHoveredHeroUnit('')}}>{showAxisGuide?'Ẩn lưới phân loại căn 3D':'Hiện lưới phân loại căn 3D ('+guideUnits.length+' căn)'}</PFButton>
        {showAxisGuide&&<>
         <div className="pf-hero-legend" aria-label="Chú thích màu loại căn">
@@ -295,6 +300,7 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
        </>}
       </>}
       <div className="pf-spotlight-panel" aria-label="Mặt bằng 2D, Layout và Nội thất">
+       <PFButton aria-pressed={showFloorOutline} onClick={()=>setShowFloorOutline(v=>!v)}>{showFloorOutline?'Line đỏ mặt bằng 2D: Đang bật':'Line đỏ mặt bằng 2D: Đang tắt'}</PFButton>
        <PFButton aria-pressed={showFloorGlow} onClick={()=>setShowFloorGlow(v=>!v)}>{showFloorGlow?'Tỏa sáng mặt bằng 2D: Đang bật':'Tỏa sáng mặt bằng 2D: Đang tắt'}</PFButton>
        <p className="pf-workspace-note">{masterUnit?.points_combined_normalized?.length>=3?`Line đỏ 2D: Tự động theo mã căn (${masterUnit.unit_code})`:'Chưa có tọa độ line đỏ 2D cho căn này.'}</p>
        <PFSelect label="Xoay mặt bằng căn hộ" value={layoutRotation} onChange={e=>setLayoutRotation(e.target.value)} aria-label="Xoay mặt bằng căn hộ">

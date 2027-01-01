@@ -32,7 +32,7 @@ export function computeFloorplanHighlight(unit,width,height){
  };
 }
 
-export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=true}){
+export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=true,showOutline=true}){
  const descriptor=assets.find(a=>a.asset_id===unit?.floor_asset);
  const [failed,setFailed]=useState('');
  const uid=useId().replace(/[^a-zA-Z0-9_-]/g,'');
@@ -60,7 +60,7 @@ export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=t
      <circle cx={glow.cx} cy={glow.cy} r={glow.ringR} fill="none" stroke="rgba(224, 0, 0, 0.38)" strokeWidth={glow.ringWidth}/>
      {selectedPoints&&<polygon points={selectedPoints} fill="none" stroke="rgba(224, 0, 0, 0.34)" strokeWidth={glow.auraWidth} strokeLinejoin="round" strokeLinecap="round"/>}
     </g>}
-    {selectedPoints&&<g className="pf-master-selected-group" style={{pointerEvents:'none'}}>
+    {showOutline&&selectedPoints&&<g className="pf-master-selected-group" style={{pointerEvents:'none'}}>
      <polygon points={selectedPoints} fill="none" stroke="#ffffff" strokeOpacity="0.92" strokeWidth={highlight.haloWidth} strokeLinejoin="round" strokeLinecap="round"/>
      <polygon points={selectedPoints} className="pf-master-selected" fill={showGlow?"rgba(224, 0, 0, 0.24)":"rgba(224, 0, 0, 0.16)"} stroke="#e00000" strokeWidth={highlight.strokeWidth} data-position-id={unit.position_id}/>
     </g>}

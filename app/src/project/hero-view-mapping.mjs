@@ -156,20 +156,19 @@ export function mergeUnitViewMaps(...unitMaps) {
 }
 
 // Verified mapping for Imperia Sensa Park across all 3 private Azure Blob perspectives:
-// - View 1 (1920x1080): Wide aerial overview (212 visible units: 38 brand-new Sensa B courtyard units peeking through
-//   the gap/above roof + 174 multi-view units across Sensa A & Sensa B).
-// - View 2 (1920x1080): Discovery 3D perspective (221 visible units) + default overview fallback (no red highlight).
+// - View 1 (1920x1080): Wide aerial overview (212 visible units) + default overview fallback for occluded units.
+// - View 2 (1920x1080): Discovery 3D perspective (221 visible units).
 // - View 3 (1920x1341): Straight-on North elevation of Sensa A (137 visible units).
-// - Total: 373/922 units mapped across View 1 + View 2 + View 3; 549 occluded units safely fall back to View 2 overview.
+// - Total: 373/922 units mapped across View 1 + View 2 + View 3; 549 occluded units fall back to View 1 overview.
 export const ISP_HERO_VIEW_MAPPING = Object.freeze({
  schemaVersion: HERO_MAPPING_SCHEMA_VERSION,
  projectId: ISP_PROJECT,
- defaultOverviewViewKey: 'view-2',
+ defaultOverviewViewKey: 'view-1',
  views: Object.freeze(HERO_VIEWS.map(view => Object.freeze({
   key: view.key,
   label: view.label,
   priority: view.key === 'view-3' ? 1 : view.key === 'view-2' ? 2 : 3,
-  isOverviewFallback: view.key === 'view-2'
+  isOverviewFallback: view.key === 'view-1'
  }))),
  units: mergeUnitViewMaps(ISP_VIEW_1_UNITS, ISP_VIEW_2_UNITS, ISP_VIEW_3_UNITS),
  rules: Object.freeze([])
