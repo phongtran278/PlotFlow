@@ -10,6 +10,7 @@ export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAl
 
   const autoCount = layers.filter((layer) => layer.status === "auto").length;
   const manualCount = layers.filter((layer) => layer.status === "manual").length;
+  const resettableCount = layers.filter((layer) => layer.canReset && layer.onReset).length;
   const total = layers.length;
   const allAuto = manualCount === 0 && autoCount === total;
 
@@ -57,48 +58,57 @@ export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAl
         aria-label="Trạng thái đồng bộ tự động"
         onToggle={positionPopover}
       >
-        <header className="pf-auto-popover-head">
+        <header className="pf-auto-status-header">
           <div>
-            <strong>Đồng bộ tự động · {unitCode}</strong>
-            <small>
-              {allAuto
-                ? `Đạt 100% Auto (${autoCount}/${total} hạng mục)`
-                : `${autoCount}/${total} Auto${manualCount > 0 ? ` · ${manualCount} đang chỉnh thủ công` : ""}`}
-            </small>
+            <strong>Đồng bộ tự động</strong>
+            <span>{unitCode}</span>
           </div>
-          {manualCount > 0 && onResetAll && (
-            <button type="button" className="pf-auto-reset-all" onClick={handleResetAll}>
-              {justResetAll ? "✓ Đã đặt lại" : "↩ Đặt lại tất cả về Auto"}
-            </button>
-          )}
+          <em className={allAuto ? "is-auto" : "is-manual"}>
+            {allAuto ? `${autoCount}/${total} Auto` : `${manualCount > 0 ? `${manualCount} chỉnh tay` : `${autoCount}/${total} Auto`}`}
+          </em>
         </header>
 
-        <ul className="pf-auto-layer-list">
-          {layers.map((layer) => (
-            <li key={layer.id} className={`pf-auto-layer-row is-${layer.status}`}>
-              <i className="pf-auto-layer-dot" aria-hidden="true" />
-              <div className="pf-auto-layer-info">
-                <strong>{layer.label}</strong>
-                <span>{layer.detail}</span>
-              </div>
-              <div className="pf-auto-layer-right">
-                <em className={`pf-auto-layer-tag is-${layer.status}`}>
-                  {layer.status === "auto" ? "Auto" : layer.status === "manual" ? "Thủ công" : "Chưa có"}
-                </em>
-                {layer.canReset && layer.onReset && (
-                  <button
-                    type="button"
-                    className="pf-auto-layer-reset"
-                    title="Đặt lại hạng mục này về tự động"
-                    onClick={layer.onReset}
-                  >
-                    ↩ Auto
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
+        <ul className="pf-auto-status-list">
+          {layers.map((layer) => {
+            const modeClass = layer.status === "auto" ? "auto" : "manual";
+            return (
+              <li key={layer.id} className={`pf-auto-status-row is-${modeClass}`}>
+                <div className="pf-auto-status-row-meta">
+                  <strong>{layer.label}</strong>
+                  <span>{layer.detail}</span>
+                </div>
+                <div className="pf-auto-status-row-actions">
+                  <span className={`pf-auto-chip is-${modeClass}`}>
+                    {layer.status === "auto" ? "Auto" : layer.status === "manual" ? "Thủ công" : "Chưa có"}
+                  </span>
+                  {layer.canReset && layer.onReset && (
+                    <button
+                      type="button"
+                      className="pf-auto-row-reset"
+                      title="Đặt lại mục này về Auto"
+                      onClick={layer.onReset}
+                    >
+                      ↩ Auto
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
+
+        <footer className="pf-auto-status-footer">
+          {resettableCount > 0 && onResetAll && (
+            <button type="button" className="pf-auto-reset-all" onClick={handleResetAll}>
+              {justResetAll ? "✓ Đã đặt lại về Auto" : "↩ Đặt lại tất cả về Auto"}
+            </button>
+          )}
+          <p>
+            {allAuto
+              ? "Toàn bộ mục đang đồng bộ tự động từ bảng hàng & kho dự án."
+              : "Các mục Thủ công sẽ được giữ nguyên cho đến khi bạn đặt lại về Auto."}
+          </p>
+        </footer>
       </section>
     </div>
   );
