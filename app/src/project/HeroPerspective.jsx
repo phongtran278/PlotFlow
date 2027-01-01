@@ -140,10 +140,10 @@ export default function HeroPerspective({
  const token = (name, fallback) => rootStyle?.getPropertyValue(name).trim() || fallback;
  const highlightFill = token('--pf-hero-highlight-fill', 'rgba(224, 0, 0, 0.28)');
  const highlightStroke = token('--pf-hero-highlight-stroke', '#e00000');
- const beamStart = token('--pf-hero-beam-start', '#ff2d2d');
- const beamMid = token('--pf-hero-beam-mid', '#e00000');
- const beamEnd = token('--pf-hero-beam-end', '#ff5252');
- const beamCore = token('--pf-hero-beam-core', '#fff0f0');
+ const beamStart = token('--pf-hero-beam-start', '#e60000');
+ const beamMid = token('--pf-hero-beam-mid', '#c80000');
+ const beamEnd = token('--pf-hero-beam-end', '#ff2a2a');
+ const beamCore = token('--pf-hero-beam-core', '#ff1f1f');
  const fanGradId = 'pf-fan-grad-' + uid;
  const ray1GradId = 'pf-ray1-grad-' + uid;
  const ray2GradId = 'pf-ray2-grad-' + uid;
@@ -171,20 +171,20 @@ export default function HeroPerspective({
        {spotlight && (
         <defs>
          <radialGradient id={fanGradId} gradientUnits="userSpaceOnUse" cx="0" cy="0" r={spotlight.radius}>
-          <stop offset="0%" stopColor={beamCore} stopOpacity="0.82" />
-          <stop offset="16%" stopColor={beamStart} stopOpacity="0.72" />
-          <stop offset="48%" stopColor={beamMid} stopOpacity="0.42" />
-          <stop offset="78%" stopColor={beamEnd} stopOpacity="0.16" />
+          <stop offset="0%" stopColor={beamCore} stopOpacity="0.78" />
+          <stop offset="22%" stopColor={beamStart} stopOpacity="0.64" />
+          <stop offset="55%" stopColor={beamMid} stopOpacity="0.34" />
+          <stop offset="82%" stopColor={beamEnd} stopOpacity="0.12" />
           <stop offset="100%" stopColor={beamEnd} stopOpacity="0" />
          </radialGradient>
          <linearGradient id={ray1GradId} gradientUnits="userSpaceOnUse" x1={spotlight.cx} y1={spotlight.cy} x2={spotlight.x1} y2={spotlight.y1}>
-          <stop offset="0%" stopColor={beamCore} stopOpacity="0.95" />
-          <stop offset="40%" stopColor={beamStart} stopOpacity="0.78" />
+          <stop offset="0%" stopColor={beamCore} stopOpacity="0.92" />
+          <stop offset="42%" stopColor={beamStart} stopOpacity="0.68" />
           <stop offset="100%" stopColor={beamEnd} stopOpacity="0" />
          </linearGradient>
          <linearGradient id={ray2GradId} gradientUnits="userSpaceOnUse" x1={spotlight.cx} y1={spotlight.cy} x2={spotlight.x2} y2={spotlight.y2}>
-          <stop offset="0%" stopColor={beamCore} stopOpacity="0.95" />
-          <stop offset="40%" stopColor={beamStart} stopOpacity="0.78" />
+          <stop offset="0%" stopColor={beamCore} stopOpacity="0.92" />
+          <stop offset="42%" stopColor={beamStart} stopOpacity="0.68" />
           <stop offset="100%" stopColor={beamEnd} stopOpacity="0" />
          </linearGradient>
         </defs>
