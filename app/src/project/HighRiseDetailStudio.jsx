@@ -23,24 +23,79 @@ const ispFont='"PlotFlowBrand", "SVN-Gilroy", Gilroy, Arial, sans-serif';
 export const imperiaStyle={codeFont:ispFont,bodyFont:ispFont,codeSize:84,factSize:40,viewSize:23,singlePrice:88,multiPrice:56};
 const valueLabels={code:'Mã căn',type:'Loại hình',gross:'DT tim tường (m²)',net:'DT thông thủy (m²)',view:'Hướng view',discount:'Chiết khấu (%)'};
 function Input({name,value,onChange,...props}){return <PFTextField className="pf-workspace-field" label={name} value={value} onChange={e=>onChange(e.target.value)} {...props}/>}
-function Asset({id,assets,extra=''}){const file=assets[id];const [failed,setFailed]=useState('');return <div className={'isp-asset '+extra+(file?.referenceStrip?' is-reference-strip':'')+(file&&failed!==file.url?' loaded':'')}>{file&&failed!==file.url?<img src={file.url} alt={file.label?SLOT_LABELS[id]+' · '+file.label:SLOT_LABELS[id]} onError={()=>setFailed(file.url)}/>:<div><span className="isp-placeholder-icon" aria-hidden="true"/><strong>{SLOT_LABELS[id]}</strong><small>{file?'Không tải được ảnh':'Chưa có ảnh'}</small></div>}</div>}
-function LayoutAsset({file,rotation='auto'}){
+function Asset({id,assets,extra='',onClick,actionTitle}){
+ const file=assets[id];
+ const [failed,setFailed]=useState('');
+ const clickable=Boolean(onClick);
+ return <div
+  className={'isp-asset '+extra+(file?.referenceStrip?' is-reference-strip':'')+(file&&failed!==file.url?' loaded':'')+(clickable?' is-slot-interactive':'')}
+  role={clickable?'button':undefined}
+  tabIndex={clickable?0:undefined}
+  title={clickable?actionTitle:undefined}
+  onClick={clickable?onClick:undefined}
+  onKeyDown={clickable?e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onClick();}}:undefined}
+ >{file&&failed!==file.url?<img src={file.url} alt={file.label?SLOT_LABELS[id]+' · '+file.label:SLOT_LABELS[id]} onError={()=>setFailed(file.url)}/>:<div><span className="isp-placeholder-icon" aria-hidden="true"/><strong>{SLOT_LABELS[id]}</strong><small>{file?'Không tải được ảnh':'Chưa có ảnh'}</small></div>}</div>;
+}
+function measureImageInkBox(img){
+ try{
+  const nw=img.naturalWidth,nh=img.naturalHeight;
+  if(!nw||!nh)return null;
+  const maxDim=256;
+  const s=Math.min(1,maxDim/Math.max(nw,nh));
+  const w=Math.max(1,Math.round(nw*s)),h=Math.max(1,Math.round(nh*s));
+  const canvas=document.createElement('canvas');
+  canvas.width=w;canvas.height=h;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  if(!ctx)return null;
+  ctx.drawImage(img,0,0,w,h);
+  const data=ctx.getImageData(0,0,w,h).data;
+  let minX=w,maxX=-1,minY=h,maxY=-1;
+  for(let y=0;y<h;y++){
+   for(let x=0;x<w;x++){
+    const idx=(y*w+x)*4;
+    if(data[idx+3]>20&&(data[idx]<246||data[idx+1]<246||data[idx+2]<246)){
+     if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;
+    }
+   }
+  }
+  if(maxX<=minX||maxY<=minY)return null;
+  return {minX:minX/w,maxX:(maxX+1)/w,minY:minY/h,maxY:(maxY+1)/h};
+ }catch{return null;}
+}
+function LayoutAsset({file,rotation='auto',onClick}){
  const [failed,setFailed]=useState('');
  const [nat,setNat]=useState(null);
  const boxRef=useRef(null),imgRef=useRef(null);
  const url=file?.url||'';
+ const inspectImage=el=>{
+  if(!el||!el.naturalWidth||!el.naturalHeight)return;
+  setNat({w:el.naturalWidth,h:el.naturalHeight,ink:measureImageInkBox(el)});
+ };
  useEffect(()=>{
   setNat(null);
   const el=imgRef.current;
-  if(url&&el&&el.complete&&el.naturalWidth&&el.naturalHeight)setNat({w:el.naturalWidth,h:el.naturalHeight});
+  if(url&&el&&el.complete&&el.naturalWidth&&el.naturalHeight)inspectImage(el);
  },[url]);
  const loaded=Boolean(url)&&failed!==url;
  const boxW=boxRef.current?.clientWidth||235;
  const boxH=boxRef.current?.clientHeight||403;
- const fit=nat?computeLayoutFit(nat.w,nat.h,boxW,boxH,rotation,0.06):{angle:0,width:null,height:null};
- const imgStyle=fit.width&&fit.height?{width:fit.width+'px',height:fit.height+'px',maxWidth:'none',maxHeight:'none',flexShrink:0,objectFit:'contain',transform:fit.angle?`rotate(${fit.angle}deg)`:undefined}:undefined;
- return <div ref={boxRef} className={'isp-asset isp-layout-slot'+(loaded?' loaded':'')} data-layout-angle={fit.angle}>
-  {loaded?<img ref={imgRef} key={url} src={url} alt={file.label?SLOT_LABELS.layout+' · '+file.label:SLOT_LABELS.layout} style={imgStyle} onLoad={e=>{const t=e.currentTarget;if(t.naturalWidth&&t.naturalHeight)setNat({w:t.naturalWidth,h:t.naturalHeight});}} onError={()=>setFailed(url)}/>:<div><span className="isp-placeholder-icon" aria-hidden="true"/><strong>{SLOT_LABELS.layout}</strong><small>{file?'Không tải được ảnh':'Chưa có ảnh'}</small></div>}
+ const fit=nat?computeLayoutFit(nat.w,nat.h,boxW,boxH,rotation,0.06,nat.ink):{angle:0,width:null,height:null,offsetX:0,offsetY:0};
+ const transformParts=[];
+ if(fit.angle)transformParts.push(`rotate(${fit.angle}deg)`);
+ if(fit.offsetX||fit.offsetY)transformParts.push(`translate(${fit.offsetX}px, ${fit.offsetY}px)`);
+ const imgStyle=fit.width&&fit.height?{width:fit.width+'px',height:fit.height+'px',maxWidth:'none',maxHeight:'none',flexShrink:0,objectFit:'contain',transform:transformParts.length?transformParts.join(' '):undefined}:undefined;
+ const clickable=Boolean(onClick);
+ return <div
+  ref={boxRef}
+  className={'isp-asset isp-layout-slot'+(loaded?' loaded':'')+(clickable?' is-slot-interactive':'')}
+  data-layout-angle={fit.angle}
+  role={clickable?'button':undefined}
+  tabIndex={clickable?0:undefined}
+  title={clickable?'Bấm để xoay mặt bằng căn hộ':undefined}
+  onClick={clickable?onClick:undefined}
+  onKeyDown={clickable?e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onClick();}}:undefined}
+ >
+  {loaded?<img ref={imgRef} key={url} src={url} alt={file.label?SLOT_LABELS.layout+' · '+file.label:SLOT_LABELS.layout} style={imgStyle} onLoad={e=>inspectImage(e.currentTarget)} onError={()=>setFailed(url)}/>:<div><span className="isp-placeholder-icon" aria-hidden="true"/><strong>{SLOT_LABELS.layout}</strong><small>{file?'Không tải được ảnh':'Chưa có ảnh'}</small></div>}
  </div>;
 }
 function resolveDiscountTag(unitDiscount,discountConfig){
@@ -53,7 +108,7 @@ function resolveDiscountTag(unitDiscount,discountConfig){
  const val=formatDiscountValue(unitDiscount);
  return {show:Boolean(val),label:'CHIẾT KHẤU',value:val};
 }
-export function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoot,imperia=false,heroGuide=null,showHeroOutline=true,showSpotlight=true,spotlightConfig=DEFAULT_SPOTLIGHT_CONFIG,showFloorGlow=true,showFloorOutline=true,layoutRotation='auto',discountConfig=null}){
+export function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoot,imperia=false,heroGuide=null,showHeroOutline=true,showSpotlight=true,spotlightConfig=DEFAULT_SPOTLIGHT_CONFIG,showFloorGlow=true,showFloorOutline=true,layoutRotation='auto',discountConfig=null,onClickLayout=null,onClickInterior=null}){
  const {fields:f,prices,count}=draft;let at=0;
  const priceText=(p,columns)=>{const value=formatPrice(p.amount);return <b style={imperia?{fontSize:ispPriceFontSize(value,columns,count===1?style.singlePrice:style.multiPrice)+'px'}:undefined}>{value}</b>};
  const css={'--isp-code-font':style.codeFont,'--isp-body-font':style.bodyFont,'--isp-code-size':style.codeSize+'px','--isp-fact-size':style.factSize+'px','--isp-view-size':style.viewSize+'px','--isp-single-price':style.singlePrice+'px','--isp-multi-price':style.multiPrice+'px'};
@@ -67,7 +122,7 @@ export function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoo
   </div>}</div>
   <section className="isp-info"><div className="isp-code">{f.code||'—'}</div>{facts.map(([label,value],i)=><div className={'isp-fact '+(i===3?'view':'')} key={label}><span>{label}</span><b>{value||'—'}</b></div>)}</section>
   <section className="isp-poster-body"><div className={'isp-price-grid '+(count===1?'single':'')}>{PRICE_ROWS[count].map((n,i)=><div className="isp-price-row" data-columns={n} key={i}>{prices.slice(at,at+=n).map((p,j)=><div className="isp-price" key={j}>{count===1?<><div className="isp-price-heading"><span>{p.label||'GIÁ'}</span>{p.note&&<small>{p.note}</small>}</div>{priceText(p,n)}</>:<><span>{p.label||'GIÁ'}</span>{priceText(p,n)}{p.note&&<small>{p.note}</small>}</>}</div>)}</div>)}</div>
-  <div className="isp-art-media">{masterUnit?<Floorplan key={masterUnit.floor_asset} unit={masterUnit} assets={master.assets} root={masterRoot} showGlow={showFloorGlow} showOutline={showFloorOutline} framed={imperia}/>:<Asset id="floor" assets={assets}/>}<LayoutAsset file={assets.layout} rotation={layoutRotation}/><div className="isp-interior-col"><Asset id="interior1" assets={assets}/><Asset id="interior2" assets={assets}/></div></div></section>
+  <div className="isp-art-media">{masterUnit?<Floorplan key={masterUnit.floor_asset} unit={masterUnit} assets={master.assets} root={masterRoot} showGlow={showFloorGlow} showOutline={showFloorOutline} framed={imperia}/>:<Asset id="floor" assets={assets}/>}<LayoutAsset file={assets.layout} rotation={layoutRotation} onClick={onClickLayout}/><div className="isp-interior-col"><Asset id="interior1" assets={assets} onClick={onClickInterior?()=>onClickInterior('slot1'):undefined} actionTitle="Bấm để đổi Căn hộ mẫu 01"/><Asset id="interior2" assets={assets} onClick={onClickInterior?()=>onClickInterior('slot2'):undefined} actionTitle="Bấm để đổi Căn hộ mẫu 02"/></div></div></section>
   <Asset id="amenities" assets={assets} extra="isp-amenities"/><Asset id="policy" assets={assets} extra="isp-policy"/>
  </article>
 }
@@ -284,7 +339,7 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
      <div className="layout-studio pf-workspace-artwork">
       <div className="pf-workspace-artwork-scroll" ref={canvasRef} {...pan.bindings}>
        <div className="pf-workspace-artboard-paper" style={{width:1152*activeScale,height:height*activeScale}}>
-        <div className="pf-workspace-artboard-scale" style={{transform:'scale('+activeScale+')'}}><Poster imperia={imperia} draft={draft} assets={effectiveAssets} style={style} posterRef={posterRef} masterUnit={masterUnit} master={master} masterRoot={masterRoot} heroGuide={previewHeroGuide} showHeroOutline={showHeroOutline} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig} showFloorGlow={showFloorGlow} showFloorOutline={showFloorOutline} layoutRotation={layoutRotation} discountConfig={discountConfig}/></div>
+        <div className="pf-workspace-artboard-scale" style={{transform:'scale('+activeScale+')'}}><Poster imperia={imperia} draft={draft} assets={effectiveAssets} style={style} posterRef={posterRef} masterUnit={masterUnit} master={master} masterRoot={masterRoot} heroGuide={previewHeroGuide} showHeroOutline={showHeroOutline} showSpotlight={showSpotlight} spotlightConfig={spotlightConfig} showFloorGlow={showFloorGlow} showFloorOutline={showFloorOutline} layoutRotation={layoutRotation} discountConfig={discountConfig} onClickLayout={()=>{const order=['auto','90','180','270','0'];setLayoutRotation(cur=>order[(order.indexOf(cur)+1)%order.length]);}} onClickInterior={slot=>setInteriorPickerSlot(cur=>cur===slot?null:slot)}/></div>
        </div>
       </div>
      </div>
