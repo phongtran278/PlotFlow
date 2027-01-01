@@ -140,19 +140,21 @@
 }
 /* Keep the image and its SVG polygon in the same centered contain rectangle. */
 .isp-poster.is-isp-branded .isp-art-media > .pf-master-plan > img {object-fit:contain}
-.isp-floor-framed{display:flex;flex-direction:column;width:100%;height:100%;min-height:0;background:var(--pf-isp-poster-paper);border-radius:12px;overflow:hidden}
-.isp-floor-title{flex:0 0 auto;padding:8px 10px;background:var(--pf-isp-poster-price-bg);color:var(--pf-isp-poster-price-text);font-size:13px;font-weight:700;letter-spacing:.02em;text-align:center;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.isp-floor-compass-body{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:24px minmax(0,1fr) 24px;grid-template-rows:auto minmax(0,1fr) auto;align-items:center;padding:6px 4px 8px;gap:3px}
-.isp-floor-view-top,.isp-floor-view-bottom{grid-column:1/-1;text-align:center;font-size:10px;font-weight:700;color:var(--pf-isp-poster-fact-head);letter-spacing:.04em;line-height:1.2}
-.isp-floor-view-left,.isp-floor-view-right{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:9.5px;font-weight:700;color:var(--pf-isp-poster-fact-head);letter-spacing:.03em;line-height:1}
-.isp-floor-view-left b{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap}
-.isp-floor-view-right b{writing-mode:vertical-rl;white-space:nowrap}
-.isp-floor-center{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:0;height:100%;width:100%}
+.isp-floor-framed{display:flex;flex-direction:column;width:100%;height:100%;min-height:0;background:var(--pf-isp-poster-paper);border-radius:12px;overflow:hidden;font-family:var(--isp-body-font)}
+.isp-floor-title{flex:0 0 auto;padding:10px 14px;background:linear-gradient(90deg,var(--pf-isp-poster-price-bg),var(--pf-isp-poster-fact-head));color:var(--pf-isp-poster-price-text);font-family:var(--isp-body-font);font-size:13.5px;font-weight:700;letter-spacing:.04em;text-align:center;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.isp-floor-compass-body{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:28px minmax(0,1fr) 28px;grid-template-rows:auto minmax(0,1fr) auto;align-items:center;padding:8px 6px 9px;gap:4px}
+.isp-floor-view-top,.isp-floor-view-bottom{grid-column:1/-1;display:flex;justify-content:center;align-items:center}
+.isp-floor-view-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 11px;border-radius:999px;background:var(--pf-isp-poster-policy-bg);color:var(--pf-isp-poster-price-bg);font-family:var(--isp-body-font);font-size:10px;font-weight:700;letter-spacing:.06em;line-height:1.15}
+.isp-floor-view-left,.isp-floor-view-right{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:8px 3px;border-radius:999px;background:var(--pf-isp-poster-policy-bg);color:var(--pf-isp-poster-price-bg);font-family:var(--isp-body-font);font-size:9.5px;font-weight:700;letter-spacing:.05em;line-height:1}
+.isp-floor-view-arrow{font-size:11px;line-height:1}
+.isp-floor-view-left b{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-weight:700}
+.isp-floor-view-right b{writing-mode:vertical-rl;white-space:nowrap;font-weight:700}
+.isp-floor-center{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:0;height:100%;width:100%}
 .isp-floor-crop-viewport{position:relative;width:100%;max-height:100%;overflow:hidden;flex:0 1 auto}
 .isp-floor-crop-viewport>img{position:absolute;top:0;left:0;width:100%;max-width:none;display:block;object-fit:fill}
 .isp-floor-crop-viewport>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .isp-floor-towers{display:grid;grid-template-columns:1fr 1fr;width:100%;justify-items:center;flex:0 0 auto}
-.isp-floor-tower-pill{padding:3px 10px;border-radius:6px;background:var(--pf-isp-poster-olive-left);color:var(--pf-isp-poster-price-bg);font-size:10px;font-weight:700;letter-spacing:.04em;line-height:1.1}
+.isp-floor-tower-pill{padding:3px 14px;border-radius:999px;background:var(--pf-isp-poster-olive-left);color:var(--pf-isp-poster-price-bg);font-family:var(--isp-body-font);font-size:10px;font-weight:700;letter-spacing:.08em;line-height:1.15}
 .isp-poster.is-isp-branded .isp-art-media > .isp-asset.loaded {background:var(--pf-isp-poster-paper)}
 .isp-poster.is-isp-branded .isp-interior-col > .isp-asset.loaded > img {object-fit:cover}
 .isp-poster.is-isp-branded .isp-amenities.loaded {height:auto}

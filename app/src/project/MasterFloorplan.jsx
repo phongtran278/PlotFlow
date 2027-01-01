@@ -55,8 +55,8 @@ export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=t
   return <div className="pf-master-plan isp-floor-framed">
    <div className="isp-floor-title">{formatFloorGroupTitle(unit.source_group)}</div>
    <div className="isp-floor-compass-body">
-    <div className="isp-floor-view-top">↑ VIEW KÊNH MỘT TẤN</div>
-    <div className="isp-floor-view-left" aria-label="View Sông Rạch Chiếc"><span aria-hidden="true">←</span><b>VIEW SÔNG RẠCH CHIẾC</b></div>
+    <div className="isp-floor-view-top"><span className="isp-floor-view-pill">↑ VIEW KÊNH MỘT TẤN</span></div>
+    <div className="isp-floor-view-left" aria-label="View Sông Rạch Chiếc"><span className="isp-floor-view-arrow" aria-hidden="true">←</span><b>VIEW SÔNG RẠCH CHIẾC</b></div>
     <div className="isp-floor-center">
      {failed===asset_id?<div role="alert" className="pf-master-placeholder">Không tải được ảnh mặt bằng.</div>:
      <div className="isp-floor-crop-viewport" style={{aspectRatio:width+'/'+cropHeight}}>
@@ -83,8 +83,8 @@ export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=t
      </div>}
      <div className="isp-floor-towers"><span className="isp-floor-tower-pill">SENSA A</span><span className="isp-floor-tower-pill">SENSA B</span></div>
     </div>
-    <div className="isp-floor-view-right" aria-label="View Đường Liên Phường"><b>VIEW ĐƯỜNG LIÊN PHƯỜNG</b><span aria-hidden="true">→</span></div>
-    <div className="isp-floor-view-bottom">↓ VIEW TRUNG TÂM TP. HCM</div>
+    <div className="isp-floor-view-right" aria-label="View Đường Liên Phường"><b>VIEW ĐƯỜNG LIÊN PHƯỜNG</b><span className="isp-floor-view-arrow" aria-hidden="true">→</span></div>
+    <div className="isp-floor-view-bottom"><span className="isp-floor-view-pill">↓ VIEW TRUNG TÂM TP. HCM</span></div>
    </div>
   </div>;
  }
