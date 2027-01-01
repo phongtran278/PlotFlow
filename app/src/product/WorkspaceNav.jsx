@@ -5,13 +5,12 @@ import LanguageSwitch from "../i18n/LanguageSwitch.jsx";
 import { t } from "../i18n/language.js";
 import "./WorkspaceNav.css";
 import DailyInsight from "./DailyInsight.jsx";
-import { PlotFlowIcon } from "../design-system/PlotFlowIcon.jsx";
 import ArtworkProfile from "../project/ArtworkProfile.jsx";
 import CloudSaveStatus from "../project/CloudSaveStatus.jsx";
 import BrandWordmark from "../components/BrandWordmark.jsx";
 import GlobalNav from "../components/GlobalNav.jsx";
 
-export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, onProjects, onMode, onSignIn, useDesignSystem }) {
+export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, onProjects, onMode, onSignIn }) {
   const inProject = screen === "project";
 
   if (!inProject) {
@@ -35,9 +34,9 @@ export default function WorkspaceNav({ screen, mode, project, onExitWorkspace, o
         </button>
       </div>
       {!project?.previewOnly && <div className="pf-shell-nav-middle"><nav className="pf-shell-nav-modes" aria-label={t("Project navigation")}>
-        <button type="button" className={mode === "landing" ? "active" : ""} aria-current={mode === "landing" ? "page" : undefined} onClick={() => onMode("landing")}>{useDesignSystem && <PlotFlowIcon name="layout" />}{t("Project Home")}</button>
-        <button type="button" className={mode === "overview" ? "active" : ""} aria-current={mode === "overview" ? "page" : undefined} onClick={() => onMode("overview")}>{useDesignSystem && <PlotFlowIcon name="overview" />}{t("Overview")}</button>
-        <button type="button" className={mode === "detail" ? "active" : ""} aria-current={mode === "detail" ? "page" : undefined} onClick={() => onMode("detail")}>{useDesignSystem && <PlotFlowIcon name="detail" />}{t("Detail")}</button>
+        <button type="button" className={mode === "landing" ? "active" : ""} aria-current={mode === "landing" ? "page" : undefined} onClick={() => onMode("landing")}>{t("Project Home")}</button>
+        <button type="button" className={mode === "overview" ? "active" : ""} aria-current={mode === "overview" ? "page" : undefined} onClick={() => onMode("overview")}>{t("Overview")}</button>
+        <button type="button" className={mode === "detail" ? "active" : ""} aria-current={mode === "detail" ? "page" : undefined} onClick={() => onMode("detail")}>{t("Detail")}</button>
       </nav>
         {!onSignIn && (mode === "overview" || mode === "detail") && !project?.cmsWorkspace && <DailyInsight />}
       </div>}

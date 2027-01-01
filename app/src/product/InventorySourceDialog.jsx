@@ -15,7 +15,8 @@ export function InventorySourceButton({ disabled, compact = false }) {
   const fullLabel = t("Nguồn dữ liệu giỏ");
   return <PFButton
     className={["pf-inventory-source-button", compact ? "is-compact" : ""].filter(Boolean).join(" ")}
-    variant={compact ? "quiet" : "secondary"}
+    variant="secondary"
+    iconOnly
     aria-haspopup="dialog"
     aria-controls={id}
     aria-label={fullLabel}
@@ -23,9 +24,7 @@ export function InventorySourceButton({ disabled, compact = false }) {
     icon={<PlotFlowIcon name="refresh" />}
     onClick={openInventorySource}
     disabled={disabled}
-  >
-    {compact ? t("Nguồn") : t("Nguồn dữ liệu")}
-  </PFButton>;
+  />;
 }
 
 export function InventorySourceDialog({ scope, children }) {

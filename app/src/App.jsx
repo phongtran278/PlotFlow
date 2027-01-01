@@ -852,17 +852,19 @@ function InventoryWorkspace() {
       <DetailWorkspaceSidebar>
         <div><h1>PlotFlow</h1><p>{uiText("Đời lắm Phong Trần · Plot smarter.")}</p></div>
 
-        <ProjectScopeControls zones={zones} zoneId={zoneId} onZone={onZone}
-          inventories={zones.length ? (profile?.sales?.inventories || []).filter((item) => item.zoneId === zoneId) : (profile?.sales?.inventories || [])}
-          inventoryId={inventoryId} onInventory={onInventory}
-          disabled={sourceClass === "loading" || isExporting || Boolean(fineTuneUnitCode)} />
+        <div className="pf-detail-inventory-bar">
+          <ProjectScopeControls zones={zones} zoneId={zoneId} onZone={onZone}
+            inventories={zones.length ? (profile?.sales?.inventories || []).filter((item) => item.zoneId === zoneId) : (profile?.sales?.inventories || [])}
+            inventoryId={inventoryId} onInventory={onInventory}
+            disabled={sourceClass === "loading" || isExporting || Boolean(fineTuneUnitCode)} />
+          {workspaceDesignEnabled && <InventorySourceButton compact disabled={isExporting || Boolean(fineTuneUnitCode)} />}
+        </div>
         {workspaceDesignEnabled ? <>
           <div className="pf-detail-source-entry">
             <small>{connectionLabel}{activeDataset ? " · " + selectableUnits.length + " " + uiText("căn") : ""}</small>
-            <div className="pf-detail-source-actions">
-              <InventorySourceButton compact disabled={isExporting || Boolean(fineTuneUnitCode)} />
-              {freestyleAllowed && <FreestyleUnitButton disabled={isExporting || Boolean(fineTuneUnitCode)} />}
-            </div>
+            {freestyleAllowed && <div className="pf-detail-source-actions">
+              <FreestyleUnitButton disabled={isExporting || Boolean(fineTuneUnitCode)} />
+            </div>}
           </div>
           <InventorySourceDialog scope={inventoryLabel}>{sheetConnection}</InventorySourceDialog>
         </> : sheetConnection}

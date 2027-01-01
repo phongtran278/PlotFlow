@@ -221,7 +221,8 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
   <DetailWorkspaceSidebar aria-label="Danh sách căn">
    <div><h1>PlotFlow</h1><p>{model.name}</p></div>
    {!embedded&&<a className="pf-ds-button is-secondary" href={normalUrl}>Giỏ hàng & mặt bằng</a>}
-   {inventoryControls}{(status||sourceControls)&&<div className="pf-detail-source-entry">{status}{sourceControls&&<div className="pf-detail-source-actions">{sourceControls}</div>}</div>}
+   {(inventoryControls||sourceControls)&&<div className="pf-detail-inventory-bar">{inventoryControls}{sourceControls}</div>}
+   {status&&<div className="pf-detail-source-entry">{status}</div>}
    {!embedded&&<><label className="pf-workspace-field">Nhập giỏ hàng CSV<input type="file" accept=".csv,text/csv" disabled={inventoryBusy} onChange={onImport}/></label><PFButton onClick={onDownload}>Tải mẫu CSV</PFButton></>}
    {fileError&&<p role="alert" className="pf-workspace-error">{fileError}</p>}{storageError&&<p role="alert" className="pf-workspace-error">{storageError}</p>}{fileName&&<p className="pf-workspace-note">{fileName}</p>}
    {design?<ConfiguredExport rows={rows} unit={unit} onOpen={onSelect} ready={!!design.data&&!inventoryBusy&&!storageError} poster={posterFor}/>:

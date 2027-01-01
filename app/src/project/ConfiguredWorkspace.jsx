@@ -155,7 +155,8 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
  };
  if(!model)return <main className="pf-configured-workspace">{!embedded&&<a href="/admin">{t('Back to CMS','Về CMS')}</a>}<p role={error?'alert':'status'}>{busy?t('Loading saved configuration…','Đang tải cấu hình đã lưu…'):message(error)}</p>{error&&<PFButton onClick={()=>setReload(v=>v+1)}>{t('Retry','Thử lại')}</PFButton>}</main>;
  const detailRows=master?masterRows(master,rows):rows;
- const masterStatus=<>{masterBusy&&<span role="status">Đang tải dữ liệu căn hộ…</span>}{master&&<div className="pf-master-sync"><span>{master.units.length} căn · {master.storage==='azure'?'Đã lưu kho dự án':'Bản dữ liệu staging'}</span>{master.storage!=='azure'&&master.canSync&&<PFButton disabled={!!syncProgress} onClick={syncMaster}>{syncProgress||'Đồng bộ kho dự án'}</PFButton>}{master.storage!=='azure'&&master.canSync&&<label className="pf-cw-upload">Nhập ảnh gốc WebP<input type="file" multiple accept=".webp,image/webp" disabled={!!syncProgress} onChange={importOriginals}/></label>}{importStatus&&<span role="status">{importStatus}</span>}</div>}{masterError&&<span role="alert">Không đồng bộ được dữ liệu căn hộ ({masterError}).</span>}</>;
+ const masterSyncTools=master&&master.storage!=='azure'&&master.canSync&&<div className="pf-master-sync"><PFButton disabled={!!syncProgress} onClick={syncMaster}>{syncProgress||'Đồng bộ kho dự án'}</PFButton><label className="pf-cw-upload">Nhập ảnh gốc WebP<input type="file" multiple accept=".webp,image/webp" disabled={!!syncProgress} onChange={importOriginals}/></label>{importStatus&&<span role="status">{importStatus}</span>}</div>;
+ const masterStatus=<>{masterBusy&&<small role="status">Đang tải dữ liệu căn hộ…</small>}{master&&<small>{master.units.length} căn · {master.storage==='azure'?'Kho dự án':'Bản staging'}</small>}{masterError&&<small role="alert">Lỗi đồng bộ ({masterError})</small>}</>;
  const canDesign=model.kind==='high-rise'&&model.modules.includes('detail');
  const stagingDesign=!embedded&&canDesign&&new URLSearchParams(window.location.search).get('view')==='detail-design';
  if(stagingDesign)return <HighRiseDetailStudio api={api} model={model} rows={detailRows} master={master} masterRoot={masterPath} inventoryBusy={inventoryBusy} fileName={fileName} onImport={importFile} onDownload={download} fileError={fileError?message(fileError):''} storageError={storageError?message(storageError):''}/>;
@@ -175,6 +176,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
       (stored.version>0&&stored.storedConfigurationVersion!==model.version)}
     onSync={syncFromSheet}/>}
    <p>{t('Inventory sources are managed in project settings.','Nguồn dữ liệu được quản lý trong cấu hình dự án.')}</p>
+   {masterSyncTools}
    {stored?.canEdit&&<a className="pf-ds-button is-secondary" href={'/admin?'+new URLSearchParams({workspace:model.id,team:model.teamId,lang})}>{t('Manage project data','Quản lý dữ liệu dự án')} ↗</a>}
    {storageError&&<p role="alert">{message(storageError)}</p>}
  </InventorySourceDialog>;
@@ -193,7 +195,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
  if(embedded&&mode==='detail'&&hasDetail){
   const current=unit??filtered[0];
   return <WireframeDetail name={model.name} code={current?.values.unit_code} sidebar={<>
-    {inventorySelector}<div className="pf-detail-source-entry"><small>{rows.length} {t('units','căn')}</small><div className="pf-detail-source-actions">{detailSourceControls}</div></div>
+    <div className="pf-detail-inventory-bar">{inventorySelector}{detailSourceControls}</div>
     {hierarchyControls}
     <WorkspaceUnitPicker key={inventoryId} rows={filtered} model={model} selected={current?.id} onOpen={setSelected}/>
    </>}>
