@@ -32,7 +32,15 @@ export function computeFloorplanHighlight(unit,width,height){
  };
 }
 
-export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=true,showOutline=true}){
+const FRAMED_CROP_RATIO=0.745;
+function formatFloorGroupTitle(sourceGroup){
+ const raw=String(sourceGroup??'').trim().toUpperCase();
+ if(!raw)return 'MẶT BẰNG TẦNG ĐIỂN HÌNH';
+ const clean=raw.replace(/,/g,', ').replace(/\s*-\s*/g,' – ').replace(/\s+/g,' ');
+ return 'MẶT BẰNG TẦNG ĐIỂN HÌNH · '+clean;
+}
+
+export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=true,showOutline=true,framed=false}){
  const descriptor=assets.find(a=>a.asset_id===unit?.floor_asset);
  const [failed,setFailed]=useState('');
  const uid=useId().replace(/[^a-zA-Z0-9_-]/g,'');
@@ -42,6 +50,44 @@ export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=t
  const glow=showGlow?highlight:null;
  const glowId='pf-2d-glow-'+uid;
  const selectedPoints=highlight?polygonPoints(unit,width,height):'';
+ if(framed){
+  const cropHeight=Math.round(height*FRAMED_CROP_RATIO);
+  return <div className="pf-master-plan isp-floor-framed">
+   <div className="isp-floor-title">{formatFloorGroupTitle(unit.source_group)}</div>
+   <div className="isp-floor-compass-body">
+    <div className="isp-floor-view-top">↑ VIEW KÊNH MỘT TẤN</div>
+    <div className="isp-floor-view-left" aria-label="View Sông Rạch Chiếc"><span aria-hidden="true">←</span><b>VIEW SÔNG RẠCH CHIẾC</b></div>
+    <div className="isp-floor-center">
+     {failed===asset_id?<div role="alert" className="pf-master-placeholder">Không tải được ảnh mặt bằng.</div>:
+     <div className="isp-floor-crop-viewport" style={{aspectRatio:width+'/'+cropHeight}}>
+      <img src={masterAssetUrl(root,asset_id)} alt={'Mặt bằng '+unit.source_group} style={{height:(height/cropHeight)*100+'%'}} onError={()=>setFailed(asset_id)} onLoad={()=>setFailed('')}/>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox={'0 0 '+width+' '+cropHeight} preserveAspectRatio="none" aria-label={'Vị trí căn '+unit.unit_code} className="pf-master-polygons">
+       {glow&&<defs>
+        <radialGradient id={glowId} gradientUnits="userSpaceOnUse" cx={glow.cx} cy={glow.cy} r={glow.r}>
+         <stop offset="0%" stopColor="#ff3b30" stopOpacity="0.36"/>
+         <stop offset="35%" stopColor="#ff9500" stopOpacity="0.26"/>
+         <stop offset="70%" stopColor="#ffcc00" stopOpacity="0.12"/>
+         <stop offset="100%" stopColor="#ffd166" stopOpacity="0"/>
+        </radialGradient>
+       </defs>}
+       {glow&&<g className="pf-master-glow" style={{pointerEvents:'none'}}>
+        <circle cx={glow.cx} cy={glow.cy} r={glow.r} fill={'url(#'+glowId+')'}/>
+        <circle cx={glow.cx} cy={glow.cy} r={glow.ringR} fill="none" stroke="rgba(224, 0, 0, 0.38)" strokeWidth={glow.ringWidth}/>
+        {selectedPoints&&<polygon points={selectedPoints} fill="none" stroke="rgba(224, 0, 0, 0.34)" strokeWidth={glow.auraWidth} strokeLinejoin="round" strokeLinecap="round"/>}
+       </g>}
+       {showOutline&&selectedPoints&&<g className="pf-master-selected-group" style={{pointerEvents:'none'}}>
+        <polygon points={selectedPoints} fill="none" stroke="#ffffff" strokeOpacity="0.92" strokeWidth={highlight.haloWidth} strokeLinejoin="round" strokeLinecap="round"/>
+        <polygon points={selectedPoints} className="pf-master-selected" fill={showGlow?"rgba(224, 0, 0, 0.24)":"rgba(224, 0, 0, 0.16)"} stroke="#e00000" strokeWidth={highlight.strokeWidth} data-position-id={unit.position_id}/>
+       </g>}
+      </svg>
+     </div>}
+     <div className="isp-floor-towers"><span className="isp-floor-tower-pill">SENSA A</span><span className="isp-floor-tower-pill">SENSA B</span></div>
+    </div>
+    <div className="isp-floor-view-right" aria-label="View Đường Liên Phường"><b>VIEW ĐƯỜNG LIÊN PHƯỜNG</b><span aria-hidden="true">→</span></div>
+    <div className="isp-floor-view-bottom">↓ VIEW TRUNG TÂM TP. HCM</div>
+   </div>
+  </div>;
+ }
  return <div className="pf-master-plan" style={{aspectRatio:width+'/'+height}}>
   {failed===asset_id?<div role="alert" className="pf-master-placeholder">Không tải được ảnh mặt bằng.</div>:<>
    <img src={masterAssetUrl(root,asset_id)} alt={'Mặt bằng '+unit.source_group} onError={()=>setFailed(asset_id)} onLoad={()=>setFailed('')}/>
