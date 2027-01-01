@@ -296,6 +296,7 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
       </>}
       <div className="pf-spotlight-panel" aria-label="Mặt bằng 2D, Layout và Nội thất">
        <PFButton aria-pressed={showFloorGlow} onClick={()=>setShowFloorGlow(v=>!v)}>{showFloorGlow?'Tỏa sáng mặt bằng 2D: Đang bật':'Tỏa sáng mặt bằng 2D: Đang tắt'}</PFButton>
+       <p className="pf-workspace-note">{masterUnit?.points_combined_normalized?.length>=3?`Line đỏ 2D: Tự động theo mã căn (${masterUnit.unit_code})`:'Chưa có tọa độ line đỏ 2D cho căn này.'}</p>
        <PFSelect label="Xoay mặt bằng căn hộ" value={layoutRotation} onChange={e=>setLayoutRotation(e.target.value)} aria-label="Xoay mặt bằng căn hộ">
         <option value="auto">Tự động xoay 90° to nhất trong khung</option>
         <option value="0">Giữ nguyên (0°)</option>

@@ -7,7 +7,7 @@ import {PFSelect,PFButton,PFTextField,PFInspectorSection} from '../design-system
 import {OverviewWorkspaceHeader,OverviewWorkspaceFrame,OverviewWireframe,WorkspaceZoomControls} from '../product/WorkspaceFrames.jsx';
 import './MasterFloorplan.css';
 
-function polygonGlowGeometry(unit,width,height){
+export function computeFloorplanHighlight(unit,width,height){
  const pts=unit?.points_combined_normalized;
  if(!Array.isArray(pts)||pts.length<3||!width||!height)return null;
  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
@@ -20,8 +20,16 @@ function polygonGlowGeometry(unit,width,height){
  const cx=(minX+maxX)/2,cy=(minY+maxY)/2;
  const span=Math.max(maxX-minX,maxY-minY);
  const minDim=Math.min(width,height);
- const r=Math.max(span*1.75,minDim*0.14);
- return {cx,cy,r,ringR:r*0.72,strokeWidth:Math.max(2,+(minDim*0.0024).toFixed(1)),ringWidth:Math.max(1.2,+(minDim*0.0014).toFixed(1))};
+ const r=Math.max(span*2.1,minDim*0.16);
+ const strokeWidth=Math.max(8,+(minDim*0.0085).toFixed(1));
+ return {
+  cx,cy,r,
+  ringR:r*0.68,
+  strokeWidth,
+  haloWidth:+(strokeWidth*1.7).toFixed(1),
+  auraWidth:+(strokeWidth*2.8).toFixed(1),
+  ringWidth:Math.max(4,+(minDim*0.0036).toFixed(1))
+ };
 }
 
 export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=true}){
@@ -30,26 +38,32 @@ export function Floorplan({unit,assets,root,units=[],onSelect,overlay,showGlow=t
  const uid=useId().replace(/[^a-zA-Z0-9_-]/g,'');
  if(!descriptor)return <p>Chưa có mặt bằng tầng.</p>;
  const {width,height,asset_id}=descriptor;
- const glow=showGlow?polygonGlowGeometry(unit,width,height):null;
+ const highlight=computeFloorplanHighlight(unit,width,height);
+ const glow=showGlow?highlight:null;
  const glowId='pf-2d-glow-'+uid;
+ const selectedPoints=highlight?polygonPoints(unit,width,height):'';
  return <div className="pf-master-plan" style={{aspectRatio:width+'/'+height}}>
   {failed===asset_id?<div role="alert" className="pf-master-placeholder">Không tải được ảnh mặt bằng.</div>:<>
    <img src={masterAssetUrl(root,asset_id)} alt={'Mặt bằng '+unit.source_group} onError={()=>setFailed(asset_id)} onLoad={()=>setFailed('')}/>
-   <svg xmlns="http://www.w3.org/2000/svg" viewBox={'0 0 '+width+' '+height} aria-label={'Vị trí căn '+unit.unit_code} className="pf-master-polygons">
+   <svg xmlns="http://www.w3.org/2000/svg" viewBox={'0 0 '+width+' '+height} preserveAspectRatio="xMidYMid meet" aria-label={'Vị trí căn '+unit.unit_code} className="pf-master-polygons">
     {glow&&<defs>
      <radialGradient id={glowId} gradientUnits="userSpaceOnUse" cx={glow.cx} cy={glow.cy} r={glow.r}>
-      <stop offset="0%" stopColor="#ffffff" stopOpacity="0.58"/>
-      <stop offset="28%" stopColor="#ffe45e" stopOpacity="0.48"/>
-      <stop offset="68%" stopColor="#f7c948" stopOpacity="0.18"/>
+      <stop offset="0%" stopColor="#ff3b30" stopOpacity="0.36"/>
+      <stop offset="35%" stopColor="#ff9500" stopOpacity="0.26"/>
+      <stop offset="70%" stopColor="#ffcc00" stopOpacity="0.12"/>
       <stop offset="100%" stopColor="#ffd166" stopOpacity="0"/>
      </radialGradient>
     </defs>}
     {units.filter(u=>u.unit_code!==unit.unit_code&&u.floor_asset===asset_id).map(u=><polygon key={u.unit_code} points={polygonPoints(u,width,height)} className="pf-master-pick" role="button" tabIndex={0} aria-label={u.unit_code} onClick={()=>onSelect?.(u.unit_code)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect?.(u.unit_code)}}}/>)}
     {glow&&<g className="pf-master-glow" style={{pointerEvents:'none'}}>
      <circle cx={glow.cx} cy={glow.cy} r={glow.r} fill={'url(#'+glowId+')'}/>
-     <circle cx={glow.cx} cy={glow.cy} r={glow.ringR} fill="none" stroke="#ffe45e" strokeOpacity="0.45" strokeWidth={glow.ringWidth}/>
+     <circle cx={glow.cx} cy={glow.cy} r={glow.ringR} fill="none" stroke="rgba(224, 0, 0, 0.38)" strokeWidth={glow.ringWidth}/>
+     {selectedPoints&&<polygon points={selectedPoints} fill="none" stroke="rgba(224, 0, 0, 0.34)" strokeWidth={glow.auraWidth} strokeLinejoin="round" strokeLinecap="round"/>}
     </g>}
-    <polygon points={polygonPoints(unit,width,height)} className="pf-master-selected" fill="rgba(224, 0, 0, 0.28)" stroke="rgb(224, 0, 0)" strokeWidth={glow?.strokeWidth||4} data-position-id={unit.position_id}/>
+    {selectedPoints&&<g className="pf-master-selected-group" style={{pointerEvents:'none'}}>
+     <polygon points={selectedPoints} fill="none" stroke="#ffffff" strokeOpacity="0.92" strokeWidth={highlight.haloWidth} strokeLinejoin="round" strokeLinecap="round"/>
+     <polygon points={selectedPoints} className="pf-master-selected" fill={showGlow?"rgba(224, 0, 0, 0.24)":"rgba(224, 0, 0, 0.16)"} stroke="#e00000" strokeWidth={highlight.strokeWidth} data-position-id={unit.position_id}/>
+    </g>}
    </svg>{overlay}
   </>}
  </div>
