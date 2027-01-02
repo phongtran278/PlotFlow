@@ -3,32 +3,41 @@
 > Read this file first when continuing PlotFlow in a new ChatGPT conversation or a new coding session.
 > This is the project memory: product intent, visual rules, architecture principles, fragile areas, and the current working state.
 
-## Start here · Environment Isolation & Production Handoff · 2027-01-01
+## Start here · Environment Isolation Complete & Verified · 2027-01-02
+
+**Status:** **100% COMPLETE & VERIFIED LIVE (Zero-downtime).** Staging and Production are fully isolated across UI Workers, CMS API Workers, PostgreSQL databases/roles, Cloudflare Hyperdrive configs, Azure Blob containers/RBAC, Cloudflare Access AUDs, State API, and CI/CD.
 
 **Branch & Release Discipline:**
 1. All feature and fix work lands on **`qa/direct-staging-deploy`** first and deploys to Staging (`https://plotflow-ui-staging.phongtran7076.workers.dev`).
 2. After verifying on Staging, set `PLOTFLOW_APPROVED_STAGING_SHA` in GitHub environment `plotflow-production-deploy` to the exact tested 40-char SHA, fast-forward **`release/direct-production-deploy`**, and sync **`main`** via `git commit-tree` so all 3 branches stay at 0 diff.
 
-### Environment Isolation Architecture (Cost-Optimized Logical Separation)
+### Environment Isolation Architecture (Cost-Optimized Logical Separation — LIVE)
 
 | Layer | Staging (`qa/direct-staging-deploy`) | Production (`release/direct-production-deploy`) |
 |---|---|---|
 | **UI Gateway Worker** | `plotflow-ui-staging` (`workers/staging.mjs`) | `plotflow-workspace-production` (`workers/production.mjs`) |
 | **Public / App Origin** | `https://plotflow-ui-staging.phongtran7076.workers.dev` | `https://plotflow.phongtran.tech` |
+| **CMS Admin Origin** | `https://plotflow-ui-staging.phongtran7076.workers.dev/admin` | `https://cms.phongtran.tech/admin` (badge: `Production`) |
 | **CMS API Worker** | `plotflow-cms-api-staging` (`tools/configure-staging.mjs`) | `plotflow-cms-api-production` (`tools/configure-production.mjs`) |
-| **PostgreSQL Database** | `plotflow_cms_staging` (`plotflow_cms_staging_app`) | `plotflow_cms_production` (`plotflow_cms_production_app`) |
+| **PostgreSQL Server** | Shared Azure Flexible Server `plotflow-student-pg-pilot` (Private Endpoint only) | Shared Azure Flexible Server `plotflow-student-pg-pilot` (Private Endpoint only) |
+| **PostgreSQL Database / Role** | `plotflow_cms_staging` (`plotflow_cms_staging_app`) | `plotflow_cms_production` (`plotflow_cms_production_app`) |
 | **Cloudflare Hyperdrive** | `plotflow-cms-staging-postgres` (`f6fdecc3...`) | `plotflow-cms-production-postgres` (`85ab74e9...`) |
-| **Azure Blob Container** | `plotflow-cms-media-staging` (`plotflowstaging`) | `plotflow-cms-media-production` (`plotflowphong`) |
-| **Access AUD Scope** | Staging Access AUD only | Production UI (`plotflow.phongtran.tech`) + CMS Admin (`cms.phongtran.tech`) AUDs |
+| **Azure Blob Container** | `plotflow-cms-media-staging` (`plotflowstaging`, Entra ID only) | `plotflow-cms-media-production` (`plotflowphong`, Entra ID only) |
+| **Access AUD Scope** | Staging AUD only (`f2608e98...`), `CMS_PRODUCTION_ENABLED=0` | Production UI (`efbb9635...`) + CMS Admin (`50d109d8...`) AUDs |
+| **State API Worker** | `plotflow-state-api-staging-isolated` | `plotflow-state-api-staging` (dedicated Production DB & ACL) |
 | **CI/CD Deploy Gate** | `deploy-staging` deploys staging workers only | `deploy-production` requires `PLOTFLOW_APPROVED_STAGING_SHA` match |
 
-- **Zero-downtime cutover flags (`plotflow-production-deploy` GitHub env vars):**
-  - `PLOTFLOW_CMS_PRODUCTION_DEPLOY=1` builds and deploys `plotflow-cms-api-production`.
-  - `PLOTFLOW_CMS_PRODUCTION_ISOLATED=1` switches `plotflow-workspace-production`'s `CMS_API` binding from `plotflow-cms-api-staging` to `plotflow-cms-api-production` once `plotflow_cms_production` DB & `plotflow-cms-media-production` container hold verified Imperia Sensa Park data.
+### Verified Cutover Checkpoint (2027-01-02)
+- **PRs merged & verified:** PR #439 (`ae7ae322`, 922/922 Imperia layouts / 46 assets) and PR #438 (`6afb50ab`, final Staging lock + dynamic `Production`/`Staging` admin badge).
+- **Imperia Sensa Park Migration (`team = b568beb3-7c11-4ae2-8abf-46325270ac38`, `project = 1913626a-9827-4f0e-bf36-53c54033b24b`):**
+  - Applied schema migrations `011` & `012` on `plotflow_cms_production`, then committed 10 tables in a single `SERIALIZABLE` transaction (`identities=2, grants=1, teams=1, team_memberships=1, team_projects=1, team_project_grants=0, team_config_revisions=2, team_media_assets=3, team_inventory_revisions=1, team_plan_revisions=0`) with 100% UUID preservation.
+  - Synced `44/44` Azure blobs (`9,707,434` bytes) to `plotflow-cms-media-production` via Entra ID with 100% SHA-256 verification and `image/webp` content-type normalization; temporary Azure Container App Jobs deleted.
+- **Live Verification:** `plotflow-workspace-production` bound to `plotflow-cms-api-production` (`PLOTFLOW_CMS_PRODUCTION_ISOLATED=1`), `CMS_PRODUCTION_ACCESS_AUD` deleted from `plotflow-staging-deploy`, Production Imperia Detail (`10/10` images, `AUTO 6/6`, 27-unit Google Sheet, `22.7 MB` valid PNG export `89 50 4E 47`) and Vinhomes Saigon Park Detail verified live, cross-environment isolation verified (Staging `3` entries vs Production `0` entries; cross-origin blocked).
+- **Rollback Plan:** Set `PLOTFLOW_CMS_PRODUCTION_ISOLATED=0` in `plotflow-production-deploy` and re-run `deploy-production` (~40s) for gateway rollback; `plotflow-student-pg-pilot` retains 7-day continuous PITR backups.
 
 ### Current Product Baseline (Live on Staging + Production + `main`)
 - **Vinhomes Saigon Park:** Auto 3D Pin (5,351 units, pixel-tip anchored), 2D Pin tip anchor (`86%`), 186 Auto Road Widths (`Lộ giới`), `Auto 7/7` checklist pill, compact flat toolbar & segmented inventory/source header.
-- **Imperia Sensa Park (High-Rise CMS):** 922 master units + 27-unit default live Google Sheet (`Giỏ hàng chung`), auto 3D hero mapping (373 visible units, crimson-red spotlight, toggleable 3D/2D red outline, `View 1` fallback for occluded units), cropped 2D floorplan with auto floor-group title & 4 architectural view directions, pixel-centered apartment layouts, direct click-to-edit on layout & interior slots, `AssetChip`/`AssetPicker` & `.campaign-control-card` parity, `Auto X/6` pill, artboard-only zoom.
+- **Imperia Sensa Park (High-Rise CMS):** 922 master units (922/922 layouts, 46 verified assets) + 27-unit default live Google Sheet (`Giỏ hàng chung`), auto 3D hero mapping (373 visible units, crimson-red spotlight, toggleable 3D/2D red outline, `View 1` fallback for occluded units), cropped 2D floorplan with auto floor-group title & 4 architectural view directions, pixel-centered apartment layouts, direct click-to-edit on layout & interior slots, `AssetChip`/`AssetPicker` & `.campaign-control-card` parity, `Auto X/6` pill, artboard-only zoom.
 
 ---
 
