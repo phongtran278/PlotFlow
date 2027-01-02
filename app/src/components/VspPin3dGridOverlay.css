@@ -1,0 +1,115 @@
+.pf-vsp-pin3d-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.pf-vsp-pin3d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
+.pf-vsp-pin3d-legend {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(11, 18, 30, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f3f7fc;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pf-vsp-pin3d-badge {
+  color: #ffe45e;
+}
+
+.pf-vsp-pin3d-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.pf-vsp-pin3d-key i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+}
+
+.pf-vsp-pin3d-key i.is-all {
+  background: #38e0ff;
+}
+
+.pf-vsp-pin3d-key i.is-street {
+  background: #ffd646;
+}
+
+.pf-vsp-pin3d-key i.is-active {
+  background: #ff3b30;
+  box-shadow: 0 0 8px #ffe45e;
+}
+
+.pf-vsp-pin3d-tooltip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 14px));
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(11, 18, 30, 0.92);
+  border: 1px solid rgba(255, 228, 94, 0.65);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 700;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.pf-vsp-pin3d-tooltip span {
+  font-size: 13px;
+  font-weight: 500;
+  color: #b7c8dd;
+}
+
+.pf-pin3d-grid-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--pf-line, #d9e0de);
+  background: var(--pf-surface-raised, #ffffff);
+  color: var(--pf-ink, #14221d);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pf-pin3d-grid-toggle.is-active {
+  background: #14221d;
+  border-color: #14221d;
+  color: #ffe45e;
+}

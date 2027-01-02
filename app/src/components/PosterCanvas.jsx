@@ -4,6 +4,7 @@ import { t as uiText } from "../i18n/language.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import PosterCanvasBase from "./PosterCanvasBase.jsx";
+import VspPin3dGridOverlay from "./VspPin3dGridOverlay.jsx";
 import VgpDetailPoster from "./VgpDetailPoster.jsx";
 import { VGP_PIN_TIP_RATIO, VGP_RED_PIN_SRC, VGP_TOP_IMAGE_HEIGHT } from "./vgpDetailCatalog.js";
 import { getProjectById } from "../product/projectCatalog.js";
@@ -345,6 +346,14 @@ export default function PosterCanvas({
             sourceBadges={baseAssets.badges}
             automaticBranding={automaticBranding ?? props.projectId === "vinhomes-saigon-park"}
           />
+          {!props.exportMode && !isEditing && props.showPin3dGrid && (
+            <VspPin3dGridOverlay
+              projectId={props.projectId}
+              activeUnitCode={unit?.posterCode || unit?.unitCode}
+              visible
+              onSelectUnit={props.onSelectPin3dUnit}
+            />
+          )}
           <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} onPlaced={() => setQuickPinMode(false)} unitCode={unit?.posterCode || unit?.unitCode} projectId={props.projectId} />
           <PolicyImageOverlay handover={unit?.handover} exportImage={props.policyExportImage} />
         </>,

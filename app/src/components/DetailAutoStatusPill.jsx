@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { evaluateDetailAutoStatus, resetDetailLayerToAuto } from "../data/detailAutoStatus.js";
+import { evaluateDetailAutoStatus, resetAllUnitsToAuto, resetDetailLayerToAuto } from "../data/detailAutoStatus.js";
 import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { t as uiText } from "../i18n/language.js";
 import "./DetailAutoStatusPill.css";
@@ -19,6 +19,7 @@ export default function DetailAutoStatusPill({
   const triggerRef = useRef(null);
   const [revision, setRevision] = useState(0);
   const [justResetAll, setJustResetAll] = useState(false);
+  const [justResetProject, setJustResetProject] = useState(false);
 
   useEffect(() => {
     const bump = () => setRevision((count) => count + 1);
@@ -98,6 +99,33 @@ export default function DetailAutoStatusPill({
     window.setTimeout(() => setJustResetAll(false), 1600);
   }
 
+  function handleResetWholeProject() {
+    const confirmed = window.confirm(
+      "Dọn sạch toàn bộ bản ghi chỉnh tay cũ của dự án và đặt lại tất cả các căn về Auto 100%?\n\n"
+      + "• Giỏ hàng, giá bán và chính sách bán hàng được giữ nguyên.\n"
+      + "• Hệ thống sẽ tự tải sẵn 1 file JSON dự phòng về máy trước khi dọn.\n"
+      + "• Sau khi dọn xong, bấm nút Lưu / Lưu tất cả để đồng bộ lên cloud."
+    );
+    if (!confirmed) return;
+    const result = resetAllUnitsToAuto({ storage: getActiveProjectStorage(), projectId });
+    if (result?.backup) {
+      try {
+        const blob = new Blob([JSON.stringify(result.backup, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `plotflow-auto-reset-backup-${projectId || "project"}-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+      } catch {
+        // Ignore download failure in restricted environments
+      }
+    }
+    setRevision((count) => count + 1);
+    setJustResetProject(true);
+    window.setTimeout(() => setJustResetProject(false), 4000);
+  }
+
   const pillLabel = status.allAuto
     ? uiText("Auto {{1}}/{{2}}", status.autoCount, status.total)
     : uiText("Auto {{1}}/{{2}} · {{3}} thủ công", status.autoCount, status.total, status.manualCount);
@@ -166,6 +194,14 @@ export default function DetailAutoStatusPill({
               {justResetAll ? uiText("✓ Đã đặt lại về Auto") : uiText("↩ Đặt lại tất cả về Auto")}
             </button>
           )}
+          <button
+            type="button"
+            className="pf-auto-reset-all"
+            onClick={handleResetWholeProject}
+            title="Dọn sạch bản ghi chỉnh tay cũ của toàn bộ các căn về Auto (giữ nguyên giỏ hàng & chính sách, tự tải backup JSON)"
+          >
+            {justResetProject ? "✓ Đã dọn toàn dự án về Auto · Hãy bấm Lưu tất cả" : "🧹 Dọn sạch toàn dự án về Auto (có backup)"}
+          </button>
           <p>
             {status.allAuto
               ? uiText("Toàn bộ mục đang đồng bộ tự động từ bảng hàng & Masterplan.")

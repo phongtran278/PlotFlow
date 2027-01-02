@@ -314,6 +314,7 @@ function InventoryWorkspace() {
   const [designAssignments, setDesignAssignments] = useState(() => readPosterMap("plotflow-design-assignments-r1"));
   const [lotOverlays, setLotOverlays] = useState(() => readPosterMap("plotflow-lot-overlays-r1-v9"));
   const [assetPickerType, setAssetPickerType] = useState(null);
+  const [showPin3dGrid, setShowPin3dGrid] = useState(false);
   function toggleAssetPicker(type) {
     setAssetPickerType(current => current === type ? null : type);
   }
@@ -1019,6 +1020,17 @@ function InventoryWorkspace() {
                   </div>
                 )}
                 {!isLayoutEditing && <div ref={setCompassControlsTarget} className="pf-compass-control-slot" />}
+                {projectId === "vinhomes-saigon-park" && !isLayoutEditing && (
+                  <button
+                    type="button"
+                    className={`pf-pin3d-grid-toggle ${showPin3dGrid ? "is-active" : ""}`}
+                    aria-pressed={showPin3dGrid}
+                    onClick={() => setShowPin3dGrid((v) => !v)}
+                    title={uiText("Bật/tắt lưới 5.351 điểm thả Pin 3D trên phối cảnh (chỉ xem trước, không xuất PNG)")}
+                  >
+                    {showPin3dGrid ? "✦ Ẩn lưới Pin 3D" : "✦ Lưới Pin 3D"}
+                  </button>
+                )}
                 {selectedLocator?.matches?.length > 0 && !isLayoutEditing && <button className="edit-floorplan-top lot-button" onClick={() => openFineTune()}>{uiText("Mở bản đồ lô")}</button>}
               </div>
             </DetailWorkspaceToolbar>
@@ -1029,6 +1041,14 @@ function InventoryWorkspace() {
               <PosterCanvas
                 key={selectedCode}
                 projectId={projectId}
+                showPin3dGrid={showPin3dGrid}
+                onSelectPin3dUnit={(code) => {
+                  const found = units.find((u) => normalizeUnitCode(u.unitCode) === normalizeUnitCode(code));
+                  if (found && found.unitCode !== selectedUnitCode && confirmLeaveDesignDraft()) {
+                    setSelectedUnitCode(found.unitCode);
+                    closeFineTune();
+                  }
+                }}
                 automaticBranding={automaticBranding}
                 canAdjustCompass={draftWritable && !isExporting}
                 onChangeFloors={selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting
