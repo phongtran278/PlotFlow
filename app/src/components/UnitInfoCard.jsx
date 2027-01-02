@@ -167,12 +167,11 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChang
           key: index, value: price.value, label: [price.label, price.note].filter(Boolean).join(" · "),
         }))
       : resolveConfiguredPriceRows(unit, priceConfig);
-  const bottomPriceLimit = pricePreviewCount || unit.freestyle || priceConfig.customized ? 4 : 2;
-  const priceLayout = prices.length <= bottomPriceLimit ? "bottom" : prices.length === 6 ? "grid" : "stack";
+  const priceLayout = prices.length <= 3 ? "bottom" : prices.length === 6 ? "grid" : "stack";
   const singlePrice = prices.length === 1;
 
   return (
-    <section className="unit-info-card" data-price-layout={priceLayout} data-single-price={singlePrice ? "" : undefined} data-price-preview={pricePreviewCount || undefined} lang="vi" style={{
+    <section className="unit-info-card" data-price-layout={priceLayout} data-price-count={prices.length} data-single-price={singlePrice ? "" : undefined} data-price-preview={pricePreviewCount || undefined} lang="vi" style={{
       ...(priceLayout === "bottom" && { "--pf-price-count": prices.length }),
       "--pf-price-bg": priceStyle.background,
       "--pf-price-label-color": priceStyle.labelColor,

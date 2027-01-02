@@ -7,7 +7,6 @@ import {
   writeDetailPriceConfig,
 } from "../core/sales/detailPriceConfig.js";
 import { formatPriceBillions } from "./UnitInfoCard.jsx";
-import PriceLayoutPreview from "./PriceLayoutPreview.jsx";
 import "./PriceConfigPanel.css";
 
 export default function PriceConfigPanel({
@@ -82,11 +81,6 @@ export default function PriceConfigPanel({
 
   return (
     <div className="pf-price-config">
-      <PriceLayoutPreview
-        count={pricePreviewCount}
-        onChange={onChangePricePreviewCount}
-        disabled={disabled}
-      />
       <details
         className="pf-price-config-details"
         open={open}
