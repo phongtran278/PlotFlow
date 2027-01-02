@@ -1,0 +1,181 @@
+.pf-price-config {
+  margin-block: 8px;
+}
+
+.pf-price-config-details {
+  border: 1px solid rgba(20, 35, 28, 0.12);
+  border-radius: 10px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.pf-price-config-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+  color: #16201b;
+  list-style: none;
+}
+
+.pf-price-config-summary::-webkit-details-marker {
+  display: none;
+}
+
+.pf-price-config-summary em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 650;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #eaf8f1;
+  color: #0a7350;
+}
+
+.pf-price-config-body {
+  padding: 0 10px 10px;
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid rgba(20, 35, 28, 0.08);
+}
+
+.pf-price-config-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.pf-price-config-row {
+  padding: 6px 7px;
+  border-radius: 8px;
+  border: 1px solid rgba(20, 35, 28, 0.08);
+  background: #f8faf9;
+  display: grid;
+  gap: 4px;
+}
+
+.pf-price-config-row.is-disabled {
+  opacity: 0.58;
+}
+
+.pf-price-config-row-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pf-price-config-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.pf-price-config-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #e6f2ff;
+  color: #1453b8;
+}
+
+.pf-price-config-label-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid rgba(20, 35, 28, 0.12);
+  border-radius: 5px;
+  background: #ffffff;
+  color: #16201b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pf-price-config-order {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.pf-price-config-order button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid rgba(20, 35, 28, 0.14);
+  background: #ffffff;
+  color: #1d2622;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pf-price-config-order button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pf-price-config-order button.is-remove {
+  color: #b42318;
+  border-color: rgba(180, 35, 24, 0.25);
+}
+
+.pf-price-config-manual-val input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  border-radius: 5px;
+  background: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #065f46;
+}
+
+.pf-price-config-preview {
+  font-size: 10px;
+  color: #6b7670;
+  padding-left: 20px;
+}
+
+.pf-price-config-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pf-price-config-actions button {
+  flex: 1 1 auto;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(16, 185, 129, 0.34);
+  background: #effcf5;
+  color: #066a48;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pf-price-config-actions button.is-reset {
+  flex: 0 0 auto;
+  border-color: rgba(20, 35, 28, 0.14);
+  background: #ffffff;
+  color: #4b5550;
+}
+
+.pf-price-config-demo {
+  padding-top: 6px;
+  border-top: 1px dashed rgba(20, 35, 28, 0.1);
+}

@@ -1,5 +1,9 @@
 import { formatRoadWidth } from "../core/sales/roadWidth.js";
-import { detailPriceRows } from "../core/sales/detailPriceRows.js";
+import {
+  DETAIL_PRICE_CONFIG_EVENT,
+  readDetailPriceConfig,
+  resolveConfiguredPriceRows,
+} from "../core/sales/detailPriceConfig.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useState } from "react";
 import { readPriceStyle } from "./priceDesignSettings.js";
@@ -117,14 +121,20 @@ const PRICE_NOTE = "*Lưu ý: Giá chưa bao gồm VAT & KPBT - đã trừ chi�
 export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChangeFloors = null, roadWidthEditor = false, onChangeRoadWidth = null }) {
   const [floorError, setFloorError] = useState("");
   const [priceStyle, setPriceStyle] = useState(() => readPriceStyle(unit?.unitCode));
+  const [priceConfig, setPriceConfig] = useState(() => readDetailPriceConfig());
 
   useEffect(() => {
-    const sync = () => setPriceStyle(readPriceStyle(unit?.unitCode));
+    const sync = () => {
+      setPriceStyle(readPriceStyle(unit?.unitCode));
+      setPriceConfig(readDetailPriceConfig());
+    };
     sync();
     window.addEventListener("plotflow-price-style-updated", sync);
+    window.addEventListener(DETAIL_PRICE_CONFIG_EVENT, sync);
     window.addEventListener("storage", sync);
     return () => {
       window.removeEventListener("plotflow-price-style-updated", sync);
+      window.removeEventListener(DETAIL_PRICE_CONFIG_EVENT, sync);
       window.removeEventListener("storage", sync);
     };
   }, [unit?.unitCode]);
@@ -156,8 +166,8 @@ export default function UnitInfoCard({ unit = {}, pricePreviewCount = 0, onChang
       ? (unit.freestylePrices || []).map((price, index) => ({
           key: index, value: price.value, label: [price.label, price.note].filter(Boolean).join(" · "),
         }))
-      : detailPriceRows(unit);
-  const bottomPriceLimit = pricePreviewCount || unit.freestyle ? 4 : 2;
+      : resolveConfiguredPriceRows(unit, priceConfig);
+  const bottomPriceLimit = pricePreviewCount || unit.freestyle || priceConfig.customized ? 4 : 2;
   const priceLayout = prices.length <= bottomPriceLimit ? "bottom" : prices.length === 6 ? "grid" : "stack";
   const singlePrice = prices.length === 1;
 
