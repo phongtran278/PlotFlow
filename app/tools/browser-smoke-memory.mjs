@@ -378,18 +378,24 @@ try {
   }
   await detail.getByRole("button", { name: "Mở 1 căn", exact: true }).click();
   await poster.waitFor({ state: "attached" });
-  const priceDemo = detail.locator(".price-layout-preview select");
-  for (const count of [1, 2, 3, 4, 5, 6]) {
-    await priceDemo.selectOption(String(count));
-    const card = poster.locator(`[data-price-preview="${count}"]`);
-    await card.waitFor({ state: "attached" });
-    const layout = count <= 4 ? "bottom" : count === 5 ? "stack" : "grid";
-    if (await card.getAttribute("data-price-layout") !== layout || await card.locator(".price-box").count() !== count) {
-      throw Error("Unexpected price demo layout for " + count + " prices");
+  const pricePanel = detail.locator(".pf-price-config-details");
+  await pricePanel.locator("summary").click();
+  const checkboxes = pricePanel.locator('.pf-price-config-check input[type="checkbox"]');
+  const card = poster.locator(".unit-info-card");
+  // Enable 6th item (price30) -> 6 prices -> grid
+  await checkboxes.nth(5).check();
+  if (await card.getAttribute("data-price-layout") !== "grid" || await card.locator(".price-box").count() !== 6) {
+    throw Error("Unexpected layout for 6 configured prices");
+  }
+  // Uncheck down to 5 (stack), 4 (stack), 3 (bottom), 2 (bottom), 1 (bottom + single)
+  for (const [idx, expectedCount, expectedLayout] of [[5, 5, "stack"], [4, 4, "stack"], [3, 3, "bottom"], [2, 2, "bottom"], [1, 1, "bottom"]]) {
+    await checkboxes.nth(idx).uncheck();
+    if (await card.getAttribute("data-price-layout") !== expectedLayout || await card.locator(".price-box").count() !== expectedCount) {
+      throw Error(`Unexpected layout for ${expectedCount} configured prices`);
     }
   }
-  await priceDemo.selectOption("0");
-  if (await poster.locator("[data-price-preview]").count()) throw Error("Price demo should return to Sheet prices");
+  await pricePanel.locator(".pf-price-config-actions button.is-reset").click();
+  await pricePanel.locator("summary").click();
 
   if (await workspaceRows.count() !== 1 || await workspaceRows.locator(".unit-main strong").textContent() !== "TQ1-01") {
     throw Error("Only the confirmed lot may appear in the workspace");
