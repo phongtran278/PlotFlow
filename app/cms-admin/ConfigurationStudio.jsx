@@ -75,7 +75,7 @@ export default function ConfigurationStudio({lang,api,dirty,setDirty,onBusyChang
     {createTooLarge&&<p role="alert" className="alert">{t('The copied configuration is too large for creation. Use a starter or shorten the saved configuration.','Cấu hình sao chép quá lớn. Hãy dùng mẫu hoặc rút gọn cấu hình đã lưu.')}</p>}
     <button disabled={busy||createTooLarge}>{t('Create project draft','Tạo cấu hình dự án')}</button>
    </form>}</>}
-   {teams.length>0&&<details className="cfg-advanced"><summary>{t('Advanced workspace','Workspace nâng cao')}</summary>
+   {teams.length>0&&<details className="cfg-advanced" open={!projects.length}><summary>{t('Advanced workspace','Workspace nâng cao')}</summary>
     <label>{t('Team','Team')}<select aria-label={t('Team','Team')} disabled={busy} value={team} onChange={e=>{const id=e.target.value;if(discard())void run(()=>chooseTeam(id));}}><option value="">{t('Choose team','Chọn team')}</option>{teams.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}</select></label>
     {teamForm}
    </details>}
