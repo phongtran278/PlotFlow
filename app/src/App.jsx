@@ -1023,7 +1023,7 @@ function InventoryWorkspace() {
                 {projectId === "vinhomes-saigon-park" && !isLayoutEditing && (
                   <button
                     type="button"
-                    className={`pf-pin3d-grid-toggle lot-button ${showPin3dGrid ? "is-active" : ""}`}
+                    className={`pf-pin3d-grid-toggle ${showPin3dGrid ? "is-active" : ""}`}
                     aria-pressed={showPin3dGrid}
                     onClick={() => setShowPin3dGrid((v) => !v)}
                     title={uiText("Bật/tắt lưới 5.351 điểm thả Pin 3D trên phối cảnh (chỉ xem trước, không xuất PNG)")}

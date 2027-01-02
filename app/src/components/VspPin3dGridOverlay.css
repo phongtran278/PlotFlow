@@ -91,3 +91,25 @@
   font-weight: 500;
   color: #b7c8dd;
 }
+
+.pf-pin3d-grid-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--pf-line, #d9e0de);
+  background: var(--pf-surface-raised, #ffffff);
+  color: var(--pf-ink, #14221d);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pf-pin3d-grid-toggle.is-active {
+  background: #14221d;
+  border-color: #14221d;
+  color: #ffe45e;
+}
