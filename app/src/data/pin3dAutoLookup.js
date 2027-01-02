@@ -163,3 +163,17 @@ export function resolveAutoUnitPin(unitCode, basePin, projectId = "vinhomes-saig
   if (!target) return null;
   return { ...computePinRectForTarget(target, basePin), source: "auto" };
 }
+
+/**
+ * Return all calibrated 3D rooftop pin coordinates for preview-only grid visualization.
+ */
+export function listAutoPin3dTargets(projectId = "vinhomes-saigon-park") {
+  const index = getProjectIndex(projectId);
+  if (!index) return [];
+  if (index.list) return index.list;
+  index.list = Object.entries(index.exact).map(([code, [x, y]]) => {
+    const dash = code.indexOf("-");
+    return { code, x, y, street: dash > 0 ? code.slice(0, dash) : code };
+  });
+  return index.list;
+}

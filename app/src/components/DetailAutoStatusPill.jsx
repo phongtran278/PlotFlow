@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { evaluateDetailAutoStatus, resetDetailLayerToAuto } from "../data/detailAutoStatus.js";
+import { evaluateDetailAutoStatus, resetAllUnitsToAuto, resetDetailLayerToAuto } from "../data/detailAutoStatus.js";
 import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { t as uiText } from "../i18n/language.js";
 import "./DetailAutoStatusPill.css";
@@ -19,6 +19,7 @@ export default function DetailAutoStatusPill({
   const triggerRef = useRef(null);
   const [revision, setRevision] = useState(0);
   const [justResetAll, setJustResetAll] = useState(false);
+  const [justResetProject, setJustResetProject] = useState(false);
 
   useEffect(() => {
     const bump = () => setRevision((count) => count + 1);
@@ -98,6 +99,19 @@ export default function DetailAutoStatusPill({
     window.setTimeout(() => setJustResetAll(false), 1600);
   }
 
+  function handleResetWholeProject() {
+    const confirmed = window.confirm(
+      "Dọn sạch toàn bộ bản ghi chỉnh tay cũ của dự án và đặt lại tất cả các căn về Auto 100%?\n\n"
+      + "• Giỏ hàng, giá bán và chính sách bán hàng được giữ nguyên.\n"
+      + "• Bản trên cloud chưa bị ghi đè cho tới khi bạn bấm Lưu tất cả (nếu đổi ý chỉ cần F5 hoặc bấm Bỏ thay đổi)."
+    );
+    if (!confirmed) return;
+    resetAllUnitsToAuto({ storage: getActiveProjectStorage(), projectId });
+    setRevision((count) => count + 1);
+    setJustResetProject(true);
+    window.setTimeout(() => setJustResetProject(false), 4000);
+  }
+
   const pillLabel = status.allAuto
     ? uiText("Auto {{1}}/{{2}}", status.autoCount, status.total)
     : uiText("Auto {{1}}/{{2}} · {{3}} thủ công", status.autoCount, status.total, status.manualCount);
@@ -166,6 +180,14 @@ export default function DetailAutoStatusPill({
               {justResetAll ? uiText("✓ Đã đặt lại về Auto") : uiText("↩ Đặt lại tất cả về Auto")}
             </button>
           )}
+          <button
+            type="button"
+            className="pf-auto-reset-all"
+            onClick={handleResetWholeProject}
+            title="Dọn sạch bản ghi chỉnh tay cũ của toàn bộ các căn về Auto (giữ nguyên giỏ hàng & chính sách; chỉ lưu lên cloud khi bạn bấm Lưu tất cả)"
+          >
+            {justResetProject ? "✓ Đã dọn toàn dự án về Auto · Hãy bấm Lưu tất cả" : "🧹 Dọn sạch toàn dự án về Auto"}
+          </button>
           <p>
             {status.allAuto
               ? uiText("Toàn bộ mục đang đồng bộ tự động từ bảng hàng & Masterplan.")

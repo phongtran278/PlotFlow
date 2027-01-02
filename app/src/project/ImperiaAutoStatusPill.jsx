@@ -10,9 +10,10 @@ export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAl
 
   const autoCount = layers.filter((layer) => layer.status === "auto").length;
   const manualCount = layers.filter((layer) => layer.status === "manual").length;
+  const pendingCount = layers.filter((layer) => layer.status === "pending").length;
   const resettableCount = layers.filter((layer) => layer.canReset && layer.onReset).length;
   const total = layers.length;
-  const allAuto = manualCount === 0 && autoCount === total;
+  const allAuto = manualCount === 0 && pendingCount === 0 && autoCount === total;
 
   function positionPopover(event) {
     if (event.newState !== "open" || !triggerRef.current) return;
@@ -33,10 +34,12 @@ export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAl
   }
 
   const pillLabel = allAuto
-    ? `Auto ${autoCount}/${total}`
-    : manualCount > 0
-      ? `Auto ${autoCount}/${total} · ${manualCount} thủ công`
-      : `Auto ${autoCount}/${total}`;
+    ? `Đủ tư liệu · Auto ${autoCount}/${total}`
+    : [
+        `Auto ${autoCount}/${total}`,
+        manualCount > 0 ? `${manualCount} thủ công` : "",
+        pendingCount > 0 ? `thiếu ${pendingCount} tư liệu` : "",
+      ].filter(Boolean).join(" · ");
 
   return (
     <div className="pf-auto-status-host">
@@ -45,7 +48,7 @@ export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAl
         type="button"
         popoverTarget={popoverId}
         className={`pf-auto-status-pill ${allAuto ? "is-all-auto" : "has-manual"}`}
-        title="Xem trạng thái đồng bộ Auto / Thủ công của căn này"
+        title="Xem trạng thái đủ tư liệu & đồng bộ Auto / Thủ công của căn này"
       >
         <i className="pf-auto-status-dot" aria-hidden="true" />
         <span>{pillLabel}</span>
@@ -55,16 +58,20 @@ export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAl
         id={popoverId}
         popover="auto"
         className="pf-auto-status-popover"
-        aria-label="Trạng thái đồng bộ tự động"
+        aria-label="Trạng thái tư liệu & đồng bộ tự động"
         onToggle={positionPopover}
       >
         <header className="pf-auto-status-header">
           <div>
-            <strong>Đồng bộ tự động</strong>
+            <strong>Tư liệu & đồng bộ tự động</strong>
             <span>{unitCode}</span>
           </div>
           <em className={allAuto ? "is-auto" : "is-manual"}>
-            {allAuto ? `${autoCount}/${total} Auto` : `${manualCount > 0 ? `${manualCount} chỉnh tay` : `${autoCount}/${total} Auto`}`}
+            {allAuto
+              ? `Đủ ${autoCount}/${total} tư liệu`
+              : pendingCount > 0
+                ? `Thiếu ${pendingCount} mục`
+                : `${manualCount} chỉnh tay`}
           </em>
         </header>
 
@@ -79,7 +86,7 @@ export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAl
                 </div>
                 <div className="pf-auto-status-row-actions">
                   <span className={`pf-auto-chip is-${modeClass}`}>
-                    {layer.status === "auto" ? "Auto" : layer.status === "manual" ? "Thủ công" : "Chưa có"}
+                    {layer.status === "auto" ? "Auto" : layer.status === "manual" ? "Thủ công" : "Thiếu"}
                   </span>
                   {layer.canReset && layer.onReset && (
                     <button
@@ -105,8 +112,10 @@ export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAl
           )}
           <p>
             {allAuto
-              ? "Toàn bộ mục đang đồng bộ tự động từ bảng hàng & kho dự án."
-              : "Các mục Thủ công sẽ được giữ nguyên cho đến khi bạn đặt lại về Auto."}
+              ? "Căn này đã đủ toàn bộ tư liệu và đang đồng bộ tự động từ giỏ hàng & kho dự án."
+              : pendingCount > 0
+                ? `Còn thiếu ${pendingCount} mục tư liệu — kiểm tra các dòng gắn nhãn Thiếu ở trên.`
+                : "Các mục Thủ công sẽ được giữ nguyên cho đến khi bạn đặt lại về Auto."}
           </p>
         </footer>
       </section>
