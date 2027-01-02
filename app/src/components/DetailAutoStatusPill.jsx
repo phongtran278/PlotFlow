@@ -123,11 +123,15 @@ export default function DetailAutoStatusPill({
       + "• Bản trên cloud chưa bị ghi đè cho tới khi bạn bấm Lưu tất cả (nếu đổi ý chỉ cần F5 hoặc bấm Bỏ thay đổi)."
     );
     if (!confirmed) return;
-    resetAllUnitsToAuto({ storage: getActiveProjectStorage(), projectId });
+    const result = resetAllUnitsToAuto({ storage: getActiveProjectStorage(), projectId });
     setRevision((count) => count + 1);
     setJustResetProject(true);
     window.setTimeout(() => setJustResetProject(false), 4000);
-    showCelebrationToast("Chúc mừng! Toàn bộ dự án đã về chuẩn Auto 100% · Bấm Lưu tất cả để đồng bộ cloud");
+    if (result?.clearedEntries > 0) {
+      showCelebrationToast(`Đã dọn ${result.clearedEntries} bản ghi chỉnh tay về Auto 100% · Bấm Lưu / Lưu tất cả ở góc trên để đồng bộ cloud`);
+    } else {
+      showCelebrationToast("Toàn bộ dự án vốn đã sạch Auto 100% — không cần lưu thêm!");
+    }
   }
 
   const pillLabel = status.allAuto
