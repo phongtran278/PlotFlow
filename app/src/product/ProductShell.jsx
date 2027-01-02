@@ -172,7 +172,6 @@ function ProductShellContent({ projects, children, onExitWorkspace, exclusiveEdi
   const visibleInventories = zones.length ? inventories.filter(inventory => inventory.zoneId === activeZoneId) : inventories;
   function selectInventory(id) {
     if (id !== inventoryId && inventories.some(inventory => inventory.id === id)) {
-      if (!confirmLeaveDesignDraft({ all: true })) return false;
       setInventorySelection({ projectId: project.id, id });
       try { sessionStorage.setItem(inventoryKey, id); }
       catch { /* The current selection stays available in memory. */ }

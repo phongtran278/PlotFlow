@@ -150,7 +150,7 @@ function WorkspaceAuxiliaryRuntimes() {
   const overviewActive = useOverviewActive();
   const lotHighlightEditing = useLotHighlightEditing();
   if (lotHighlightEditing) return <MemoryGovernor/>;
-  return <><AutoFloorplanSource/><MemoryGovernor/><LotTileRuntime/><WorkspaceController/><WorkspaceScrollSurfaceFix/><ProjectSettings/><PinScaleControl/><DetailModeRecovery/>{overviewActive && <OverviewRuntimes/>}</>;
+  return <><AutoFloorplanSource/><MemoryGovernor/><LotTileRuntime/><WorkspaceController/><WorkspaceScrollSurfaceFix/><PinScaleControl/><DetailModeRecovery/>{overviewActive && <OverviewRuntimes/>}</>;
 }
 
 function readPlotFlowView() {
