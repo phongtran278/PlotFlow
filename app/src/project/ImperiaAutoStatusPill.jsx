@@ -1,10 +1,17 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import "../components/DetailAutoStatusPill.css";
 
 export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAll }) {
   const popoverId = useId();
   const triggerRef = useRef(null);
   const [justResetAll, setJustResetAll] = useState(false);
+  const [celebrationToast, setCelebrationToast] = useState("");
+  const toastTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+  }, []);
 
   if (!unitCode || !layers.length) return null;
 
@@ -31,10 +38,18 @@ export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAl
     onResetAll?.();
     setJustResetAll(true);
     window.setTimeout(() => setJustResetAll(false), 1600);
+    if (pendingCount === 0) {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      setCelebrationToast(`Tuyệt vời! Căn ${unitCode} đã đạt Auto 100% · Đủ tư liệu chuẩn xác`);
+      toastTimerRef.current = window.setTimeout(() => {
+        setCelebrationToast("");
+        toastTimerRef.current = null;
+      }, 3600);
+    }
   }
 
   const pillLabel = allAuto
-    ? `Đủ tư liệu · Auto ${autoCount}/${total}`
+    ? "✦ Auto 100% · Chuẩn xác"
     : [
         `Auto ${autoCount}/${total}`,
         manualCount > 0 ? `${manualCount} thủ công` : "",
@@ -43,12 +58,21 @@ export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAl
 
   return (
     <div className="pf-auto-status-host">
+      {celebrationToast && typeof document !== "undefined" && createPortal(
+        <div className="pf-auto-toast" role="status" aria-live="polite" data-export-exclude="true">
+          <span className="pf-auto-toast-badge" aria-hidden="true">✦</span>
+          <span>{celebrationToast}</span>
+        </div>,
+        document.body
+      )}
       <button
         ref={triggerRef}
         type="button"
         popoverTarget={popoverId}
         className={`pf-auto-status-pill ${allAuto ? "is-all-auto" : "has-manual"}`}
-        title="Xem trạng thái đủ tư liệu & đồng bộ Auto / Thủ công của căn này"
+        title={allAuto
+          ? "Căn này đã đủ toàn bộ tư liệu và đồng bộ Auto 100% chuẩn xác"
+          : "Xem trạng thái đủ tư liệu & đồng bộ Auto / Thủ công của căn này"}
       >
         <i className="pf-auto-status-dot" aria-hidden="true" />
         <span>{pillLabel}</span>
@@ -68,12 +92,22 @@ export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAl
           </div>
           <em className={allAuto ? "is-auto" : "is-manual"}>
             {allAuto
-              ? `Đủ ${autoCount}/${total} tư liệu`
+              ? `Auto 100% · ${autoCount}/${total}`
               : pendingCount > 0
                 ? `Thiếu ${pendingCount} mục`
                 : `${manualCount} chỉnh tay`}
           </em>
         </header>
+
+        {allAuto && (
+          <div className="pf-auto-celebration-card">
+            <span className="pf-auto-celebration-icon" aria-hidden="true">✦</span>
+            <div className="pf-auto-celebration-copy">
+              <strong>Chúc mừng! Căn này đã Auto 100%</strong>
+              <span>{`Đủ ${autoCount}/${total} tư liệu (phối cảnh 3D, mặt bằng, layout & thông tin) và khớp chuẩn xác — sẵn sàng xuất ảnh ngay.`}</span>
+            </div>
+          </div>
+        )}
 
         <ul className="pf-auto-status-list">
           {layers.map((layer) => {

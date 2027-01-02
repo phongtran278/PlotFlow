@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { evaluateDetailAutoStatus, resetAllUnitsToAuto, resetDetailLayerToAuto } from "../data/detailAutoStatus.js";
 import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { t as uiText } from "../i18n/language.js";
@@ -20,6 +21,21 @@ export default function DetailAutoStatusPill({
   const [revision, setRevision] = useState(0);
   const [justResetAll, setJustResetAll] = useState(false);
   const [justResetProject, setJustResetProject] = useState(false);
+  const [celebrationToast, setCelebrationToast] = useState("");
+  const toastTimerRef = useRef(null);
+
+  function showCelebrationToast(message) {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setCelebrationToast(message);
+    toastTimerRef.current = window.setTimeout(() => {
+      setCelebrationToast("");
+      toastTimerRef.current = null;
+    }, 3600);
+  }
+
+  useEffect(() => () => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+  }, []);
 
   useEffect(() => {
     const bump = () => setRevision((count) => count + 1);
@@ -97,6 +113,7 @@ export default function DetailAutoStatusPill({
     setRevision((count) => count + 1);
     setJustResetAll(true);
     window.setTimeout(() => setJustResetAll(false), 1600);
+    showCelebrationToast(`Tuyệt vời! Căn ${unit.unitCode} đã về chuẩn Auto 100%`);
   }
 
   function handleResetWholeProject() {
@@ -106,24 +123,38 @@ export default function DetailAutoStatusPill({
       + "• Bản trên cloud chưa bị ghi đè cho tới khi bạn bấm Lưu tất cả (nếu đổi ý chỉ cần F5 hoặc bấm Bỏ thay đổi)."
     );
     if (!confirmed) return;
-    resetAllUnitsToAuto({ storage: getActiveProjectStorage(), projectId });
+    const result = resetAllUnitsToAuto({ storage: getActiveProjectStorage(), projectId });
     setRevision((count) => count + 1);
     setJustResetProject(true);
     window.setTimeout(() => setJustResetProject(false), 4000);
+    if (result?.clearedEntries > 0) {
+      showCelebrationToast(`Đã dọn ${result.clearedEntries} bản ghi chỉnh tay về Auto 100% · Bấm Lưu / Lưu tất cả ở góc trên để đồng bộ cloud`);
+    } else {
+      showCelebrationToast("Toàn bộ dự án vốn đã sạch Auto 100% — không cần lưu thêm!");
+    }
   }
 
   const pillLabel = status.allAuto
-    ? uiText("Auto {{1}}/{{2}}", status.autoCount, status.total)
+    ? uiText("✦ Auto 100% · Chuẩn xác")
     : uiText("Auto {{1}}/{{2}} · {{3}} thủ công", status.autoCount, status.total, status.manualCount);
 
   return (
     <div className="pf-auto-status-host">
+      {celebrationToast && typeof document !== "undefined" && createPortal(
+        <div className="pf-auto-toast" role="status" aria-live="polite" data-export-exclude="true">
+          <span className="pf-auto-toast-badge" aria-hidden="true">✦</span>
+          <span>{celebrationToast}</span>
+        </div>,
+        document.body
+      )}
       <button
         ref={triggerRef}
         type="button"
         popoverTarget={popoverId}
         className={`pf-auto-status-pill ${status.allAuto ? "is-all-auto" : "has-manual"}`}
-        title={uiText("Xem trạng thái đồng bộ Auto / Thủ công của căn này")}
+        title={status.allAuto
+          ? uiText("Căn này đã Auto 100% (Pin 3D, bản đồ lô, lộ giới & thông tin đều khớp chuẩn xác)")
+          : uiText("Xem trạng thái đồng bộ Auto / Thủ công của căn này")}
       >
         <i className="pf-auto-status-dot" aria-hidden="true" />
         <span>{pillLabel}</span>
@@ -143,10 +174,20 @@ export default function DetailAutoStatusPill({
           </div>
           <em className={status.allAuto ? "is-auto" : "is-manual"}>
             {status.allAuto
-              ? uiText("{{1}}/{{2}} Auto", status.autoCount, status.total)
+              ? uiText("Auto 100% · {{1}}/{{2}}", status.autoCount, status.total)
               : uiText("{{1}} chỉnh tay", status.manualCount)}
           </em>
         </header>
+
+        {status.allAuto && (
+          <div className="pf-auto-celebration-card">
+            <span className="pf-auto-celebration-icon" aria-hidden="true">✦</span>
+            <div className="pf-auto-celebration-copy">
+              <strong>{uiText("Chúc mừng! Căn này đã Auto 100%")}</strong>
+              <span>{uiText("Pin 3D, bản đồ lô, lộ giới và toàn bộ {{1}}/{{2}} lớp đều khớp chuẩn xác — sẵn sàng xuất ảnh ngay.", status.autoCount, status.total)}</span>
+            </div>
+          </div>
+        )}
 
         <ul className="pf-auto-status-list">
           {status.layers.map((layer) => (

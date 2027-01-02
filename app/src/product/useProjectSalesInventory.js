@@ -22,6 +22,7 @@ import {
 import { getGoogleSheetCSVUrl } from "../core/sales/unitImport.js";
 import { requestGoogleSheetCsv, requestGoogleSheetTabs } from "../core/sales/googleSheetReader.js";
 import { resolveRoadWidth } from "../core/sales/roadWidth.js";
+import { lookupAutoUnitSpecs } from "../data/unitSpecsAutoLookup.js";
 import { readQuickTextOverride, readQuickTextOverrides } from "../components/QuickTextOverride.jsx";
 import { withUnitProfile } from "../core/sales/unitProfiles.js";
 import { normalizeUnitCode } from "../floorplan/pdfLocator";
@@ -112,6 +113,15 @@ export function useProjectSalesInventory({
       resolved.roadWidth = road.value;
       resolved.roadWidthState = road;
       resolved.profileFields = [...new Set([...(resolved.profileFields || []), "roadWidth"])];
+    }
+    const autoSpecs = lookupAutoUnitSpecs(unit.unitCode, projectId);
+    if (autoSpecs) {
+      resolved.floors = autoSpecs.floors;
+      resolved.floorsAuto = autoSpecs.floors;
+      if (autoSpecs.direction) {
+        resolved.autoDirection = autoSpecs.direction;
+        resolved.autoDirectionCode = autoSpecs.directionCode;
+      }
     }
     return defaultFloors && !String(resolved.floors ?? "").trim()
       ? { ...resolved, floors: defaultFloors } : resolved;

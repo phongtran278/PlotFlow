@@ -65,7 +65,7 @@ function persistPin(unitCode, pin) {
   }
 }
 
-export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitCode, placementHeight = 0, tipRatio = 1, projectId }) {
+export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitCode, placementHeight = 0, tipRatio = 1, projectId, exportMode = false }) {
   const [pin, setPin] = useState(() => readPinLayout(unitCode, placementHeight, tipRatio, projectId));
   const gestureRef = useRef(null);
 
@@ -81,9 +81,11 @@ export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitC
       setPin(incoming && !placementHeight ? { ...readTemplatePin(unitCode), ...incoming } : readPinLayout(unitCode, placementHeight, tipRatio, projectId));
     }
     window.addEventListener("plotflow-unit-pin-updated", sync);
+    window.addEventListener("plotflow-unit-settings-reconciled", sync);
     window.addEventListener("storage", sync);
     return () => {
       window.removeEventListener("plotflow-unit-pin-updated", sync);
+      window.removeEventListener("plotflow-unit-settings-reconciled", sync);
       window.removeEventListener("storage", sync);
     };
   }, [unitCode, placementHeight, tipRatio, projectId]);

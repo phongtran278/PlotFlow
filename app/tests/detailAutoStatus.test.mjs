@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateDetailAutoStatus, resetAllUnitsToAuto, resetDetailLayerToAuto } from "../src/data/detailAutoStatus.js";
 import { listAutoPin3dTargets } from "../src/data/pin3dAutoLookup.js";
+import { getAutoUnitSpecsSummary, lookupAutoUnitSpecs } from "../src/data/unitSpecsAutoLookup.js";
 
-test("evaluateDetailAutoStatus reports 7/7 Auto when a mapped VSP unit has no manual overrides", () => {
+test("evaluateDetailAutoStatus reports 8/8 Auto when a mapped VSP unit has no manual overrides", () => {
   const status = evaluateDetailAutoStatus({
     unit: {
       unitCode: "AS52A-36",
@@ -13,14 +14,35 @@ test("evaluateDetailAutoStatus reports 7/7 Auto when a mapped VSP unit has no ma
     posterCode: "PFCO-AS52A-36",
     projectId: "vinhomes-saigon-park",
   });
-  assert.equal(status.total, 7);
-  assert.equal(status.autoCount, 7);
+  assert.equal(status.total, 8);
+  assert.equal(status.autoCount, 8);
   assert.equal(status.manualCount, 0);
   assert.equal(status.allAuto, true);
   assert.equal(status.resettableCount, 0);
   const roadLayer = status.layers.find((l) => l.id === "roadWidth");
   assert.equal(roadLayer.mode, "auto");
   assert.equal(roadLayer.source, "Từ Masterplan · 13M");
+  const floorsLayer = status.layers.find((l) => l.id === "floors");
+  assert.equal(floorsLayer.mode, "auto");
+  assert.match(floorsLayer.source, /4 tầng/);
+});
+
+test("lookupAutoUnitSpecs covers all 5,351 VSP units with verified planning floors and orientations", () => {
+  const summary = getAutoUnitSpecsSummary("vinhomes-saigon-park");
+  assert.equal(summary.unitCount, 5351);
+
+  const lk = lookupAutoUnitSpecs("PFCO-AS56-01", "vinhomes-saigon-park");
+  assert.equal(lk.floors, "4");
+  assert.equal(lk.directionCode, "SW");
+  assert.equal(lk.direction, "Tây Nam");
+
+  const villaUnicode = lookupAutoUnitSpecs("ĐLCV1-45", "vinhomes-saigon-park");
+  const villaAscii = lookupAutoUnitSpecs("DLCV1-45", "vinhomes-saigon-park");
+  assert.equal(villaUnicode.floors, "3");
+  assert.equal(villaUnicode.direction, "Đông Bắc");
+  assert.deepEqual(villaAscii, villaUnicode);
+
+  assert.equal(lookupAutoUnitSpecs("AS56-01", "vinhomes-green-paradise"), null);
 });
 
 test("evaluateDetailAutoStatus detects manual overrides per layer including independent roadWidth", () => {
@@ -41,6 +63,7 @@ test("evaluateDetailAutoStatus detects manual overrides per layer including inde
 
   const byId = Object.fromEntries(status.layers.map((l) => [l.id, l]));
   assert.equal(byId.info.mode, "manual");
+  assert.equal(byId.floors.mode, "auto");
   assert.equal(byId.roadWidth.mode, "manual");
   assert.equal(byId.roadWidth.canReset, true);
   assert.equal(byId.house.mode, "manual");
@@ -48,7 +71,7 @@ test("evaluateDetailAutoStatus detects manual overrides per layer including inde
   assert.equal(byId.pin3d.mode, "auto");
   assert.equal(byId.amenities.mode, "auto");
   assert.equal(byId.badges.mode, "manual");
-  assert.equal(status.autoCount, 2);
+  assert.equal(status.autoCount, 3);
   assert.equal(status.manualCount, 5);
   assert.equal(status.resettableCount, 5);
   assert.equal(status.allAuto, false);
@@ -138,4 +161,26 @@ test("resetAllUnitsToAuto backs up and clears all per-unit override domains whil
     globalThis.window = prevWindow;
     globalThis.CustomEvent = prevCustomEvent;
   }
+});
+
+test("runQueuedDesignSave with all=true commits when active unit is clean but other units are dirty", async () => {
+  const { runQueuedDesignSave } = await import("../src/project/DesignSaveRequest.js");
+  let saveCalls = 0;
+  const result = await runQueuedDesignSave({
+    all: true,
+    getContext: () => ({ scope: "detail:AS56-01", writable: true, dirty: false, allDirty: true }),
+    save: async () => { saveCalls += 1; return "saved"; },
+    wait: async () => {},
+  });
+  assert.equal(result, "saved");
+  assert.equal(saveCalls, 1);
+
+  const singleResult = await runQueuedDesignSave({
+    all: false,
+    getContext: () => ({ scope: "detail:AS56-01", writable: true, dirty: false, allDirty: true }),
+    save: async () => { saveCalls += 1; return "saved"; },
+    wait: async () => {},
+  });
+  assert.equal(singleResult, "empty");
+  assert.equal(saveCalls, 1);
 });

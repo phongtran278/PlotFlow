@@ -988,6 +988,7 @@ export async function requestDesignSave(choices = {}, { all = false } = {}) {
     return await runQueuedDesignSave({
       getContext: getDesignDraftStatus,
       save: () => saveDesignDraft(choices, { all }),
+      all,
       wait: () => new Promise(resolve => window.setTimeout(resolve, 250)),
       onWaiting: () => {
         if (!designSaveWaiting) {

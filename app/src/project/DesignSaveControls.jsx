@@ -102,25 +102,35 @@ export default function DesignSaveControls() {
   const pending = state.requesting || state.saving;
   const status = state.saving ? "Saving…" : state.waiting || state.requesting ? "Waiting for sync…"
     : state.dirty ? "Unsaved" : previous ? "Saved" : "No design changes to save";
-  const error = state.dirty && (state.conflicts.length ? errors.conflict : result !== "conflict" && errors[result]);
+  const error = state.allDirty && (state.conflicts.length ? errors.conflict : result !== "conflict" && errors[result]);
   const disabled = !state.dirty || pending || !state.writable || state.conflicts.some(item => !choices[item.id]);
   const saveAllDisabled = !state.allDirty || pending || !state.writable || state.conflicts.some(item => !choices[item.id]);
-  const showSaveAll = Boolean(state.otherDirty && state.allDirty);
+  const onlyOtherDirty = Boolean(!state.dirty && state.otherDirty && state.allDirty);
+  const showSplitSaveAll = Boolean(state.dirty && state.otherDirty && state.allDirty);
   const saveAllLabel = state.dirtyUnitCount > 1
     ? `Lưu tất cả (${state.dirtyUnitCount} căn)`
     : "Lưu tất cả";
-  const label = t(state.saving ? "Saving…" : pending ? "Waiting for sync…" : !state.dirty && previous ? "Saved" : state.conflicts.length ? "Review changes" : showSaveAll && state.dirty ? "Lưu căn này" : "Save");
-  const buttonTitle = [t("Save design (Ctrl/Cmd+S)"), scopeLabel, lastSaved].filter(Boolean).join("\n");
+  const label = onlyOtherDirty
+    ? (state.saving ? t("Saving…") : pending ? t("Waiting for sync…") : saveAllLabel)
+    : t(state.saving ? "Saving…" : pending ? "Waiting for sync…" : !state.allDirty && previous ? "Saved" : state.conflicts.length ? "Review changes" : showSplitSaveAll ? "Lưu căn này" : "Save");
+  const buttonTitle = onlyOtherDirty
+    ? "Lưu toàn bộ các căn & thay đổi chưa lưu trong một lần"
+    : [t("Save design (Ctrl/Cmd+S)"), scopeLabel, lastSaved].filter(Boolean).join("\n");
   return (
     <div className="pf-design-save" ref={root} data-dirty={state.allDirty ? "true" : "false"}>
-      <SaveDesignButton dirty={state.dirty} title={buttonTitle} onClick={() => {
+      <SaveDesignButton
+        dirty={onlyOtherDirty ? state.allDirty : state.dirty}
+        title={buttonTitle}
+        onClick={() => {
           if (state.conflicts.length && state.conflicts.some(item => !choices[item.id])) {
             if (popover.current) popover.current.open = true;
-          } else void save();
-        }} disabled={state.conflicts.length ? pending || !state.dirty || !state.writable : disabled}>
+          } else void save({ all: onlyOtherDirty });
+        }}
+        disabled={onlyOtherDirty ? saveAllDisabled : (state.conflicts.length ? pending || !state.dirty || !state.writable : disabled)}
+      >
         {label}
       </SaveDesignButton>
-      {showSaveAll && (
+      {showSplitSaveAll && (
         <SaveDesignButton dirty title="Lưu toàn bộ các căn & thay đổi chưa lưu trong một lần" onClick={() => void save({ all: true })} disabled={saveAllDisabled}>
           {saveAllLabel}
         </SaveDesignButton>
@@ -158,7 +168,7 @@ export default function DesignSaveControls() {
           {!state.writable && state.dirty && <p>{t("Design saving is currently unavailable.")}</p>}
           {state.otherDirty && <p>{state.dirtyUnitCount > 1 ? `Đang có ${state.dirtyUnitCount} căn chưa lưu. Bạn có thể chuyển căn tự do rồi bấm "${saveAllLabel}" một lần.` : t("Another workspace or unit has unsaved changes. Return to it to save its draft.")}</p>}
           {state.allDirty && <div className="pf-design-save-actions">
-            {showSaveAll && <button type="button" disabled={saveAllDisabled} onClick={() => void save({ all: true })}>{saveAllLabel}</button>}
+            <button type="button" disabled={saveAllDisabled} onClick={() => void save({ all: true })}>{saveAllLabel}</button>
             <button type="button" disabled={pending} onClick={() => {
               if (window.confirm(t("Discard all unsaved design changes in this tab?"))) discardDesignDraft();
             }}>{t("Discard changes")}</button>
