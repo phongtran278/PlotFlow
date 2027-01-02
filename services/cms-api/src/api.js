@@ -57,7 +57,7 @@ function isAllowedCmsOrigin(origin, env){
   const adminOrigin=String(env?.CMS_PRODUCTION_ORIGIN||'').trim();
   return origin===PRODUCTION_ORIGIN || (!!adminOrigin && origin===adminOrigin);
  }
- return origin===STAGING_ORIGIN || (env?.CMS_PRODUCTION_ENABLED==='1' && origin===PRODUCTION_ORIGIN);
+ return env?.CMS_ENV==='staging' && origin===STAGING_ORIGIN;
 }
 function isCmsEnvEnabled(env){
  return env?.CMS_ENABLED==='1' && (env?.CMS_ENV==='staging' || (env?.CMS_ENV==='production' && env?.CMS_PRODUCTION_READY==='1'));
