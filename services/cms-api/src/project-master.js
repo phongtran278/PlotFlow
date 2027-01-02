@@ -13,7 +13,9 @@ const sameAsset=async (file,asset)=>file?.size===asset.bytes&&await hash(file.bo
 const workerFetch=(url,options)=>globalThis.fetch(url,options);
 export const sourceBytes=async (asset,request=workerFetch)=>{
  const url=new URL(asset.source_url);
- if(url.protocol!=='https:'||url.hostname!=='media.sachicloud.io.vn'||!/^\/store\/1080\/uploads\/2026\/10\/[A-Za-z0-9_-]+\.webp$/.test(url.pathname))fail(503,'master_asset_source_invalid');
+ const allowedSachi=url.hostname==='media.sachicloud.io.vn'&&/^\/store\/1080\/uploads\/2026\/10\/[A-Za-z0-9_-]+\.webp$/.test(url.pathname);
+ const allowedDiscovery=url.hostname==='discovery.imperiasensapark.vn'&&/^\/assets\/[A-Za-z0-9_.-]+\.webp$/.test(url.pathname);
+ if(url.protocol!=='https:'||(!allowedSachi&&!allowedDiscovery))fail(503,'master_asset_source_invalid');
  let res;
  try{res=await request(url.toString(),{redirect:'error',signal:AbortSignal.timeout(15000)});}
  catch{fail(503,'master_asset_source_transport');}
