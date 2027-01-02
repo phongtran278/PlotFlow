@@ -3992,11 +3992,11 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
 }
 
 .poster-unit-info .unit-info-card[data-price-layout="stack"][data-price-count="4"] .price-grid {
-  gap: 6px !important;
+  gap: 6px;
 }
 
 .poster-unit-info .unit-info-card[data-price-layout="stack"][data-price-count="4"] .price-box {
-  padding-block: 4px !important;
+  padding-block: 4px;
 }
 
 .poster-unit-info .unit-info-card[data-price-layout="bottom"] {
@@ -4008,9 +4008,9 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   grid-template-rows: repeat(3, auto);
   align-content: center;
-  row-gap: 10px !important;
+  row-gap: 10px;
   column-gap: 16px !important;
-  margin: 0 !important;
+  margin: 0;
 }
 
 .poster-unit-info .unit-info-card[data-price-layout="bottom"] .price-grid {
@@ -4022,7 +4022,7 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
 .poster-unit-info .unit-info-card[data-price-layout="bottom"] .unit-note {
   grid-area: 5 / 1 / 6 / -1;
   text-align: center;
-  font-size: 8px !important;
+  font-size: 8px;
 }
 
 .poster-unit-info .unit-info-card[data-price-layout="grid"] {
@@ -4060,15 +4060,15 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
 .poster-unit-info .unit-info-card[data-single-price] .unit-spec-tabs {
   grid-template-rows: repeat(3, auto);
   align-content: center;
-  row-gap: 10px !important;
-  margin: 0 !important;
+  row-gap: 10px;
+  margin: 0;
 }
 
 .poster-unit-info .unit-info-card[data-single-price] .price-box {
-  display: flex !important;
-  flex-direction: row !important;
+  display: flex;
+  flex-direction: row;
   align-items: center !important;
-  justify-content: space-between !important;
+  justify-content: space-between;
   gap: 14px !important;
   padding-inline: 18px !important;
 }
@@ -4076,7 +4076,7 @@ body.plotflow-zen-mode .focus-deck { background:rgba(246,248,251,.94); }
 .poster-unit-info .unit-info-card[data-single-price] .price-label {
   font-size: clamp(12.5px, calc(var(--pf-price-label-size) * 1.35), 15.5px) !important;
   text-align: left !important;
-  line-height: 1.25 !important;
+  line-height: 1.25;
   white-space: normal;
   max-width: 48%;
 }
