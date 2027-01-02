@@ -63,6 +63,31 @@ export function assertUniqueUnitCodes(units) {
   return units;
 }
 
+function isExplicitlyHiddenRow(row) {
+  if (!row || typeof row !== "object") return false;
+  for (const [rawKey, rawVal] of Object.entries(row)) {
+    const key = String(rawKey || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[Đđ]/g, "D").toUpperCase().trim();
+    if (key === "HIEN THI" || key === "HIENTHI" || key === "TRANG THAI" || key === "STATUS") {
+      const val = String(rawVal || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[Đđ]/g, "D").toUpperCase().trim();
+      if (val === "AN" || val === "HIDE" || val === "HIDDEN" || val === "FALSE" || val === "0") return true;
+    }
+  }
+  return false;
+}
+
+function sheetToVisibleRows(worksheet, XLSX, { range, raw } = {}) {
+  const rowMeta = Array.isArray(worksheet?.["!rows"]) ? worksheet["!rows"] : null;
+  const decodedRange = range || (worksheet?.["!ref"] ? XLSX.utils.decode_range(worksheet["!ref"]) : null);
+  const options = { defval: "", ...(decodedRange ? { range: decodedRange } : {}) };
+  if (raw !== undefined) options.raw = raw;
+  const rows = XLSX.utils.sheet_to_json(worksheet, options);
+  return rows.filter((row) => {
+    if (rowMeta && typeof row?.__rowNum__ === "number" && rowMeta[row.__rowNum__]?.hidden) return false;
+    if (isExplicitlyHiddenRow(row)) return false;
+    return true;
+  });
+}
+
 export async function parseCSV(text, mapRow = normalizeRow, { findHeader, raw = false } = {}) {
   const XLSX = await import("xlsx");
   const workbook = XLSX.read(text, { type: "string", raw });
@@ -74,7 +99,7 @@ export async function parseCSV(text, mapRow = normalizeRow, { findHeader, raw = 
     range: { ...range, e: { ...range.e, r: Math.min(range.e.r, range.s.r + 9) } },
   }));
   if (firstRow >= 0) range.s.r += firstRow;
-  return XLSX.utils.sheet_to_json(worksheet, { defval: "", range }).map(mapRow).filter((unit) => unit.unitCode);
+  return sheetToVisibleRows(worksheet, XLSX, { range }).map(mapRow).filter((unit) => unit.unitCode);
 }
 
 export function parseWorkbookUnits(workbook, XLSX, mapRow = normalizeRow) {
@@ -88,7 +113,7 @@ export function parseWorkbookUnits(workbook, XLSX, mapRow = normalizeRow) {
   for (const sheetName of orderedNames) {
     const worksheet = workbook.Sheets[sheetName];
     if (!worksheet) continue;
-    const rows = XLSX.utils.sheet_to_json(worksheet, { defval: "", raw: false });
+    const rows = sheetToVisibleRows(worksheet, XLSX, { raw: false });
     const units = rows.map(mapRow).filter((unit) => unit.unitCode);
     if (units.length > best.units.length) best = { units, sheetName };
     if (preferred.includes(normalizedName(sheetName)) && units.length) return { units: assertUniqueUnitCodes(units), sheetName };

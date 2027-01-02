@@ -37,7 +37,7 @@ import CollaboratorCursors, { useCollaboratorCursors } from "./components/Collab
 import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components/UnitPresence.jsx";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
 import DetailUnitSelection from "./components/DetailUnitSelection.jsx";
-import PriceLayoutPreview from "./components/PriceLayoutPreview.jsx";
+import PriceConfigPanel from "./components/PriceConfigPanel.jsx";
 import UnitReviewBar from "./components/UnitReviewBar.jsx";
 import AssetChip from "./components/AssetChip.jsx";
 import AssetPicker from "./components/AssetPicker";
@@ -829,7 +829,6 @@ function InventoryWorkspace() {
 
   return (
     <DetailWorkspaceFrame data-detail-inventory={inventoryId} ref={collaborationWorkspaceRef}>
-      {freestyleAllowed && <FreestyleUnitDialog units={sheetUnits} houses={houseCatalog} amenities={amenityCatalog} onSave={saveFreestyleUnit} onRemove={removeFreestyleUnit} />}
       <CollaboratorCursors connection={cursorConnection} surface="workspace" surfaceRef={collaborationWorkspaceRef}
         localSurfaces={[assetPickerType || cursorSurface]} participants={participants} />
       <dialog ref={issuesDialogRef} className="unit-review-dialog" aria-label={uiText("Vấn đề bản đồ")}>
@@ -864,9 +863,6 @@ function InventoryWorkspace() {
         {workspaceDesignEnabled ? <>
           <div className="pf-detail-source-entry">
             <small>{connectionLabel}{activeDataset ? " · " + selectableUnits.length + " " + uiText("căn") : ""}</small>
-            {freestyleAllowed && <div className="pf-detail-source-actions">
-              <FreestyleUnitButton disabled={isExporting || Boolean(fineTuneUnitCode)} />
-            </div>}
           </div>
           <InventorySourceDialog scope={inventoryLabel}>{sheetConnection}</InventorySourceDialog>
         </> : sheetConnection}
@@ -1008,8 +1004,6 @@ function InventoryWorkspace() {
                   />
                 )}
                 {unitPresence}
-                {selectedUnit && !isLayoutEditing && <ArtworkVersions projectId={projectId} code={selectedCode} inventoryId={inventoryId}
-                  readSnapshot={readArtworkVersion} capture={() => renderArtworkVersion(selectedUnit)} exporting={isExporting || sourceClass === "loading"} disabled={pricePreviewCount > 0} />}
                 {!isLayoutEditing && (
                   <div className="preview-zoom-controls">
                     <button type="button" onClick={fitPreview}>{uiText("Fit")}</button>
@@ -1083,8 +1077,14 @@ function InventoryWorkspace() {
               {selectedUnit && !isLayoutEditing && (
                 <DetailWorkspaceInspector>
                   <WorkspaceInspectorHeading code={selectedUnit.unitCode}/>
-                  {!isVgpDetail && <PriceLayoutPreview count={pricePreviewCount} onChange={setPricePreviewCount} />}
-                  <p className="dock-profile-status">{profileStatus}</p>
+                  {!isVgpDetail && (
+                    <PriceConfigPanel
+                      unit={previewUnit}
+                      pricePreviewCount={pricePreviewCount}
+                      onChangePricePreviewCount={setPricePreviewCount}
+                      disabled={isExporting}
+                    />
+                  )}
                   <details className="dock-unit-profile" key={selectedCode} onToggle={(event) => {
                     setReviewedProfileCode(event.currentTarget.open ? selectedCode : null);
                   }}>

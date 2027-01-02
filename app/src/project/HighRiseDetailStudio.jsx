@@ -8,7 +8,7 @@ import {DesignActions,applyDesign,updatePoster} from './WorkspaceDesign.jsx';
 import {useViewportPan} from '../product/ViewportTools.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {PFButton,PFSelect,PFTextField} from '../design-system/PlotFlowControls.jsx';
-import {HERO_VIEWS,heroCatalogPath,heroViewsFromCatalog,heroFrameHeight} from './hero-views.mjs';
+import {HERO_VIEWS,heroCatalogPath,projectMediaCatalogPath,heroViewsFromCatalog,genericHeroViewsFromCatalog,heroFrameHeight} from './hero-views.mjs';
 import {projectHeroMapping,resolveUnitHeroView,mappedUnitsForHeroView} from './hero-view-mapping.mjs';
 import HeroPerspective,{DEFAULT_SPOTLIGHT_CONFIG,SPOTLIGHT_PRESETS,normalizeSpotlightConfig} from './HeroPerspective.jsx';
 import {WorkspaceInspectorHeading,DetailWorkspaceFrame,DetailWorkspaceSidebar,DetailWorkspaceStage,DetailWorkspaceToolbar,DetailWorkspaceCanvas,DetailWorkspaceInspector,WorkspaceUnitPicker,WorkspaceZoomControls} from '../product/WorkspaceFrames.jsx';
@@ -127,10 +127,6 @@ export function Poster({draft,assets,style,posterRef,masterUnit,master,masterRoo
  </article>
 }
 export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileName,onImport,onDownload,fileError,storageError,embedded=false,selectedId,onSelect,master,masterRoot,inventoryControls,sourceControls,status,inventoryId,design,heroMapping}){
- const artwork=projectPosterArt(model),imperia=!!artwork.header,defaultStyle=imperia?imperiaStyle:initialStyle;
- const [styleEdit,setStyleEdit]=useState(null);
- const style=styleEdit?.projectId===model.id?styleEdit.value:defaultStyle;
- const setStyle=fn=>setStyleEdit({projectId:model.id,value:typeof fn==='function'?fn(style):fn});
  const [chosen,setChosen]=useState(''),[panel,setPanel]=useState('content'),[assets,setAssets]=useState({}),[zoom,setZoom]=useState('fit'),[scale,setScale]=useState(.42),[height,setHeight]=useState(2048),[assetError,setAssetError]=useState('');
  const files=useRef({}),posterRef=useRef(null),canvasRef=useRef(null);
  const unit=rows.find(r=>r.id===(embedded?selectedId:chosen))??rows[0]??null;
@@ -139,29 +135,42 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
  const adjusted=row=>patches?.[row?.values.unit_code]?.points&&row.master?
   {...row.master,points_combined_normalized:patches[row.values.unit_code].points}:row?.master;
  const masterUnit=adjusted(unit);
- const mediaPath=heroCatalogPath(model);
+ const isIspCatalog=Boolean(heroCatalogPath(model));
+ const mediaPath=heroCatalogPath(model)||projectMediaCatalogPath(model);
  const [catalog,setCatalog]=useState(null),[catalogRetry,setCatalogRetry]=useState(0);
  const [heroSelections,setHeroSelections]=useState(()=>new Map());
  useEffect(()=>{
   if(!mediaPath||!api)return;
   const abort=new AbortController();
-  setCatalog({path:mediaPath,views:[],state:'loading'});
+  setCatalog({path:mediaPath,views:[],raw:null,state:'loading'});
   api(mediaPath,{signal:AbortSignal.any([abort.signal,AbortSignal.timeout(25000)])}).then(data=>{
-   if(!abort.signal.aborted)setCatalog({path:mediaPath,views:heroViewsFromCatalog(model,data),state:'ready'});
-  }).catch(()=>{if(!abort.signal.aborted)setCatalog({path:mediaPath,views:[],state:'error'})});
+   if(!abort.signal.aborted){
+    const views=isIspCatalog?heroViewsFromCatalog(model,data):genericHeroViewsFromCatalog(model,data);
+    setCatalog({path:mediaPath,views,raw:data,state:'ready'});
+   }
+  }).catch(()=>{if(!abort.signal.aborted)setCatalog({path:mediaPath,views:[],raw:null,state:'error'})});
   return()=>abort.abort();
- },[api,mediaPath,model,catalogRetry]);
+ },[api,mediaPath,isIspCatalog,model,catalogRetry]);
  const heroCatalog=catalog?.path===mediaPath?catalog:null;
  const heroViews=heroCatalog?.views??[];
+ const artwork=useMemo(()=>projectPosterArt(model,heroCatalog?.raw),[model,heroCatalog?.raw]);
+ const imperia=!!artwork.header,defaultStyle=imperia?imperiaStyle:initialStyle;
+ const [styleEdit,setStyleEdit]=useState(null);
+ const style=styleEdit?.projectId===model.id?styleEdit.value:defaultStyle;
+ const setStyle=fn=>setStyleEdit({projectId:model.id,value:typeof fn==='function'?fn(style):fn});
  const activeHeroMapping=useMemo(()=>projectHeroMapping(model,heroMapping),[model,heroMapping]);
- const resolveHero=(row,rowMaster)=>resolveUnitHeroView({
-  unitCode:row?.values?.unit_code,
-  masterUnit:rowMaster,
-  availableViews:heroViews,
-  mapping:activeHeroMapping,
-  manualViewKey:heroSelections.get(row?.id??'wireframe')??''
- });
- const interiorLibrary=useMemo(()=>projectInteriorLibrary(model),[model]);
+ const resolveHero=(row,rowMaster)=>{
+  const res=resolveUnitHeroView({
+   unitCode:row?.values?.unit_code,
+   masterUnit:rowMaster,
+   availableViews:heroViews,
+   mapping:activeHeroMapping,
+   manualViewKey:heroSelections.get(row?.id??'wireframe')??''
+  });
+  if(!res.asset&&!isIspCatalog&&heroViews.length)return {...res,asset:heroViews[0],mode:'auto-default'};
+  return res;
+ };
+ const interiorLibrary=useMemo(()=>projectInteriorLibrary(model,heroCatalog?.raw),[model,heroCatalog?.raw]);
  const interiorCatalog=useMemo(()=>interiorLibrary.map(item=>({id:item.id,name:item.label,src:item.url,thumbnailSrc:item.url,group:'Căn hộ mẫu'})),[interiorLibrary]);
  const defaultInteriors=useMemo(()=>({slot1:interiorLibrary[0]?.id||'',slot2:interiorLibrary[1]?.id||''}),[interiorLibrary]);
  const [interiorEdit,setInteriorEdit]=useState(null);
@@ -317,10 +326,6 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
   {id:'discount',label:'Khuyến mãi / Chiết khấu',status:hasDiscountManual?'manual':'auto',detail:hasDiscountManual?(discountConfig.mode==='hidden'?'Đang ẩn tag chiết khấu':'Áp dụng đồng loạt thủ công'):'Tự động theo từng căn trong giỏ',canReset:hasDiscountManual,onReset:()=>updateDiscount(defaultDiscount)}
  ],[code,hasContentOverride,hasHeroManual,hasFloorManual,hasLayoutManual,hasInteriorsManual,hasDiscountManual,currentHero,masterUnit,effectiveAssets.layout,interiorCatalog.length,discountConfig.mode,design,base,defaultInteriors,defaultDiscount]);
  const resetAllAuto=()=>{autoLayers.forEach(layer=>{if(layer.canReset)layer.onReset?.();});};
- const currentIndex=rows.findIndex(r=>r.id===unit?.id);
- const prevRow=currentIndex>0?rows[currentIndex-1]:null;
- const nextRow=currentIndex>=0&&currentIndex<rows.length-1?rows[currentIndex+1]:null;
- const openRow=target=>{if(!target)return;if(embedded)onSelect?.(target.id);else setChosen(target.id);};
  const normalUrl='/admin?'+new URLSearchParams({workspace:model.id,team:model.teamId,lang:'vi'});
  return <DetailWorkspaceFrame data-workspace-adapter="configured" data-detail-inventory={inventoryId||''} className={embedded?"":"pf-workspace-standalone"}>
   <DetailWorkspaceSidebar aria-label="Danh sách căn">
@@ -336,13 +341,7 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
   </DetailWorkspaceSidebar>
   <DetailWorkspaceStage className="detail-preview-stage">
    <DetailWorkspaceToolbar><div><span>COMPONENT PREVIEW</span><h2>PlotFlow Preview</h2></div>
-    <div className="stage-actions">
-     {rows.length>1&&<div className="pf-unit-stepper" role="group" aria-label="Chuyển căn nhanh">
-      <PFButton size="sm" disabled={!prevRow} title={prevRow?`Căn trước · ${prevRow.values.unit_code}`:'Đang ở căn đầu tiên'} aria-label="Căn trước" onClick={()=>openRow(prevRow)}>‹</PFButton>
-      <PFButton size="sm" disabled={!nextRow} title={nextRow?`Căn sau · ${nextRow.values.unit_code}`:'Đang ở căn cuối cùng'} aria-label="Căn sau" onClick={()=>openRow(nextRow)}>›</PFButton>
-     </div>}
-     <strong>{draft.fields.code||'Wireframe'}</strong><ImperiaAutoStatusPill unitCode={draft.fields.code} layers={autoLayers} onResetAll={resetAllAuto}/><DesignActions design={design}/><WorkspaceZoomControls scale={activeScale} onFit={()=>{setZoom('fit');if(canvasRef.current){canvasRef.current.scrollLeft=0;canvasRef.current.scrollTop=0;}}} pan={pan} onScale={value=>setZoom(boundedZoom(value))}/>
-    </div>
+    <div className="stage-actions"><strong>{draft.fields.code||'Wireframe'}</strong><ImperiaAutoStatusPill unitCode={draft.fields.code} layers={autoLayers} onResetAll={resetAllAuto}/><DesignActions design={design}/><WorkspaceZoomControls scale={activeScale} onFit={()=>{setZoom('fit');if(canvasRef.current){canvasRef.current.scrollLeft=0;canvasRef.current.scrollTop=0;}}} pan={pan} onScale={value=>setZoom(boundedZoom(value))}/></div>
    </DetailWorkspaceToolbar>
    <DetailWorkspaceCanvas>
     <div className="plotflow-poster-host" style={{display:'contents'}}>

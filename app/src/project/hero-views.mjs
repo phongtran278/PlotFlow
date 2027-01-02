@@ -14,6 +14,26 @@ export function heroCatalogPath(model){
   ?'/team-media/teams/'+model.teamId+'/projects/'+model.id:'';
 }
 
+export function projectMediaCatalogPath(model){
+ return UUID.test(model?.teamId||'')&&UUID.test(model?.id||'')
+  ?'/team-media/teams/'+model.teamId+'/projects/'+model.id:'';
+}
+
+export function genericHeroViewsFromCatalog(model,catalog){
+ const path=projectMediaCatalogPath(model);
+ if(!path||catalog?.team_id!==model.teamId||catalog.project_id!==model.id||!Array.isArray(catalog.assets))return [];
+ const isHeroAsset=a=>a?.team_id===model.teamId&&a.project_id===model.id&&UUID.test(a.id||'')&&
+  (a.category==='masterplan'||/(^|\b)(view|hero|phoi\s*canh|phối\s*cảnh|3d)/i.test(String(a.name||'')+' '+String(a.alt||'')));
+ return catalog.assets.filter(isHeroAsset).map((a,i)=>({
+  key:'media-'+a.id,
+  label:a.name||('View '+(i+1)),
+  name:a.name||('view_'+(i+1)),
+  width:a.width,
+  height:a.height,
+  url:'/v1/cms/admin'+path+'/'+a.id
+ }));
+}
+
 export function heroViewsFromCatalog(model,catalog){
  const path=heroCatalogPath(model);
  if(!path||catalog?.team_id!==model.teamId||catalog.project_id!==model.id||!Array.isArray(catalog.assets))return [];
