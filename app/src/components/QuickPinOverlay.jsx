@@ -1,6 +1,6 @@
 import { readPosterValue } from "../project/InventoryPoster.js";
 import { getActiveProjectStorage } from "../project/ProjectStorage.js";
-import { lookupAutoPin3dTarget, pinTipOffsetInBox, resolveAutoUnitPin, scalePinAroundTip } from "../data/pin3dAutoLookup.js";
+import { pinTipOffsetInBox, resolveAutoUnitPin, scalePinAroundTip } from "../data/pin3dAutoLookup.js";
 import { t as uiText } from "../i18n/language.js";
 import { useEffect, useRef, useState } from "react";
 
@@ -198,10 +198,6 @@ export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitC
     };
   }
 
-  const activeProjectId = projectId || getActiveProjectStorage().projectId;
-  const hasAutoTarget = !placementHeight && Boolean(lookupAutoPin3dTarget(unitCode, activeProjectId));
-  const isPin3dAuto = hasAutoTarget && pin?.source === "auto";
-
   return (
     <div
       className="quick-pin-overlay"
@@ -223,39 +219,6 @@ export default function QuickPinOverlay({ artboard, src, active, onPlaced, unitC
       }}
       title={active ? uiText("Kéo để đặt 3D Pin") : undefined}
     >
-      {!exportMode && hasAutoTarget && (
-        <span
-          className={`pf-pin3d-auto-tag ${isPin3dAuto ? "is-auto" : "is-manual"}`}
-          data-export-exclude="true"
-          style={{
-            position: "absolute",
-            left: "50%",
-            bottom: "calc(100% + 10px)",
-            transform: "translateX(-50%)",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "5px 14px",
-            borderRadius: 999,
-            whiteSpace: "nowrap",
-            fontSize: 21,
-            fontWeight: 700,
-            letterSpacing: "-0.01em",
-            lineHeight: 1.15,
-            pointerEvents: "none",
-            backdropFilter: "blur(10px)",
-            WebkitBackdropFilter: "blur(10px)",
-            background: isPin3dAuto ? "rgba(236, 253, 245, 0.94)" : "rgba(255, 248, 235, 0.95)",
-            color: isPin3dAuto ? "#065f46" : "#9a5400",
-            border: isPin3dAuto ? "2px solid rgba(16, 185, 129, 0.5)" : "2px solid rgba(245, 158, 11, 0.52)",
-            boxShadow: isPin3dAuto
-              ? "0 4px 14px rgba(6, 78, 59, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.85)"
-              : "0 4px 14px rgba(154, 84, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.85)",
-          }}
-        >
-          {isPin3dAuto ? "✦ Pin 3D Auto" : "✎ Pin 3D Thủ công"}
-        </span>
-      )}
       <img src={src} alt={uiText("3D pin")} draggable="false" style={{ width: "100%", height: "100%", objectFit: placementHeight ? "fill" : "contain", display: "block", pointerEvents: "none" }} />
       {active && (
         <>

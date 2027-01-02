@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import "../components/DetailAutoStatusPill.css";
 
 export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAll }) {
@@ -57,11 +58,12 @@ export default function ImperiaAutoStatusPill({ unitCode, layers = [], onResetAl
 
   return (
     <div className="pf-auto-status-host">
-      {celebrationToast && (
+      {celebrationToast && typeof document !== "undefined" && createPortal(
         <div className="pf-auto-toast" role="status" aria-live="polite" data-export-exclude="true">
           <span className="pf-auto-toast-badge" aria-hidden="true">✦</span>
           <span>{celebrationToast}</span>
-        </div>
+        </div>,
+        document.body
       )}
       <button
         ref={triggerRef}
