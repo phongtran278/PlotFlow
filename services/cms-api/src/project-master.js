@@ -13,7 +13,9 @@ const sameAsset=async (file,asset)=>file?.size===asset.bytes&&await hash(file.bo
 const workerFetch=(url,options)=>globalThis.fetch(url,options);
 export const sourceBytes=async (asset,request=workerFetch)=>{
  const url=new URL(asset.source_url);
- if(url.protocol!=='https:'||url.hostname!=='media.sachicloud.io.vn'||!/^\/store\/1080\/uploads\/2026\/10\/[A-Za-z0-9_-]+\.webp$/.test(url.pathname))fail(503,'master_asset_source_invalid');
+ const allowedSachi=url.hostname==='media.sachicloud.io.vn'&&/^\/store\/1080\/uploads\/2026\/10\/[A-Za-z0-9_-]+\.webp$/.test(url.pathname);
+ const allowedDiscovery=url.hostname==='discovery.imperiasensapark.vn'&&/^\/assets\/[A-Za-z0-9_.-]+\.webp$/.test(url.pathname);
+ if(url.protocol!=='https:'||(!allowedSachi&&!allowedDiscovery))fail(503,'master_asset_source_invalid');
  let res;
  try{res=await request(url.toString(),{redirect:'error',signal:AbortSignal.timeout(15000)});}
  catch{fail(503,'master_asset_source_transport');}
@@ -68,7 +70,8 @@ export function expandMaster(data){
 }
 export async function handleProjectMaster({request,env,repo,actor,team,project,assetId,reply,allowedMethod}){
  const row=await repo.configurationGet(actor,team,project);
- if(env?.CMS_ENV!=='staging'||project!==ISP||team!==TEAM||row.kind!=='high-rise')fail(404,'not_found');
+ const envOk=env?.CMS_ENV==='staging'||(env?.CMS_ENV==='production'&&env?.CMS_PRODUCTION_READY==='1');
+ if(!envOk||project!==ISP||team!==TEAM||row.kind!=='high-rise')fail(404,'not_found');
  const canEdit=row.can_edit===true;
  const store=azureMediaConfigured(env)?createAzureMediaStore(env):null;
  const prefix='tenants/'+team+'/projects/'+project+'/master-data/'+seed.version+'/';

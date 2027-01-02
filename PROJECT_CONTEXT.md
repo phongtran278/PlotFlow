@@ -3,7 +3,36 @@
 > Read this file first when continuing PlotFlow in a new ChatGPT conversation or a new coding session.
 > This is the project memory: product intent, visual rules, architecture principles, fragile areas, and the current working state.
 
-## Start here · Imperia Sensa Park · 2026-12-30
+## Start here · Environment Isolation & Production Handoff · 2027-01-01
+
+**Branch & Release Discipline:**
+1. All feature and fix work lands on **`qa/direct-staging-deploy`** first and deploys to Staging (`https://plotflow-ui-staging.phongtran7076.workers.dev`).
+2. After verifying on Staging, set `PLOTFLOW_APPROVED_STAGING_SHA` in GitHub environment `plotflow-production-deploy` to the exact tested 40-char SHA, fast-forward **`release/direct-production-deploy`**, and sync **`main`** via `git commit-tree` so all 3 branches stay at 0 diff.
+
+### Environment Isolation Architecture (Cost-Optimized Logical Separation)
+
+| Layer | Staging (`qa/direct-staging-deploy`) | Production (`release/direct-production-deploy`) |
+|---|---|---|
+| **UI Gateway Worker** | `plotflow-ui-staging` (`workers/staging.mjs`) | `plotflow-workspace-production` (`workers/production.mjs`) |
+| **Public / App Origin** | `https://plotflow-ui-staging.phongtran7076.workers.dev` | `https://plotflow.phongtran.tech` |
+| **CMS API Worker** | `plotflow-cms-api-staging` (`tools/configure-staging.mjs`) | `plotflow-cms-api-production` (`tools/configure-production.mjs`) |
+| **PostgreSQL Database** | `plotflow_cms_staging` (`plotflow_cms_staging_app`) | `plotflow_cms_production` (`plotflow_cms_production_app`) |
+| **Cloudflare Hyperdrive** | `plotflow-cms-staging-postgres` (`f6fdecc3...`) | `plotflow-cms-production-postgres` (`85ab74e9...`) |
+| **Azure Blob Container** | `plotflow-cms-media-staging` (`plotflowstaging`) | `plotflow-cms-media-production` (`plotflowphong`) |
+| **Access AUD Scope** | Staging Access AUD only | Production UI (`plotflow.phongtran.tech`) + CMS Admin (`cms.phongtran.tech`) AUDs |
+| **CI/CD Deploy Gate** | `deploy-staging` deploys staging workers only | `deploy-production` requires `PLOTFLOW_APPROVED_STAGING_SHA` match |
+
+- **Zero-downtime cutover flags (`plotflow-production-deploy` GitHub env vars):**
+  - `PLOTFLOW_CMS_PRODUCTION_DEPLOY=1` builds and deploys `plotflow-cms-api-production`.
+  - `PLOTFLOW_CMS_PRODUCTION_ISOLATED=1` switches `plotflow-workspace-production`'s `CMS_API` binding from `plotflow-cms-api-staging` to `plotflow-cms-api-production` once `plotflow_cms_production` DB & `plotflow-cms-media-production` container hold verified Imperia Sensa Park data.
+
+### Current Product Baseline (Live on Staging + Production + `main`)
+- **Vinhomes Saigon Park:** Auto 3D Pin (5,351 units, pixel-tip anchored), 2D Pin tip anchor (`86%`), 186 Auto Road Widths (`Lộ giới`), `Auto 7/7` checklist pill, compact flat toolbar & segmented inventory/source header.
+- **Imperia Sensa Park (High-Rise CMS):** 922 master units + 27-unit default live Google Sheet (`Giỏ hàng chung`), auto 3D hero mapping (373 visible units, crimson-red spotlight, toggleable 3D/2D red outline, `View 1` fallback for occluded units), cropped 2D floorplan with auto floor-group title & 4 architectural view directions, pixel-centered apartment layouts, direct click-to-edit on layout & interior slots, `AssetChip`/`AssetPicker` & `.campaign-control-card` parity, `Auto X/6` pill, artboard-only zoom.
+
+---
+
+## Previous Checkpoint · Imperia Sensa Park · 2026-12-30
 
 **GitHub first.** This file on [qa/direct-staging-deploy](https://github.com/phongtran278/PlotFlow/tree/qa/direct-staging-deploy) is the handoff. Check its current HEAD and any later changes before editing. Branch from that HEAD, open a PR back to staging, check CI and verify the deployed UI. Keep production untouched. Preserve later work and synced data. Section 18 records an older Home checkpoint.
 

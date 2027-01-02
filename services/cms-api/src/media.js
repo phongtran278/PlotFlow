@@ -7,7 +7,7 @@ const ADMIN='/v1/cms/admin/media', PUBLIC='/v1/cms/public/media';
 const UUID='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 export const mediaRoute=path=>path===ADMIN||new RegExp('^'+ADMIN+'/'+UUID+'$').test(path);
 export const publicMediaRoute=path=>new RegExp('^'+PUBLIC+'/'+UUID+'$').test(path);
-export const mediaEnabled=env=>env.CMS_ENV==='staging'&&env.CMS_MEDIA_ENABLED==='1'&&(!!env.CMS_MEDIA_TEST_STORE||azureMediaConfigured(env));
+export const mediaEnabled=env=>(env.CMS_ENV==='staging'||(env.CMS_ENV==='production'&&env.CMS_PRODUCTION_READY==='1'))&&env.CMS_MEDIA_ENABLED==='1'&&(!!env.CMS_MEDIA_TEST_STORE||azureMediaConfigured(env));
 const ascii=(b,o,n)=>String.fromCharCode(...b.subarray(o,o+n));
 const u24=(b,o)=>b[o]+b[o+1]*256+b[o+2]*65536;
 const validSize=(w,h)=>Number.isInteger(w)&&Number.isInteger(h)&&w>0&&h>0&&w<=1920&&h<=1920;

@@ -52,7 +52,16 @@ async function readJson(request,limit=MAX_BODY){
 }
 function revision(request){const h=request.headers.get('if-match'); if(!h)fail(428,'version_required'); const m=/^"([1-9][0-9]{0,9})"$/.exec(h); if(!m||!Number.isSafeInteger(Number(m[1]))||Number(m[1])>2147483647)fail(400,'invalid_version');return Number(m[1]);}
 function etag(entry){return {'etag':`"${entry.lock_version}"`};}
-function isAllowedCmsOrigin(origin, env){ return origin===STAGING_ORIGIN || (env?.CMS_PRODUCTION_ENABLED==='1' && origin===PRODUCTION_ORIGIN); }
+function isAllowedCmsOrigin(origin, env){
+ if(env?.CMS_ENV==='production'){
+  const adminOrigin=String(env?.CMS_PRODUCTION_ORIGIN||'').trim();
+  return origin===PRODUCTION_ORIGIN || (!!adminOrigin && origin===adminOrigin);
+ }
+ return env?.CMS_ENV==='staging' && origin===STAGING_ORIGIN;
+}
+function isCmsEnvEnabled(env){
+ return env?.CMS_ENABLED==='1' && (env?.CMS_ENV==='staging' || (env?.CMS_ENV==='production' && env?.CMS_PRODUCTION_READY==='1'));
+}
 function assertOrigin(request, env){ if(!isAllowedCmsOrigin(request.headers.get('origin'), env) || request.headers.get('sec-fetch-site')==='cross-site')fail(403,'origin_not_allowed'); }
 function allowedMethod(request,methods){if(!methods.includes(request.method))fail(405,'method_not_allowed');}
 function safeAsset(path){return /^\/admin\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path);}
@@ -60,7 +69,7 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
   return {async fetch(request,env){
     try {
       const url=new URL(request.url),path=url.pathname;
-      if(!isAllowedCmsOrigin(url.origin, env)||env.CMS_ENV!=='staging'||env.CMS_ENABLED!=='1')return reply({error:'not_found'},404);
+      if(!isAllowedCmsOrigin(url.origin, env)||!isCmsEnvEnabled(env))return reply({error:'not_found'},404);
       if(publicMediaRoute(path))return await handleMedia(request,env,await repositoryFactory(env),null,false,true);
       if(isLandingRoute(path))return await landingResponse(request,await repositoryFactory(env));
       if(isBlogRoute(path))return await blogResponse(request,await repositoryFactory(env));
@@ -113,7 +122,7 @@ export function createCms({authenticate,repositoryFactory,decodeMedia}){
       // Never infer tenant access from an unavailable authorization check.
       if(configMatch){if(configMatch[3]==='plan'&&(env.CMS_PLAN_ENABLED!=='1'||env.CMS_INVENTORY_ENABLED!=='1'||env.CMS_TEAM_MEDIA_ENABLED!=='1'||!mediaEnabled(env)))fail(404,'not_found');if(configMatch[3]==='inventory'&&env.CMS_INVENTORY_ENABLED!=='1')fail(404,'not_found');if(configUnavailable)fail(503,'configuration_unavailable');if(!configReady)fail(404,'not_found');if(!configAccess)fail(403,'configuration_forbidden');return await handleConfiguration({request,match:configMatch,repo,actor,reply,readJson,revision,etag,allowedMethod,env});}
       if(isShell){allowedMethod(request,['GET','HEAD']);if(!rights.length&&!bootstrapEligible&&!configAccess&&!teamAccessEnabled)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return asset(request,env,'/index.html');}
-      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible&&!configAccess&&!teamAccessEnabled)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return reply({environment:'staging',permissions:rights,bootstrapEligible,...(rights.length&&mediaEnabled(env)?{mediaEnabled:true}:{}),...(configAccess?{configurationEnabled:true}:{}),...(teamAccessEnabled?{teamAccessEnabled:true}:{}),...(teamMediaEnabled?{teamMediaEnabled:true}:{}),...(configUnavailable?{configurationUnavailable:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
+      if(path===ROOT+'/me'){allowedMethod(request,['GET']); if(!rights.length&&!bootstrapEligible&&!configAccess&&!teamAccessEnabled)fail(configUnavailable?503:403,configUnavailable?'configuration_unavailable':'cms_forbidden');return reply({environment:env.CMS_ENV==='production'?'production':'staging',permissions:rights,bootstrapEligible,...(rights.length&&mediaEnabled(env)?{mediaEnabled:true}:{}),...(configAccess?{configurationEnabled:true}:{}),...(teamAccessEnabled?{teamAccessEnabled:true}:{}),...(teamMediaEnabled?{teamMediaEnabled:true}:{}),...(configUnavailable?{configurationUnavailable:true}:{}),...(rights.length&&repo.projectsReady&&await repo.projectsReady()?{projectsEnabled:true}:{}),...(rights.length&&repo.landingsReady&&await repo.landingsReady()?{pagesEnabled:true}:{})});}
       if(path===ROOT+'/bootstrap'){
         allowedMethod(request,['POST']);if(!bootstrapEligible)fail(403,'bootstrap_forbidden');
         await repo.bootstrap(actor);return reply({ok:true},201);
