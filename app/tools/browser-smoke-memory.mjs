@@ -788,8 +788,12 @@ try {
   results.amenityAutoReset = { unit: "AS83-32", primary: "Little Hong Kong", secondary: "Global Village", resetSurvivesReload: true };
 
   // The same real unit code can be imported into two separate poster inventories.
-  const floorInput = poster.getByRole("combobox", { name: "Số tầng", exact: true });
-  await floorInput.selectOption("3");
+  // AS83-32 has a verified planning floor count (4 floors) auto-resolved without a manual dropdown.
+  const posterFloors = poster.locator(".spec-tab-row").filter({ hasText: "SỐ TẦNG" });
+  await posterFloors.getByText("4", { exact: true }).waitFor();
+  if (await poster.getByRole("combobox", { name: "Số tầng", exact: true }).count()) {
+    throw Error("Auto-resolved planning floors should not render a manual dropdown");
+  }
   const openLotMap = detail.locator(".plotflow-locator-simple__edit");
   try {
     await openLotMap.click();
@@ -843,7 +847,8 @@ try {
   await setup.getByRole("checkbox", { name: "AS83-32", exact: true }).check();
   await detail.getByRole("button", { name: "Mở 1 căn", exact: true }).click();
   await poster.getByText("9.123", { exact: true }).waitFor({ state: "visible" });
-  if (await floorInput.inputValue() !== "3") throw Error("Confirmed floors should be shared across inventories");
+  await posterFloors.getByText("4", { exact: true }).waitFor();
+  await posterRoadWidth.getByText("18.5M", { exact: true }).waitFor();
   await whiteLogo.waitFor({ state: "visible" });
   await poster.locator('.campaign-artwork-item img[src$="/hotdeal.png"]').waitFor({ state: "visible" });
   if (await earlyMoveInBadge.count()) throw Error("VOS in the common Sheet should not turn on the exclusive poster badge");
