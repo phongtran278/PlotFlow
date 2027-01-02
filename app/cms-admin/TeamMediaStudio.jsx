@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {canonicalCanvasWebP} from './canvas-webp.mjs';
 
 const MEDIA_ROOT='/v1/cms/admin/team-media';
+const DEFAULT_TEAM='b568beb3-7c11-4ae2-8abf-46325270ac38';
 const CATEGORIES=['masterplan','floorplan','gallery','document','other'];
 
 const uploadError=(code,vi)=>{
@@ -33,10 +34,10 @@ async function optimize(file){
  }finally{bitmap.close();}
 }
 
-export default function TeamMediaStudio({lang,api,onBusyChange}){
+export default function TeamMediaStudio({lang,api,onBusyChange,embedded=false,teamId='',projectId='',projectName=''}){
  const vi=lang==='vi',t=(en,v)=>vi?v:en;
  const catLabel=c=>({masterplan:t('Masterplan','Mặt bằng tổng thể'),floorplan:t('Floorplan','Mặt bằng tầng/căn'),gallery:t('Gallery','Thư viện ảnh'),document:t('Document','Tài liệu'),other:t('Other','Khác')}[c]||c);
- const [teams,setTeams]=useState([]),[team,setTeam]=useState(''),[projects,setProjects]=useState([]),[project,setProject]=useState('');
+ const [teams,setTeams]=useState([]),[team,setTeam]=useState(teamId),[projects,setProjects]=useState([]),[project,setProject]=useState(projectId);
  const [data,setData]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [file,setFile]=useState(null),[fileKey,setFileKey]=useState(0),[name,setName]=useState(''),[alt,setAlt]=useState(''),[category,setCategory]=useState('masterplan'),[filter,setFilter]=useState('');
 
@@ -46,11 +47,21 @@ export default function TeamMediaStudio({lang,api,onBusyChange}){
   setTeam(tid);setProject('');setProjects([]);setData(null);
   if(!tid)return;
   const r=await api(`/configuration/teams/${tid}/projects`);
-  setProjects(r.projects||[]);
-  if(r.projects?.length===1){setProject(r.projects[0].id);await loadMedia(tid,r.projects[0].id);}
+  const list=r.projects||[];
+  setProjects(list);
+  if(list.length){setProject(list[0].id);await loadMedia(tid,list[0].id);}
  };
 
- useEffect(()=>{let active=true;api('/configuration/teams').then(async r=>{if(!active)return;setTeams(r.teams||[]);if(r.teams?.length===1){await loadProjects(r.teams[0].id);}}).catch(e=>active&&setError(e.message));return()=>{active=false;};},[]);
+ useEffect(()=>{
+  let active=true;
+  if(embedded){
+   setTeam(teamId);setProject(projectId);setError('');setNotice('');
+   if(teamId&&projectId)loadMedia(teamId,projectId).catch(e=>active&&setError(uploadError(e.message,vi)));
+   return()=>{active=false;};
+  }
+  api('/configuration/teams').then(async r=>{if(!active)return;const list=r.teams||[];setTeams(list);if(list.length){const preferred=list.find(x=>x.id===DEFAULT_TEAM)||list[0];await loadProjects(preferred.id);}}).catch(e=>active&&setError(e.message));
+  return()=>{active=false;};
+ },[embedded,teamId,projectId]);
 
  const upload=e=>{
   e.preventDefault();
@@ -88,36 +99,15 @@ export default function TeamMediaStudio({lang,api,onBusyChange}){
  const shown=(data?.assets||[]).filter(a=>(a.name+' '+a.alt+' '+a.category).toLowerCase().includes(filter.toLowerCase()));
  const mb=bytes=>(bytes/(1024*1024)).toFixed(bytes>0&&bytes<104858?2:1);
 
- return <div className="cfg-studio team-media">
-  <p className="subtitle">{t('Private WebP assets isolated by team and project with enforced storage quotas. Not exposed publicly.','Kho ảnh WebP riêng biệt theo từng team và dự án với hạn mức dung lượng. Không công khai ra bên ngoài.')}</p>
-  {error&&<p role="alert" className="alert">{error}</p>}
-  {notice&&<p role="status" className="success">{notice}</p>}
-  <div className="cfg-layout">
-   <section className="panel cfg-sidebar">
-    <h2>{t('Select workspace','Chọn dự án')}</h2>
-    <label>{t('Team','Team')}
-     <select aria-label={t('Team','Team')} value={team} disabled={busy} onChange={e=>void wrap(()=>loadProjects(e.target.value))}>
-      <option value="">{t('Choose team','Chọn team')}</option>
-      {teams.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
-     </select>
-    </label>
-    {team&&<label>{t('Project','Dự án')}
-     <select aria-label={t('Project','Dự án')} value={project} disabled={busy} onChange={e=>{const pid=e.target.value;setProject(pid);void wrap(()=>loadMedia(team,pid));}}>
-      <option value="">{t('Choose project','Chọn dự án')}</option>
-      {projects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.code}</option>)}
-     </select>
-    </label>}
-   </section>
-
-   {team&&project&&<section className="panel cfg-detail media-library">
+ const panel=team&&project&&<section className={(embedded?'team-media-embedded':'panel cfg-detail')+' media-library'}>
     <div className="section-head">
-     <h2>{projects.find(x=>x.id===project)?.name}</h2>
+     <h2>{embedded?t('Project media library','Kho ảnh của dự án'):projects.find(x=>x.id===project)?.name}</h2>
      <button type="button" disabled={busy} onClick={()=>void wrap(()=>loadMedia(team,project))}>{t('Refresh','Làm mới')}</button>
     </div>
     {data&&<>
      <div className="quota-summary">
-      <div><strong>{data.quota.team_assets} / {data.quota.max_assets}</strong><span>{t('Team assets','Ảnh của team')}</span></div>
-      <div><strong>{mb(data.quota.team_bytes)} / {mb(data.quota.max_bytes)} MB</strong><span>{t('Team storage','Dung lượng team')}</span></div>
+      <div><strong>{data.quota.team_assets} / {data.quota.max_assets}</strong><span>{t('Workspace assets','Tổng số ảnh')}</span></div>
+      <div><strong>{mb(data.quota.team_bytes)} / {mb(data.quota.max_bytes)} MB</strong><span>{t('Storage used','Dung lượng đã dùng')}</span></div>
       <div><strong>{data.quota.project_assets} / {data.quota.max_project_assets}</strong><span>{t('Project assets','Ảnh dự án')}</span></div>
      </div>
      {!data.can_write&&<p className="small">{t('Read-only access for this project.','Bạn chỉ có quyền xem media của dự án này.')}</p>}
@@ -136,7 +126,7 @@ export default function TeamMediaStudio({lang,api,onBusyChange}){
         {CATEGORIES.map(c=><option key={c} value={c}>{catLabel(c)}</option>)}
        </select>
       </label>
-      <p className="small">{t('Converted to WebP (max 1920 px, 3 MB). Stored under isolated team/project prefix.','Tối ưu sang WebP (tối đa 1920 px, 3 MB). Lưu riêng theo team và dự án.')}</p>
+      <p className="small">{t('Converted to WebP (max 1920 px, 3 MB). Stored privately per project.','Tối ưu sang WebP (tối đa 1920 px, 3 MB). Lưu riêng tư theo từng dự án.')}</p>
       <button className="primary" disabled={busy||!file} type="submit">{busy?t('Uploading…','Đang tải…'):t('Upload project asset','Tải ảnh dự án')}</button>
      </form>}
      <label>{t('Filter by name or category','Tìm theo tên hoặc danh mục')}
@@ -156,7 +146,31 @@ export default function TeamMediaStudio({lang,api,onBusyChange}){
      </div>
      {!shown.length&&<p>{t('No project assets yet.','Chưa có ảnh nào trong dự án.')}</p>}
     </>}
-   </section>}
+   </section>;
+
+ if(embedded)return <div className="team-media">{error&&<p role="alert" className="alert">{error}</p>}{notice&&<p role="status" className="success">{notice}</p>}{panel}</div>;
+
+ return <div className="cfg-studio team-media">
+  <p className="subtitle">{t('Private WebP assets per project with enforced storage quotas. Not exposed publicly.','Kho ảnh WebP riêng tư theo từng dự án với hạn mức dung lượng. Không công khai ra bên ngoài.')}</p>
+  {error&&<p role="alert" className="alert">{error}</p>}
+  {notice&&<p role="status" className="success">{notice}</p>}
+  <div className="cfg-layout">
+   <section className="panel cfg-sidebar">
+    <h2>{t('Select workspace','Chọn dự án')}</h2>
+    <label>{t('Team','Team')}
+     <select aria-label={t('Team','Team')} value={team} disabled={busy} onChange={e=>void wrap(()=>loadProjects(e.target.value))}>
+      <option value="">{t('Choose team','Chọn team')}</option>
+      {teams.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
+     </select>
+    </label>
+    {team&&<label>{t('Project','Dự án')}
+     <select aria-label={t('Project','Dự án')} value={project} disabled={busy} onChange={e=>{const pid=e.target.value;setProject(pid);void wrap(()=>loadMedia(team,pid));}}>
+      <option value="">{t('Choose project','Chọn dự án')}</option>
+      {projects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.code}</option>)}
+     </select>
+    </label>}
+   </section>
+   {panel}
   </div>
  </div>;
 }

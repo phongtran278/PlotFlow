@@ -126,7 +126,7 @@ await page.getByText('Configuration saved.').waitFor();
 assert.equal(configDraft.lock_version,7);
 tenantOnly=true;await page.reload();await page.getByRole('heading',{name:'Project configuration'}).waitFor();
 assert.equal(await page.getByRole('navigation').getByRole('button',{name:'Content records'}).count(),0);
-await page.getByLabel('Team',{exact:true}).selectOption(cfgTeam);await page.getByRole('button',{name:/Config fixture/}).click();await page.getByRole('button',{name:'Views',exact:true}).click();assert.equal(await page.getByRole('checkbox',{name:'Dãy',exact:true}).first().isChecked(),true);
+await page.getByRole('button',{name:/Config fixture/}).click();await page.getByRole('button',{name:'Views',exact:true}).click();assert.equal(await page.getByRole('checkbox',{name:'Dãy',exact:true}).first().isChecked(),true);
 await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 await page.setViewportSize({width:1280,height:800});
 await page.getByLabel('Project name',{exact:true}).fill('Copied fixture');

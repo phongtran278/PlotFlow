@@ -36,3 +36,11 @@
 .cfg-blueprint{border:1px solid var(--pf-line);border-radius:var(--pf-radius-card);padding:var(--pf-space-3);margin:var(--pf-space-3) 0;min-width:0;overflow-wrap:anywhere}
 .cfg-blueprint ol{display:flex;flex-direction:column;gap:var(--pf-space-1);margin:var(--pf-space-2) 0;padding-inline-start:var(--pf-space-6)}
 .cfg-blueprint p{margin:var(--pf-space-1-5) 0 0}
+.nav-secondary{margin-top:12px;padding-top:12px;border-top:1px solid var(--pf-line);display:grid;gap:4px}
+.nav-secondary button{font-size:13px;color:var(--pf-muted);padding:7px 12px}
+.nav-secondary button.selected{color:var(--pf-brand-accent)}
+.nav-divider{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--pf-muted);padding:0 12px 4px}
+.cfg-advanced{margin-top:18px;padding-top:12px;border-top:1px solid var(--pf-line);font-size:13px}
+.cfg-advanced summary{cursor:pointer;color:var(--pf-muted);font-weight:500;padding:4px 0}
+.cfg-advanced[open] summary{margin-bottom:10px}
+.team-media-embedded{margin-top:12px}
