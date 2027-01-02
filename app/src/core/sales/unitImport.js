@@ -75,10 +75,12 @@ function isExplicitlyHiddenRow(row) {
   return false;
 }
 
-function sheetToVisibleRows(worksheet, XLSX, { range, raw = false } = {}) {
+function sheetToVisibleRows(worksheet, XLSX, { range, raw } = {}) {
   const rowMeta = Array.isArray(worksheet?.["!rows"]) ? worksheet["!rows"] : null;
   const decodedRange = range || (worksheet?.["!ref"] ? XLSX.utils.decode_range(worksheet["!ref"]) : null);
-  const rows = XLSX.utils.sheet_to_json(worksheet, { defval: "", raw, ...(decodedRange ? { range: decodedRange } : {}) });
+  const options = { defval: "", ...(decodedRange ? { range: decodedRange } : {}) };
+  if (raw !== undefined) options.raw = raw;
+  const rows = XLSX.utils.sheet_to_json(worksheet, options);
   return rows.filter((row) => {
     if (rowMeta && typeof row?.__rowNum__ === "number" && rowMeta[row.__rowNum__]?.hidden) return false;
     if (isExplicitlyHiddenRow(row)) return false;
