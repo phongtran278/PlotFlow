@@ -391,6 +391,51 @@ export function useProjectSalesInventory({
   }, [connectedSheetUrl, restoredWorkspace, sheetHistory, projectId, inventoryId, usesCommonSheetHistory, storage, inventoryLinkDomain]);
 
   useEffect(() => {
+    if (!connectedSheetUrl) return;
+    let active = true;
+    let controller = null;
+    const poll = async () => {
+      if (!active || sourceBusyRef.current || document.visibilityState !== "visible") return;
+      controller = new AbortController();
+      sourceBusyRef.current = true;
+      try {
+        const { units: importedUnits, displayName } = await fetchSheetData(connectedSheetUrl, controller.signal);
+        if (!active || controller.signal.aborted) return;
+        const currentUnits = salesSource.sheet?.units || [];
+        if (JSON.stringify(importedUnits) === JSON.stringify(currentUnits)) return;
+        const resolvedTab = matchingSheetTab(sheetDirectory, connectedSheetUrl)?.name
+          || salesSource.sheet?.tabName
+          || sheetTabNameFromExport(displayName);
+        commitSalesSource({
+          ...salesSource,
+          active: "sheet",
+          sheet: { url: connectedSheetUrl, label: displayName, tabName: resolvedTab, units: importedUnits, updatedAt: Date.now() },
+        });
+        onKeepImportedCodes(new Set(importedUnits.map((unit) => unit.unitCode)));
+        setMessage(uiText("Đã tự động cập nhật giỏ hàng mới từ Google Sheet."));
+      } catch {
+        // Silent background check: never interrupt the active workspace on transient network hiccups.
+      } finally {
+        sourceBusyRef.current = false;
+        controller = null;
+      }
+    };
+    const interval = window.setInterval(() => { void poll(); }, 60000);
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const lastUpdated = Number(salesSource.sheet?.updatedAt || 0);
+      if (Date.now() - lastUpdated >= 20000) void poll();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      controller?.abort();
+    };
+  }, [connectedSheetUrl, salesSource, sheetDirectory, projectId, inventoryId]);
+
+  useEffect(() => {
     window.dispatchEvent(new CustomEvent(SALES_EVENT, {
       detail: { projectId, inventoryId, units: overviewSalesUnits(salesSource, unitProfiles, extraUnits), status: connectionState, source: salesSource.active },
     }));
