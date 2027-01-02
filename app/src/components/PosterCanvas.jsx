@@ -354,7 +354,7 @@ export default function PosterCanvas({
               onSelectUnit={props.onSelectPin3dUnit}
             />
           )}
-          <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} onPlaced={() => setQuickPinMode(false)} unitCode={unit?.posterCode || unit?.unitCode} projectId={props.projectId} />
+          <QuickPinOverlay artboard={posterTarget} src={effectivePinSrc} active={!isEditing && quickPinMode} onPlaced={() => setQuickPinMode(false)} unitCode={unit?.posterCode || unit?.unitCode} projectId={props.projectId} exportMode={Boolean(props.exportMode)} />
           <PolicyImageOverlay handover={unit?.handover} exportImage={props.policyExportImage} />
         </>,
         posterTarget
