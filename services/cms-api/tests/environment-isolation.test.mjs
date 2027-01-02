@@ -55,3 +55,17 @@ test('production Azure media store targets only the isolated production containe
     'https://plotflowphong.blob.core.windows.net/plotflow-cms-media-production/images/' + UUID + '.webp'
   );
 });
+
+
+test('staging CMS rejects production origins even with a stale compatibility flag', async () => {
+  const repo = { publicList: async () => [], permissions: async () => ['owner'], hasOwner: async () => true, list: async () => [] };
+  const api = createCms({
+    authenticate: async () => ({ id: 'u1', email: 'owner@example.invalid' }),
+    repositoryFactory: async () => repo,
+  });
+  const env = { ...prodEnv, CMS_ENV: 'staging', CMS_PRODUCTION_ENABLED: '1' };
+  const request = origin => new Request(origin + '/v1/cms/admin/me', { headers: { 'Cf-Access-Jwt-Assertion': 'ok' } });
+  assert.equal((await api.fetch(request(STAGING_ORIGIN), env)).status, 200);
+  assert.equal((await api.fetch(request(PRODUCTION_ORIGIN), env)).status, 404);
+  assert.equal((await api.fetch(request('https://cms.phongtran.tech'), env)).status, 404);
+});
