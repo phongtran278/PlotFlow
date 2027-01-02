@@ -37,7 +37,7 @@ import CollaboratorCursors, { useCollaboratorCursors } from "./components/Collab
 import UnitPresence, { getPresenceActivity, useUnitPresence } from "./components/UnitPresence.jsx";
 import FloorplanFineTune, { DEFAULT_FLOORPLAN_VIEW } from "./components/FloorplanFineTune";
 import DetailUnitSelection from "./components/DetailUnitSelection.jsx";
-import PriceLayoutPreview from "./components/PriceLayoutPreview.jsx";
+import PriceConfigPanel from "./components/PriceConfigPanel.jsx";
 import UnitReviewBar from "./components/UnitReviewBar.jsx";
 import AssetChip from "./components/AssetChip.jsx";
 import AssetPicker from "./components/AssetPicker";
@@ -1077,7 +1077,14 @@ function InventoryWorkspace() {
               {selectedUnit && !isLayoutEditing && (
                 <DetailWorkspaceInspector>
                   <WorkspaceInspectorHeading code={selectedUnit.unitCode}/>
-                  {!isVgpDetail && <PriceLayoutPreview count={pricePreviewCount} onChange={setPricePreviewCount} />}
+                  {!isVgpDetail && (
+                    <PriceConfigPanel
+                      unit={previewUnit}
+                      pricePreviewCount={pricePreviewCount}
+                      onChangePricePreviewCount={setPricePreviewCount}
+                      disabled={isExporting}
+                    />
+                  )}
                   <details className="dock-unit-profile" key={selectedCode} onToggle={(event) => {
                     setReviewedProfileCode(event.currentTarget.open ? selectedCode : null);
                   }}>
