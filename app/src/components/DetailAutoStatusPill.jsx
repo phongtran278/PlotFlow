@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { evaluateDetailAutoStatus, resetAllUnitsToAuto, resetDetailLayerToAuto } from "../data/detailAutoStatus.js";
 import { getActiveProjectStorage } from "../project/ProjectStorage.js";
 import { t as uiText } from "../i18n/language.js";
@@ -135,11 +136,12 @@ export default function DetailAutoStatusPill({
 
   return (
     <div className="pf-auto-status-host">
-      {celebrationToast && (
+      {celebrationToast && typeof document !== "undefined" && createPortal(
         <div className="pf-auto-toast" role="status" aria-live="polite" data-export-exclude="true">
           <span className="pf-auto-toast-badge" aria-hidden="true">✦</span>
           <span>{celebrationToast}</span>
-        </div>
+        </div>,
+        document.body
       )}
       <button
         ref={triggerRef}
