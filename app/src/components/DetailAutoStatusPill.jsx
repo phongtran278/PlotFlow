@@ -103,24 +103,10 @@ export default function DetailAutoStatusPill({
     const confirmed = window.confirm(
       "Dọn sạch toàn bộ bản ghi chỉnh tay cũ của dự án và đặt lại tất cả các căn về Auto 100%?\n\n"
       + "• Giỏ hàng, giá bán và chính sách bán hàng được giữ nguyên.\n"
-      + "• Hệ thống sẽ tự tải sẵn 1 file JSON dự phòng về máy trước khi dọn.\n"
-      + "• Sau khi dọn xong, bấm nút Lưu / Lưu tất cả để đồng bộ lên cloud."
+      + "• Bản trên cloud chưa bị ghi đè cho tới khi bạn bấm Lưu tất cả (nếu đổi ý chỉ cần F5 hoặc bấm Bỏ thay đổi)."
     );
     if (!confirmed) return;
-    const result = resetAllUnitsToAuto({ storage: getActiveProjectStorage(), projectId });
-    if (result?.backup) {
-      try {
-        const blob = new Blob([JSON.stringify(result.backup, null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `plotflow-auto-reset-backup-${projectId || "project"}-${new Date().toISOString().slice(0, 10)}.json`;
-        a.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-      } catch {
-        // Ignore download failure in restricted environments
-      }
-    }
+    resetAllUnitsToAuto({ storage: getActiveProjectStorage(), projectId });
     setRevision((count) => count + 1);
     setJustResetProject(true);
     window.setTimeout(() => setJustResetProject(false), 4000);
@@ -198,9 +184,9 @@ export default function DetailAutoStatusPill({
             type="button"
             className="pf-auto-reset-all"
             onClick={handleResetWholeProject}
-            title="Dọn sạch bản ghi chỉnh tay cũ của toàn bộ các căn về Auto (giữ nguyên giỏ hàng & chính sách, tự tải backup JSON)"
+            title="Dọn sạch bản ghi chỉnh tay cũ của toàn bộ các căn về Auto (giữ nguyên giỏ hàng & chính sách; chỉ lưu lên cloud khi bạn bấm Lưu tất cả)"
           >
-            {justResetProject ? "✓ Đã dọn toàn dự án về Auto · Hãy bấm Lưu tất cả" : "🧹 Dọn sạch toàn dự án về Auto (có backup)"}
+            {justResetProject ? "✓ Đã dọn toàn dự án về Auto · Hãy bấm Lưu tất cả" : "🧹 Dọn sạch toàn dự án về Auto"}
           </button>
           <p>
             {status.allAuto
