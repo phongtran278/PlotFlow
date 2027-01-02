@@ -317,6 +317,10 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
   {id:'discount',label:'Khuyến mãi / Chiết khấu',status:hasDiscountManual?'manual':'auto',detail:hasDiscountManual?(discountConfig.mode==='hidden'?'Đang ẩn tag chiết khấu':'Áp dụng đồng loạt thủ công'):'Tự động theo từng căn trong giỏ',canReset:hasDiscountManual,onReset:()=>updateDiscount(defaultDiscount)}
  ],[code,hasContentOverride,hasHeroManual,hasFloorManual,hasLayoutManual,hasInteriorsManual,hasDiscountManual,currentHero,masterUnit,effectiveAssets.layout,interiorCatalog.length,discountConfig.mode,design,base,defaultInteriors,defaultDiscount]);
  const resetAllAuto=()=>{autoLayers.forEach(layer=>{if(layer.canReset)layer.onReset?.();});};
+ const currentIndex=rows.findIndex(r=>r.id===unit?.id);
+ const prevRow=currentIndex>0?rows[currentIndex-1]:null;
+ const nextRow=currentIndex>=0&&currentIndex<rows.length-1?rows[currentIndex+1]:null;
+ const openRow=target=>{if(!target)return;if(embedded)onSelect?.(target.id);else setChosen(target.id);};
  const normalUrl='/admin?'+new URLSearchParams({workspace:model.id,team:model.teamId,lang:'vi'});
  return <DetailWorkspaceFrame data-workspace-adapter="configured" data-detail-inventory={inventoryId||''} className={embedded?"":"pf-workspace-standalone"}>
   <DetailWorkspaceSidebar aria-label="Danh sách căn">
@@ -332,7 +336,13 @@ export default function HighRiseDetailStudio({api,model,rows,inventoryBusy,fileN
   </DetailWorkspaceSidebar>
   <DetailWorkspaceStage className="detail-preview-stage">
    <DetailWorkspaceToolbar><div><span>COMPONENT PREVIEW</span><h2>PlotFlow Preview</h2></div>
-    <div className="stage-actions"><strong>{draft.fields.code||'Wireframe'}</strong><ImperiaAutoStatusPill unitCode={draft.fields.code} layers={autoLayers} onResetAll={resetAllAuto}/><DesignActions design={design}/><WorkspaceZoomControls scale={activeScale} onFit={()=>{setZoom('fit');if(canvasRef.current){canvasRef.current.scrollLeft=0;canvasRef.current.scrollTop=0;}}} pan={pan} onScale={value=>setZoom(boundedZoom(value))}/></div>
+    <div className="stage-actions">
+     {rows.length>1&&<div className="pf-unit-stepper" role="group" aria-label="Chuyển căn nhanh">
+      <PFButton size="sm" disabled={!prevRow} title={prevRow?`Căn trước · ${prevRow.values.unit_code}`:'Đang ở căn đầu tiên'} aria-label="Căn trước" onClick={()=>openRow(prevRow)}>‹</PFButton>
+      <PFButton size="sm" disabled={!nextRow} title={nextRow?`Căn sau · ${nextRow.values.unit_code}`:'Đang ở căn cuối cùng'} aria-label="Căn sau" onClick={()=>openRow(nextRow)}>›</PFButton>
+     </div>}
+     <strong>{draft.fields.code||'Wireframe'}</strong><ImperiaAutoStatusPill unitCode={draft.fields.code} layers={autoLayers} onResetAll={resetAllAuto}/><DesignActions design={design}/><WorkspaceZoomControls scale={activeScale} onFit={()=>{setZoom('fit');if(canvasRef.current){canvasRef.current.scrollLeft=0;canvasRef.current.scrollTop=0;}}} pan={pan} onScale={value=>setZoom(boundedZoom(value))}/>
+    </div>
    </DetailWorkspaceToolbar>
    <DetailWorkspaceCanvas>
     <div className="plotflow-poster-host" style={{display:'contents'}}>

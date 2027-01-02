@@ -133,10 +133,19 @@ function createPosterDrafts() {
     capture(code) {
       const batch = new Map();
       for (const [key, changes] of maps) {
-        const part = new Map([...changes].filter(([id]) => selected(key, id, code)));
+        const part = code
+          ? new Map([...changes].filter(([id]) => selected(key, id, code)))
+          : new Map(changes);
         if (part.size) batch.set(key, part);
       }
       return batch;
+    },
+    dirtyUnitCount() {
+      const ids = new Set();
+      for (const changes of maps.values()) {
+        for (const id of changes.keys()) ids.add(String(id).replace(/^(?:PFCO|PFEX)-/i, ""));
+      }
+      return ids.size;
     },
     plan(base, batch, choices = {}) {
       const conflicts = [], changes = Object.create(null);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateDetailAutoStatus } from "../src/data/detailAutoStatus.js";
+import { evaluateDetailAutoStatus, resetDetailLayerToAuto } from "../src/data/detailAutoStatus.js";
 
 test("evaluateDetailAutoStatus reports 7/7 Auto when a mapped VSP unit has no manual overrides", () => {
   const status = evaluateDetailAutoStatus({
@@ -51,4 +51,55 @@ test("evaluateDetailAutoStatus detects manual overrides per layer including inde
   assert.equal(status.manualCount, 5);
   assert.equal(status.resettableCount, 5);
   assert.equal(status.allAuto, false);
+});
+
+test("resetDetailLayerToAuto clears both prefixed and bare legacy lot2d entries and floorplan overrides", () => {
+  const prevWindow = globalThis.window;
+  const prevCustomEvent = globalThis.CustomEvent;
+  const events = [];
+  globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+  globalThis.window = { dispatchEvent: (e) => events.push(e.type) };
+  try {
+    const store = {
+      "lot-overlays": {
+        "PFCO-AS52A-36": { status: "manual", pin: { manual: true } },
+        "AS52A-36": { status: "confirmed", pin: { userMoved: true } },
+        "OTHER-01": { status: "manual" },
+      },
+      "floorplan-overrides": {
+        "PFCO-AS52A-36": { selectedMatchIndex: 0 },
+        "AS52A-36": { selectedMatchIndex: 0 },
+      },
+    };
+    const storage = {
+      projectId: "vinhomes-saigon-park",
+      readJson: (domain) => structuredClone(store[domain] || {}),
+      writeJson: (domain, value) => { store[domain] = structuredClone(value); },
+    };
+    const ok = resetDetailLayerToAuto({
+      layerId: "lot2d",
+      posterCode: "PFCO-AS52A-36",
+      unit: { unitCode: "AS52A-36", posterCode: "PFCO-AS52A-36" },
+      storage,
+      projectId: "vinhomes-saigon-park",
+    });
+    assert.equal(ok, true);
+    assert.equal(store["lot-overlays"]["PFCO-AS52A-36"], undefined);
+    assert.equal(store["lot-overlays"]["AS52A-36"], undefined);
+    assert.deepEqual(store["lot-overlays"]["OTHER-01"], { status: "manual" });
+    assert.equal(store["floorplan-overrides"]["PFCO-AS52A-36"], undefined);
+    assert.equal(store["floorplan-overrides"]["AS52A-36"], undefined);
+    assert.ok(events.includes("plotflow-unit-settings-reconciled"));
+
+    const after = evaluateDetailAutoStatus({
+      unit: { unitCode: "AS52A-36", posterCode: "PFCO-AS52A-36" },
+      posterCode: "PFCO-AS52A-36",
+      projectId: "vinhomes-saigon-park",
+      lotOverlays: store["lot-overlays"],
+    });
+    assert.equal(after.layers.find((l) => l.id === "lot2d").mode, "auto");
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.CustomEvent = prevCustomEvent;
+  }
 });

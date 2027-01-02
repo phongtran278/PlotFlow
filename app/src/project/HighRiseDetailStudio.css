@@ -282,5 +282,10 @@
  accent-color:var(--pf-brand-accent);
  cursor:pointer;
 }
+.pf-unit-stepper {
+ display:inline-flex;
+ align-items:center;
+ gap:4px;
+}
 
 

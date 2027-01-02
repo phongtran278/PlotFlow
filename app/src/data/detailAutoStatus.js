@@ -1,4 +1,4 @@
-import { readPosterValue } from "../project/InventoryPoster.js";
+import { displayPosterCode, readPosterValue } from "../project/InventoryPoster.js";
 import { lookupAutoPin3dTarget, resolveAutoUnitPin } from "./pin3dAutoLookup.js";
 import { formatRoadWidth } from "../core/sales/roadWidth.js";
 import { saveUnitMapField } from "../core/sales/unitProfiles.js";
@@ -6,6 +6,7 @@ import { saveUnitMapField } from "../core/sales/unitProfiles.js";
 const QUICK_TEXT_KEY = "plotflow-quick-text-overrides-v1";
 const DESIGN_ASSIGNMENT_KEY = "plotflow-design-assignments-r1";
 const LOT_OVERLAY_KEY = "plotflow-lot-overlays-r1-v9";
+const FLOORPLAN_OVERRIDE_KEY = "plotflow-floorplan-overrides-v6";
 const UNIT_PIN_KEY = "plotflow-unit-pin-layouts-v1";
 const CAMPAIGN_BADGES_KEY = "plotflow-campaign-badges-by-unit-v2";
 const DEFAULT_PIN = { x: 518, y: 1120, w: 62, h: 86 };
@@ -158,10 +159,16 @@ export function resetDetailLayerToAuto({ layerId, posterCode, unit, storage, pro
   if (!posterCode || !storage) return false;
   const textCode = normalizeTextKey(posterCode);
   const pinCode = normalizePinCode(posterCode);
+  const bareCode = displayPosterCode(posterCode);
+  const bareUnit = unit?.unitCode || bareCode;
+  const barePin = normalizePinCode(bareUnit);
+  const bareText = normalizeTextKey(bareUnit);
   const activeProjectId = projectId || storage.projectId;
+  const allCodeKeys = [...new Set([posterCode, pinCode, bareCode, barePin].filter(Boolean))];
+  const allTextKeys = [...new Set([textCode, bareText].filter(Boolean))];
 
   if (layerId === "roadWidth") {
-    const unitCode = unit?.unitCode || posterCode.replace(/^(?:PFCO|PFEX)-/i, "");
+    const unitCode = bareUnit;
     const manual = unit?.roadWidthState?.manual || "";
     saveUnitMapField(activeProjectId, unitCode, "roadWidthSettings", { mode: "auto", manual });
     window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
@@ -170,7 +177,7 @@ export function resetDetailLayerToAuto({ layerId, posterCode, unit, storage, pro
 
   if (layerId === "info") {
     const all = storage.readJson("quick-text-overrides", { legacyKey: QUICK_TEXT_KEY, preserveLegacyKey: true, fallback: {} }) || {};
-    all[textCode] = {};
+    for (const k of allTextKeys) all[k] = {};
     storage.writeJson("quick-text-overrides", all, { legacyKey: QUICK_TEXT_KEY, preserveLegacyKey: true });
     window.dispatchEvent(new CustomEvent("plotflow-quick-text-updated", { detail: { unitCode: textCode, override: {} } }));
     return true;
@@ -178,10 +185,13 @@ export function resetDetailLayerToAuto({ layerId, posterCode, unit, storage, pro
 
   if (layerId === "house") {
     const all = storage.readJson("design-assignments", { legacyKey: DESIGN_ASSIGNMENT_KEY, preserveLegacyKey: true, fallback: {} }) || {};
-    const current = readPosterValue(all, posterCode) || {};
-    const next = { ...current };
-    delete next.houseId;
-    all[posterCode] = next;
+    for (const k of allCodeKeys) {
+      if (all[k] && typeof all[k] === "object") {
+        const next = { ...all[k] };
+        delete next.houseId;
+        all[k] = next;
+      }
+    }
     storage.writeJson("design-assignments", all, { legacyKey: DESIGN_ASSIGNMENT_KEY, preserveLegacyKey: true });
     window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
     return true;
@@ -189,11 +199,14 @@ export function resetDetailLayerToAuto({ layerId, posterCode, unit, storage, pro
 
   if (layerId === "amenities") {
     const all = storage.readJson("design-assignments", { legacyKey: DESIGN_ASSIGNMENT_KEY, preserveLegacyKey: true, fallback: {} }) || {};
-    const current = readPosterValue(all, posterCode) || {};
-    const next = { ...current };
-    delete next.amenity1Id;
-    delete next.amenity2Id;
-    all[posterCode] = next;
+    for (const k of allCodeKeys) {
+      if (all[k] && typeof all[k] === "object") {
+        const next = { ...all[k] };
+        delete next.amenity1Id;
+        delete next.amenity2Id;
+        all[k] = next;
+      }
+    }
     storage.writeJson("design-assignments", all, { legacyKey: DESIGN_ASSIGNMENT_KEY, preserveLegacyKey: true });
     window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
     return true;
@@ -201,9 +214,19 @@ export function resetDetailLayerToAuto({ layerId, posterCode, unit, storage, pro
 
   if (layerId === "lot2d") {
     const all = storage.readJson("lot-overlays", { version: 9, legacyKey: LOT_OVERLAY_KEY, preserveLegacyKey: true, fallback: {} }) || {};
-    delete all[posterCode];
-    delete all[pinCode];
+    for (const k of allCodeKeys) delete all[k];
     storage.writeJson("lot-overlays", all, { version: 9, legacyKey: LOT_OVERLAY_KEY, preserveLegacyKey: true });
+    const overrides = storage.readJson("floorplan-overrides", { version: 6, legacyKey: FLOORPLAN_OVERRIDE_KEY, preserveLegacyKey: true, fallback: {} }) || {};
+    let clearedOverride = false;
+    for (const k of allCodeKeys) {
+      if (Object.hasOwn(overrides, k)) {
+        delete overrides[k];
+        clearedOverride = true;
+      }
+    }
+    if (clearedOverride) {
+      storage.writeJson("floorplan-overrides", overrides, { version: 6, legacyKey: FLOORPLAN_OVERRIDE_KEY, preserveLegacyKey: true });
+    }
     window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
     return true;
   }
@@ -218,6 +241,7 @@ export function resetDetailLayerToAuto({ layerId, posterCode, unit, storage, pro
     );
     if (!autoPin) return false;
     all[pinCode] = autoPin;
+    if (barePin && barePin !== pinCode && Object.hasOwn(all, barePin)) delete all[barePin];
     storage.writeJson("unit-pin-layouts", all, { legacyKey: UNIT_PIN_KEY, preserveLegacyKey: true });
     window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated", { detail: { unitCode: pinCode, pin: autoPin } }));
     return true;
@@ -225,7 +249,7 @@ export function resetDetailLayerToAuto({ layerId, posterCode, unit, storage, pro
 
   if (layerId === "badges") {
     const all = storage.readJson("campaign-badges", { version: 2, legacyKey: CAMPAIGN_BADGES_KEY, preserveLegacyKey: true, fallback: {} }) || {};
-    delete all[textCode];
+    for (const k of allTextKeys) delete all[k];
     storage.writeJson("campaign-badges", all, { version: 2, legacyKey: CAMPAIGN_BADGES_KEY, preserveLegacyKey: true });
     window.dispatchEvent(new CustomEvent("plotflow-campaign-badges-updated", { detail: { unitCode: textCode } }));
     return true;
