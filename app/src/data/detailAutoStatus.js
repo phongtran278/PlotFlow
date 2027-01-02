@@ -1,5 +1,6 @@
 import { displayPosterCode, readPosterValue } from "../project/InventoryPoster.js";
 import { lookupAutoPin3dTarget, resolveAutoUnitPin } from "./pin3dAutoLookup.js";
+import { lookupAutoUnitSpecs } from "./unitSpecsAutoLookup.js";
 import { formatRoadWidth } from "../core/sales/roadWidth.js";
 import { saveUnitMapField } from "../core/sales/unitProfiles.js";
 
@@ -71,6 +72,14 @@ export function evaluateDetailAutoStatus({
   const badgeConfig = textCode ? readPosterValue(campaignBadges, textCode) : null;
 
   const infoManual = hasTextOverrides(textEntry);
+  const autoSpecs = lookupAutoUnitSpecs(pinCode, projectId);
+  const floorsAutoValue = unit?.floorsAuto || autoSpecs?.floors || "";
+  const autoDirection = unit?.autoDirection || autoSpecs?.direction || "";
+  const floorsSource = floorsAutoValue
+    ? (autoDirection
+      ? `Theo QH · ${floorsAutoValue} tầng · Hướng ${autoDirection}`
+      : `Theo quy hoạch · ${floorsAutoValue} tầng`)
+    : "Từ bảng hàng";
   const roadState = unit?.roadWidthState || null;
   const roadHasAuto = Boolean(roadState?.roads?.length);
   const roadManual = roadState
@@ -91,6 +100,13 @@ export function evaluateDetailAutoStatus({
       source: "Từ bảng hàng",
       mode: infoManual ? "manual" : "auto",
       canReset: infoManual,
+    },
+    {
+      id: "floors",
+      label: "Số tầng",
+      source: floorsSource,
+      mode: "auto",
+      canReset: false,
     },
     {
       id: "roadWidth",
