@@ -48,13 +48,15 @@ async function verifyLandingMedia(c,draft){const ids=landingMediaIds(draft);if(i
 async function landingLog(c,actor,action,id,version,draft){await c.query('INSERT INTO cms.landing_events(page_id,version,actor_id,action,snapshot) VALUES($1,$2,$3,$4,$5::jsonb)',[id,version,actor,action,JSON.stringify(draft)]);}
 async function touchLanding(c,id,draft){return (await c.query('UPDATE cms.landing_pages SET draft=$2::jsonb,lock_version=lock_version+1,updated_at=now() WHERE id=$1 RETURNING lock_version',[id,JSON.stringify(draft)])).rows[0].lock_version;}
 export class PostgresRepository {
- constructor(connectionString){if(!connectionString)fail(503,'database_not_configured');this.connectionString=connectionString;}
+ constructor(connectionString,cmsEnv='staging'){if(!connectionString)fail(503,'database_not_configured');this.connectionString=connectionString;this.cmsEnv=cmsEnv==='production'?'production':'staging';}
  async withClient(fn,transaction=false){
   const client=new Client({connectionString:this.connectionString,connectionTimeoutMillis:5000,query_timeout:8000,statement_timeout:8000});
   try {await client.connect();
    const {rows}=await client.query(`SELECT current_database() AS db,current_user AS role,to_regnamespace('plotflow') IS NULL AS no_engine,
    to_regclass('cms.schema_version') IS NOT NULL AS has_cms`);
-   const info=rows[0];if(info.db!=='plotflow_cms_staging'||info.role!=='plotflow_cms_staging_app'||!info.no_engine||!info.has_cms)fail(503,'database_boundary_rejected');
+   const expectedDb=this.cmsEnv==='production'?'plotflow_cms_production':'plotflow_cms_staging';
+   const expectedRole=this.cmsEnv==='production'?'plotflow_cms_production_app':'plotflow_cms_staging_app';
+   const info=rows[0];if(info.db!==expectedDb||info.role!==expectedRole||!info.no_engine||!info.has_cms)fail(503,'database_boundary_rejected');
    const schema=await client.query('SELECT version FROM cms.schema_version');if(schema.rows.length!==1||schema.rows[0].version!==1)fail(503,'schema_version_rejected');
    if(transaction)await client.query('BEGIN');
    try{const result=await fn(client);if(transaction)await client.query('COMMIT');return result;}
