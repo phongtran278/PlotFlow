@@ -139,10 +139,11 @@ export function getDesignDraftStatus() {
   return { dirty, saving: designSaveInProgress, requesting: designSaveRequested, waiting: designSaveWaiting,
     context, scope: designSaveScope, conflicts: designConflicts, failedDraftArchive,
     allDirty: designDraft.dirty() || posters.dirty(),
+    dirtyUnitCount: posters.dirtyUnitCount(),
     overviewDirty: designDraft.dirty(isOverviewDesignKey),
     otherDirty: context.mode === "overview"
       ? designDraft.dirty(key => !isOverviewDesignKey(key)) || posters.dirty()
-      : designDraft.dirty(isOverviewDesignKey) || (posters.dirty() && !batch.size),
+      : designDraft.dirty(isOverviewDesignKey) || (posters.dirty() && !batch.size) || posters.dirtyUnitCount() > (batch.size ? 1 : 0),
     lastSaved: savedByScope.get(designScopeKey(context)) || null,
     projectLastSaved: readProjectSaveMeta(),
     writable: context.projectId === CLOUD_PROJECT_ID && Boolean(designScopeKey(context)) && bootstrapComplete && manualSaveAllowed() && cloudRole !== null && cloudRole !== "viewer" };
@@ -978,7 +979,7 @@ export async function prepareWorkspaceLogout() {
 
 // One queued request per workspace; the captured scope prevents a delayed save
 // from committing a different poster if navigation changes the active unit.
-export async function requestDesignSave(choices = {}) {
+export async function requestDesignSave(choices = {}, { all = false } = {}) {
   if (designSaveRequested) return "busy";
   if (!usesManualDesignSave()) return "unavailable";
   designSaveRequested = true;
@@ -986,7 +987,7 @@ export async function requestDesignSave(choices = {}) {
   try {
     return await runQueuedDesignSave({
       getContext: getDesignDraftStatus,
-      save: () => saveDesignDraft(choices),
+      save: () => saveDesignDraft(choices, { all }),
       wait: () => new Promise(resolve => window.setTimeout(resolve, 250)),
       onWaiting: () => {
         if (!designSaveWaiting) {
@@ -1002,13 +1003,15 @@ export async function requestDesignSave(choices = {}) {
   }
 }
 
-export async function saveDesignDraft(choices = {}) {
+export async function saveDesignDraft(choices = {}, { all = false } = {}) {
   if (!usesManualDesignSave() || !getDesignDraftStatus().writable || !designSaveSupported) return "unavailable";
   if (saving || refreshingCloud || designSaveInProgress) return "busy";
   const base = remoteStorage;
   const context = designContext();
   const scopeKey = designScopeKey(context);
-  const { shared, batch } = captureDesignScope(designDraft, context);
+  const { shared, batch } = all
+    ? { shared: designDraft.capture(() => true), batch: posters.capture() }
+    : captureDesignScope(designDraft, context);
   if (!batch.size && !shared.size) return "empty";
   designSaveInProgress = true;
   saving = true;

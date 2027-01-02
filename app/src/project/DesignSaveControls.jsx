@@ -27,16 +27,17 @@ export default function DesignSaveControls() {
   const popover = useRef(null);
   const trigger = useRef(null);
 
-  const save = useCallback(async () => {
+  const save = useCallback(async ({ all = false } = {}) => {
     const current = getDesignDraftStatus();
-    if (!current.dirty || current.requesting || current.saving || !current.writable || current.conflicts.some(item => !choices[item.id])) return;
+    const hasChanges = all ? current.allDirty : current.dirty;
+    if (!hasChanges || current.requesting || current.saving || !current.writable || current.conflicts.some(item => !choices[item.id])) return;
     setResult("");
-    const outcome = await requestDesignSave(choices);
+    const outcome = await requestDesignSave(choices, { all });
     if (outcome === "saved") {
       // The asynchronous response belongs to the scope captured at click time,
       // not the view that happens to be visible when the request finishes.
       window.clearTimeout(noticeTimer.current);
-      setNotice(current.context);
+      setNotice(all ? { ...current.context, all: true } : current.context);
       noticeTimer.current = window.setTimeout(() => setNotice(null), 3000);
     }
     if (getDesignDraftStatus().scope !== current.scope) return;
@@ -85,7 +86,9 @@ export default function DesignSaveControls() {
   }, [enabled, save]);
   if (!enabled) return null;
 
-  const noticeText = notice && designSaveNotice(notice, t);
+  const noticeText = notice && (notice.all
+    ? { title: t("Đã lưu tất cả thay đổi"), subtitle: t("Toàn bộ bản nháp chưa lưu đã được đồng bộ lên cloud") }
+    : designSaveNotice(notice, t));
   const scopeText = designSaveNotice(state.context, t).subtitle;
   const scopeKind = state.context?.mode === "overview" ? t("Tổng thể") : t("Chi tiết");
   const scopeLabel = [scopeKind, scopeText].filter(Boolean).join(" · ");
@@ -101,10 +104,15 @@ export default function DesignSaveControls() {
     : state.dirty ? "Unsaved" : previous ? "Saved" : "No design changes to save";
   const error = state.dirty && (state.conflicts.length ? errors.conflict : result !== "conflict" && errors[result]);
   const disabled = !state.dirty || pending || !state.writable || state.conflicts.some(item => !choices[item.id]);
-  const label = t(state.saving ? "Saving…" : pending ? "Waiting for sync…" : !state.dirty && previous ? "Saved" : state.conflicts.length ? "Review changes" : "Save");
+  const saveAllDisabled = !state.allDirty || pending || !state.writable || state.conflicts.some(item => !choices[item.id]);
+  const showSaveAll = Boolean(state.otherDirty && state.allDirty);
+  const saveAllLabel = state.dirtyUnitCount > 1
+    ? `Lưu tất cả (${state.dirtyUnitCount} căn)`
+    : "Lưu tất cả";
+  const label = t(state.saving ? "Saving…" : pending ? "Waiting for sync…" : !state.dirty && previous ? "Saved" : state.conflicts.length ? "Review changes" : showSaveAll && state.dirty ? "Lưu căn này" : "Save");
   const buttonTitle = [t("Save design (Ctrl/Cmd+S)"), scopeLabel, lastSaved].filter(Boolean).join("\n");
   return (
-    <div className="pf-design-save" ref={root} data-dirty={state.dirty ? "true" : "false"}>
+    <div className="pf-design-save" ref={root} data-dirty={state.allDirty ? "true" : "false"}>
       <SaveDesignButton dirty={state.dirty} title={buttonTitle} onClick={() => {
           if (state.conflicts.length && state.conflicts.some(item => !choices[item.id])) {
             if (popover.current) popover.current.open = true;
@@ -112,10 +120,15 @@ export default function DesignSaveControls() {
         }} disabled={state.conflicts.length ? pending || !state.dirty || !state.writable : disabled}>
         {label}
       </SaveDesignButton>
+      {showSaveAll && (
+        <SaveDesignButton dirty title="Lưu toàn bộ các căn & thay đổi chưa lưu trong một lần" onClick={() => void save({ all: true })} disabled={saveAllDisabled}>
+          {saveAllLabel}
+        </SaveDesignButton>
+      )}
       <details className="pf-design-save-details" ref={popover}>
         <summary ref={trigger} className="pf-design-save-trigger" aria-label={t("Save details")} title={lastSaved || t("Save details")}>
           <span aria-hidden="true">⌄</span>
-          {state.dirty && <span className="pf-design-save-dot" aria-hidden="true" />}
+          {state.allDirty && <span className="pf-design-save-dot" aria-hidden="true" />}
         </summary>
         <div className="pf-design-save-panel">
           <strong>{t("Design save")}</strong>
@@ -132,7 +145,7 @@ export default function DesignSaveControls() {
                 <span>{t(choice === "cloud" ? "Cloud version" : "My version")}: {String(typeof item[choice] === "string" ? item[choice] : JSON.stringify(item[choice]) ?? "—").slice(0, 200)}</span>
               </label>)}
             </fieldset>)}
-            <button type="button" disabled={disabled} onClick={save}>{t("Save selected versions")}</button>
+            <button type="button" disabled={disabled} onClick={() => void save()}>{t("Save selected versions")}</button>
           </section>}
           {state.failedDraftArchive && <div className="pf-design-save-actions">
             <button type="button" onClick={() => {
@@ -143,8 +156,9 @@ export default function DesignSaveControls() {
             }}>{t("Download recovery draft")}</button>
           </div>}
           {!state.writable && state.dirty && <p>{t("Design saving is currently unavailable.")}</p>}
-          {state.otherDirty && <p>{t("Another workspace or unit has unsaved changes. Return to it to save its draft.")}</p>}
+          {state.otherDirty && <p>{state.dirtyUnitCount > 1 ? `Đang có ${state.dirtyUnitCount} căn chưa lưu. Bạn có thể chuyển căn tự do rồi bấm "${saveAllLabel}" một lần.` : t("Another workspace or unit has unsaved changes. Return to it to save its draft.")}</p>}
           {state.allDirty && <div className="pf-design-save-actions">
+            {showSaveAll && <button type="button" disabled={saveAllDisabled} onClick={() => void save({ all: true })}>{saveAllLabel}</button>}
             <button type="button" disabled={pending} onClick={() => {
               if (window.confirm(t("Discard all unsaved design changes in this tab?"))) discardDesignDraft();
             }}>{t("Discard changes")}</button>
