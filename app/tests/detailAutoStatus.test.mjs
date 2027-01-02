@@ -162,3 +162,25 @@ test("resetAllUnitsToAuto backs up and clears all per-unit override domains whil
     globalThis.CustomEvent = prevCustomEvent;
   }
 });
+
+test("runQueuedDesignSave with all=true commits when active unit is clean but other units are dirty", async () => {
+  const { runQueuedDesignSave } = await import("../src/project/DesignSaveRequest.js");
+  let saveCalls = 0;
+  const result = await runQueuedDesignSave({
+    all: true,
+    getContext: () => ({ scope: "detail:AS56-01", writable: true, dirty: false, allDirty: true }),
+    save: async () => { saveCalls += 1; return "saved"; },
+    wait: async () => {},
+  });
+  assert.equal(result, "saved");
+  assert.equal(saveCalls, 1);
+
+  const singleResult = await runQueuedDesignSave({
+    all: false,
+    getContext: () => ({ scope: "detail:AS56-01", writable: true, dirty: false, allDirty: true }),
+    save: async () => { saveCalls += 1; return "saved"; },
+    wait: async () => {},
+  });
+  assert.equal(singleResult, "empty");
+  assert.equal(saveCalls, 1);
+});
