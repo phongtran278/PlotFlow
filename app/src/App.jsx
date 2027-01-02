@@ -1051,7 +1051,7 @@ function InventoryWorkspace() {
                 }}
                 automaticBranding={automaticBranding}
                 canAdjustCompass={draftWritable && !isExporting}
-                onChangeFloors={selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting
+                onChangeFloors={selectedUnit && !selectedUnit.floorsAuto && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting
                   ? value => saveMapField(selectedCode, "floors", value) : null}
                 onChangeRoadWidth={selectedUnit && canEditMapFields(selectedCode) && !isLayoutEditing && !isExporting && selectedUnit.roadWidthState
                   ? value => { if (value.mode === "manual" && !value.manual) { openFineTune(); return; } saveMapField(selectedCode, "roadWidthSettings", value); if (value.mode === "manual") openFineTune(); } : null}
