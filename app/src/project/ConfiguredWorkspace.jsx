@@ -80,7 +80,7 @@ export default function ConfiguredWorkspace({api,teamId,projectId,lang='vi',prod
    catch(error){if(error.message!=='master_assets_incomplete')throw error;setImportStatus('Đã nhập '+done+' ảnh gốc đã xác minh; kho còn thiếu ảnh. Tải lại trang để xem ảnh đã nhập.');}
   }catch(error){setMasterError(error.message)}finally{setSyncProgress('')}
  };
- const design=useWorkspaceDesign(api,embedded&&master&&inventoryId?ROOT+'/'+teamId+'/projects/'+projectId+'/design/'+inventoryId:null);
+ const design=useWorkspaceDesign(api,embedded&&(master||model?.kind==='high-rise')&&inventoryId?ROOT+'/'+teamId+'/projects/'+projectId+'/design/'+inventoryId:null);
  const inventoryPath=ROOT+'/'+teamId+'/projects/'+projectId+'/inventory/'+inventoryId;
  useEffect(()=>{
   let live=true;importEpoch.current++;setBusy(true);setError('');setModel(null);setRows([]);setFileName('');setFileError('');setStored(null);setRawCsv(null);setStorageError('');setScope({});setSelected('');setPage(0);
