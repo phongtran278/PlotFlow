@@ -257,3 +257,40 @@ export function resetDetailLayerToAuto({ layerId, posterCode, unit, storage, pro
 
   return false;
 }
+
+/**
+ * Reset ALL per-unit manual design overrides across the entire project back to Auto 100%,
+ * returning a full JSON backup snapshot before clearing.
+ * Never touches sales inventory, prices, or sales policy images.
+ */
+export function resetAllUnitsToAuto({ storage, projectId }) {
+  if (!storage) return null;
+  const activeProjectId = projectId || storage.projectId || "vinhomes-saigon-park";
+  const domains = [
+    ["quick-text-overrides", { legacyKey: QUICK_TEXT_KEY, preserveLegacyKey: true }],
+    ["design-assignments", { legacyKey: DESIGN_ASSIGNMENT_KEY, preserveLegacyKey: true }],
+    ["lot-overlays", { version: 9, legacyKey: LOT_OVERLAY_KEY, preserveLegacyKey: true }],
+    ["floorplan-overrides", { version: 6, legacyKey: FLOORPLAN_OVERRIDE_KEY, preserveLegacyKey: true }],
+    ["unit-pin-layouts", { legacyKey: UNIT_PIN_KEY, preserveLegacyKey: true }],
+    ["campaign-badges", { version: 2, legacyKey: CAMPAIGN_BADGES_KEY, preserveLegacyKey: true }],
+  ];
+  const backup = {
+    exportedAt: new Date().toISOString(),
+    projectId: activeProjectId,
+    domains: {},
+  };
+  let clearedEntries = 0;
+  for (const [domain, spec] of domains) {
+    const current = storage.readJson(domain, { ...spec, fallback: {} }) || {};
+    backup.domains[domain] = current;
+    clearedEntries += Object.keys(current).length;
+    storage.writeJson(domain, {}, spec);
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("plotflow-unit-settings-reconciled"));
+    window.dispatchEvent(new CustomEvent("plotflow-unit-pin-updated", { detail: { resetAll: true } }));
+    window.dispatchEvent(new CustomEvent("plotflow-quick-text-updated", { detail: { resetAll: true } }));
+    window.dispatchEvent(new CustomEvent("plotflow-campaign-badges-updated", { detail: { resetAll: true } }));
+  }
+  return { backup, clearedEntries };
+}

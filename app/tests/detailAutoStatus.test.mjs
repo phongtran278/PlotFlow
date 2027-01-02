@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateDetailAutoStatus, resetDetailLayerToAuto } from "../src/data/detailAutoStatus.js";
+import { evaluateDetailAutoStatus, resetAllUnitsToAuto, resetDetailLayerToAuto } from "../src/data/detailAutoStatus.js";
+import { listAutoPin3dTargets } from "../src/data/pin3dAutoLookup.js";
 
 test("evaluateDetailAutoStatus reports 7/7 Auto when a mapped VSP unit has no manual overrides", () => {
   const status = evaluateDetailAutoStatus({
@@ -98,6 +99,41 @@ test("resetDetailLayerToAuto clears both prefixed and bare legacy lot2d entries 
       lotOverlays: store["lot-overlays"],
     });
     assert.equal(after.layers.find((l) => l.id === "lot2d").mode, "auto");
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.CustomEvent = prevCustomEvent;
+  }
+});
+
+test("resetAllUnitsToAuto backs up and clears all per-unit override domains while listAutoPin3dTargets exposes 5,351 VSP points", () => {
+  const prevWindow = globalThis.window;
+  const prevCustomEvent = globalThis.CustomEvent;
+  const events = [];
+  globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+  globalThis.window = { dispatchEvent: (e) => events.push(e.type) };
+  try {
+    const store = {
+      "quick-text-overrides": { "PFCO-AS52A-36": { floors: "5 tầng" } },
+      "design-assignments": { "PFCO-AS52A-36": { houseId: "HOUSE_CH59_LK" } },
+      "lot-overlays": { "PFCO-AS52A-36": { status: "manual" } },
+      "floorplan-overrides": { "PFCO-AS52A-36": { selectedMatchIndex: 0 } },
+      "unit-pin-layouts": { "PFCO-AS52A-36": { x: 100, y: 200 } },
+      "campaign-badges": { "PFCO-AS52A-36": { badges: [] } },
+    };
+    const storage = {
+      projectId: "vinhomes-saigon-park",
+      readJson: (domain) => structuredClone(store[domain] || {}),
+      writeJson: (domain, value) => { store[domain] = structuredClone(value); },
+    };
+    const result = resetAllUnitsToAuto({ storage, projectId: "vinhomes-saigon-park" });
+    assert.equal(result.clearedEntries, 6);
+    assert.equal(result.backup.domains["lot-overlays"]["PFCO-AS52A-36"].status, "manual");
+    for (const domain of Object.keys(store)) assert.deepEqual(store[domain], {});
+    assert.ok(events.includes("plotflow-unit-settings-reconciled"));
+
+    const targets = listAutoPin3dTargets("vinhomes-saigon-park");
+    assert.equal(targets.length, 5351);
+    assert.ok(targets.every((t) => Number.isFinite(t.x) && Number.isFinite(t.y) && t.code && t.street));
   } finally {
     globalThis.window = prevWindow;
     globalThis.CustomEvent = prevCustomEvent;
